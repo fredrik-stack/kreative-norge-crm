@@ -20,9 +20,10 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
   const writing=useRef(false);
   useEffect(()=>{
     let cancelled=false;
+    let contextReceived=false;
     setContext(null);setLoaded(null);setCatalog([]);setSelected([]);setBaseline(null);setInternal("");setError(null);setUncertain(false);
     void getEditorialTagContext(tenantId).then(async ctx=>{
-      if(cancelled)return;setContext(ctx);setCatalog(ctx.shared_catalog??[]);
+      if(cancelled)return;contextReceived=true;setContext(ctx);setCatalog(ctx.shared_catalog??[]);
       if(ctx.mode!=="shared")return;
       if(entityId===null){setError("Lagre profilen før du velger felles tags.");return;}
       const data=await getProfileEditorialTags(tenantId,entity,entityId);
@@ -30,7 +31,7 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       setLoaded(data);setBaseline({shared_ids:data.shared.map(t=>t.id),internal_names:data.internal.map(t=>t.name),revision:data.revision});setSelected(data.shared.map(t=>t.id));setInternal(data.internal.map(t=>t.name).join(", "));
     }).catch(err=>{
       if(cancelled)return;
-      if(err instanceof ApiError&&err.status===404){setContext({mode:"legacy",enabled:false});return;}
+      if(err instanceof ApiError&&err.status===404&&!contextReceived){setContext({mode:"legacy",enabled:false});return;}
       setError("Tags kunne ikke hentes. Utkastet er beholdt; oppdater status før du lagrer.");
     });
     return()=>{cancelled=true;};
@@ -45,13 +46,13 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
     if(writing.current||uncertain||!loaded||!baseline||entityId===null||context?.mode!=="shared")return false;
     if(!dirty)return true;
     writing.current=true;setSaving(true);setError(null);
-    const payload={revision:baseline.revision,shared_ids:[...selected],internal_names:[...names]};
+    const payload={operation_id:crypto.randomUUID(),revision:baseline.revision,shared_ids:[...selected],internal_names:[...names]};
     try {
       let revision:string;
       try {revision=(await saveProfileEditorialTags(tenantId,entity,entityId,payload)).revision;}
       catch(err){
         if(err instanceof ApiError&&err.status<500)throw err;
-        const receipt=await readBackEditorialTags(tenantId,entity,entityId,payload.revision);
+        const receipt=await readBackEditorialTags(tenantId,entity,entityId,payload.revision,payload.operation_id);
         if(!receipt.committed||!receipt.current){setUncertain(true);throw new Error("Unconfirmed write");}
         revision=receipt.revision;
       }

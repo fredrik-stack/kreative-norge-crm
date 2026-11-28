@@ -11,7 +11,8 @@ Global gruppe/staff/superuser gir ingen taggcapability. Intern katalog og koblin
 begrenses til eget Musikkontor, også ved assignment til en annens legacyprofil.
 
 `0043_sharing_domain_authority` er additiv: én tom `SharingDomainAuthority` og
-`EditorialTagAudit.transaction_id`. Ingen reelle markører, rettigheter, avtaler
+`EditorialTagAudit.transaction_id` og en unik nullable operation_id (eldre audit
+står urørt). Ingen reelle markører, rettigheter, avtaler
 eller private data opprettes. En immutable domainmarkør er nødvendig for at en
 senere flagg-/koderollback ikke skal åpne gamle ORM/SQL/API/Admin-skrivere mot
 et domain som allerede har skiftet autoritet. Markøren er ingen brukerfullmakt.
@@ -36,7 +37,8 @@ Publiserte aktørers felles taggendring krever separat EDIT_PUBLISHED_CORE.
 Endring/audit committer atomisk, og utsatt SQL-kontroll reautoriserer før commit,
 også dersom en ny avtale blir gjeldende mellom audit og commit. Rå interne navn
 lagres ikke i audit. Tapt svar undersøkes gjennom frisk, actor-/tenant-/assignment-
-bundet read-back av varig auditbevis; klienten gjetter ikke fra verdier og sender
+bundet read-back av varig auditbevis for den eksakte operation_id og før-token;
+to faner med samme før-token kan ikke kvittere for hverandres writes; klienten gjetter ikke fra verdier og sender
 aldri en blind skrive-retry. Utkast inngår i eksisterende navigasjonsvern.
 
 Taggkopien fra A er historikk, ikke en synkronisering. Kildedrift avvises før

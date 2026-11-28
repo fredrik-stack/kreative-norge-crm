@@ -748,9 +748,9 @@ export function getProfileEditorialTags(tenant: number, kind: "organization" | "
 export function createSharedEditorialTag(tenant: number, name: string) {
   return request<EditorialTag>(`/api/tenants/${tenant}/editorial-tags/`, {method:"POST",body:JSON.stringify({kind:"shared_editorial",name})});
 }
-export function saveProfileEditorialTags(tenant: number, kind: "organization" | "person", id: number, payload: {revision: string; shared_ids: number[]; internal_names: string[]}) {
+export function saveProfileEditorialTags(tenant: number, kind: "organization" | "person", id: number, payload: {revision: string; shared_ids: number[]; internal_names: string[]; operation_id: string}) {
   return request<{revision:string;saved:boolean}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/`, {method:"PUT",body:JSON.stringify(payload)});
 }
-export function readBackEditorialTags(tenant: number, kind: "organization" | "person", id: number, before_revision: string) {
-  return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/read-back/`, {method:"POST",body:JSON.stringify({before_revision})});
+export function readBackEditorialTags(tenant: number, kind: "organization" | "person", id: number, before_revision: string, operation_id: string) {
+  return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/read-back/`, {method:"POST",body:JSON.stringify({before_revision,operation_id})});
 }

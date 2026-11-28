@@ -3,7 +3,7 @@
 ## Leveranse B – additiv autoritetsgrense 2026-11-28
 
 0043 legger til tom SharingDomainAuthority (én immutable markør per SharingDomain,
-operatør-ID, godkjenningsreferanse, kodebaseline og tidspunkt) og transaction_id på
+operatør-ID, godkjenningsreferanse, kodebaseline og tidspunkt) og transaction_id/unik nullable operation_id på
 EditorialTagAudit. Ingen seed/backfill eller endring av profiler/legacy/private
 koblinger. DB-triggere er dormante uten markør; senere managed writes krever
 atomisk autorisert audit. Markøren er ikke et grant og har ingen aktiv oppretter.

@@ -27,7 +27,7 @@ class PrivateTagsView(APIView):
     def handle_exception(self,error):
         if isinstance(error,tags.SharedTagError):
             code=str(error)
-            status=503 if code in ('WRITE_OUTCOME_REQUIRES_READBACK','OUTER_TRANSACTION_UNSUPPORTED') else 409 if code in ('STALE_REVISION','NO_CHANGES','LEGACY_TAG_STATE_REQUIRES_CUTOVER','STALE_AUTHORIZATION') else 400 if code in ('INVALID_NAME','INVALID_NAMES','INVALID_TAGS','INVALID_FIELDS','INVALID_REVISION') else 403
+            status=503 if code in ('WRITE_OUTCOME_REQUIRES_READBACK','OUTER_TRANSACTION_UNSUPPORTED') else 409 if code in ('STALE_REVISION','NO_CHANGES','LEGACY_TAG_STATE_REQUIRES_CUTOVER','STALE_AUTHORIZATION','OPERATION_ALREADY_COMMITTED') else 400 if code in ('INVALID_NAME','INVALID_NAMES','INVALID_TAGS','INVALID_FIELDS','INVALID_REVISION','INVALID_OPERATION_ID') else 403
             return Response({'code':code,'detail':'Taggendringen kunne ikke bekreftes. Behold utkastet og les gjeldende status.'},status=status)
         return super().handle_exception(error)
     def context(self,request,tenant_id,entity_type=None,entity_id=None):
@@ -54,7 +54,7 @@ class EditorialTagContextView(PrivateTagsView):
         return Response({'mode':'shared','enabled':True,'shared_catalog':catalog,'can_create_shared':can_create})
     def post(self,request,tenant_id):
         ctx=self.context(request,tenant_id)
-        if set(request.data)!={'kind','name'} or request.data.get('kind')!='shared_editorial':raise ValidationError({'code':'EXPLICIT_SHARED_KIND_REQUIRED'})
+        if not isinstance(request.data,dict) or set(request.data)!={'kind','name'} or request.data.get('kind')!='shared_editorial':raise ValidationError({'code':'EXPLICIT_SHARED_KIND_REQUIRED'})
         tag_id=tags.create_shared_tag(name=request.data['name'],**ctx)
         row=SharedEditorialTag.objects.filter(pk=tag_id,sharing_domain_id=ctx['sharing_domain_id']).values('id','name','slug').get()
         return Response(dict(row,kind='shared_editorial'),status=201)
@@ -72,13 +72,13 @@ class ProfileEditorialTagsView(PrivateTagsView):
         return Response(result)
     def put(self,request,tenant_id,entity_type,entity_id):
         ctx=self.context(request,tenant_id,entity_type,entity_id)
-        if set(request.data)!={'revision','shared_ids','internal_names'}:raise ValidationError({'code':'EXPLICIT_TYPED_TAG_PAYLOAD_REQUIRED'})
-        revision=tags.write_profile_tags(expected_revision=request.data['revision'],shared_ids=request.data['shared_ids'],internal_names=request.data['internal_names'],**ctx)
+        if not isinstance(request.data,dict) or set(request.data)!={'revision','shared_ids','internal_names','operation_id'}:raise ValidationError({'code':'EXPLICIT_TYPED_TAG_PAYLOAD_REQUIRED'})
+        revision=tags.write_profile_tags(expected_revision=request.data['revision'],shared_ids=request.data['shared_ids'],internal_names=request.data['internal_names'],operation_id=request.data['operation_id'],**ctx)
         return Response({'revision':revision,'saved':True})
 
 
 class ProfileTagReadBackView(PrivateTagsView):
     def post(self,request,tenant_id,entity_type,entity_id):
         ctx=self.context(request,tenant_id,entity_type,entity_id)
-        if set(request.data)!={'before_revision'}:raise ValidationError({'code':'EXPLICIT_REVISION_REQUIRED'})
-        return Response(tags.read_profile_write(before_revision=request.data['before_revision'],**ctx))
+        if not isinstance(request.data,dict) or set(request.data)!={'before_revision','operation_id'}:raise ValidationError({'code':'EXPLICIT_REVISION_REQUIRED'})
+        return Response(tags.read_profile_write(before_revision=request.data['before_revision'],operation_id=request.data['operation_id'],**ctx))

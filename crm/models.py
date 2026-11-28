@@ -632,6 +632,7 @@ class LegacyEditorialTagMapping(SharingRecord):
 
 
 class EditorialTagAudit(SharingRecord):
+    operation_id = models.UUIDField(null=True, unique=True, editable=False)
     transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
     actor_id = models.PositiveBigIntegerField()
     sharing_domain_id = models.PositiveBigIntegerField()

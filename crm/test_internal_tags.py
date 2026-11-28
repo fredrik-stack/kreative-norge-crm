@@ -29,6 +29,19 @@ class InternalTagTests(TestCase):
         self.person.internal_tags.add(self.tag)
         self.client = APIClient(); self.client.force_authenticate(self.user)
         self.root = f"/api/tenants/{self.tenant.pk}/"
+        if self._testMethodName.startswith("test_adoption_"):
+            # Replay the frozen 0041 contract against its historical schema,
+            # before 0043 adds its dormant authority triggers. TestCase rolls
+            # this synthetic DDL back; never relax the frozen migration check.
+            with connection.cursor() as cursor:
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                for table, trigger in (
+                    ("crm_internaltag", "crm_internaltag_managed_legacy"),
+                    ("crm_internaltag", "crm_internaltag_managed_audit"),
+                    ("crm_organization_internal_tags", "crm_organization_internal_tags_managed_audit"),
+                    ("crm_person_internal_tags", "crm_person_internal_tags_managed_audit"),
+                ):
+                    cursor.execute(f'DROP TRIGGER {trigger} ON {table}')
 
     def path(self, model, obj):
         return self.root + model + f"/{obj.pk}/"

@@ -77,14 +77,14 @@ CREATE FUNCTION crm_tag_audit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  NEW.transaction_id:=txid_current();
  PERFORM 1 FROM crm_sharingdomain WHERE id=NEW.sharing_domain_id FOR SHARE;
- IF crm_domain_managed(NEW.sharing_domain_id) AND NOT crm_tag_audit_authorized(NEW) THEN
+ IF crm_domain_managed(NEW.sharing_domain_id) AND (NEW.operation_id IS NULL OR NOT crm_tag_audit_authorized(NEW)) THEN
   RAISE EXCEPTION 'Tag audit authorization required' USING ERRCODE='23514';
  END IF;
  IF NEW.id<=COALESCE((SELECT max(id) FROM crm_editorialtagaudit WHERE entity_type=NEW.entity_type AND entity_id=NEW.entity_id),0) THEN RAISE EXCEPTION 'Tag audit revision must advance' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END $$;
 CREATE FUNCTION crm_managed_tag_write_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE d bigint; prior bigint; entity bigint; kind text; tenant bigint; shared boolean; valid boolean;
+DECLARE d bigint; prior bigint; tag_domain bigint; prior_tag_domain bigint; entity bigint; kind text; tenant bigint; shared boolean; valid boolean;
 BEGIN
  IF TG_TABLE_NAME='crm_sharededitorialtag' THEN
   d:=NEW.sharing_domain_id;entity:=NEW.id;kind:='tag';shared:=TRUE;
@@ -114,10 +114,13 @@ BEGIN
   IF NOT shared THEN
    IF TG_OP='DELETE' THEN SELECT tenant_id INTO tenant FROM crm_internaltag WHERE id=OLD.internaltag_id;
    ELSE SELECT tenant_id INTO tenant FROM crm_internaltag WHERE id=NEW.internaltag_id; END IF;
+   SELECT sharing_domain_id INTO tag_domain FROM crm_tenant WHERE id=tenant;
+   IF TG_OP='UPDATE' THEN SELECT t.sharing_domain_id INTO prior_tag_domain FROM crm_internaltag x JOIN crm_tenant t ON t.id=x.tenant_id WHERE x.id=OLD.internaltag_id; END IF;
   END IF;
  END IF;
- PERFORM 1 FROM crm_sharingdomain WHERE id IN (d,prior) ORDER BY id FOR SHARE;
- IF TG_OP='UPDATE' AND (crm_domain_managed(d) OR crm_domain_managed(prior)) THEN RAISE EXCEPTION 'Managed tag endpoints are immutable' USING ERRCODE='23514'; END IF;
+ PERFORM 1 FROM crm_sharingdomain WHERE id IN (d,prior,tag_domain,prior_tag_domain) ORDER BY id FOR SHARE;
+ IF TG_OP='UPDATE' AND (crm_domain_managed(d) OR crm_domain_managed(prior) OR crm_domain_managed(tag_domain) OR crm_domain_managed(prior_tag_domain)) THEN RAISE EXCEPTION 'Managed tag endpoints are immutable' USING ERRCODE='23514'; END IF;
+ IF NOT shared AND (crm_domain_managed(d) OR crm_domain_managed(tag_domain)) AND d IS DISTINCT FROM tag_domain THEN RAISE EXCEPTION 'Managed private tag domain mismatch' USING ERRCODE='23514'; END IF;
  IF NOT crm_domain_managed(d) THEN RETURN NULL; END IF;
  SELECT EXISTS(SELECT 1 FROM crm_editorialtagaudit a WHERE a.transaction_id=txid_current() AND a.sharing_domain_id=d AND a.entity_type=kind AND a.entity_id=entity
   AND (shared OR a.tenant_id=tenant) AND
@@ -205,6 +208,11 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AddField(
+            model_name='editorialtagaudit',
+            name='operation_id',
+            field=models.UUIDField(null=True, unique=True, editable=False),
+        ),
         migrations.AddField(
             model_name='editorialtagaudit',
             name='transaction_id',

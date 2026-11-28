@@ -1,4 +1,5 @@
 """Synthetic end-to-end authorization and managed/legacy boundary tests."""
+import uuid
 from unittest.mock import patch
 from datetime import timedelta
 from django.test import TransactionTestCase,override_settings
@@ -10,7 +11,7 @@ from rest_framework.test import APIClient
 from crm import test_shared_editorial_tags as fixtures
 from crm.test_phase6a1_foundation import fixture_assignment,fixture_bound
 from crm.models import (SharingDomainAuthority,SharedEditorialTag,EditorialTagAudit,InternalTag,Tag,
- Organization,OrganizationTenantAssignment,TenantMembership,SharingAgreementAcceptance,SharingAgreementRevocation,SharingAgreement,Tenant,SharingDomain)
+ Person,Organization,OrganizationTenantAssignment,TenantMembership,SharingAgreementAcceptance,SharingAgreementRevocation,SharingAgreement,Tenant,SharingDomain)
 from crm.services import shared_editorial_tags as service
 
 @override_settings(SECURE_SSL_REDIRECT=False,CACHES={'default':{'BACKEND':'django.core.cache.backends.locmem.LocMemCache','LOCATION':'editorial-tag-journey'}})
@@ -33,7 +34,7 @@ class EditorialTagJourneyTests(TransactionTestCase):
             return SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC VERIFIED CUTOVER',code_baseline='a'*40)
     def payload(self,ids=None,names=None):
         r=self.client.get(self.path);self.assertEqual(r.status_code,200,r.data)
-        return {'revision':r.data['revision'],'shared_ids':ids if ids is not None else [x['id'] for x in r.data['shared']], 'internal_names':names if names is not None else [x['name'] for x in r.data['internal']]}
+        return {'operation_id':str(uuid.uuid4()),'revision':r.data['revision'],'shared_ids':ids if ids is not None else [x['id'] for x in r.data['shared']], 'internal_names':names if names is not None else [x['name'] for x in r.data['internal']]}
     def test_empty_registry_preserves_legacy_and_gates_do_not_activate(self):
         self.assertEqual(self.client.get(self.catalog).data,{'mode':'legacy','enabled':False})
         with override_settings(SHARING_ACCESS_ENABLED=True,SHARED_EDITORIAL_TAGS_ENABLED=True,STRICT_TENANT_ACCESS_ENABLED=True):
@@ -61,7 +62,7 @@ class EditorialTagJourneyTests(TransactionTestCase):
         self.activate();path=f'/api/tenants/{self.tenants[0].pk}/editorial-tags/organization/{self.orgs[1].pk}/'
         response=self.client.get(path);self.assertEqual(response.status_code,200,response.data);self.assertNotIn('PRIVATE FOREIGN',str(response.data))
         self.assertEqual(response.data['internal'],[])
-        payload={'revision':response.data['revision'],'shared_ids':[x['id'] for x in response.data['shared']],'internal_names':['PRIVATE own across assignment']}
+        payload={'operation_id':str(uuid.uuid4()),'revision':response.data['revision'],'shared_ids':[x['id'] for x in response.data['shared']],'internal_names':['PRIVATE own across assignment']}
         result=self.client.put(path,payload,format='json');self.assertEqual(result.status_code,200,result.data)
         self.assertTrue(self.orgs[1].internal_tags.filter(pk=self.foreign_private.pk).exists())
         self.assertTrue(self.orgs[1].internal_tags.filter(tenant=self.tenants[0],name='PRIVATE own across assignment').exists())
@@ -103,7 +104,7 @@ class EditorialTagJourneyTests(TransactionTestCase):
         with patch.object(connection,'_commit',side_effect=lost):
             reply=self.client.put(self.path,p,format='json');self.assertEqual(reply.status_code,503,reply.data)
         connection.close()
-        read=self.client.post(self.path+'read-back/',{'before_revision':p['revision']},format='json')
+        read=self.client.post(self.path+'read-back/',{'before_revision':p['revision'],'operation_id':p['operation_id']},format='json')
         self.assertEqual(read.status_code,200,read.data);self.assertTrue(read.data['committed'] and read.data['current'])
         self.assertEqual(self.client.put(self.path,p,format='json').status_code,409)
     @override_settings(SHARING_ACCESS_ENABLED=True,SHARED_EDITORIAL_TAGS_ENABLED=True,STRICT_TENANT_ACCESS_ENABLED=True)
@@ -136,7 +137,7 @@ class EditorialTagJourneyTests(TransactionTestCase):
         client=APIClient();client.force_authenticate(user)
         path=f'/api/tenants/{self.tenants[1].pk}/editorial-tags/organization/{self.org.pk}/'
         data=client.get(path).data
-        result=client.put(path,{'revision':data['revision'],'shared_ids':[t['id'] for t in data['shared']],'internal_names':['PRIVATE OTHER TENANT']},format='json')
+        result=client.put(path,{'operation_id':str(uuid.uuid4()),'revision':data['revision'],'shared_ids':[t['id'] for t in data['shared']],'internal_names':['PRIVATE OTHER TENANT']},format='json')
         self.assertEqual(result.status_code,200,result.data)
         self.assertEqual(self.payload()['revision'],mine)
         self.assertNotIn('PRIVATE OTHER TENANT',str(self.client.get(self.path).data))
@@ -196,3 +197,39 @@ class EditorialTagJourneyTests(TransactionTestCase):
         with self.assertRaises(RuntimeError),transaction.atomic():
             guard(None,SimpleNamespace(connection=connection))
         self.assertEqual(SharingDomainAuthority.objects.count(),1)
+
+
+    def test_managed_private_tag_cannot_escape_via_unmanaged_profile_in_either_m2m(self):
+        domain=SharingDomain.objects.create(name='Unmanaged other',slug='unmanaged-other')
+        tenant=fixture_bound(Tenant,name='Other tenant',slug='unmanaged-tenant',sharing_domain=domain)
+        org=fixture_bound(Organization,tenant=tenant,sharing_domain=domain,name='Unmanaged organization')
+        person=fixture_bound(Person,tenant=tenant,sharing_domain=domain,full_name='Unmanaged person')
+        private=InternalTag.objects.create(tenant=self.tenants[0],name='MANAGED PRIVATE')
+        self.activate()
+        for table,field,obj in (('crm_organization_internal_tags','organization_id',org),('crm_person_internal_tags','person_id',person)):
+            with self.subTest(table=table),self.assertRaises(DatabaseError),transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute(f'INSERT INTO {table} ({field},internaltag_id) VALUES (%s,%s)',[obj.pk,private.pk])
+            self.assertFalse(obj.internal_tags.filter(pk=private.pk).exists())
+
+
+    @override_settings(SHARING_ACCESS_ENABLED=True,SHARED_EDITORIAL_TAGS_ENABLED=True,STRICT_TENANT_ACCESS_ENABLED=True)
+    def test_read_back_never_confirms_another_tab_operation_from_same_baseline(self):
+        self.activate();a=self.payload(names=['TAB A']);b=a|{'operation_id':str(uuid.uuid4()),'internal_names':['TAB B']}
+        self.assertEqual(self.client.put(self.path,a,format='json').status_code,200)
+        for payload,committed in ((a,True),(b,False)):
+            read=self.client.post(self.path+'read-back/',{'before_revision':payload['revision'],'operation_id':payload['operation_id']},format='json')
+            self.assertEqual(read.status_code,200,read.data);self.assertEqual(read.data['committed'],committed)
+            self.assertEqual(read.data['current'],committed)
+        self.assertEqual(self.client.put(self.path,b,format='json').status_code,409)
+        self.assertFalse(InternalTag.objects.filter(name='TAB B').exists())
+
+    @override_settings(SHARING_ACCESS_ENABLED=True,SHARED_EDITORIAL_TAGS_ENABLED=True,STRICT_TENANT_ACCESS_ENABLED=True)
+    def test_non_object_json_and_invalid_operation_id_are_controlled(self):
+        self.activate()
+        for method,path in ((self.client.post,self.catalog),(self.client.put,self.path),(self.client.post,self.path+'read-back/')):
+            self.assertEqual(method(path,[{}],format='json').status_code,400)
+        payload=self.payload(names=['SHOULD NOT EXIST'])|{'operation_id':'invalid'}
+        self.assertEqual(self.client.put(self.path,payload,format='json').status_code,400)
+        self.assertEqual(EditorialTagAudit.objects.count(),0)
+        self.assertFalse(InternalTag.objects.filter(name='SHOULD NOT EXIST').exists())
