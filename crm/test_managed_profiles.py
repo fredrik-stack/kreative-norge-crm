@@ -146,9 +146,15 @@ class ManagedProfileTests(TransactionTestCase):
                 with self.assertRaises(PermissionDenied):fn()
 
     def test_unbound_legacy_scope_is_closed(self):
+        from crm.models import Person,Tenant
         unbound=Organization.objects.create(tenant=self.tenants[0],name='Synthetic unbound')
+        person=Person.objects.create(tenant=self.tenants[0],full_name='Synthetic unbound')
+        unmanaged=Tenant.objects.create(name='Unmanaged synthetic',slug='unmanaged-synthetic')
         self.mark()
-        with self.assertRaises(DatabaseError),transaction.atomic():Organization.objects.filter(pk=unbound.pk).update(note='Bypass')
+        for model,obj in ((Organization,unbound),(Person,person)):
+            with self.assertRaises(DatabaseError),transaction.atomic():model.objects.filter(pk=obj.pk).update(note='Bypass')
+            with self.assertRaises(DatabaseError),transaction.atomic():model.objects.filter(pk=obj.pk).update(tenant_id=unmanaged.pk,note='Escape')
+            obj.refresh_from_db();self.assertEqual(obj.tenant_id,self.tenants[0].pk)
 
     def test_related_guard_checks_both_cross_domain_endpoints(self):
         from crm.models import SharingDomain,Tenant,OrganizationPerson,PersonContact
@@ -180,3 +186,12 @@ class ManagedProfileTests(TransactionTestCase):
         self.assertNotIn('PRIVATE OVERLAY TOKEN',str(response.data))
         self.assertNotIn('note',response.data);self.assertNotIn('internal_tags',response.data)
         self.assertEqual(APIClient().get('/api/public/actors/',{'q':'PRIVATE OVERLAY TOKEN'},secure=True).data,[])
+
+    def test_unpublish_with_shared_tags_still_requires_published_edit_capability(self):
+        from crm.services import sharing_access as access
+        self.save(values={'is_published':True},confirmed=True)
+        before=self.read();count=ManagedProfileCommit.objects.count()
+        with patch.object(access,'CAPABILITY_ROLES',access.CAPABILITY_ROLES|{access.Capability.EDIT_PUBLISHED_CORE:frozenset()}):
+            with self.assertRaisesMessage(tags.SharedTagError,'CAPABILITY_DENIED'):
+                self.save(values={'is_published':False},tags_patch={'shared_ids':[],'internal_names':[]},confirmed=True)
+        self.assertEqual(self.read(),before);self.assertEqual(ManagedProfileCommit.objects.count(),count)

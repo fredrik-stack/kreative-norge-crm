@@ -85,6 +85,7 @@ def write_profile(*, expected_revision, operation_id, values, note_patch=None, t
         entity,decision=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
         if ManagedProfileCommit.objects.filter(operation_id=operation_id).exists():raise ManagedProfileError('OPERATION_ALREADY_COMMITTED')
         state=_snapshot(entity,ctx);before=_token(state)
+        published_before=bool(getattr(entity,'is_published',False))
         if not isinstance(expected_revision,str) or before!=expected_revision:raise ManagedProfileError('STALE_REVISION')
         changed=False
         patch={k:v for k,v in values.items() if state['core'][k]!=v}
@@ -98,12 +99,12 @@ def write_profile(*, expected_revision, operation_id, values, note_patch=None, t
         if note_patch is not None:changed=_write_note(ctx,decision,note_patch,operation_id) or changed
         if tag_patch is not None:
             if not isinstance(tag_patch,dict) or set(tag_patch)!={'shared_ids','internal_names'}:raise ManagedProfileError('INVALID_TAG_PATCH')
-            if getattr(entity,'is_published',False) and set(tag_patch.get('shared_ids',[]))!=set(state['tags']['shared']) and confirmed_public is not True:
+            if (published_before or getattr(entity,'is_published',False)) and set(tag_patch.get('shared_ids',[]))!=set(state['tags']['shared']) and confirmed_public is not True:
                 raise core.CanonicalWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
             # The same domain/entity locks and table fence are already held.
             tag_before=tags._hash(tags.snapshot(entity,ctx))
             try:
-                tags._write_profile_tags_locked(expected_revision=tag_before,operation_id=str(operation_id),**tag_patch,**ctx)
+                tags._write_profile_tags_locked(expected_revision=tag_before,operation_id=str(operation_id),published_before=published_before,**tag_patch,**ctx)
                 changed=True
             except tags.SharedTagError as error:
                 if str(error)!='NO_CHANGES':raise

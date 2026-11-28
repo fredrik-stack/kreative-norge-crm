@@ -237,7 +237,7 @@ def write_profile_tags(*, expected_revision, shared_ids, internal_names, operati
             internal_names=internal_names, operation_id=operation_id, **ctx)
 
 
-def _write_profile_tags_locked(*, expected_revision, shared_ids, internal_names, operation_id, **ctx):
+def _write_profile_tags_locked(*, expected_revision, shared_ids, internal_names, operation_id, published_before=False, **ctx):
     """Shared atomic implementation for tag-only and complete managed profile save."""
     if (not isinstance(shared_ids, list) or any(type(i) is not int or i<=0 for i in shared_ids)
             or len(set(shared_ids))!=len(shared_ids)):
@@ -254,7 +254,7 @@ def _write_profile_tags_locked(*, expected_revision, shared_ids, internal_names,
     shared_changed=set(shared_ids)!=set(current['shared'])
     private_changed=set(internal_names)!={row[1] for row in current['private']}
     if not shared_changed and not private_changed:raise SharedTagError('NO_CHANGES')
-    capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE
+    capability=access.Capability.EDIT_PUBLISHED_CORE if (published_before or getattr(entity,'is_published',False)) else access.Capability.EDIT_SHARED_CORE
     for required,changed in ((capability,shared_changed),(access.Capability.WRITE_PRIVATE_OVERLAY,private_changed)):
         if changed:
             fresh=access.assess_access(**ctx,capability=required)
@@ -271,7 +271,7 @@ def _write_profile_tags_locked(*, expected_revision, shared_ids, internal_names,
         through.objects.filter(**{field:entity.pk,'internaltag__tenant_id':ctx['tenant_id']}).exclude(internaltag_id__in=[tag.pk for tag in tags]).delete()
         for tag in tags:through.objects.get_or_create(**{field:entity.pk,'internaltag_id':tag.pk})
     after=_hash(snapshot(entity,ctx))
-    action=('set_published_profile_tags' if getattr(entity,'is_published',False) else 'set_profile_tags') if shared_changed else 'set_internal_tags'
+    action=('set_published_profile_tags' if (published_before or getattr(entity,'is_published',False)) else 'set_profile_tags') if shared_changed else 'set_internal_tags'
     audit_id=reserve_audit_id();state=snapshot(entity,ctx);state['audit_revision']=audit_id;after=_hash(state)
     audit(ctx,decision,action,ctx['entity_type'],entity.pk,before,after,audit_id,operation_id)
     return after

@@ -88,6 +88,8 @@ core, egen notattekst, typed taggvalg og én atomisk Lagre profil. Egen oversikt
 søker/filtrerer felles og egne interne tags/notater. Manglende tilstand/403/404
 åpner ingen legacyfallback. NULL/absent vises blankt, men urørt felt sendes ikke;
 tømming sender eksakt tom tekst, og Fjern privat notat lager eksplisitt tombstone.
+D1 viser foreløpig bare den autoritative PUBLIC-image projection; upublisert
+privat bilde og egen image-home-preview krever D2s bridge, som fortsatt er stengt.
 Andre legacyfelt er bevart og holdes utenfor dette skjemaet. Den aktive eierens
 legacyreise og bilde-/Bravearbeidsflyt beholdes med gater av.
 
@@ -119,8 +121,8 @@ Image-ledger/nyere deny-state og alle historiske bildeidentiteter bevares separa
 
 Lokal PG16 fullregresjon861 OK (ett opt-in-browser-skip); siste direkte
 legacy-/provider-/scope-/HTTP-/concurrency-/COMMIT-regresjon89 OK og siste
-14 D1-tester OK. Frontend90,
-TypeScript/build og7 nye faktiske Chromium desktop-/mobilregresjoner samt7
+15 D1-tester og samlet reviewregresjon71 OK. Frontend90,
+TypeScript/build og10 nye faktiske Chromium desktop-/mobilregresjoner samt7
 eksisterende typed-tag-regresjoner er verifisert. Full siste-head-CI og separat
 review kreves før merge; staging/evidens følger egne ferske driftsporter.
 

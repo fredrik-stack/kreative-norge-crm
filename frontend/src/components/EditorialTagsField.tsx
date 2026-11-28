@@ -4,7 +4,7 @@ import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
 import { parseInternalTags } from "../editor-utils";
 import { Field } from "./Field";
 
-export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity;entityId:number|null;register:(entity:EditorialEntity,form:EditorialTagForm|null)=>void;children:ReactNode}) {
+export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity;entityId:number|null;register:(entity:EditorialEntity,form:EditorialTagForm|null)=>void;children:ReactNode;disabled?:boolean}) {
   const {tenantId,entity,entityId,register}=props;
   const [context,setContext]=useState<EditorialTagContext|null>(null);
   const [loaded,setLoaded]=useState<ProfileEditorialTags|null>(null);
@@ -80,7 +80,7 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       setLoaded(fresh);setSelected(fresh.shared.map(t=>t.id));setInternal(fresh.internal.map(t=>t.name).join(", "));
       setBaseline({shared_ids:fresh.shared.map(t=>t.id),internal_names:fresh.internal.map(t=>t.name),revision:fresh.revision});
       setUncertain(false);setError(null);
-    } catch {setUncertain(true);setError("Endringen er lagret. Les gjeldende taggstatus før neste endring.");}
+    } catch {setUncertain(true);setError("Endringen er lagret. Les gjeldende taggstatus før neste endring.");throw new Error("COMMITTED_TAG_REFRESH_REQUIRED");}
   },[tenantId,entity,entityId]);
   const summary=[...catalog.filter(t=>selected.includes(t.id)).map(t=>t.name),...names.map(n=>`${n} (intern)`)].join(", ")||"Ingen tags valgt";
   const handle=useMemo<EditorialTagForm|null>(()=>context?.mode==="legacy"?null:{mode:context?.mode==="shared"&&loaded?"shared":"blocked",dirty,saving,summary,sharedNames:catalog.filter(t=>selected.includes(t.id)).map(t=>t.name).join(", "),internalNames:names.join(", "),error,save,discard,sharedDirty:Boolean(baseline&&JSON.stringify([...selected].sort((a,b)=>a-b))!==JSON.stringify([...baseline.shared_ids].sort((a,b)=>a-b))),profilePatch:{shared_ids:[...selected],internal_names:[...names]},afterCommit},[context?.mode,loaded,dirty,saving,summary,catalog,selected,names,error,save,discard,afterCommit]);
@@ -97,7 +97,7 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
   }
   if(context?.mode==="legacy")return <>{props.children}</>;
   if(!loaded||context?.mode!=="shared")return <p role={error||context?.mode==="unavailable"?"alert":"status"}>{error??(context?.mode==="unavailable"?"Taggredigering er midlertidig utilgjengelig.":"Henter tags…")}</p>;
-  const disabled=saving||uncertain;
+  const disabled=saving||uncertain||Boolean(props.disabled);
   const filtered=(kind==="shared_editorial"?catalog:loaded.internal_catalog).filter(t=>t.name.toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")));
   return <div className="editorial-tags-field" aria-label="Felles og interne tags">
     <div className="internal-tag-chips" role="group" aria-label="Valgte tags">

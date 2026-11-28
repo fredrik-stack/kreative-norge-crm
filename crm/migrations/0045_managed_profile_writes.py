@@ -124,7 +124,9 @@ BEGIN
   IF TG_OP<>'INSERT' THEN SELECT t.sharing_domain_id INTO old_tag_domain FROM crm_tag x JOIN crm_tenant t ON t.id=x.tenant_id WHERE x.id=OLD.tag_id; END IF;
  END IF;
  PERFORM 1 FROM crm_sharingdomain WHERE id IN (d,prior,tag_domain,old_tag_domain) ORDER BY id FOR SHARE;
- IF TG_TABLE_NAME IN ('crm_organization','crm_person') AND TG_OP='UPDATE' THEN RETURN NEW; END IF;
+ IF TG_TABLE_NAME IN ('crm_organization','crm_person') AND TG_OP='UPDATE' THEN
+  IF NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id AND NEW.sharing_domain_id IS NOT DISTINCT FROM OLD.sharing_domain_id THEN RETURN NEW; END IF;
+ END IF;
  IF crm_domain_managed(d) OR crm_domain_managed(prior) OR crm_domain_managed(tag_domain) OR crm_domain_managed(old_tag_domain) THEN
   RAISE EXCEPTION 'Managed domain requires authorized writer' USING ERRCODE='23514';
  END IF;

@@ -32,7 +32,7 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
   const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty));
   const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);tagForm?.discard();},[loaded,tagForm]);
   const save=useCallback(async()=>{
-    if(writing.current||uncertain||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
+    if(writing.current||uncertain||tagForm?.saving||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
     if(!dirty)return true;
     if(publicEffect&&!confirmed){setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
     writing.current=true;setSaving(true);setError(null);setStatus(null);
@@ -56,14 +56,14 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
       setError(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse.");return false;
     } finally {writing.current=false;setSaving(false);}
   },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload]);
-  const handle=useMemo(()=>({dirty,saving,save,discard}),[dirty,saving,save,discard]);
+  const handle=useMemo(()=>({dirty,saving:saving||Boolean(tagForm?.saving),save,discard}),[dirty,saving,tagForm?.saving,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
   const visible=rows.filter(row=>{
     if(query&&!JSON.stringify([row.name,row.full_name,row.description,row.email,row.note,row.tags.map(t=>t.name),row.internal_tags.map(t=>t.name)]).toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")))return false;
     if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
   });
-  const disabled=saving||uncertain;
+  const disabled=saving||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
     {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
@@ -76,7 +76,7 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
       <h1>{entity==="organization"?"Rediger aktør":"Rediger person"}</h1>
       <Field label="Navn"><input value={String(values[entity==="organization"?"name":"full_name"]??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,[entity==="organization"?"name":"full_name"]:e.target.value}))}/></Field>
       {entity==="organization"?<><Field label="Beskrivelse"><textarea value={String(values.description??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></Field><Field label="Offisiell aktøre-post"><input type="email" value={String(values.email??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,email:e.target.value}))}/></Field><label><input type="checkbox" checked={values.is_published===true} disabled={disabled||!loaded.can_publish} onChange={e=>setValues(v=>({...v,is_published:e.target.checked}))}/>Vis aktøren offentlig</label></>:null}
-      <h2>Felles og interne tags</h2><EditorialTagsField tenantId={tenantId} entity={entity} entityId={selected} register={registerTags}>{null}</EditorialTagsField>
+      <h2>Felles og interne tags</h2><EditorialTagsField tenantId={tenantId} entity={entity} entityId={selected} register={registerTags} disabled={disabled}>{null}</EditorialTagsField>
       <Field label="Privat notat"><textarea value={note} disabled={disabled||!loaded.can_write_private||deletingNote} onChange={e=>setNote(e.target.value)} /></Field>
       <small>Notatet tilhører ditt aktive Musikkontor og vises aldri offentlig.</small>
       <button type="button" className="ghost-button" disabled={disabled||!loaded.can_write_private||loaded.note.state==="absent"||loaded.note.state==="deleted"} onClick={()=>setDeletingNote(true)}>Fjern privat notat</button>
