@@ -1,5 +1,28 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Fase 6A leveranse A – taggmapping utført og verifisert 2026-11-28
+
+Samlet eiermandat autoriserer A–D i separate leveranser. **A er nå teknisk
+stagingverifisert:** eksisterende `map_legacy_editorial_tags` er kjørt én gang med
+fersk READY-plan, batch `phase6a-tags-20261128-a-01` og uavhengig read-back fra
+ny prosess/databaseforbindelse: COMMITTED_VERIFIED, source_matches/targets_match.
+62 kilder→58 begreper, fire eksakte sammenslåinger, 77 aktør-/26 personkoblinger;
+62 proveniensrader, én batch og null EditorialTagAudit. Ingen nye/endrede kilder.
+
+Alle gamle 56 tabellers rader, profiler/stamps/tidsstempler, legacykoblinger,
+InternalTag, øvrig schema/migrasjonshistorikk, media/static og hele ledgerbytes
+består. Kun tilsiktede inserts i seks måltabeller. Safety READY75→75, seks gater
+av og 0 medlemskap/avtaler/canonical audit/notatoverlays består. PUBLIC/bilder/
+Brave-eiergrense er uendret, ingen providerkall eller reelle profiltestwrites.
+
+API er uendret på `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, frontend PR #121,
+samme API-/web-/DB-containere og schema0042/tom restplan. Pre/post-backup,
+fullverify/isolert PostgreSQL16-restore og HTTPS er grønne; API/timere normale.
+[Operatørbevis og grenser](operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
+B–D i det samlede mandatet gjenstår; ingen shared-/writer-/PUBLIC-aktivering
+eller reell notat-/image-home-flytting inngikk i A. Legacy er fortsatt autoritativt.
+
+
 ## Shared editorial tags – teknisk stagingverifisert, inaktiv 2026-11-28
 
 PR #125 / API `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6` og kun 0042 er

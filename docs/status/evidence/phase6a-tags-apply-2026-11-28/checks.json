@@ -1,0 +1,148 @@
+{
+  "all_existing_56_table_rows_exact": true,
+  "checkpoints": {
+    "post": {
+      "archive": "kreative-norge-staging-20261128T211229Z",
+      "archive_id": "2982e06f0c358dd4a62216362096fcee9f4dc093f22f4c8f9f61d11dfda52e4a",
+      "dump_sha256": "bbbf9964726696afa01ae397eb9d14ce39553af6b113b387b8167e784cd9386c",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "pre": {
+      "archive": "kreative-norge-staging-20261128T211112Z",
+      "archive_id": "8e4ae556cace7554256f0d21a24530061ec841c2dc800915ab0f07a7d5a7d848",
+      "dump_sha256": "f576cc5ec34904f37cdae084027d4fbb5c10607825b4f609471a8ac658a15ccb",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    }
+  },
+  "core_counts": {
+    "crm_canonicalwriteaudit": 0,
+    "crm_organization": 128,
+    "crm_organizationnoteoverlay": 0,
+    "crm_person": 157,
+    "crm_personnoteoverlay": 0,
+    "crm_tenantmembership": 0,
+    "crm_tenantnotecopybatch": 0
+  },
+  "date": "2026-11-28",
+  "helpers_sha256": {
+    "apply_tags.py": "17e12f7eb2f3baf8a7d54a00a6b9bef8265775a8f354892a51384d38141513e1",
+    "command.py": "e6aa15041ff76b23c379a01a3952249141d613d95550abf9e67dc4512f1aaa53",
+    "common.py": "83490aee888407945afe267b21ee546c9149f2bef22b821e5bc54c0c945f1346",
+    "db-read.py": "77b6f36cf17bcb5e93d2bc7f2053574f78caaf1b77b9e0cde1a414f50ad605e8",
+    "https.py": "25d66452b1ddaeac834bea87040d996c7a114b351c434ea2539174c2f09ad285",
+    "image-readback.py": "bcab21a6f18ae10b368d81d64f58ed02a3f40957fad71e1a8dde86da7893b787",
+    "public-read.py": "c3682709cdf36428b94fbcf07cc470c9b3ad28f5317e9505e5548dd08f7ac386"
+  },
+  "https": {
+    "alias_html_cases": 2,
+    "bundle_files_unchanged": 2,
+    "image_variants_unchanged": 6,
+    "published": 122
+  },
+  "image_readback": {
+    "anonymous_and_no_role_private_tag_denied": true,
+    "asset_matches": 28,
+    "brave_count": 200,
+    "database_writes": 0,
+    "editor_tenant_lists": 7,
+    "exact_scope_allowed_wrong_tenant_denied": true,
+    "existing_unpublished_private_preview_checked": 1,
+    "fallback_matches": 94,
+    "five_gates_off": true,
+    "internal_tag_get_scope_and_no_store_verified": true,
+    "internal_tag_rows_read": 8,
+    "maximum_batch_size": 24,
+    "no_v2_approval_or_completion_created": true,
+    "nonowner_denied": true,
+    "owner_suggestions_available": true,
+    "private_list_batch_calls": 6,
+    "private_list_single_authorize_or_legacy_calls": 0,
+    "private_organization_links_read": 104,
+    "private_person_links_read": 131,
+    "private_variant_checks": 90,
+    "provider_calls": 0,
+    "published_previews_equal_public": 122,
+    "real_detail_preview_matches": true,
+    "status": "READ_ONLY_IMAGE_PASS"
+  },
+  "limits": {
+    "no_activation": true,
+    "no_db_or_history_reverse": true,
+    "no_provider_calls_or_profile_testwrites": true,
+    "no_raw_values_or_profile_hashes_or_plan_digest_published": true,
+    "restore_checks": "established schema/contact/image checks plus exact expected shared target counts, constraints/triggers and private tag counts; not full restored row fingerprints"
+  },
+  "persistent_gates": {
+    "ACCESS_MANAGEMENT_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    },
+    "CANONICAL_WRITER_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    },
+    "SHARED_EDITORIAL_TAGS_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    },
+    "SHARING_ACCESS_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    },
+    "STRICT_TENANT_ACCESS_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    },
+    "TENANT_NOTE_OVERLAYS_ENABLED": {
+      "file_setting": "unset_default_false",
+      "persistent_false": true
+    }
+  },
+  "private_tag_counts": {
+    "crm_internaltag": 8,
+    "crm_organization_internal_tags": 104,
+    "crm_person_internal_tags": 131
+  },
+  "schema_and_migration_history_exact": true,
+  "status": {
+    "all_legacy_private_data_preserved": true,
+    "api_commit": "4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6",
+    "api_web_db_containers_preserved": true,
+    "apply_calls": 1,
+    "batch_id": "phase6a-tags-20261128-a-01",
+    "commit": "COMMITTED_VERIFIED",
+    "independent_connection_readback": true,
+    "pre_post_backup_fullverify_isolated_restore": true,
+    "safety_cursor_before_after": 75,
+    "schema_and_migration_history_unchanged": true,
+    "six_gates_off": true,
+    "source_matches": true,
+    "status": "A_VERIFIED",
+    "summary": {
+      "actor_links": 77,
+      "approved_sources": 62,
+      "changed_or_missing_sources": 0,
+      "excluded_new_sources": 0,
+      "person_links": 26,
+      "target_concepts": 58
+    },
+    "targets_match": true,
+    "timers_restored": true,
+    "unknown_reply_resolved": false
+  },
+  "table_count": 62,
+  "target_counts": {
+    "crm_editorialtagaudit": 0,
+    "crm_editorialtagmappingbatch": 1,
+    "crm_legacyeditorialtagmapping": 62,
+    "crm_sharededitorialtag": 58,
+    "crm_sharedorganizationtag": 77,
+    "crm_sharedpersontag": 26
+  }
+}

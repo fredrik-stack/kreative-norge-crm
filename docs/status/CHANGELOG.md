@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 – 6A leveranse A, godkjent taggmapping utført
+
+- Eksisterende CLI apply én gang; uavhengig COMMITTED_VERIFIED/read-back:
+  62→58,77/26 koblinger,62 proveniensrader,én batch. Ingen legacy/private endringer.
+- Pre/post-backup/fullverify/isolert restore, HTTPS/image/safety75→75 og normale
+  timere er grønne; seks gater av. Samlet mandat fortsetter B–D. [Evidens](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
+
+
 ## 2026-11-28 – Shared tags/0042 teknisk stagingverifisert
 
 - API PR #125, kun0042 via MigrationExecutor; seks tomme tabeller og seks gater av.
