@@ -559,6 +559,79 @@ class InternalTag(models.Model):
         return self.name
 
 
+class SharedEditorialTag(SharingRecord):
+    """Explicit domain vocabulary. Never populated from InternalTag."""
+    sharing_domain = models.ForeignKey('SharingDomain', on_delete=models.PROTECT)
+    name = models.CharField(max_length=64)
+    slug = models.SlugField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(SharingRecord.Meta):
+        abstract = False
+        constraints = [
+            models.UniqueConstraint(fields=['sharing_domain', 'name'], name='shared_tag_domain_name'),
+            models.UniqueConstraint(fields=['sharing_domain', 'slug'], name='shared_tag_domain_slug'),
+            models.CheckConstraint(condition=~models.Q(name=''), name='shared_tag_name_present'),
+            models.CheckConstraint(condition=~models.Q(slug=''), name='shared_tag_slug_present'),
+        ]
+
+
+class SharedOrganizationTag(models.Model):
+    organization = models.ForeignKey('Organization', on_delete=models.PROTECT)
+    tag = models.ForeignKey(SharedEditorialTag, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['organization', 'tag'], name='shared_org_tag_unique')]
+
+
+class SharedPersonTag(models.Model):
+    person = models.ForeignKey('Person', on_delete=models.PROTECT)
+    tag = models.ForeignKey(SharedEditorialTag, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['person', 'tag'], name='shared_person_tag_unique')]
+
+
+class EditorialTagMappingBatch(SharingRecord):
+    """Atomic commit evidence. No PREPARED row or automatic retry grant."""
+    environment = models.CharField(max_length=64)
+    database_identity = models.CharField(max_length=255)
+    batch_id = models.CharField(max_length=64)
+    request_digest = models.CharField(max_length=64)
+    plan_digest = models.CharField(max_length=64)
+    operator_id = models.PositiveBigIntegerField()
+    code_baseline = models.CharField(max_length=40)
+    receipt = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(SharingRecord.Meta):
+        abstract = False
+        constraints = [models.UniqueConstraint(fields=['environment', 'database_identity', 'batch_id'], name='editorial_batch_identity')]
+
+
+class LegacyEditorialTagMapping(SharingRecord):
+    source = models.OneToOneField(Tag, on_delete=models.PROTECT)
+    target = models.ForeignKey(SharedEditorialTag, on_delete=models.PROTECT)
+    batch = models.ForeignKey(EditorialTagMappingBatch, on_delete=models.PROTECT)
+    source_tenant_id = models.PositiveBigIntegerField()
+    source_name = models.CharField(max_length=64)
+    source_slug = models.CharField(max_length=80)
+
+
+class EditorialTagAudit(SharingRecord):
+    actor_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField(null=True)
+    agreement_id = models.PositiveBigIntegerField()
+    entity_type = models.CharField(max_length=16)
+    entity_id = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=32)
+    before_token = models.CharField(max_length=64, blank=True)
+    after_token = models.CharField(max_length=64, blank=True)
+    occurred_at = models.DateTimeField()
+
+
 class Category(models.Model):
     name = models.CharField(max_length=80, unique=True)
     slug = models.SlugField(max_length=96, unique=True)

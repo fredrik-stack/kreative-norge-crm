@@ -1,5 +1,20 @@
 # Feature: Public
 
+## Godkjent taggpolicy, fortsatt legacy-projeksjon – 2026-11-28
+
+Eier har godkjent 62 historiske vanlige tags som 58 Shared editorial-begreper.
+Dette avklarer klassifiseringen av disse kildene, med fire eksplisitte grupper;
+Sami/Sápmi og alle private InternalTag holdes separate. Nye/endrede kilder
+klassifiseres ikke gjennom det daterte vedtaket. [Operatør- og tilgangskontrakt](../operations/SHARED_EDITORIAL_TAGS.md).
+
+Dagens PUBLIC-kompatibilitet endres ikke. Framtidig `public_shared_tags` bruker
+bare shared relasjoner i publisert aktørs domain, feiler lukket ved legacydrift
+og har ingen private/unmapped/legacy-fallback. Den er ikke koblet til dagens
+PUBLIC og publiserer ikke personens egne tags. PUBLIC-target-cutover og samlet
+reader-/writerovergang krever fortsatt separat implementering/godkjenning.
+Tidligere omtale av uavklart mapping nedenfor gjelder historisk status: bare de
+62 navngitte kildene er nå godkjent; øvrige kilder og faktisk apply er uavklart.
+
 ## Canonical PUBLIC-identitet – teknisk stagingverifisert 2026-11-15
 
 **Faktisk runtime:** PR #123 / API `c602e229e6e637aa50c412f598b9e2f7c6d8f3d9`,

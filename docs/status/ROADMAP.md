@@ -1,5 +1,29 @@
 # Roadmap
 
+## Fase 6A – godkjent shared tagggrunnmur, kodeleveranse 2026-11-28
+
+Eier har godkjent alle 62 historiske Tag-kilder som Shared editorial og fire
+sammenslåinger til 58 begreper; Sami/Sápmi er separate. Private InternalTag er
+uendret. Additiv 0042 gir tom domain-vokabulartabell, aktør-/personrelasjoner,
+kildeproveniens, atomisk batchbevis og audit. Ingen migreringsseed/data-apply.
+
+Inaktive servicekontrakter bruker eksplisitt capability/domain/aksept/assignment,
+expected token og audit uten rollefallback. SHARED_EDITORIAL_TAGS_ENABLED er
+fortsatt av. Eksisterende Editor/PUBLIC/bilder/Brave/import består. Ingen ny
+shared-UI/API-rute, stagingdeploy, schema-apply, reell kopiering eller aktivering.
+Plan/apply/read-back er operatørstyrt; kildeendringer gjør kopien til historisk
+tilstand, ikke en skjult synkronisering. [Kontrakt](../operations/SHARED_EDITORIAL_TAGS.md).
+
+Fersk avgrenset stagingkontroll 28.11 fant samme 62 kildeidentiteter, ingen nye
+eller endrede ID-/tenant-/navn-/slug-kombinasjoner og fortsatt 77 aktør-/26
+personkoblinger. Dette beviser ikke historisk likhet av selve koblingssettene.
+En source-pinnet READ ONLY-plan 28.11 kl. 17:38 UTC fanget dagens eksakte
+koblinger privat: READY_PENDING_SCHEMA, 0 writes og ingen blocker-koder.
+Den er før-schema-evidens, aldri senere applyplan. Lokal PostgreSQL 16: 818
+backendtester grønne, siste målrettede kjøring 17/17; frontend 90/90 samt
+TypeScript/build. Review/PR/CI følger leveransens GitHub-status. Staging-apply
+og alle aktiveringer krever senere separat mandat. Fase 6A er ikke lukket.
+
 ## Fase 6A trinn 10 – canonical PUBLIC-identitet, teknisk stagingverifisert 2026-11-15
 
 [PR #123](https://github.com/fredrik-stack/kreative-norge-crm/pull/123) er deployet

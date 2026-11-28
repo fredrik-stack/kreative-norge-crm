@@ -87,6 +87,7 @@ CANONICAL_WRITER_ENABLED = _read_fail_closed_bool("CANONICAL_WRITER_ENABLED", de
 ACCESS_MANAGEMENT_ENABLED = _read_fail_closed_bool("ACCESS_MANAGEMENT_ENABLED", default=False)
 
 SHARING_ACCESS_ENABLED = _read_fail_closed_bool("SHARING_ACCESS_ENABLED", default=False)
+SHARED_EDITORIAL_TAGS_ENABLED = _read_fail_closed_bool("SHARED_EDITORIAL_TAGS_ENABLED", default=False)
 
 # This restricts legacy access, unlike additive feature flags. A malformed value
 # must stop startup rather than silently restore permissive legacy authority.

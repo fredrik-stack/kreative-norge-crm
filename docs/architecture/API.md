@@ -1,5 +1,17 @@
 # API
 
+## Inaktive shared taggkontrakter – 2026-11-28
+
+0042 oppretter seks tomme, additive tabeller med domain-/FK-/unikhetsvern og
+immutable vokabular/proveniens/audit/batchhistorikk. Ingen gamle modellfelt
+eller serializers/API/Admin-ruter endres. Ett default-av-flagg beskytter nye
+server-side read/write-kontrakter; capabilities krever eksplisitt medlemskap,
+gjeldende agreement og eksakt scope, uten global rollefallback. Private tags
+leses/skrives bare i eget tenant-scope. Legacy Editor/PUBLIC/import er fortsatt
+autoritative, og senere drift må avklares før shared aktivering.
+[Modeller, felt-/audit-/token-/operatørkontrakt og stoppgrenser](../operations/SHARED_EDITORIAL_TAGS.md).
+Ingen staging-schema/apply eller aktivering inngår i kodeleveransen.
+
 ## Canonical PUBLIC-identitet, additiv kontrakt – 2026-11-15
 
 `PublicActorSerializer.canonical_id` er read-only integer fra Organization.pk.
