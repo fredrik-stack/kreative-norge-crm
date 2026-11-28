@@ -1,3 +1,4 @@
+import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
 import { useReadDialog } from "../hooks/useReadDialog";
@@ -370,7 +371,7 @@ function PeopleEditorPanel(props: {
             </Field>
 
             </ProfileSection>
-            <ProfileSection title="Kategorisering og tags" summary={classificationSummary(editor.categories, editor.personDraft.category_ids, editor.subcategories, editor.personDraft.subcategory_ids, editor.personTagInput, editor.personInternalTagInput)}>
+            <ProfileSection title="Kategorisering og tags" summary={classificationSummary(editor.categories, editor.personDraft.category_ids, editor.subcategories, editor.personDraft.subcategory_ids, (editor.editorialTagForms.person ? editor.editorialTagForms.person!.sharedNames : editor.personTagInput), (editor.editorialTagForms.person ? editor.editorialTagForms.person!.internalNames : editor.personInternalTagInput))} errors={[editor.editorialTagForms.person?.error ?? undefined]}>
             <CategorySelectFields
               title="Kategori og underkategori"
               description="Velg hovedkategori, deretter underkategori."
@@ -387,6 +388,7 @@ function PeopleEditorPanel(props: {
               }
             />
 
+            <EditorialTagsField key={`${editor.tenantId}:${editor.selectedPersonId}`} tenantId={editor.tenantId!} entity="person" entityId={typeof editor.selectedPersonId==="number"?editor.selectedPersonId:null} register={editor.registerEditorialTagForm}>
             <Field label="Tags">
               <input
                 value={editor.personTagInput}
@@ -404,6 +406,7 @@ function PeopleEditorPanel(props: {
             </Field>
 
             <InternalTagsField tenantId={editor.tenantId!} value={editor.personInternalTagInput} onChange={editor.setPersonInternalTagInput} disabled={editor.personSaveState === "saving"} error={editor.personFieldErrors.internal_tag_names} />
+            </EditorialTagsField>
             </ProfileSection>
             <ProfileSection title="Lenker og sosiale medier" summary={editor.personDraft.website_url || "Nettside og sosiale profiler"} errors={Object.entries(editor.personFieldErrors).filter(([key]) => key.endsWith("_url")).map(([,value]) => value)}>
             <div className="link-section">

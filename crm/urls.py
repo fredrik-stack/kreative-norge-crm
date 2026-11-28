@@ -1,3 +1,4 @@
+from .sharing_tag_views import EditorialTagContextView, ProfileEditorialTagsView, ProfileTagReadBackView
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .access_management_views import (ManagementContextView, MembershipManagementView,
@@ -36,6 +37,9 @@ tenant_router.register(r"import-jobs", ImportJobViewSet, basename="tenant-import
 tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export-jobs")
 
 urlpatterns = [
+    path("tenants/<int:tenant_id>/editorial-tags/<str:entity_type>/<int:entity_id>/read-back/", ProfileTagReadBackView.as_view()),
+    path("tenants/<int:tenant_id>/editorial-tags/", EditorialTagContextView.as_view()),
+    path("tenants/<int:tenant_id>/editorial-tags/<str:entity_type>/<int:entity_id>/", ProfileEditorialTagsView.as_view()),
     path("auth/access-management/", ManagementContextView.as_view()),
     path("auth/access-management/domains/<int:domain_id>/tenants/<int:tenant_id>/memberships/", MembershipManagementView.as_view()),
     path("auth/access-management/domains/<int:domain_id>/agreements/", AgreementPublicationView.as_view()),

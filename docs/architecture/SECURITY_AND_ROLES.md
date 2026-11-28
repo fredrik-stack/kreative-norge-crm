@@ -1,5 +1,16 @@
 # Security and Roles
 
+## Leveranse B – typeskilt taggreise, fortsatt inaktiv 2026-11-28
+
+Nye taggruter bruker kun eksplisitt medlemskap/aksept/capability/exakt assignment,
+uten global rollefallback. Private forslag er tenantbundne. Publiserte aktørers
+felles tags krever EDIT_PUBLISHED_CORE. Ny immutable domainmarkør hindrer gammel
+API/Admin/ORM/SQL i å omgå senere autoritet, selv ved flaggrollback; ingen reell
+markør eller rettighet opprettes. Ordinær legacy-Editor er bevart. C/D må levere
+resterende managed-lesere/skrivere før overgang.
+[Full garanti, nødvendige porter og begrensninger](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
+
+
 ## Taggkopi A – stagingutført, ingen aktivering 2026-11-28
 
 Godkjent 62→58-mapping er nå atomisk kopiert og uavhengig read-back-verifisert:

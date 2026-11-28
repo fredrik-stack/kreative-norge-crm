@@ -1,3 +1,4 @@
+import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
 import { useReadDialog } from "../hooks/useReadDialog";
@@ -511,7 +512,7 @@ function OrganizationEditorPanel(props: {
 
             </Field>
 
-            <ProfileSection title="Kategorisering og tags" summary={classificationSummary(editor.categories, editor.draft.category_ids, editor.subcategories, editor.draft.subcategory_ids, editor.organizationTagInput, editor.organizationInternalTagInput)}>
+            <ProfileSection title="Kategorisering og tags" summary={classificationSummary(editor.categories, editor.draft.category_ids, editor.subcategories, editor.draft.subcategory_ids, (editor.editorialTagForms.organization ? editor.editorialTagForms.organization!.sharedNames : editor.organizationTagInput), (editor.editorialTagForms.organization ? editor.editorialTagForms.organization!.internalNames : editor.organizationInternalTagInput))} errors={[editor.editorialTagForms.organization?.error ?? undefined]}>
             <CategorySelectFields
               title="Kategori og underkategori"
               description="Velg hovedkategori, deretter underkategori."
@@ -528,6 +529,7 @@ function OrganizationEditorPanel(props: {
               }
             />
 
+            <EditorialTagsField key={`${editor.tenantId}:${editor.selectedOrgId}`} tenantId={editor.tenantId!} entity="organization" entityId={typeof editor.selectedOrgId==="number"?editor.selectedOrgId:null} register={editor.registerEditorialTagForm}>
             <Field label="Tags">
               <input
                 value={editor.organizationTagInput}
@@ -545,6 +547,7 @@ function OrganizationEditorPanel(props: {
             </Field>
 
             <InternalTagsField tenantId={editor.tenantId!} value={editor.organizationInternalTagInput} onChange={editor.setOrganizationInternalTagInput} disabled={editor.saveState === "saving"} error={editor.organizationFieldErrors.internal_tag_names} />
+            </EditorialTagsField>
             </ProfileSection>
             <ProfileSection title="Internt notat" summary={editor.draft.note ? "Notat er lagt inn" : "Ingen notat"}>
             <Field label="Notat">

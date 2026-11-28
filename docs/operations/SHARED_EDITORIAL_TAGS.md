@@ -1,5 +1,56 @@
 # Shared editorial tags – inaktiv grunnmur
 
+## Leveranse B – inaktiv Editor-reise og autoritetsgrense 2026-11-28
+
+Implementasjonen har eksplisitte felles/interne taggtyper for aktør og person,
+med eksisterende grønn/gulgrønn farge, typeskilt søk, opprettelse, valg/fjerning og
+lagring gjennom profilens eksisterende lagrehandling. API utleder domain og eksakt
+assignment på serveren. Hver operasjon kontrollerer aktiv bruker, eksplisitt
+medlemskap, gjeldende aksept og handlingscapability på nytt innen låst transaksjon.
+Global gruppe/staff/superuser gir ingen taggcapability. Intern katalog og koblinger
+begrenses til eget Musikkontor, også ved assignment til en annens legacyprofil.
+
+`0043_sharing_domain_authority` er additiv: én tom `SharingDomainAuthority` og
+`EditorialTagAudit.transaction_id`. Ingen reelle markører, rettigheter, avtaler
+eller private data opprettes. En immutable domainmarkør er nødvendig for at en
+senere flagg-/koderollback ikke skal åpne gamle ORM/SQL/API/Admin-skrivere mot
+et domain som allerede har skiftet autoritet. Markøren er ingen brukerfullmakt.
+Ingen HTTP-, Admin-, startup- eller seedinngang oppretter den. En framtidig
+kontrollert overgang må først verifisere hele cutoverkontrakten; direkte ORM-
+opprettelse er ikke en godkjent operatørprosedyre. DB krever eksplisitt operatør,
+medlemskap og aksept, og en tuple-epoch sperrer gamle REPEATABLE READ-snapshots.
+Privilegert DDL/TRUNCATE er fortsatt kontrollert databaseadministrasjon, aldri en
+applikasjonsskriver eller tillatt metode for å omgå vern.
+
+Uten markør forblir dagens legacy-Editor/API/Admin/import/PUBLIC autoritative.
+Nye taggruter krever både markør og STRICT_TENANT_ACCESS_ENABLED,
+SHARING_ACCESS_ENABLED og SHARED_EDITORIAL_TAGS_ENABLED. Manglende port avviser;
+UI går ikke tilbake til gamle skrivere etter ukjent/avslått managed-status.
+Etter markør sperres gamle profil-/tagg-/M2M-skrivere i DB og gamle tenant-/Admin-
+ruter, også ved flaggrollback. Managed profil-core, bilder og PUBLIC er ennå
+lukket ved denne leveransegrensen; C/D skal levere de resterende autoriserte
+rutene før noen reell overgang. Ingen runtime-cutover er utført eller klarert.
+
+Taggtoken omfatter monotont audit-ID mot ABA og bare eget private scope.
+Publiserte aktørers felles taggendring krever separat EDIT_PUBLISHED_CORE.
+Endring/audit committer atomisk, og utsatt SQL-kontroll reautoriserer før commit,
+også dersom en ny avtale blir gjeldende mellom audit og commit. Rå interne navn
+lagres ikke i audit. Tapt svar undersøkes gjennom frisk, actor-/tenant-/assignment-
+bundet read-back av varig auditbevis; klienten gjetter ikke fra verdier og sender
+aldri en blind skrive-retry. Utkast inngår i eksisterende navigasjonsvern.
+
+Taggkopien fra A er historikk, ikke en synkronisering. Kildedrift avvises før
+cutover; gamle koblinger skal ikke replayes over senere redaksjonelle valg.
+Kildetags med proveniens kan ikke fysisk slettes; gammel DELETE gir kontrollert
+409. Egne koblinger kan fremdeles endres i dagens legacy-modus.
+
+Migrasjon skjer lokalt/test med syntetiske data. Staging krever separat dokumentert
+fersk før-/etterbaseline, kun0043 med MigrationExecutor, READ COMMITTED, 2s lock/
+30s statement-timeout og pre/post-backup/fullverify/isolert PG16-restore. Markør
+og audit skal være tomme og seks gater av. Ingen data-apply. Kode-rollback beholder
+additivt schema/historikk; revers av0043 avvises når markør finnes. Det er ikke en
+produksjonsrollbackplan å gjenåpne gamle skrivere eller slette historikk.
+
 ## Leveranse A – godkjent mapping utført 2026-11-28
 
 Samlet eiermandat for teknisk 6A-fullføring autoriserer nå reell taggkopiering.

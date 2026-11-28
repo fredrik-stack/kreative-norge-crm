@@ -1,5 +1,16 @@
 # UI-6-FELLES – felles utforming av eksisterende Editor-flater
 
+## Inaktiv typeskilt taggreise – 6A B
+
+Etter en senere godkjent autoritetsovergang bruker eksisterende aktør-/personform
+felles og interne tags med eksplisitt typevalg, typeskilt søk og grønn/#C8FA00
+identitet. Hovedknappen lagrer taggutkastet; navigasjonsvernet omfatter utkast og
+pågående lagring. Usikkert commitutfall krever read-back, uten automatisk retry.
+Uten domainmarkør brukes dagens legacyform. Managed core-/publiserings-/bilde-
+flyter er fortsatt lukket ved B-grensen og ferdigstilles i C/D før aktivering.
+[Serverkontrakt](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
+
+
 ## Interne tags i «Søk tag» – 2026-11-15
 
 Eierbestilt retting: eksisterende «Søk tag» i aktør-/personoversikten foreslår
