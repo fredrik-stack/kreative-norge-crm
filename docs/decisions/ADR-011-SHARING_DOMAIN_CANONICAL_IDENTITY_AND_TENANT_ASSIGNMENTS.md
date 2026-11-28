@@ -326,6 +326,25 @@ PUBLIC kan bare bruke eksplisitte shared editorial tags. Dagens tenantbundne
 eller internal/private. Migreringen krever eksplisitt mapping, policy eller
 redaksjonell kontroll. Workflow- og admin-tags er alltid private.
 
+**Endelig eierbeslutning 2026-11-28:** Alle 62 vanlige Tag-kilder fra
+15.11-inventaret er godkjent som Shared editorial, inkludert Bodø2024,
+Fargespill, Sami, Sápmi, støtteordning, investeringsmidler og tilskuddsmidler.
+Sami og Sápmi er to separate begreper. Bare fire sammenslåinger er godkjent:
+country (54+18), design (51+11), jazz (7+4), plateselskap (6+1). Dette gir 58
+begreper. Ingen annen semantisk/navnebasert sammenslåing, privatisering eller
+klassifisering av senere nye/endrede kilder utledes fra vedtaket.
+
+Framtidige autoriserte redaktører kan opprette/benytte eksplisitte shared tags
+innen samme SharingDomain, eller private InternalTag innen eget Musikkontor.
+Grønn shared og gulgrønn intern markering samt eksisterende Editor-design
+beholdes. Leser får ikke skriverettigheter. CREATE_SHARED_TAG er en egen
+handlingscapability med aktivt medlemskap/gjeldende aksept, uten gruppe-/staff-/
+superuserfallback. Profilvalg krever eksakt assignment og vanlig core-/publisert-
+core-capability; private valg bruker private-overlay-capability. Eksisterende
+InternalTag og koblinger bevares privat og uendret. Vedtaket aktiverer ingen
+shared-leser/writer eller PUBLIC-targetprojection. [Implementerings-/operatør-
+og autoritetsovergangskontrakt](../operations/SHARED_EDITORIAL_TAGS.md).
+
 ### 8. Versjonert sharing agreement
 
 Målmodellen har konseptene `SharingAgreement` og

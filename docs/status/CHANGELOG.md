@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28 – Godkjent klassifisering og inaktiv shared tagggrunnmur
+
+- Eiergodkjent 62→58 med fire eksplisitte grupper; Sami/Sápmi separate.
+- Additiv0042, immutable provenance/batch/audit, domainrelasjoner og operatørstyrt
+  dry-run/apply/read-back. Legacyrader/private tags/koblinger bevares.
+- Inaktive typede lese-/skrivekontrakter, capability-/aksept-/assignmentkontroll,
+  stale-/driftkontroll og atomisk audit. Legacy Editor/PUBLIC er uendret.
+- Bare avgrenset READ ONLY stagingkontroll/plan er autorisert. Ingen staging-
+  deploy/schema-apply/kopiering/aktivering. [Runbook](../operations/SHARED_EDITORIAL_TAGS.md).
+
 ## 2026-11-15 – Canonical PUBLIC-identitet, API-only stagingverifisert
 
 - API PR #123 / `c602e229…` deployet, frontend PR #121 / `4d27400…`, DB og schema

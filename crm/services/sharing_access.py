@@ -17,6 +17,7 @@ from crm.models import (
 
 
 class Capability(StrEnum):
+    CREATE_SHARED_TAG = "create_shared_tag"
     SHARED_MATCH = "shared_match"
     ADD_TO_OWN_TENANT = "add_to_own_tenant"
     EDIT_SHARED_CORE = "edit_shared_core"
@@ -32,6 +33,7 @@ READERS = frozenset(TenantMembership.Role.values)
 EDITORS = READERS - {TenantMembership.Role.LESER}
 # Image-home capabilities are named but deliberately ungranted until its bridge.
 CAPABILITY_ROLES = {
+    Capability.CREATE_SHARED_TAG: EDITORS,
     Capability.SHARED_MATCH: READERS,
     Capability.ADD_TO_OWN_TENANT: EDITORS,
     Capability.EDIT_SHARED_CORE: EDITORS,
@@ -90,7 +92,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     if not membership["current_agreement"] or not membership["accepted"]:
         return deny("AGREEMENT_REQUIRED")
     agreement_id = membership["current_agreement"]
-    if capability == Capability.SHARED_MATCH:
+    if capability in {Capability.SHARED_MATCH, Capability.CREATE_SHARED_TAG}:
         if any(value is not None for value in (entity_type, entity_id, assignment_id)):
             return deny("INVALID_SCOPE")
         return AccessDecision(True, "ALLOWED", agreement_id)
