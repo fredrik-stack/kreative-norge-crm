@@ -1,5 +1,20 @@
 # Project Status Current
 
+## Leveranse C – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
+
+PR #130 / API `cfa9bc628e784391b65143deea083d4ea95d2fc2` og kun SQL0044 er
+stagingverifisert etter separat review og grønn PR/main-CI6/6. Frontend PR #128
+og samme web-/DB-containere består. Alle63 tabellers gamle data/stamps/relasjoner
+og øvrig målt schema er bevart; bare én migrasjonsrad/to SQL-funksjoner endret.
+Sju gater av, authority/audit/medlemskap/avtaler/notatoverlays0.
+
+Fersk privat READ ONLY-shadow er SHADOW_MATCH/writes0:62→58,77/26 koblinger,
+122 publiserte aktører,0 nye/endrede kilder/blokkere. Ingen aktiveringsfullmakt.
+Editor/PUBLIC/bilder/Brave, media/static og ledger READY75 er bevart. Pre/post-
+backup/fullverify/isolertrestore og uavhengig HTTPS/runtime/timere består.
+C-vindu avsluttet; D fortsetter i samme samlede mandat. Ingen cutover/notatkopi.
+[Presise bevis og aktiveringsgrenser](../features/PUBLIC.md#leveranse-c--teknisk-stagingverifisert-target-fortsatt-av-2026-11-29).
+
 ## Leveranse C – canonical PUBLIC-kode, fortsatt inaktiv 2026-11-29
 
 Denne avgrensede kodeleveransen etablerer én targetprojection for API/HTML/søk/

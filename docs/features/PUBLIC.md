@@ -1,8 +1,80 @@
 # Feature: Public
 
+## Leveranse C – teknisk stagingverifisert, target fortsatt av 2026-11-29
+
+[PR #130](https://github.com/fredrik-stack/kreative-norge-crm/pull/130) er ordinært
+merget til `cfa9bc628e784391b65143deea083d4ea95d2fc2`. Separat review på base
+`6fd2531ff7ffbec8bdb64e9ad00f2bbd4c2ca268` / head
+`5693cf2bca1e4c4449fce133dcbcd8c74dcd1930` har ingen gjenstående blokkere.
+[PR-CI46200753234](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46200753234)
+og [main-CI46201436584](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46201436584)
+er SUCCESS6/6. Isolert PostgreSQL16:852 tester OK med ett opt-in-browser-skip;
+15 målrettede C-/concurrencytester og faktisk desktop1280/mobil390 Chromium mot
+syntetisk Django LiveServer består. Den opt-in-browseren ble kjørt lokalt;
+ordinær CI er beholdt. Eksisterende bilde-E2E venter på dekoding av samme512px-
+krav, uten endret bildekontrakt. Dokumentasjonens reversevern er presisert og
+re-reviewet: det kontrollerer authority, ikke en generell audit-/restoregaranti.
+
+API-only er kilde-/dependencyverifisert fra mergecommiten, image
+`sha256:dd157be5ecd99902e950b21d516903a04798a8a91d8e4d59f7120947262dc491`.
+Frontend fra PR #128 / `ed6a155b1da81814dc0582f2611552198a43faef`, web-image
+`sha256:f6ead77145a288a20a5adb9c1886cc570f8b3b3a639550bcf88e0e0c101d6668`
+og samme web-container/bundlebytes er bevart. API bygger på eksisterende image
+med låste dependencies, direkte Gunicorn og ingen automatisk migrate,
+collectstatic eller installasjon. Bare nødvendig nginx-configtest/upstreamreload.
+DB-container, miljø, Docker/Compose, mounts, media/static, Caddy, hostbridge og
+installerte driftsfiler er uendret.
+
+Kun `0044_canonical_public_tag_fence` ble anvendt med eksplisitt MigrationExecutor,
+READ COMMITTED/2s lock_timeout/30s statement_timeout. Restplanen er tom. Ingen
+nye tabeller eller rader bortsett fra én migrasjonsrad. Ny SQL-funksjon
+crm_tag_cutover_ready og erstattet authority-insertguard er kontrollert mot
+kildekroppene; øvrige målte schemakataloger består. Alle63 tabellers eksisterende
+rader, relasjoner, timestamps/canonical-stamps og gammel migrasjonshistorikk er
+sammenlignet i ferskt stille vindu og bevart. Ingen reelle profiltestwrites.
+
+Fersk **SHADOW_MATCH/writes0**, ingen blokkere:62 godkjente kilder→58 begreper,
+77 aktør-/26 personkoblinger,0 nye/endrede/manglende kilder og122 publiserte
+aktører. Faktisk target-serializerrespons er nøyaktig legacyresponsen med bare
+godkjente shared tags erstattet/deduplisert, innen samme READ ONLY/REPEATABLE
+READ-snapshot. Hele private manifest/digest ligger utenfor Git. Rapporten gir
+activation_allowed=false og er **ingen apply-/aktiveringsplan**.
+
+Alle sju gater er effektivt og varigFalse, inklusive
+CANONICAL_PUBLIC_PROJECTION_ENABLED. Authority, EditorialTagAudit, canonical audit,
+medlemskap, avtaler/aksepter/tilbakekallinger, fullmakter, notatoverlays og
+notatkopibatcher er0. Ingen shared-/PUBLIC-cutover, note-copy eller image-home-
+transfer. API/HTML/søk/filtre bruker fortsatt legacyruntime; C-target er teknisk
+klart bak avslått gate. Samlet D og reelle tilgangs-/restoreporter gjenstår før
+noen autoritetsovergang kan vurderes.
+
+Autentisert API/session/Admin, membership-Admin skrivebeskyttet også for superuser,
+legacy privatnotat og private tags er leseverifisert.128 aktører/157 personer,
+62 legacyTags,8 InternalTag/104 aktør-/131 personkoblinger og A-kopi58/77/26/62/1
+består.122 publiserte Editor-previews matcher PUBLIC (28 asset/94 fallback),
+privat preview/feil-tenant-avvisning og Brave-eiergrense består,0 providerkall.
+HTTPS bevarer hele målte PUBLIC-payload,122 canonical-ID-er, to representative
+entydige aliaser/ID/HTML/301 og seks bildevarianter, samt aktive JS/CSS-bytes/MIME.
+Alle mediafiler og hele ledgerbytes/denyhistorikk er uendret; safety READY75→75.
+
+Arkiver `kreative-norge-staging-20261128T233527Z` og
+`kreative-norge-staging-20261128T233650Z` har arkiv-ID-/dumpchecksum-bundet
+fullverify og isolert PostgreSQL16-restore, med schema-/funksjons-/taggkontroller.
+Egne restorevolumer er fjernet; ingen prune, compact eller live restore.
+Uavhengig ny runtime-readback bekrefter normal API/web, tom restplan og tre
+aktive/enablede timere; backup-/verify-services inaktive. C-vedlikeholdsvinduet
+er avsluttet. Eiers avtale om ingen redigering under samlet A–D-økt består.
+Dokumentasjonsmerge utløser ingen ny deploy, og D fortsetter automatisk.
+
+[Sanitert maskinevidens](../status/evidence/phase6a-canonical-public-0044-2026-11-29/checks.json).
+Live schemabevis dekker kolonner, constraints, triggere og crm-funksjonskropper,
+ikke alle indekser/sekvenser/eiere/grants/views. Restore følger etablert prosedyre
+med ekstra schema-/taggkontroller, ikke alle restaurerte radfingeravtrykk.
+Ingen ny eiergodkjenning av visuelt design eller aktivering påstås.
+
 ## Leveranse C – inaktiv canonical målprojeksjon 2026-11-29
 
-**Implementert i denne kodeleveransen, ikke stagingverifisert eller aktivert:**
+**Implementert og nå teknisk stagingverifisert som dokumentert ovenfor, fortsatt inaktiv:**
 `CANONICAL_PUBLIC_PROJECTION_ENABLED=False` er en egen fail-closed gate. Uten
 SharingDomainAuthority og med gaten av beholdes legacy API/HTML. Med markør og
 gaten av svarer PUBLIC 503/no-store; flaggrollback åpner aldri gamle lesere.

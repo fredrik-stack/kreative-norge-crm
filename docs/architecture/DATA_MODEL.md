@@ -8,7 +8,9 @@ legacy→shared aktør-/personkoblinger. Authority-insertguard reevaluerer dette
 domainlås før permanent markør. Ingen datareparasjon eller ny assignment.
 Etter markør beskytter 0043 gamle skrivere; målprojeksjonen bruker eksisterende
 canonical PK/SharedOrganizationTag, ikke et nytt PUBLIC-lager. InternTag/notater
-holdes separate. Gaten er av; dette er kode, ikke staging-/cutoverbevis.
+holdes separate. Gaten er av; kun0044 er nå teknisk stagingverifisert, ingen cutover.
+Alle gamle63 tabellers rader/stamps og øvrig målt schema består; kun de to
+SQL-funksjonene og én migrasjonsrad er tilsiktet delta.
 [Reader-, shadow- og rollbackkontrakt](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
 
 ## Leveranse B – additiv autoritetsgrense 2026-11-28
