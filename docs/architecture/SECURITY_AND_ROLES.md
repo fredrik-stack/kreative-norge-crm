@@ -11,6 +11,11 @@ resterende managed-lesere/skrivere før overgang.
 [Full garanti, nødvendige porter og begrensninger](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
 
 
+**Faktisk staging:** PR #128 / `ed6a155b1da81814dc0582f2611552198a43faef`, API og
+frontend, kun0043/tom restplan er verifisert etter grønne PR/main-CI og separat
+review. Authority/audit tomme, seks gater av; alle gamle data og bilde-/safety-
+kontrakter bevart. Ingen aktivering. [Sanitert evidens og bevisgrenser](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+
 ## Taggkopi A – stagingutført, ingen aktivering 2026-11-28
 
 Godkjent 62→58-mapping er nå atomisk kopiert og uavhengig read-back-verifisert:

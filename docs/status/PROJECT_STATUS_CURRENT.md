@@ -1,12 +1,21 @@
 # Project Status Current
 
-## Fase 6A leveranse B – lokal implementering, ikke stagingverifisert
+## Fase 6A leveranse B – teknisk stagingverifisert, gater av 2026-11-28
 
-Typeskilt felles/intern taggreise for aktør/person og additive0043 er implementert
-lokalt. Ingen PR/merge/stagingstatus påstås før leveransens faktiske GitHub-/drifts-
-bevis. A er fortsatt siste verifiserte runtime; seks gater av, markør/avtaler/
-medlemskap/audit tomme. C/D og samlet autoritetsovergang gjenstår.
-[Kontrakt](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
+PR #128 er ordinært merget til `ed6a155b1da81814dc0582f2611552198a43faef`;
+PR-/main-CI er SUCCESS6/6 etter separat review/re-review. API/frontend fra samme
+merge og kun0043 er stagingverifisert. Ny authoritytabell og audit er tomme;
+seks gater fortsatt av. Dette er inaktiv typed-tag-reise/legacygrense, ikke ferdig
+managed core, PUBLIC-cutover eller tilgangsaktivering. C/D gjenstår.
+
+Alle tidligere data/stamps/tidsstempler, private tags/notater, A-kopi58/77/26/62/1,
+bilder/Brave og hele ledgerbytes er bevart. Første preflightstopp og senere
+catalogtallfeil ble rettet/re-reviewet;0043 ble beholdt ved kode-rollback og aldri
+gjentatt. Endelig kodevindu bevarer alle63 tabellers data/målt schema. Backup/
+fullverify/isolertrestore, HTTPS og normal timer-/driftstilstand er grønne.
+Ingen reelle profiltestwrites, rettigheter eller notatkopiering.
+[Presise bevis og grenser](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+Dokumentasjonsmerge deployes ikke. Samlet A–D-mandat fortsetter.
 
 
 ## Fase 6A leveranse A – taggmapping utført og verifisert 2026-11-28
@@ -28,7 +37,7 @@ API er uendret på `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, frontend PR #121,
 samme API-/web-/DB-containere og schema0042/tom restplan. Pre/post-backup,
 fullverify/isolert PostgreSQL16-restore og HTTPS er grønne; API/timere normale.
 [Operatørbevis og grenser](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
-B–D i det samlede mandatet gjenstår; ingen shared-/writer-/PUBLIC-aktivering
+Ved A-leveransens slutt gjenstod B–D; se nyeste B-status øverst. Ingen shared-/writer-/PUBLIC-aktivering
 eller reell notat-/image-home-flytting inngikk i A. Legacy er fortsatt autoritativt.
 
 

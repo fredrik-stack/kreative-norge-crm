@@ -1,5 +1,23 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Fase 6A leveranse B – teknisk stagingverifisert, gater av 2026-11-28
+
+PR #128 er ordinært merget til `ed6a155b1da81814dc0582f2611552198a43faef`;
+PR-/main-CI er SUCCESS6/6 etter separat review/re-review. API/frontend fra samme
+merge og kun0043 er stagingverifisert. Ny authoritytabell og audit er tomme;
+seks gater fortsatt av. Dette er inaktiv typed-tag-reise/legacygrense, ikke ferdig
+managed core, PUBLIC-cutover eller tilgangsaktivering. C/D gjenstår.
+
+Alle tidligere data/stamps/tidsstempler, private tags/notater, A-kopi58/77/26/62/1,
+bilder/Brave og hele ledgerbytes er bevart. Første preflightstopp og senere
+catalogtallfeil ble rettet/re-reviewet;0043 ble beholdt ved kode-rollback og aldri
+gjentatt. Endelig kodevindu bevarer alle63 tabellers data/målt schema. Backup/
+fullverify/isolertrestore, HTTPS og normal timer-/driftstilstand er grønne.
+Ingen reelle profiltestwrites, rettigheter eller notatkopiering.
+[Presise bevis og grenser](operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+Dokumentasjonsmerge deployes ikke. Samlet A–D-mandat fortsetter.
+
+
 ## Fase 6A leveranse A – taggmapping utført og verifisert 2026-11-28
 
 Samlet eiermandat autoriserer A–D i separate leveranser. **A er nå teknisk

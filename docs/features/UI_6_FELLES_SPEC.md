@@ -11,6 +11,11 @@ flyter er fortsatt lukket ved B-grensen og ferdigstilles i C/D før aktivering.
 [Serverkontrakt](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
 
 
+**Faktisk staging:** PR #128 / `ed6a155b1da81814dc0582f2611552198a43faef`, API og
+frontend, kun0043/tom restplan er verifisert etter grønne PR/main-CI og separat
+review. Authority/audit tomme, seks gater av; alle gamle data og bilde-/safety-
+kontrakter bevart. Ingen aktivering. [Sanitert evidens og bevisgrenser](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+
 ## Interne tags i «Søk tag» – 2026-11-15
 
 Eierbestilt retting: eksisterende «Søk tag» i aktør-/personoversikten foreslår
