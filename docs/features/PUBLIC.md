@@ -59,7 +59,8 @@ og bruk én gjennomgått overgang med SQL-fence før target-gater åpnes. Ingen
 markør kan slettes eller legacynotater gjenopplives som rollback. Før semantic
 writes kan API-kode tilbakeføres med additivt0044 beholdt; etter authority må
 rollbackkode kjenne markøren og feile lukket. Destruktiv schema-reverse eller
-live restore inngår ikke. 0044 sin reverse nekter dersom authority/audit er brukt.
+live restore inngår ikke. 0044 sin reverse nekter dersom authority er registrert; dette er ikke et generelt
+audit-/restorevern. Denne leveransen autoriserer ingen schema-reverse.
 
 Lokal verifikasjon omfatter syntetisk multiassignment, private søkefelt, alias-
 konflikt, stale kopitilstand, auditert shared endring, fresh recheck etter lockwait,
