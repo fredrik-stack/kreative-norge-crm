@@ -88,6 +88,7 @@ ACCESS_MANAGEMENT_ENABLED = _read_fail_closed_bool("ACCESS_MANAGEMENT_ENABLED", 
 
 SHARING_ACCESS_ENABLED = _read_fail_closed_bool("SHARING_ACCESS_ENABLED", default=False)
 SHARED_EDITORIAL_TAGS_ENABLED = _read_fail_closed_bool("SHARED_EDITORIAL_TAGS_ENABLED", default=False)
+CANONICAL_PUBLIC_PROJECTION_ENABLED = _read_fail_closed_bool("CANONICAL_PUBLIC_PROJECTION_ENABLED", default=False)
 
 # This restricts legacy access, unlike additive feature flags. A malformed value
 # must stop startup rather than silently restore permissive legacy authority.

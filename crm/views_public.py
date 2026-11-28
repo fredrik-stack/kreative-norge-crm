@@ -10,6 +10,7 @@ from .models import OrganizationPerson, PersonContact
 from .serializers_public import PublicActorSerializer
 from .services.images.projection import prefetch_public_image_projection
 from .services.public_actor_identity import public_actors, public_actor_by_org_number
+from .services.canonical_public import prefetch_tags, filter_public, target_mode
 
 
 class PublicActorPublicViewSet(ReadOnlyModelViewSet):
@@ -36,8 +37,15 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
                 )
             )
         )
-        queryset = queryset.prefetch_related(
-            "tags",
+        if target_mode():
+            # Personal legacy notes/raw contact fields are unnecessary here.
+            public_people = public_people.only(
+                "pk", "organization_id", "person_id", "status", "publish_person",
+                "person__id", "person__full_name", "person__title", "person__municipality",
+            )
+            if self.action == "list":
+                queryset = filter_public(queryset, self.request.query_params)
+        queryset = prefetch_tags(queryset).prefetch_related(
             "categories",
             "subcategories__category",
             Prefetch(
@@ -60,7 +68,7 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
         return actor
 
     @extend_schema(
-        description="Read-only legacy-kompatibel PUBLIC-liste: én rad per publisert Organization, canonical_id=PK. Ingen assignment- eller target-tag-cutover.",
+        description="Read-only PUBLIC-liste: én rad per publisert Organization, canonical_id=PK. Legacy tags før kontrollert cutover; shared tags bare bak canonical PUBLIC-gaten.",
     )
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)

@@ -6,6 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 
 from .models import Organization, OrganizationPerson, PersonContact, Tag, Category, Subcategory
 from .services.images.projection import project_public_image
+from .services.canonical_public import public_tags
 
 
 projection_logger = logging.getLogger("crm.public_image_projection")
@@ -85,7 +86,7 @@ class PublicActorSerializer(serializers.ModelSerializer):
     preview_image_url = serializers.SerializerMethodField()
     thumbnail_image_url = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
-    tags = PublicTagSerializer(many=True, read_only=True)
+    tags = serializers.SerializerMethodField()
     categories = PublicCategorySerializer(many=True, read_only=True)
     subcategories = PublicSubcategorySerializer(many=True, read_only=True)
 
@@ -137,6 +138,10 @@ class PublicActorSerializer(serializers.ModelSerializer):
     def get_email(self, obj):
         # antar at Organization har et email-felt, evt. returner None
         return getattr(obj, "email", None)
+
+    @extend_schema_field(PublicTagSerializer(many=True))
+    def get_tags(self, obj):
+        return PublicTagSerializer(public_tags(obj), many=True).data
 
     def get_phone(self, obj):
         # bare hvis publish_phone=True

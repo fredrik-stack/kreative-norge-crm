@@ -1,5 +1,15 @@
 # Project Status Current
 
+## Leveranse C – canonical PUBLIC-kode, fortsatt inaktiv 2026-11-29
+
+Denne avgrensede kodeleveransen etablerer én targetprojection for API/HTML/søk/
+filtre, SQL0044-fence mot stale taggkopi og privat read-only shadow. Ny gate er
+av; ingen authority, reell writer eller PUBLIC-cutover. B er stagingverifisert,
+C sin review/CI/staging gjenstår til dokumentert leveransebevis foreligger.
+D fortsetter innen samme samlede mandat; managed core/notater/image-home og
+reelle eksterne tilgangsporter er ikke ferdigmeldt.
+[Kontrakt, kompatibilitetsgrense og validering](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
+
 ## Fase 6A leveranse B – teknisk stagingverifisert, gater av 2026-11-28
 
 PR #128 er ordinært merget til `ed6a155b1da81814dc0582f2611552198a43faef`;

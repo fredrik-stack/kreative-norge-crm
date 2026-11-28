@@ -20,8 +20,8 @@ class ManagedAuthorityMiddleware:
         if 'admin' in match.app_names:
             if SharingDomainAuthority.objects.exists():code='managed_admin_unavailable'
         elif path.startswith(('/api/public/','/public/')):
-            # C replaces this closed boundary with the canonical target reader.
-            if SharingDomainAuthority.objects.exists():code='managed_public_not_active';status=503
+            from .services.canonical_public import serve_public
+            return serve_public(request,self.get_response)
         else:
             cls=getattr(match.func,'cls',None);tenant=match.kwargs.get('tenant_id')
             if cls is not None and cls.__module__=='crm.views' and tenant is not None:

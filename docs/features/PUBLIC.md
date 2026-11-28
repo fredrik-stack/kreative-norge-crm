@@ -1,5 +1,72 @@
 # Feature: Public
 
+## Leveranse C – inaktiv canonical målprojeksjon 2026-11-29
+
+**Implementert i denne kodeleveransen, ikke stagingverifisert eller aktivert:**
+`CANONICAL_PUBLIC_PROJECTION_ENABLED=False` er en egen fail-closed gate. Uten
+SharingDomainAuthority og med gaten av beholdes legacy API/HTML. Med markør og
+gaten av svarer PUBLIC 503/no-store; flaggrollback åpner aldri gamle lesere.
+Gaten på uten gyldig authority/assignment feiler også lukket. Ingen markør,
+bruker, avtale, medlemskap eller publisering opprettes automatisk.
+
+API, HTML, søk og filtre bruker samme canonical Organization-PK og samme
+SharedOrganizationTag-grunnlag fra aktørens SharingDomain. Flere assignments
+gir én offentlig rad. Taggobjekter beholder formen id/name/slug, men **target-ID
+og slug tilhører SharedEditorialTag**, ikke legacy Tag. Klienter må derfor hente
+katalog/filtre på nytt ved den senere, eksplisitte kompatibilitetsgrensen;
+gamle tagg-ID-er er ingen target-aliaser. Org.nr.-aliaser/ID-ruter og eksisterende
+kontakt-/telefonregler består. PRIVATE data inngår ikke i projeksjon eller søk;
+ACTIVE/publish_person/is_public gjelder fortsatt for publiserte kontaktpersoner.
+Organisasjonsnotat og personens rå legacykontakt/notat er ikke nødvendige reads.
+Bildeprojection, releases, media/fallback/deny og Brave gjenbrukes uendret.
+
+Målresponsen rendres ferdig i én PostgreSQL READ ONLY / REPEATABLE READ-
+transaksjon, med 2s lock_timeout/30s statement_timeout og no-store. Ingen
+streaming eller fallback ved feil. Batch-prefetch gir ikke en taggquery per kort.
+
+**0044** legger bare til SQL-funksjonen `crm_tag_cutover_ready(bigint)` og
+utvider eksisterende authority-insertguard. Ingen tabell/raddata/backfill.
+Guard låser domain og reevaluerer etter eventuelle ventende legacywrites:
+alle kildeidentiteter, godkjent proveniens, domain/tenant, vokabular og eksakte
+aktør-/personkoblinger må stemme med kopien. Nye/endrede kilder eller targetdrift
+stopper overgangen. Interne tags/notater og legitime private endringer påvirker
+ikke taggklassifiseringen. Etter authority er legacytags frosset av 0043;
+autoriserte shared writes kan endre target uten å reimportere historisk snapshot.
+Dette er en **før-overgangsgaranti**, ikke en løpende legacy/target-synkronisering.
+
+### Skrivebeskyttet shadow og senere cutover
+
+`shadow_canonical_public` har bare dry-run, ingen apply. Den krever eksplisitt
+scope-path (eksakt domain og alle tenants), environment, expected-database,
+operator-id og 40-tegn code-baseline. Bruk eksisterende verifiserte operatør-
+identitet; dette er ingen shared brukerfullmakt. Kjør mot verifisert skjema0044 i
+READ ONLY/REPEATABLE READ. Manifest-path må ligge utenfor repo, i privat 0700-
+katalog, og skrives 0600 uten overskriving. Hele plan/digest/individuelle verdier
+forblir private. Stdout inneholder bare SHADOW_MATCH/BLOCKED, writes0, aggregater
+og blokkeringskoder; activation_allowed er alltid false.
+
+Shadow bruker den faktiske PUBLIC-serializeren og bildeprojection i samme
+snapshot. Target skal være nøyaktig legacyresponsen med bare godkjente, dedupliserte
+shared tags erstattet. Nye/endrede/manglende kilder, scopefeil eller forskjeller
+stopper; ALREADY_MANAGED kan ikke brukes som ny kopiplan. Ingen reparasjon.
+En eldre SHADOW_MATCH er datert evidens og aldri autoritativ for senere apply.
+
+**Aktivering er ikke utført.** Før senere authorityovergang: fullfør D sine
+core/notat/image-home-/managed-Editor-kontrakter, reelle eksplisitte medlemskap/
+vedtatt avtale/egenaksept og nødvendige bevarings-/restoreporter. Varsle vedlikehold,
+stopp og tøm gamle skrivere/lesere, ta fersk baseline/backup/restore og shadow,
+og bruk én gjennomgått overgang med SQL-fence før target-gater åpnes. Ingen
+markør kan slettes eller legacynotater gjenopplives som rollback. Før semantic
+writes kan API-kode tilbakeføres med additivt0044 beholdt; etter authority må
+rollbackkode kjenne markøren og feile lukket. Destruktiv schema-reverse eller
+live restore inngår ikke. 0044 sin reverse nekter dersom authority er registrert; dette er ikke et generelt
+audit-/restorevern. Denne leveransen autoriserer ingen schema-reverse.
+
+Lokal verifikasjon omfatter syntetisk multiassignment, private søkefelt, alias-
+konflikt, stale kopitilstand, auditert shared endring, fresh recheck etter lockwait,
+konsekvent snapshot ved samtidig write og faktisk desktop-/mobilbrowser.
+Separat review/CI og faktisk stagingevidens følger leveranseportene før deploy.
+
 ## Taggkopi A – stagingutført, ingen aktivering 2026-11-28
 
 Godkjent 62→58-mapping er nå atomisk kopiert og uavhengig read-back-verifisert:

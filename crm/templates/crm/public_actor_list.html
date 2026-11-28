@@ -490,7 +490,7 @@
                 {% for subcategory in actor.subcategories.all %}
                   <span class="mini-pill subcategory">{{ subcategory.name }}</span>
                 {% endfor %}
-                {% for tag in actor.tags.all %}
+                {% for tag in actor.public_tags %}
                   <span class="mini-pill tag">{{ tag.name }}</span>
                 {% endfor %}
               </div>
