@@ -34,8 +34,9 @@ merkes ikke ferdig mens nødvendige eksterne porter gjenstår.
 62 proveniensrader og én batch; gater av. [Evidens](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
 B er nå teknisk stagingverifisert som inaktiv typed-tag-/legacygrense fra PR #128,
 schema0043 og seks gater av. [Bevis og gjenstående C/D](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
-C er implementert som inaktiv target-reader/SQL0044/shadow i neste kodeleveranse;
-review/CI/staging gjenstår. D og reell autoritetsovergang er ikke levert/aktivert ennå.
+C er nå teknisk API-only/SQL0044 stagingverifisert etter grønn review/PR/main-CI.
+Fersk SHADOW_MATCH/writes0 beviser62→58/77/26/122, uten nye/endrede kilder.
+Sju gater av; ingen authority eller cutover. D og reell autoritetsovergang gjenstår.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 

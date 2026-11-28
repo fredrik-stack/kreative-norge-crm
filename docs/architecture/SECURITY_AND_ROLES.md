@@ -10,6 +10,9 @@ inkludert samtidig legacywrite. Private notater/InternalTag/assignments eller
 rå personkontakt inngår ikke i PUBLIC/søk. Eksisterende kontakt-/imagepolicy består.
 Shadow er eksplisitt scopet operatørlesing, aldri et shared grant/applymandat.
 Ingen virkelige medlemskap/avtaler/opprettelser eller aktivering er utført.
+C er nå API-only/kun0044 stagingverifisert med sju gater effektivt/varig av,
+tomme authority-/audit-/tilgangstabeller og privat SHADOW_MATCH/writes0.
+[Datert driftsevidens](../features/PUBLIC.md#leveranse-c--teknisk-stagingverifisert-target-fortsatt-av-2026-11-29).
 [Presis sikkerhets-, vedlikeholds- og rollbackgrense](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
 
 ## Leveranse B – typeskilt taggreise, fortsatt inaktiv 2026-11-28
