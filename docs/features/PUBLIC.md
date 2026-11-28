@@ -1,5 +1,13 @@
 # Feature: Public
 
+## API/taggskjema stagingverifisert, PUBLIC uendret – 2026-11-28
+
+API er nå PR #125 / `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, schema0042.
+Frontend PR #121, PUBLIC API-/HTML-/bildeprojeksjon, media, Brave og safety består.
+Seks tomme shared-tabeller og READY/writes0-plan aktiverer ingen taggprojection
+eller shared tilgang. [Sanitert bevis og grenser](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
+Tidligere daterte runtimeidentiteter nedenfor beskriver historiske leveranser.
+
 ## Godkjent taggpolicy, fortsatt legacy-projeksjon – 2026-11-28
 
 Eier har godkjent 62 historiske vanlige tags som 58 Shared editorial-begreper.

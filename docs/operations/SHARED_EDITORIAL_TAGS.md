@@ -1,5 +1,79 @@
 # Shared editorial tags – inaktiv grunnmur
 
+## Teknisk stagingverifisert, fortsatt inaktiv – 2026-11-28
+
+PR #125 / API `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, image
+`sha256:e8a40a14695a24237ce87a7d412d0b9a26f55f865842e5c871dc2b07097f8740`, er
+API-only stagingverifisert etter grønn main-CI og separat kontroll/re-review av
+operatørhjelperne. Frontend er fortsatt PR #121 /
+`4d2740043c73ed1b560876585ebdb5ce743891d3`. DB-/web-container, dependencies,
+miljø, mounts, media/static, Caddy, hostbridge og installerte driftsmoduler er
+bevart. Bare nødvendig nginx-configtest/upstreamreload ble utført.
+
+Kun `0042_shared_editorial_tags` ble anvendt med eksplisitt MigrationExecutor,
+READ COMMITTED, 2s lock-/30s statement-timeout. Ingen generell migrate,
+post_migrate, permission/contenttype-seed eller data-apply. Seks nye tabeller er
+fortsatt tomme, med 30 validerte constraints, syv aktive triggere og to
+kildeidentiske funksjonskropper. Restmigrasjonsplanen er tom. Første schema-
+read-back beviser gamle data/schema bevart med bare én ny migrasjonsrad.
+
+Ny `map_legacy_editorial_tags`-CLI-plan etter 0042 er `READY`, `writes:0`,
+ingen blockers: 62 eksakte godkjente kildeidentiteter, 58 målbegreper, fire
+uttrykkelige sammenslåinger, 77 aktørkoblinger og 26 personkoblinger. Ingen
+nye/endrede/manglende kilder. Ingen rader, provenance, batch eller taggaudit er
+opprettet. Full plan, dens digest og private detaljer beholdes i privat
+operatørlagring utenfor Git. Før-schema-planen nedenfor er historisk og kan
+aldri brukes som senere applygrunnlag. Levende data kan endres etter dette
+kontrollvinduet; senere apply må verifisere gjeldende plan og avvise drift.
+
+`SHARED_EDITORIAL_TAGS_ENABLED` og de fem eksisterende tilgangs-/writer-/notat-
+gatene er effektivt og varig False (eksplisitt av eller uendret default av).
+Øvrige flagg og Braves eksisterende nøkkel/eierbinding er uendret. Nye shared-
+tjenester har ingen aktive ruter eller Admin-registrering. 0 medlemskap,
+canonical audit, notatoverlays og notatkopibatcher består. Ingen shared tilgang,
+canonical writer, taggwriter, PUBLIC-targetprojection eller privat notatlagring
+aktiveres. Legacy API/Editor/Admin/import/PUBLIC er fortsatt autoritative.
+
+Fersk, endelig før/etter-sammenligning omfatter alle 62 tabellers rader,
+relasjoner, timestamps, canonical stamps, migrasjonshistorikk og målte
+schemakataloger. 128 Organizations, 157 Persons, 62 Tag og 8 InternalTag med
+104 aktør-/131 personkoblinger er bevart. Autentisert API/session/Admin,
+tenantens private tagg-GET, intern note-lesing og uendrede PUBLIC-responser/HTML
+består. 122 publiserte Editor-previews er like PUBLIC, med kontrollert privat
+preview og scope-avvisning. Brave-context/eiergrense er leseverifisert uten
+providerkall. Vanlige legacywrites gjenbruker PR #125s grønne 818 backendtester
+og uendret aktiv writerkode; ingen reelle profil-/bilde-/taggtestwrites ble gjort.
+Faktisk ekstern HTTPS bekrefter identiske JS/CSS-bytes/MIME/indexreferanser,
+representative canonical/alias-/HTML-ruter og seks asset-/fallback-varianter.
+
+Første kontrollvindu ble avbrutt av en sorteringsfeil i operatørens ekstra
+ID-par-assert, etter en faktisk READY-plan med 0 writes. API ble tilbakeført;
+additiv 0042 ble beholdt uten reverse. Eier bekreftet samtidig ordinær
+bilderedigering under pausen: nytt bilde/release og safety 73→75. Ingen data
+ble overskrevet, rekonstruert eller tilbakeført. Kontrollrettingen ble
+re-reviewet; nytt kontrollvindu tok denne redigeringen som fersk baseline.
+Det kjørte ingen migrasjonsreplay. Alle 62 tabeller, media og hele ledgerbytes
+var deretter identiske før/etter, med safety READY 75→75.
+
+Endelige pre-/postarkiver `kreative-norge-staging-20261128T190744Z` og
+`kreative-norge-staging-20261128T190903Z` har arkivbundet fullverify og isolert
+PostgreSQL 16-restore, inklusive 0042, constraints/triggere, tomme nye tabeller
+og private-tag-antall. Engangsvolumer er ryddet; installerte backupmoduler er
+uendret og privat operatørkopi kjørte uten prune/compact. Sluttvinduets varslede
+pause var 237 sekunder. Timere er normale, og skrivepausen er opphevet.
+
+[Sanitert evidens og eksakte bevisgrenser](../status/evidence/shared-tags-0042-2026-11-28/checks.json).
+Live schema-sammenligning dekker kolonner, constraints, triggere og crm-funksjons-
+kropper, ikke alle indekser/sekvenser/eiere/grants/views. Restore bruker etablerte
+kontroller og 0042-utvidelsen, ikke komplett radfingerprinting av alle restore-
+tabeller. Private profilfingeravtrykk/plan-digest eller rå CRM-data publiseres ikke.
+
+**Teknisk klar for en separat, kontrollert mapping-apply med gyldig fersk plan
+og nye driftsporter; ingen apply er godkjent eller utført her.** Writer-/UI- og
+PUBLIC-autoritetsovergang krever fortsatt egne leveranser/aktiveringsmandater.
+Dokumentasjonsmerge utløser ingen deploy.
+
+
 ## Eierbeslutning og leveransegrense – 2026-11-28
 
 ADR-011 §7/§10: alle 62 vanlige Tag-kilder i inventaret 15.11.2026 er godkjent
@@ -134,10 +208,9 @@ samlet overgang til bare godkjente SharedEditorialTag. Private/unmapped tags
 skal ikke slippe gjennom fallback eller rollback. Canonical writer, shared,
 strict-tenant og private overlays aktiveres ikke av denne leveransen.
 
-Neste stagingetappe bruker eksplisitt MigrationExecutor for bare0042, uten
-generell migrate/post_migrate/contenttype- eller permissionseed. Separat
-schema-/API-leveranse med backup/fullverify/isolert
-restore og tomme nye tabeller, deretter fersk dry-run. Reell mapping-apply og
+Første schema-/API-stagingetappe er nå teknisk verifisert som beskrevet øverst:
+eksplisitt bare0042 uten generell migrate/post_migrate/contenttype- eller
+permissionseed, med backup/fullverify/isolert restore og fersk dry-run. Reell mapping-apply og
 writer-/PUBLIC-aktivering er egne fullmakter. Prosjekteiers redigering kan
 fortsette; bare eventuelle framtidige låse-/applyvinduer varsles særskilt.
 

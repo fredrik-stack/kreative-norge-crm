@@ -1,0 +1,187 @@
+{
+  "date": "2026-11-28",
+  "first_window": {
+    "0042_retained_without_reverse": true,
+    "api_only_rollback": true,
+    "fresh_final_baseline_includes_owner_edit": true,
+    "mapping_plan_was_READY": true,
+    "mapping_writes": 0,
+    "owner_confirmed_editorial_image_write_during_pause": true,
+    "safety_cursor_before_after_owner_edit": [
+      73,
+      75
+    ],
+    "stopped_for_operator_group_sort_check": true
+  },
+  "limits": {
+    "final_plan_digest_and_private_details_outside_git": true,
+    "no_activation": true,
+    "no_mapping_apply": true,
+    "no_profile_image_testwrites": true,
+    "no_provider_calls": true,
+    "restore_verification": "established restore checks plus 0042 counts/constraints/triggers and private-tag counts; not complete restored row fingerprints",
+    "restored_live_database": false,
+    "schema_comparison": "columns_constraints_triggers_crm_function_bodies; not all indexes_sequences_owners_grants_views"
+  },
+  "status": {
+    "all_existing_rows_schema_stamps_preserved": true,
+    "api_commit": "4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6",
+    "api_image": "sha256:e8a40a14695a24237ce87a7d412d0b9a26f55f865842e5c871dc2b07097f8740",
+    "brave_owner_binding_preserved": true,
+    "environment_dependencies_media_static_ledger_preserved": true,
+    "frontend_and_database_containers_unchanged": true,
+    "frontend_commit": "4d2740043c73ed1b560876585ebdb5ce743891d3",
+    "no_mapping_or_profile_or_assignment_or_image_writes": true,
+    "pre_post_backup_fullverify_isolated_restore": true,
+    "remaining_migrations": 0,
+    "safety_cursor_before_after": 75,
+    "schema": "0042_shared_editorial_tags",
+    "schema_constraints": 30,
+    "schema_functions": 2,
+    "schema_triggers": 7,
+    "six_gates_off": true,
+    "six_new_tables_empty": true,
+    "status": "STAGING_VERIFIED",
+    "tag_plan": {
+      "blocker_codes": [],
+      "four_approved_groups_verified": true,
+      "mode": "DRY_RUN",
+      "private_plan_retained": true,
+      "state": "READY",
+      "summary": {
+        "actor_links": 77,
+        "approved_sources": 62,
+        "changed_or_missing_sources": 0,
+        "excluded_new_sources": 0,
+        "person_links": 26,
+        "target_concepts": 58
+      },
+      "writes": 0
+    },
+    "timers_restored": true
+  },
+  "verification": {
+    "database_identity_verified": true,
+    "existing_counts": {
+      "crm_canonicalwriteaudit": 0,
+      "crm_internaltag": 8,
+      "crm_organization": 128,
+      "crm_organization_internal_tags": 104,
+      "crm_organizationnoteoverlay": 0,
+      "crm_person": 157,
+      "crm_person_internal_tags": 131,
+      "crm_personnoteoverlay": 0,
+      "crm_tag": 62,
+      "crm_tenantmembership": 0,
+      "crm_tenantnotecopybatch": 0
+    },
+    "external_https": {
+      "image_variants": 6,
+      "published": 122,
+      "representative_alias_html_cases": 2,
+      "status": "PASS",
+      "unchanged_bundle_files": 2
+    },
+    "final_window_all_rows_schema_and_migrations_exact": true,
+    "final_window_table_count": 62,
+    "first_migration_row_delta": 1,
+    "first_only_0042_migration_old_data_and_schema_preserved": true,
+    "helpers_sha256": {
+      "common.py": "69c467bef3776755032d5bb868c552bc05ada96edcc38f7b692acdaefab53a0b",
+      "db-read.py": "2536a50399c30438bdfe4280e286f08d1f44c49006e89c7fe1e1b558ac357190",
+      "dry-run.py": "f91fadd1588af4bdbae9b8724292e0a267565088e446a3ac82f4a89ec2da94ce",
+      "https.py": "38df9189a869c6af74efa3a558b9ccbe35eb3a5393eddd0d4499d656460f8634",
+      "image-readback.py": "bcab21a6f18ae10b368d81d64f58ed02a3f40957fad71e1a8dde86da7893b787",
+      "public-read.py": "c3682709cdf36428b94fbcf07cc470c9b3ad28f5317e9505e5548dd08f7ac386",
+      "stage.py": "e62541f30994d785967b2866ea85cbb72794b7af01bade0f15bcd0ba46e032f3"
+    },
+    "image_readback": {
+      "anonymous_and_no_role_private_tag_denied": true,
+      "asset_matches": 28,
+      "brave_count": 200,
+      "database_writes": 0,
+      "editor_tenant_lists": 7,
+      "exact_scope_allowed_wrong_tenant_denied": true,
+      "existing_unpublished_private_preview_checked": 1,
+      "fallback_matches": 94,
+      "five_gates_off": true,
+      "internal_tag_get_scope_and_no_store_verified": true,
+      "internal_tag_rows_read": 8,
+      "maximum_batch_size": 24,
+      "no_v2_approval_or_completion_created": true,
+      "nonowner_denied": true,
+      "owner_suggestions_available": true,
+      "private_list_batch_calls": 6,
+      "private_list_single_authorize_or_legacy_calls": 0,
+      "private_organization_links_read": 104,
+      "private_person_links_read": 131,
+      "private_variant_checks": 90,
+      "provider_calls": 0,
+      "published_previews_equal_public": 122,
+      "real_detail_preview_matches": true,
+      "status": "READ_ONLY_IMAGE_PASS"
+    },
+    "operator_review_without_blockers": true,
+    "pause": {
+      "elapsed_seconds": 237,
+      "utc": "2026-11-28T19:10:25.852260+00:00",
+      "writes_released": true
+    },
+    "persistent_gates": {
+      "ACCESS_MANAGEMENT_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "CANONICAL_WRITER_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "SHARED_EDITORIAL_TAGS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "SHARING_ACCESS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "STRICT_TENANT_ACCESS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "TENANT_NOTE_OVERLAYS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      }
+    },
+    "pre_post_checkpoints": {
+      "post": {
+        "archive": "kreative-norge-staging-20261128T190903Z",
+        "archive_id": "e177b9652e3c6ce6c5d2d17b03b216608fa92e76f51ca65687f2946970c502ea",
+        "dump_sha256": "ea108bb2b0970ab982ff3fda3fc47651cf6f1b8838e14113d2996437e03a26f2",
+        "no_new_volumes": true,
+        "restore": true,
+        "schema_validated": true,
+        "verified": true
+      },
+      "pre": {
+        "archive": "kreative-norge-staging-20261128T190744Z",
+        "archive_id": "bfcb1d5e496d0e647f61986f5e6d482b9c8a813aeed8c91ff27b53c49a50f442",
+        "dump_sha256": "60b4a84a3146ee3d564a042866955abbc2deabf70f351acf0657ede5a696c039",
+        "no_new_volumes": true,
+        "restore": true,
+        "schema_validated": true,
+        "verified": true
+      }
+    },
+    "public_checks": {
+      "ambiguous_existing_aliases": 0,
+      "id_details": 3,
+      "missing_alias_404": true,
+      "no_actor_or_assignment_writes": true,
+      "private_fields_absent": true,
+      "private_id_404": 2,
+      "published": 122,
+      "unique_aliases": 2
+    }
+  }
+}
