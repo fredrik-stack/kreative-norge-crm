@@ -147,7 +147,7 @@ class EditorialTagJourneyTests(TransactionTestCase):
         self.activate()
         with self.assertRaises(DatabaseError),transaction.atomic():
             self.org.internal_tags.add(self.foreign_private)
-            EditorialTagAudit.objects.create(actor_id=self.user.pk,sharing_domain_id=self.domain.pk,tenant_id=self.tenants[0].pk,assignment_id=self.assignment.pk,agreement_id=self.agreement.pk,entity_type='organization',entity_id=self.org.pk,action='set_internal_tags',before_token='1'*64,after_token='2'*64,occurred_at=timezone.now())
+            EditorialTagAudit.objects.create(operation_id=uuid.uuid4(),actor_id=self.user.pk,sharing_domain_id=self.domain.pk,tenant_id=self.tenants[0].pk,assignment_id=self.assignment.pk,agreement_id=self.agreement.pk,entity_type='organization',entity_id=self.org.pk,action='set_internal_tags',before_token='1'*64,after_token='2'*64,occurred_at=timezone.now())
         self.assertFalse(self.org.internal_tags.filter(pk=self.foreign_private.pk).exists())
         self.assertEqual(EditorialTagAudit.objects.count(),0)
 

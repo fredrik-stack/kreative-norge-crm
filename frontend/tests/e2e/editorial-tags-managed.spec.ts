@@ -94,8 +94,8 @@ test("profile 404 after managed context never falls back to legacy form or write
   const f=await setup(page,"organization",false,true);
   await expect(f.section.getByRole("alert")).toContainText("Tags kunne ikke hentes");
   await expect(f.section.getByRole("textbox",{name:"Interne tags",exact:true})).toHaveCount(0);
-  await page.getByRole("textbox",{name:"Navn",exact:true}).fill("Retained draft");
+  await page.getByRole("textbox",{name:/^Navn/}).fill("Retained draft");
   await page.getByRole("button",{name:"Lagre aktør",exact:true}).first().click();
-  await expect(page.getByRole("textbox",{name:"Navn",exact:true})).toHaveValue("Retained draft");
+  await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue("Retained draft");
   expect(f.writes.some(r=>r.method==="PATCH"||r.method==="PUT")).toBe(false);
 });
