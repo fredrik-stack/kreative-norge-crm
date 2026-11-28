@@ -1,5 +1,16 @@
 # Data Model
 
+## Leveranse C – SQL-fence for canonical PUBLIC 2026-11-29
+
+0044 oppretter ingen modell/tabell eller rader. `crm_tag_cutover_ready(bigint)`
+kontrollerer domainets godkjente kildeidentiteter/proveniens/vokabular og eksakte
+legacy→shared aktør-/personkoblinger. Authority-insertguard reevaluerer dette etter
+domainlås før permanent markør. Ingen datareparasjon eller ny assignment.
+Etter markør beskytter 0043 gamle skrivere; målprojeksjonen bruker eksisterende
+canonical PK/SharedOrganizationTag, ikke et nytt PUBLIC-lager. InternTag/notater
+holdes separate. Gaten er av; dette er kode, ikke staging-/cutoverbevis.
+[Reader-, shadow- og rollbackkontrakt](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
+
 ## Leveranse B – additiv autoritetsgrense 2026-11-28
 
 0043 legger til tom SharingDomainAuthority (én immutable markør per SharingDomain,

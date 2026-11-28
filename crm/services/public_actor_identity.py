@@ -9,7 +9,9 @@ from crm.models import Organization
 
 
 def public_actors():
-    return Organization.objects.filter(is_published=True)
+    from crm.services.canonical_public import target_mode
+    queryset = Organization.objects.filter(is_published=True)
+    return queryset.defer("note") if target_mode() else queryset
 
 
 def public_actor_by_org_number(queryset, org_number):

@@ -9,6 +9,9 @@ from django.views.generic import DetailView, ListView
 
 from .models import Tag
 from .services.public_actor_identity import public_actors, public_actor_by_org_number
+from .services.canonical_public import (
+    filter_public, prefetch_tags, public_tags, public_tag_catalog, target_mode, prefetch_site_people,
+)
 from .services.images.projection import (
     prefetch_public_image_projection,
     project_public_image,
@@ -57,34 +60,11 @@ class PublicActorListView(ListView):
     def get_queryset(self):
         qs = (
             public_actors()
-            .prefetch_related("tags", "categories", "subcategories__category", "org_people__person__contacts")
+            .prefetch_related("categories", "subcategories__category")
             .order_by("name")
         )
 
-        query = (self.request.GET.get("q") or "").strip()
-        tag_slug = (self.request.GET.get("tag") or "").strip()
-        category_slug = (self.request.GET.get("category") or "").strip()
-        subcategory_slug = (self.request.GET.get("subcategory") or "").strip()
-
-        if query:
-            qs = qs.filter(
-                Q(name__icontains=query)
-                | Q(org_number__icontains=query)
-                | Q(municipalities__icontains=query)
-                | Q(description__icontains=query)
-                | Q(categories__name__icontains=query)
-                | Q(subcategories__name__icontains=query)
-                | Q(tags__name__icontains=query)
-                | Q(org_people__publish_person=True, org_people__person__full_name__icontains=query)
-            )
-        if tag_slug:
-            qs = qs.filter(tags__slug=tag_slug)
-        if category_slug:
-            qs = qs.filter(Q(categories__slug=category_slug) | Q(subcategories__category__slug=category_slug))
-        if subcategory_slug:
-            qs = qs.filter(subcategories__slug=subcategory_slug)
-
-        qs = qs.distinct()
+        qs = filter_public(prefetch_site_people(prefetch_tags(qs)), self.request.GET)
         if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:
             return prefetch_public_image_projection(qs)
         return qs
@@ -95,12 +75,15 @@ class PublicActorListView(ListView):
         context["selected_tag"] = (self.request.GET.get("tag") or "").strip()
         context["selected_category"] = (self.request.GET.get("category") or "").strip()
         context["selected_subcategory"] = (self.request.GET.get("subcategory") or "").strip()
-        tags = dedupe_tags(
+        tags = list(public_tag_catalog()) if target_mode() else dedupe_tags(
             Tag.objects.filter(organizations__is_published=True)
             .order_by("name")
             .distinct()
         )
         random.shuffle(tags)
+
+        for actor in context["actors"]:
+            actor.public_tags = public_tags(actor)
 
         context["available_tags"] = tags
         context["available_categories"] = CATEGORY_OPTIONS
@@ -129,15 +112,17 @@ class PublicActorDetailView(DetailView):
     def get_queryset(self):
         queryset = (
             public_actors()
-            .prefetch_related("tags", "categories", "subcategories__category", "org_people__person__contacts")
+            .prefetch_related("categories", "subcategories__category")
             .order_by("name")
         )
+        queryset = prefetch_site_people(prefetch_tags(queryset))
         if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:
             return prefetch_public_image_projection(queryset)
         return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        context["actor"].public_tags = public_tags(context["actor"])
         if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:
             projection = project_public_image(context["actor"]).projection
             context["actor"].public_image_projection = projection

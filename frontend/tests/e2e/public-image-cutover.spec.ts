@@ -41,7 +41,7 @@ test("PUBLIC cutover exposes fallback projection, metadata, and target API", asy
     `${fallbackRoot}/fallback-share.png`,
   );
   await expect(image).toHaveJSProperty("complete", true);
-  expect(await image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(512);
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(512);
 
   const detailHref = await card.getAttribute("href");
   expect(detailHref).toMatch(/^\/public\/actors\/id\/\d+\/$/);

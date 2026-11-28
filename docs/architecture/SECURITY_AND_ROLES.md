@@ -1,5 +1,17 @@
 # Security and Roles
 
+## Leveranse C – inaktiv PUBLIC-targetgrense 2026-11-29
+
+Ny default-av `CANONICAL_PUBLIC_PROJECTION_ENABLED` gir ingen brukerfullmakt.
+Target HTTP rendres atomisk i READ ONLY/REPEATABLE READ og krever authority og
+gyldig assignment/domain for publiserte aktører. Markør med gate av gir503;
+ingen legacy/private fallback. SQL0044 hindrer authority fra stale taggkopi,
+inkludert samtidig legacywrite. Private notater/InternalTag/assignments eller
+rå personkontakt inngår ikke i PUBLIC/søk. Eksisterende kontakt-/imagepolicy består.
+Shadow er eksplisitt scopet operatørlesing, aldri et shared grant/applymandat.
+Ingen virkelige medlemskap/avtaler/opprettelser eller aktivering er utført.
+[Presis sikkerhets-, vedlikeholds- og rollbackgrense](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
+
 ## Leveranse B – typeskilt taggreise, fortsatt inaktiv 2026-11-28
 
 Nye taggruter bruker kun eksplisitt medlemskap/aksept/capability/exakt assignment,
