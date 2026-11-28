@@ -222,6 +222,12 @@ class TagViewSet(viewsets.ModelViewSet):
         else:
             serializer.save()
 
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response({'code':'legacy_tag_protected','detail':'Taggen har bevart proveniens og kan ikke slettes. Du kan fjerne den fra profilen.'},status=409)
+
 
 class InternalTagViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [InternalTagPermission]

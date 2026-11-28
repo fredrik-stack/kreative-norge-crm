@@ -1,8 +1,9 @@
+import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
 import { editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
 import { parseInternalTags } from "../editor-utils";
 import { usePersonForm } from "./usePersonForm";
 import type { FormEvent } from "react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ApiError,
   createTag,
@@ -154,6 +155,13 @@ export function useEditorData() {
   const [selectedOrgId, setSelectedOrgId] = useState<number | "new" | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<OrganizationPatch>(emptyDraft);
+  const [editorialTagForms,setEditorialTagForms]=useState<Partial<Record<EditorialEntity,EditorialTagForm>>>({});
+  const registerEditorialTagForm=useCallback((entity:EditorialEntity,form:EditorialTagForm|null)=>{
+    setEditorialTagForms(current=>{
+      if((current[entity]??null)===form)return current;
+      const next={...current};if(form)next[entity]=form;else delete next[entity];return next;
+    });
+  },[]);
   const [organizationTagInput, setOrganizationTagInput] = useState("");
   const [organizationInternalTagInput, setOrganizationInternalTagInput] = useState("");
   const [overviewQuery, setOverviewQuery] = useState("");
@@ -452,7 +460,7 @@ export function useEditorData() {
     );
   }, [availablePersonsForLink, selectedOrgId]);
 
-  const organizationHasUnsavedChanges = useMemo(() => {
+  const organizationLegacyHasUnsavedChanges = useMemo(() => {
     const baseline =
       selectedOrgId === "new"
         ? { ...emptyDraft, phone_region: selectedTenant?.default_phone_region ?? null }
@@ -491,15 +499,20 @@ export function useEditorData() {
     );
   }, [draft, organizationTagInput, organizationInternalTagInput, selectedOrgId, selectedOrganization, selectedTenant?.default_phone_region]);
 
+  const organizationHasUnsavedChanges=organizationLegacyHasUnsavedChanges||Boolean(editorialTagForms.organization?.dirty);
+
   const personForm = usePersonForm({
     tenantId, selectedId: selectedPersonId, person: selectedPerson,
     region: selectedTenant?.default_phone_region ?? null, empty: emptyPersonDraft,
     normalize: normalizePersonDraft, validate: validatePersonDraft,
+    editorialTags: editorialTagForms.person,
     resolveTags: (id, input) => resolveTagIdsForInput(id, input, setTags), select: setSelectedPersonId, setError,
     remember: (saved) => setPersons(current => current.some(item => item.id === saved.id)
       ? current.map(item => item.id === saved.id ? saved : item) : [...current, saved]),
   });
-  const { peopleHasUnsavedChanges, personDraftHasUnsavedChanges, submitPersonDraft, onResetPersonDraft } = personForm;
+  const { peopleHasUnsavedChanges:legacyPeopleHasUnsavedChanges, personDraftHasUnsavedChanges:legacyPersonDraftHasUnsavedChanges, submitPersonDraft, onResetPersonDraft } = personForm;
+  const personDraftHasUnsavedChanges=legacyPersonDraftHasUnsavedChanges||Boolean(editorialTagForms.person?.dirty);
+  const peopleHasUnsavedChanges=legacyPeopleHasUnsavedChanges||Boolean(editorialTagForms.person?.dirty);
 
   const hasUnsavedChanges = organizationHasUnsavedChanges || peopleHasUnsavedChanges;
 
@@ -555,6 +568,14 @@ export function useEditorData() {
   async function submitOrganizationDraft(): Promise<boolean> {
     if (organizationWriting.current) return false;
     if (!tenantId) return false;
+    const tags=editorialTagForms.organization;
+    if(tags){
+      if(tags.mode!=="shared"||organizationLegacyHasUnsavedChanges){
+        setError("Profilendringen kan ikke lagres gjennom den gamle inngangen. Utkastet er beholdt.");return false;
+      }
+      setSaveState("saving");const ok=await tags.save();setSaveState(ok?"saved":"error");
+      if(ok)setOrganizationLastSavedAt(new Date().toISOString());return ok;
+    }
     const nextErrors = validateOrganizationDraft(draft);
     setOrganizationFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -800,6 +821,7 @@ export function useEditorData() {
   }
 
   function onResetOrganizationDraft() {
+    editorialTagForms.organization?.discard();
     if (saveState === "saving") return;
     if (selectedOrgId === "new") {
       setDraft({ ...emptyDraft, phone_region: selectedTenant?.default_phone_region ?? null });
@@ -894,6 +916,8 @@ export function useEditorData() {
 
   return {
     ...personForm,
+    peopleHasUnsavedChanges,
+    personDraftHasUnsavedChanges,
     personContacts: selectedPerson?.contacts ?? [],
     tenants,
     tenantId,
@@ -956,6 +980,9 @@ export function useEditorData() {
     organizationFieldErrors,
     organizationLastSavedAt,
     organizationHasUnsavedChanges,
+    editorialTagForms,
+    registerEditorialTagForm,
+    editorialTagsSaving: Boolean(editorialTagForms.organization?.saving||editorialTagForms.person?.saving),
     hasUnsavedChanges,
     saveAllPendingChanges,
     discardAllPendingChanges,

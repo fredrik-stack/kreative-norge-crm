@@ -90,7 +90,8 @@ def require_tenant_operation(tenant_id, roles, *, actor=_NO_ACTOR):
 
 
 def block_legacy_operator():
-    if strict_tenant_access():
+    from .models import SharingDomainAuthority
+    if strict_tenant_access() or SharingDomainAuthority.objects.exists():
         from django.core.management.base import CommandError
         raise CommandError("Legacy operator route is disabled in strict tenant mode; a separate scoped operator contract is required.")
 

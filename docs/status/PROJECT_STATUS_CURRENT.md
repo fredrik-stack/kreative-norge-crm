@@ -1,5 +1,14 @@
 # Project Status Current
 
+## Fase 6A leveranse B – lokal implementering, ikke stagingverifisert
+
+Typeskilt felles/intern taggreise for aktør/person og additive0043 er implementert
+lokalt. Ingen PR/merge/stagingstatus påstås før leveransens faktiske GitHub-/drifts-
+bevis. A er fortsatt siste verifiserte runtime; seks gater av, markør/avtaler/
+medlemskap/audit tomme. C/D og samlet autoritetsovergang gjenstår.
+[Kontrakt](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--inaktiv-editor-reise-og-autoritetsgrense-2026-11-28).
+
+
 ## Fase 6A leveranse A – taggmapping utført og verifisert 2026-11-28
 
 Samlet eiermandat autoriserer A–D i separate leveranser. **A er nå teknisk

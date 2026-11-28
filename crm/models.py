@@ -559,6 +559,19 @@ class InternalTag(models.Model):
         return self.name
 
 
+class SharingDomainAuthority(SharingRecord):
+    """One-way cutover boundary, never a membership or capability grant.
+
+    Empty until a separately authorized, verified transition. Runtime flags
+    cannot reopen legacy writers after this append-only record exists.
+    """
+    sharing_domain = models.OneToOneField('SharingDomain', on_delete=models.PROTECT)
+    actor_id = models.PositiveBigIntegerField()
+    approval_reference = models.CharField(max_length=255)
+    code_baseline = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SharedEditorialTag(SharingRecord):
     """Explicit domain vocabulary. Never populated from InternalTag."""
     sharing_domain = models.ForeignKey('SharingDomain', on_delete=models.PROTECT)
@@ -619,6 +632,8 @@ class LegacyEditorialTagMapping(SharingRecord):
 
 
 class EditorialTagAudit(SharingRecord):
+    operation_id = models.UUIDField(null=True, unique=True, editable=False)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
     actor_id = models.PositiveBigIntegerField()
     sharing_domain_id = models.PositiveBigIntegerField()
     tenant_id = models.PositiveBigIntegerField()

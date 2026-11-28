@@ -1,3 +1,4 @@
+import type { EditorialTagForm } from "../editorialTagForms";
 import { parseInternalTags } from "../editor-utils";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, createPerson, createPersonContact, deletePersonContact, patchPerson, patchPersonContact, type PersonPayload } from "../api";
@@ -20,6 +21,7 @@ export function usePersonForm(options: {
   region: string | null; empty: PersonPayload;
   normalize: (draft: PersonPayload) => PersonPayload;
   validate: (draft: PersonPayload) => Partial<Record<string, string>>;
+  editorialTags?: EditorialTagForm;
   resolveTags: (tenantId: number, input: string) => Promise<number[]>;
   select: (id: number) => void;
   remember: (person: Person) => void;
@@ -130,6 +132,11 @@ export function usePersonForm(options: {
 
   async function submitPersonDraft(): Promise<boolean> {
     if (!tenantId || selectedId === null || writing.current || unknownPost.current || unknownCreate || personContactRows.some(row => row.unknown)) return false;
+    const tags=options.editorialTags;
+    if(tags){
+      if(tags.mode!=="shared"||personDraftHasUnsavedChanges){setError("Profilendringen kan ikke lagres gjennom den gamle inngangen. Utkastet er beholdt.");return false;}
+      setState("saving");const ok=await tags.save();setState(ok?"saved":"error");if(ok)setLastSaved(new Date().toISOString());return ok;
+    }
     const errors = validate(personDraft);
     for (const row of personContactRows.filter(row => !row.removed)) {
       if (regionChanged(row) && row.value.trim() === originalPhoneValue(row)) errors[row.key] = "Land/region brukes når nummeret endres. Behold lagret region eller endre nummeret før du lagrer.";
@@ -252,6 +259,7 @@ export function usePersonForm(options: {
   }
 
   function onResetPersonDraft() {
+    options.editorialTags?.discard();
     if (writing.current) return;
     const incomplete = personContactRows.filter(row => row.deleteUncertain || row.mainClearPending);
     if (knownPerson.current && incomplete.length) unresolvedDeletes.current.set(`${tenantId}:${knownPerson.current.id}`, {

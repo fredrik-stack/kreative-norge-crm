@@ -5,12 +5,14 @@ legacy writers are synchronized. Activation requires their explicit cutover.
 Callers bind user_id from authentication and tenant/domain from trusted routing;
 never pass client payloads as authorization context.
 """
+import uuid
 from contextlib import contextmanager
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import connection,transaction,DatabaseError,InterfaceError
 from django.utils.text import slugify
+from django.db.models import Q,Max
 from crm.models import (SharedEditorialTag,SharedOrganizationTag,SharedPersonTag,
     LegacyEditorialTagMapping,EditorialTagAudit,Organization,Person,InternalTag,
     OrganizationTenantAssignment,PersonTenantAssignment,SharingDomain,TenantMembership)
@@ -73,7 +75,9 @@ def lock_context(ctx,capability,object_required=True):
 
 def snapshot(entity,ctx):
     _,_,link,field=CASES[ctx['entity_type']]
-    return {'entity_type':ctx['entity_type'],'entity_id':entity.pk,'tenant_id':ctx['tenant_id'],
+    revision=EditorialTagAudit.objects.filter(entity_type=ctx['entity_type'],entity_id=entity.pk).filter(
+        Q(tenant_id=ctx['tenant_id'])|Q(action__in=('set_shared_tags','set_published_shared_tags','set_profile_tags','set_published_profile_tags'))).aggregate(n=Max('pk'))['n'] or 0
+    return {'audit_revision':revision,'entity_type':ctx['entity_type'],'entity_id':entity.pk,'tenant_id':ctx['tenant_id'],
         'domain':ctx['sharing_domain_id'],'stamp':str(entity.canonical_write_stamp),
         'published':getattr(entity,'is_published',False),
         'legacy':list(entity.tags.order_by('pk').values_list('id','tenant_id','name','slug')),
@@ -117,16 +121,22 @@ def get_revision(*,capability,**ctx):
         return _hash(snapshot(entity,ctx))
 
 
-def audit(ctx,decision,action,entity_type,entity_id,before='',after=''):
+def reserve_audit_id():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT nextval(pg_get_serial_sequence('crm_editorialtagaudit','id'))")
+        return cursor.fetchone()[0]
+
+
+def audit(ctx,decision,action,entity_type,entity_id,before='',after='',audit_id=None,operation_id=None):
     # This final statement is also a clock-dependent authorization fence. Domain,
     # user, membership and assignment remain locked against concurrent revocation.
     enabled()
-    values=[ctx['user_id'],ctx['sharing_domain_id'],ctx['tenant_id'],ctx.get('assignment_id'),decision.agreement_id,
-        entity_type,entity_id,action,before,after]
+    values=[audit_id or reserve_audit_id(),ctx['user_id'],ctx['sharing_domain_id'],ctx['tenant_id'],ctx.get('assignment_id'),decision.agreement_id,
+        entity_type,entity_id,action,before,after,operation_id or uuid.uuid4()]
     with connection.cursor() as c:
         c.execute('''INSERT INTO crm_editorialtagaudit
-            (actor_id,sharing_domain_id,tenant_id,assignment_id,agreement_id,entity_type,entity_id,action,before_token,after_token,occurred_at)
-            SELECT %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,statement_timestamp()
+            (id,actor_id,sharing_domain_id,tenant_id,assignment_id,agreement_id,entity_type,entity_id,action,before_token,after_token,operation_id,occurred_at)
+            SELECT %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,statement_timestamp()
             WHERE %s=(SELECT id FROM crm_sharingagreement WHERE sharing_domain_id=%s AND effective_at<=statement_timestamp() ORDER BY effective_at DESC LIMIT 1)
             RETURNING id''',values+[decision.agreement_id,ctx['sharing_domain_id']])
         if c.fetchone() is None:raise SharedTagError('STALE_AUTHORIZATION')
@@ -198,7 +208,8 @@ def replace_tags(*,expected_revision,tag_ids=None,internal_names=None,capability
             for tag_id in tag_ids:link.objects.create(**{field:entity.pk,'tag_id':tag_id})
         after=_hash(snapshot(entity,ctx))
         if after==before:raise SharedTagError('NO_CHANGES')
-        audit(ctx,decision,'set_internal_tags' if private else 'set_shared_tags',ctx['entity_type'],entity.pk,before,after)
+        audit_id=reserve_audit_id();state=snapshot(entity,ctx);state['audit_revision']=audit_id;after=_hash(state)
+        audit(ctx,decision,'set_internal_tags' if private else ('set_published_shared_tags' if getattr(entity,'is_published',False) else 'set_shared_tags'),ctx['entity_type'],entity.pk,before,after,audit_id)
         return after
 
 
@@ -211,3 +222,64 @@ def public_shared_tags(organization):
         sharedorganizationtag__organization__is_published=True,
         sharedorganizationtag__organization__sharing_domain_id=organization.sharing_domain_id,
         sharing_domain_id=organization.sharing_domain_id).order_by('name','pk').values('id','name','slug'))
+
+
+def operation_uuid(value):
+    try:
+        if not isinstance(value,str):raise ValueError()
+        return uuid.UUID(value)
+    except (ValueError,TypeError,AttributeError):raise SharedTagError('INVALID_OPERATION_ID') from None
+
+
+def write_profile_tags(*, expected_revision, shared_ids, internal_names, operation_id, **ctx):
+    """One atomic typed profile-tag save; catalog creation is an explicit action."""
+    if (not isinstance(shared_ids, list) or any(type(i) is not int or i<=0 for i in shared_ids)
+            or len(set(shared_ids))!=len(shared_ids)):
+        raise SharedTagError('INVALID_TAGS')
+    if (not isinstance(internal_names,list) or any(not isinstance(n,str) or not n.strip() or len(n)>64 for n in internal_names)
+            or len(set(internal_names))!=len(internal_names)):
+        raise SharedTagError('INVALID_NAMES')
+    operation_id=operation_uuid(operation_id)
+    with boundary():
+        entity,decision=lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        if EditorialTagAudit.objects.filter(operation_id=operation_id).exists():raise SharedTagError('OPERATION_ALREADY_COMMITTED')
+        check_legacy_baseline(entity,ctx)
+        current=snapshot(entity,ctx);before=_hash(current)
+        if type(expected_revision) is not str or expected_revision!=before:raise SharedTagError('STALE_REVISION')
+        shared_changed=set(shared_ids)!=set(current['shared'])
+        private_changed=set(internal_names)!={row[1] for row in current['private']}
+        if not shared_changed and not private_changed:raise SharedTagError('NO_CHANGES')
+        capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE
+        for required,changed in ((capability,shared_changed),(access.Capability.WRITE_PRIVATE_OVERLAY,private_changed)):
+            if changed:
+                fresh=access.assess_access(**ctx,capability=required)
+                if not fresh.allowed:raise SharedTagError(fresh.code)
+                decision=fresh
+        if shared_changed:
+            if SharedEditorialTag.objects.filter(pk__in=shared_ids,sharing_domain_id=ctx['sharing_domain_id']).count()!=len(shared_ids):raise SharedTagError('TAG_SCOPE_DENIED')
+            _,_,link,field=CASES[ctx['entity_type']]
+            link.objects.filter(**{field:entity.pk}).exclude(tag_id__in=shared_ids).delete()
+            for tag_id in shared_ids:link.objects.get_or_create(**{field:entity.pk,'tag_id':tag_id})
+        if private_changed:
+            tags=[InternalTag.objects.get_or_create(tenant_id=ctx['tenant_id'],name=name)[0] for name in internal_names]
+            through=entity.internal_tags.through;field=ctx['entity_type']+'_id'
+            through.objects.filter(**{field:entity.pk,'internaltag__tenant_id':ctx['tenant_id']}).exclude(internaltag_id__in=[tag.pk for tag in tags]).delete()
+            for tag in tags:through.objects.get_or_create(**{field:entity.pk,'internaltag_id':tag.pk})
+        after=_hash(snapshot(entity,ctx))
+        action=('set_published_profile_tags' if getattr(entity,'is_published',False) else 'set_profile_tags') if shared_changed else 'set_internal_tags'
+        audit_id=reserve_audit_id();state=snapshot(entity,ctx);state['audit_revision']=audit_id;after=_hash(state)
+        audit(ctx,decision,action,ctx['entity_type'],entity.pk,before,after,audit_id,operation_id)
+        return after
+
+
+def read_profile_write(*, before_revision, operation_id, **ctx):
+    """Fresh authorization plus actor-scoped durable proof, never value matching."""
+    import re
+    operation_id=operation_uuid(operation_id)
+    if not isinstance(before_revision,str) or not re.fullmatch('[0-9a-f]{64}',before_revision):raise SharedTagError('INVALID_REVISION')
+    with boundary():
+        entity,_=lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        check_legacy_baseline(entity,ctx)
+        current=_hash(snapshot(entity,ctx))
+        receipt=EditorialTagAudit.objects.filter(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],            entity_type=ctx['entity_type'],entity_id=entity.pk,before_token=before_revision).order_by('-id').first()
+        return {'committed':receipt is not None,'current':receipt is not None and receipt.after_token==current,'revision':current}

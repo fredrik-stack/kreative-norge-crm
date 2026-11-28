@@ -231,6 +231,8 @@ export async function setupMockEditorApi(page: Page, seed?: Partial<MockState>) 
     ...seed,
   };
 
+  await page.route("**/api/auth/access-management/", route => route.fulfill({json:{enabled:false,memberships:[],grants:[],acceptances:[],published_agreements:[]}}));
+
   await page.route("**/api/auth/session/", async (route) => {
     const session: SessionPayload = state.authenticated
       ? {
@@ -324,6 +326,8 @@ export async function setupMockEditorApi(page: Page, seed?: Partial<MockState>) 
       : state.subcategories;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
   });
+
+  await page.route("**/api/tenants/*/editorial-tags/", route => route.fulfill({json:{mode:"legacy",enabled:false}}));
 
   await page.route("**/api/tenants/1/internal-tags/", route => route.fulfill({status: 200, contentType: "application/json", body: "[]"}));
 

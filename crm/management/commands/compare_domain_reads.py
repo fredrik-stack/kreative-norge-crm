@@ -39,8 +39,12 @@ class Command(BaseCommand):
                             help="Exact SHA externally verified against the reviewed running code/image.")
 
     def handle(self, *args, **options):
-        from crm.tenant_access import block_legacy_operator
-        block_legacy_operator()
+        from crm.tenant_access import block_legacy_operator, strict_tenant_access
+        from django.conf import settings
+        # Disabled diagnostics must remain read-free. An enabled measurement
+        # still checks the durable authority boundary before taking a snapshot.
+        if strict_tenant_access() or settings.SHARING_DOMAIN_SHADOW_ENABLED is True:
+            block_legacy_operator()
         try:
             report = measure(environment=options["environment"], expected_database=options["expected_database"],
                              code_baseline=options["code_baseline"])

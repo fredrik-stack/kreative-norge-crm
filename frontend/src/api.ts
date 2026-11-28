@@ -732,3 +732,25 @@ export const acceptSharingAgreement = (domain: number, tenant: number, agreement
   request(`/api/auth/access-management/domains/${domain}/acceptances/`, {method: "POST", body: JSON.stringify({tenant_id: tenant, agreement_id: agreement, confirmed: true})});
 export const revokeSharingAcceptance = (id: number) =>
   request(`/api/auth/access-management/acceptances/${id}/revoke/`, {method: "POST", body: "{}"});
+
+export type EditorialTag = { id: number; name: string; slug: string; kind: "shared_editorial" | "internal" };
+export type EditorialTagContext = { mode: "legacy" | "unavailable" | "shared"; enabled: boolean; shared_catalog?: EditorialTag[]; can_create_shared?: boolean };
+export type ProfileEditorialTags = {
+  shared: EditorialTag[]; internal: EditorialTag[]; internal_catalog: EditorialTag[];
+  revision: string; can_write_shared: boolean; can_write_internal: boolean;
+};
+export function getEditorialTagContext(tenant: number) {
+  return request<EditorialTagContext>(`/api/tenants/${tenant}/editorial-tags/`, undefined, { forbiddenIsLocal: true });
+}
+export function getProfileEditorialTags(tenant: number, kind: "organization" | "person", id: number) {
+  return request<ProfileEditorialTags>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/`, undefined, { forbiddenIsLocal: true });
+}
+export function createSharedEditorialTag(tenant: number, name: string) {
+  return request<EditorialTag>(`/api/tenants/${tenant}/editorial-tags/`, {method:"POST",body:JSON.stringify({kind:"shared_editorial",name})});
+}
+export function saveProfileEditorialTags(tenant: number, kind: "organization" | "person", id: number, payload: {revision: string; shared_ids: number[]; internal_names: string[]; operation_id: string}) {
+  return request<{revision:string;saved:boolean}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/`, {method:"PUT",body:JSON.stringify(payload)});
+}
+export function readBackEditorialTags(tenant: number, kind: "organization" | "person", id: number, before_revision: string, operation_id: string) {
+  return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/read-back/`, {method:"POST",body:JSON.stringify({before_revision,operation_id})});
+}
