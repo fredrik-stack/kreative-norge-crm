@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-28 – inaktiv typed-tag-reise B stagingverifisert
+
+- PR #128, API/frontend `ed6a155`, additiv0043 én gang; tom authority/audit og seks gater av.
+- Operasjonsbundet kvittering, begge private M2M-scope og fail-closed profilstatus er
+  implementert/testet/reviewet. Managed core/PUBLIC/private/image-reise gjenstår i C/D.
+- Alle gamle data, A-kopi, media/ledger/Brave er bevart; pre/post-backup/fullverify/
+  isolertrestore og HTTPS er grønne. Kode-rollback beholdt0043 før kontrollert sluttføring.
+  [Detaljer og bevisgrenser](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+
+
 ## 2026-11-28 – 6A leveranse A, godkjent taggmapping utført
 
 - Eksisterende CLI apply én gang; uavhengig COMMITTED_VERIFIED/read-back:

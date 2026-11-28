@@ -1,5 +1,89 @@
 # Shared editorial tags – inaktiv grunnmur
 
+## Leveranse B – teknisk stagingverifisert, fortsatt inaktiv 2026-11-28
+
+[PR #128](https://github.com/fredrik-stack/kreative-norge-crm/pull/128) er ordinært
+merget til `ed6a155b1da81814dc0582f2611552198a43faef`. Separat kode-/re-review
+på base `8f4183e808dcb3caae5ffe618a42b71e249b259e` / head
+`88d4a00f7dcb08d67eae4f00f0598739792c50b7` har ingen blokkerende funn.
+[PR-CI46194643464](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46194643464)
+og [main-CI46195214463](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46195214463)
+er SUCCESS6/6. Lokal isolert PostgreSQL16:836/836 og58/58 målrettede tester;
+frontend90/90, TypeScript/build,7 nye faktiske desktop-/mobil-E2E og16 eksisterende
+relevante Editor-E2E er grønne. Reviewfunn om konkret commitbinding, begge private
+M2M-endepunkter og profil404-fallback er rettet og re-reviewet.
+
+API og frontend er kilde-/bundleverifisert fra samme merge. API-image er
+`sha256:8632c33426813830f135f61904376a73929598a464dbef41ccddf172f1551b94`, web-image
+`sha256:f6ead77145a288a20a5adb9c1886cc570f8b3b3a639550bcf88e0e0c101d6668`.
+Byggene gjenbruker eksakte gamle runtimeimages; ingen packageinstall,
+dependency-/Docker-/Compose-/infrastrukturoppgradering. Frontend ble bygget fra
+reviewet Git-arkiv med eksisterende låste dependencies, bundet til mergeens
+frontendtre og tre filhashverdier. Nginx-workerlesbarhet og faktisk HTTPS-index,
+JS/CSS-bytes/MIME er verifisert. API starter med uendret direkte Gunicorn, uten
+automatisk migrate/collectstatic. DB-container, miljø, mounts, host-media/static,
+Caddy, hostbridge og installerte backup-/safetyfiler er bevart.
+
+Kun `0043_sharing_domain_authority` er anvendt, én gang med MigrationExecutor,
+READ COMMITTED og2s lock/30s statement-timeout. Ingen generell migrate,
+post_migrate, contenttype-/permissionseed eller datakopiering. Ny Authority-tabell
+er tom med fire validerte constraints og immutable-/insertvern. Audit er tom,
+med nye operation_id/transaction_id-kolonner. De15 nye triggerne, seks nye
+kildeidentiske funksjonskroppene og seks utsatte triggerconstraints er kontrollert.
+De seks0042-tabellene har nå35 pg_constraint-rader (32 ordinære og tre
+constraint-triggere),11 triggere og sine to opprinnelige funksjoner. Restplanen
+er tom. Bare én ny migrasjonsrad; ingen authoritymarkør eller ny audit er lagret.
+
+Første forsøk stoppet READ ONLY før runtime-/schemaendring fordi ny kode trengte
+autoritetstabellen i før-schema-scopekontrollen. Rettet operatørkontroll ble
+separat re-reviewet. Etter gyldig pre-backup/fullverify/isolertrestore committet
+0043 i neste vindu, men operatørens forventning om32 constraints overså tre
+constraint-trigger-rader. Gammel API/frontend ble kode-rollbacket;0043 ble beholdt.
+Recovery-varselet gjaldt samme read-back-assert, ikke uteblitt HTTP-drift.
+Frisk READ ONLY-verifikasjon med korrekt sourcebundet catalogkontrakt beviste
+alle gamle data/schema bevart med bare tilsiktet0043-delta. Siste separat
+re-reviewede videreføring hadde ingen migrasjonsfil/kall og byttet bare kode.
+Ingen blind retry, datareparasjon, schema-reverse eller live restore ble brukt.
+
+Historisk før/etter-readback bevarer alle gamle62 tabellers eksisterende rader,
+relasjoner, tidsstempler og canonical UUID-stamps. Eneste schema-/historikkdelta
+er godkjent0043 og én migrasjonsrad. Det siste kodevinduet bevarer alle63 tabellers
+rader og målte kataloger eksakt.128 aktører/157 personer,62 legacyTags,8 InternalTag
+med104 aktør-/131 personkoblinger og A-kopiens58/77/26/62/1-rader består;
+EditorialTagAudit er0. Medlemskap, avtaler/aksepter/tilbakekallinger, fullmakter,
+canonical audit, notatoverlays og notatkopibatcher er fortsatt0. Legacy API,
+Editor, Admin, import og PUBLIC forblir autoritative; vanlige writes er bevist
+syntetisk, ingen reelle profil-/bilde-/taggtestwrites er forsøkt.
+
+Autentisert API/session/Admin og private tags/notater er leseverifisert; membership-
+Admin er fortsatt skrivebeskyttet for superuser. Ny context gir kun legacy-modus,
+og nye taggwrite-/read-back-ruter avviser med gates av innen READ ONLY-kontroll.
+Alle seks tilgangs-/writer-/notat-/tagggater er effektivt og varigFalse.
+PUBLICs122 canonical-ID-er, entydige aliaser, redirects/HTML og hele payloadgrunnlag
+består.122 Editor-previews matcher PUBLIC (28 asset/94 fallback), privat preview
+og feil-tenant-avvisning består. Brave-context/eiergrense er uendret;0 providerkall.
+Media og hele ledgerbytes/denyhistorikk består, safety READY75→75.
+
+Endelige arkiver `kreative-norge-staging-20261128T223116Z` og `kreative-norge-staging-20261128T223231Z` har arkiv-ID-/dumpchecksum-bundet
+fullverify og isolert PostgreSQL16-restore, begge med beholdt0043, mapped/private
+radantall og nye trigger-/funksjonskontroller. Pre-schema-checkpoint fra0043-
+vinduet er også beholdt privat. Egne restorevolumer er fjernet; ingen prune,
+compact eller live restore. Tre timere er direkte kontrollert active/enabled,
+backup-/verify-services inaktive. B-vedlikeholdsvinduet er avsluttet med normal drift;
+eiers samlede avtale om ingen redigering under A–D-økten består.
+
+[Sanitert maskinevidens](../status/evidence/phase6a-editor-tags-0043-2026-11-28/checks.json).
+Live schemabevis dekker kolonner, constraints, triggere og crm-funksjonskropper,
+ikke alle indekser/sekvenser/eiere/grants/views. Restore bruker etablerte kontroller
+og tilleggene ovenfor, ikke full radfingerprinting av alle restoretabeller.
+Private profil-ID-/hashverdier, plan-/notatdata og miljøverdier publiseres ikke.
+
+**B er teknisk stagingverifisert som inaktiv mellomgrense.** Ingen markør,
+shared-/canonical-/notataktivering eller faktisk managed core/PUBLIC er klarert.
+C/D i samme mandat må levere resten før reell autoritetsovergang. Dokumentasjons-
+merge utløser ingen deploy og er ikke et sluttpunkt for det samlede mandatet.
+
+
 ## Leveranse B – inaktiv Editor-reise og autoritetsgrense 2026-11-28
 
 Implementasjonen har eksplisitte felles/interne taggtyper for aktør og person,

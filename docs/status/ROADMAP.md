@@ -32,7 +32,9 @@ merkes ikke ferdig mens nødvendige eksterne porter gjenstår.
 
 **Gjennomføring:** A er utført/read-back-verifisert med 62→58,77/26 koblinger,
 62 proveniensrader og én batch; gater av. [Evidens](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
-B–D ikke levert i dette mandatet ennå.
+B er nå teknisk stagingverifisert som inaktiv typed-tag-/legacygrense fra PR #128,
+schema0043 og seks gater av. [Bevis og gjenstående C/D](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
+C/D og reell autoritetsovergang er ikke levert/aktivert ennå.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 
