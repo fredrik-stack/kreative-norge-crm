@@ -17,9 +17,12 @@ tilstand, ikke en skjult synkronisering. [Kontrakt](../operations/SHARED_EDITORI
 Fersk avgrenset stagingkontroll 28.11 fant samme 62 kildeidentiteter, ingen nye
 eller endrede ID-/tenant-/navn-/slug-kombinasjoner og fortsatt 77 aktør-/26
 personkoblinger. Dette beviser ikke historisk likhet av selve koblingssettene.
-Dagens eksakte koblinger skal ligge i privat dry-run-plan; staging-apply og alle
-aktiveringer krever senere separat mandat. Lokal test/review/PR/CI følger
-leveransens GitHub-status. Fase 6A er ikke lukket.
+En source-pinnet READ ONLY-plan 28.11 kl. 17:38 UTC fanget dagens eksakte
+koblinger privat: READY_PENDING_SCHEMA, 0 writes og ingen blocker-koder.
+Den er før-schema-evidens, aldri senere applyplan. Lokal PostgreSQL 16: 818
+backendtester grønne, siste målrettede kjøring 17/17; frontend 90/90 samt
+TypeScript/build. Review/PR/CI følger leveransens GitHub-status. Staging-apply
+og alle aktiveringer krever senere separat mandat. Fase 6A er ikke lukket.
 
 ## Fase 6A trinn 10 – canonical PUBLIC-identitet, teknisk stagingverifisert 2026-11-15
 

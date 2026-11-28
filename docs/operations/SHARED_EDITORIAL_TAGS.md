@@ -140,3 +140,27 @@ schema-/API-leveranse med backup/fullverify/isolert
 restore og tomme nye tabeller, deretter fersk dry-run. Reell mapping-apply og
 writer-/PUBLIC-aktivering er egne fullmakter. Prosjekteiers redigering kan
 fortsette; bare eventuelle framtidige låse-/applyvinduer varsles særskilt.
+
+
+## Datert verifikasjon – 2026-11-28
+
+Fersk READ ONLY / REPEATABLE READ-plan på verifisert stagingdatabase kl.
+17:38 UTC: `READY_PENDING_SCHEMA`, 0 writes, ingen blocker-koder. 62/62 eksakte
+kilde-ID/tenant/navn/slug stemte med godkjenningen, ingen nye kilder; 58 mål,
+77 aktørkoblinger og 26 personkoblinger. Eksakte nåværende koblingssett og
+private integritetsfingerprints ligger bare i den private planen utenfor Git.
+Like historiske antall beviser ikke at alle koblinger er historisk identiske.
+
+Source-pinnet modul fra `221d977f284b125c470088920b234a12979bda06`,
+SHA-256 `97b4def3047368ccb3dc0b1f122561f15f0d27c4919be5ccf30193e065c27857`.
+Samlet plandigest `afb3f5ca3fc3b3e900ffd9409b528ec9fa054023a3802c3e54664898dff6eae9`.
+Dette er teknisk før-schema-evidens, ikke en senere godkjent skriveplan.
+Modulen ble kjørt i isolert operatørprosess uten deploy, schema-/data-apply,
+flaggoverstyring eller endring av eksisterende API-/frontendruntime.
+
+Lokal, isolert PostgreSQL 16: full backend 818 grønne; etter siste avgrensede
+servicekontroll 17 målrettede tester grønne. Frontend `ci:check`: 90 tester,
+TypeScript og build grønne. Syntetiske bevis dekker 62→58, tapsfri union,
+private navnekollisjoner, scope, samtidighet/stale, lock timeout, rollback,
+tapt commit-svar/read-back/replay, audit og fortsatt legacy-/PUBLIC-kontrakt.
+Separat review og siste head-/main-CI dokumenteres i leveransens GitHub-PR.
