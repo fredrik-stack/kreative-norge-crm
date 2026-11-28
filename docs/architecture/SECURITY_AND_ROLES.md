@@ -1,5 +1,25 @@
 # Security and Roles
 
+## Leveranse D1 – samlet inaktiv profil-/privatnotatkontrakt 2026-11-29
+
+Ny managed profilservice gjenbruker eksplisitt aktiv bruker/medlemskap/domain/
+current agreement/capability og eget assignment under én låst transaksjon.
+Publisering er PUBLISH; publisert core har EDIT_PUBLISHED_CORE og uttrykkelig
+global PUBLIC-bekreftelse. Ingen superuser-/gruppefallback. Notater og interne
+tags blir bare egne private lesere/søk, aldri providers/PUBLIC/shared match.
+Tombstone, stale-kontroll og atomisk UUID-commitbevis hindrer blind retry og
+legacygjenoppliving ved flaggrollback. Gamle import-/AI-/matchinginnganger stenges
+etter authority, også direkte servicekall. Alle eksisterende runtimegater er av.
+Ingen ny reell tilgang eller markør opprettes. Restore-sikker notatavstemming og
+D2 image-home-/assignment-grense er fortsatt krav før faktisk aktivering.
+[Detaljert sikkerhets- og beviskontrakt](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+
+**Ny eierbeslutning, bridge fortsatt ikke implementert i D1:** alle autoriserte
+redaktørroller skal kunne få TRANSFER_IMAGE_HOME, ikke bare SUPERADMIN. Framtidig
+brukeravtale skal regulere ansvaret. Eksplisitt medlemskap, current agreement,
+eget assignment og riktig domain består; ingen privat historikk overføres eller
+reell capability/overføring aktiveres. Se ADR-011 §11.
+
 ## Leveranse C – inaktiv PUBLIC-targetgrense 2026-11-29
 
 Ny default-av `CANONICAL_PUBLIC_PROJECTION_ENABLED` gir ingen brukerfullmakt.

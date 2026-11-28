@@ -9,4 +9,7 @@ export type EditorialTagForm = {
   error: string|null;
   save: () => Promise<boolean>;
   discard: () => void;
+  sharedDirty?: boolean;
+  profilePatch?: {shared_ids:number[];internal_names:string[]};
+  afterCommit?: () => Promise<void>;
 };

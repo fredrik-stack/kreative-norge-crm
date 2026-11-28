@@ -1,5 +1,19 @@
 # Data Model
 
+## Leveranse D1 – additiv managed profil-/notatmetadata 2026-11-29
+
+0045 tilføyer to tomme immutable historikktabeller: PrivateNoteAudit uten råtekst
+og ManagedProfileCommit med UUID/eksakt scope/opaque før-ettertoken. Eksisterende
+CanonicalWriteAudit får operation_id, transaction_id, previous_write_stamp og
+publication_confirmed, samt publish som tillatt handling. Begge noteoverlays får
+revision0, is_deleted=False og updated_at, med NULL-tombstoneconstraint. Ingen
+source-note endres/kopieres, assignment opprettes eller migreringsseed kjøres.
+Nye SQL-guards krever fersk transaksjonell autorisasjon og audit etter authority;
+legacy core/notes/relatert M2M og fysisk notatsletting kan ikke omgå tjenesten.
+Core-stamp inkluderer nå offisiell aktøre-post; ingen eksisterende UUID endres av
+migrasjonen. Schema er bare lokalt testet, ikke staginganvendt i denne statusen.
+[Modell-/write-/revisjons-/rollbackgrense](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+
 ## Leveranse C – SQL-fence for canonical PUBLIC 2026-11-29
 
 0044 oppretter ingen modell/tabell eller rader. `crm_tag_cutover_ready(bigint)`

@@ -73,8 +73,17 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       return false;
     } finally {writing.current=false;setSaving(false);}
   },[tenantId,entity,entityId,loaded,baseline,selected,names,catalog,context?.mode,dirty,uncertain]);
+  const afterCommit=useCallback(async()=>{
+    if(entityId===null)return;
+    try {
+      const fresh=await getProfileEditorialTags(tenantId,entity,entityId);
+      setLoaded(fresh);setSelected(fresh.shared.map(t=>t.id));setInternal(fresh.internal.map(t=>t.name).join(", "));
+      setBaseline({shared_ids:fresh.shared.map(t=>t.id),internal_names:fresh.internal.map(t=>t.name),revision:fresh.revision});
+      setUncertain(false);setError(null);
+    } catch {setUncertain(true);setError("Endringen er lagret. Les gjeldende taggstatus før neste endring.");}
+  },[tenantId,entity,entityId]);
   const summary=[...catalog.filter(t=>selected.includes(t.id)).map(t=>t.name),...names.map(n=>`${n} (intern)`)].join(", ")||"Ingen tags valgt";
-  const handle=useMemo<EditorialTagForm|null>(()=>context?.mode==="legacy"?null:{mode:context?.mode==="shared"&&loaded?"shared":"blocked",dirty,saving,summary,sharedNames:catalog.filter(t=>selected.includes(t.id)).map(t=>t.name).join(", "),internalNames:names.join(", "),error,save,discard},[context?.mode,loaded,dirty,saving,summary,catalog,selected,names,error,save,discard]);
+  const handle=useMemo<EditorialTagForm|null>(()=>context?.mode==="legacy"?null:{mode:context?.mode==="shared"&&loaded?"shared":"blocked",dirty,saving,summary,sharedNames:catalog.filter(t=>selected.includes(t.id)).map(t=>t.name).join(", "),internalNames:names.join(", "),error,save,discard,sharedDirty:Boolean(baseline&&JSON.stringify([...selected].sort((a,b)=>a-b))!==JSON.stringify([...baseline.shared_ids].sort((a,b)=>a-b))),profilePatch:{shared_ids:[...selected],internal_names:[...names]},afterCommit},[context?.mode,loaded,dirty,saving,summary,catalog,selected,names,error,save,discard,afterCommit]);
   useEffect(()=>{register(entity,handle);return()=>register(entity,null);},[register,entity,handle]);
   async function create(){
     if(!query.trim()||writing.current||!context?.can_create_shared)return;
@@ -103,7 +112,7 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
     <div className="internal-tag-chips" role="group" aria-label={kind==="shared_editorial"?"Felles taggforslag":"Interne taggforslag"}>
       {filtered.slice(0,12).map(t=><button type="button" className={`mini-pill ${kind==="internal"?"internal-tag":"tag"}`} key={`${t.kind}:${t.id}`} disabled={disabled||(kind==="internal"?!loaded.can_write_internal:!loaded.can_write_shared)} onClick={()=>kind==="shared_editorial"?setSelected(ids=>[...new Set([...ids,t.id])]):setInternal([...new Set([...names,t.name])].join(", "))}>{t.name}</button>)}
     </div>
-    {kind==="shared_editorial"?<button type="button" className="button secondary" disabled={disabled||!context.can_create_shared||!query.trim()} onClick={()=>void create()}>Opprett felles tag</button>:<Field label="Interne tags"><input value={internal} disabled={disabled||!loaded.can_write_internal} onChange={e=>setInternal(e.target.value)} placeholder="Skill egne interne tags med komma" /></Field>}
+    {kind==="shared_editorial"?<button type="button" className="ghost-button" disabled={disabled||!context.can_create_shared||!query.trim()} onClick={()=>void create()}>Opprett felles tag</button>:<Field label="Interne tags"><input value={internal} disabled={disabled||!loaded.can_write_internal} onChange={e=>setInternal(e.target.value)} placeholder="Skill egne interne tags med komma" /></Field>}
     <small className="meta">Felles tags kan brukes i samme samarbeid. Interne tags er kun for eget Musikkontor. Lagres med profilen.</small>
     {error?<p role="alert" className="field-error">{error}</p>:null}
   </div>;

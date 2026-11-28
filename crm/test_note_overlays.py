@@ -46,7 +46,7 @@ class NoteOverlayTests(TransactionTestCase):
                              ["first private", "second private"])
             profile.refresh_from_db()
             self.assertEqual(profile.note, "legacy authoritative")
-            self.assertEqual({f.name for f in model._meta.fields}, {"id", "assignment", "note"})
+            self.assertEqual({f.name for f in model._meta.fields}, {"id", "assignment", "note", "revision", "is_deleted", "updated_at"})
 
     def test_null_empty_whitespace_and_text_roundtrip_without_fallback(self):
         for _, assignments, model in self.cases:

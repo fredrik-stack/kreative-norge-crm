@@ -121,55 +121,76 @@ def get_revision(**context):
 
 
 def write_core(*, expected_revision, values, **context):
-    """Explicit patch of the three approved representative fields only.
-
-    No normalization, import merge, notes, contacts, publication or assignment.
-    Caller binds actor and active tenant to authenticated request context.
-    """
+    """Existing disconnected three-field contract. Managed Editor uses the same patch below."""
     with _boundary():
         model, fields, entity, decision, capability = _lock_context(**context)
-        current = _revision(context["entity_type"], context["entity_id"], context["sharing_domain_id"], entity)
-        if (type(expected_revision) is not Revision or type(expected_revision.revision) is not int
-                or type(expected_revision.write_stamp) is not UUID or expected_revision != current):
-            raise CanonicalWriteError("STALE_REVISION")
-        if type(values) is not dict or not values or set(values)-fields:
-            raise CanonicalWriteError("INVALID_FIELDS")
-        try:
-            for name, value in values.items():
-                field = model._meta.get_field(name)
-                if value is not None and not isinstance(value, str):
-                    raise ValidationError("Invalid value type")
-                field.clean(value, None)
-        except ValidationError:
-            raise CanonicalWriteError("INVALID_VALUES") from None
-        # Fetch only allowed patch values after successful fresh authorization.
-        entity.update(model.objects.filter(pk=context["entity_id"]).values(*sorted(fields)).get())
-        changes = {key: value for key, value in values.items() if value != entity[key]}
-        if not changes:
-            raise CanonicalWriteError("NO_CHANGES")
-        _enabled()
-        # The row and auth prerequisites remain locked. Recheck clock-dependent
-        # current agreement at the UPDATE's own statement time (no grace).
-        columns = sorted(changes)
-        quote = connection.ops.quote_name
-        assignments = ', '.join(quote(name)+'=%s' for name in columns)
-        sql = f'''UPDATE {quote(model._meta.db_table)} SET {assignments}, updated_at=statement_timestamp()
-            WHERE id=%s AND sharing_domain_id=%s AND canonical_write_stamp=%s
-            AND %s = (SELECT id FROM crm_sharingagreement
-                WHERE sharing_domain_id=%s AND effective_at <= statement_timestamp()
-                ORDER BY effective_at DESC LIMIT 1)
-            RETURNING canonical_write_stamp, statement_timestamp()'''
-        params = [changes[k] for k in columns] + [context['entity_id'], context['sharing_domain_id'], current.write_stamp,
-            decision.agreement_id, context['sharing_domain_id']]
-        with connection.cursor() as cursor:
-            cursor.execute(sql, params)
-            result = cursor.fetchone()
-        if result is None:
-            raise CanonicalWriteError("STALE_AUTHORIZATION_OR_REVISION")
-        stamp, occurred_at = result
-        CanonicalWriteAudit.objects.create(actor_id=context['user_id'], tenant_id=context['tenant_id'],
-            assignment_id=context['assignment_id'], sharing_domain_id=context['sharing_domain_id'],
-            agreement_id=decision.agreement_id, entity_type=context['entity_type'], entity_id=context['entity_id'],
-            action=capability.value, previous_revision=current.revision, revision=current.revision+1,
-            write_stamp=stamp, changed_fields=columns, occurred_at=occurred_at)
-        return Revision(current.entity_type, current.entity_id, current.sharing_domain_id, current.revision+1, stamp)
+        return _patch_locked(model=model, fields=fields, entity=entity, decision=decision,
+            capability=capability, expected_revision=expected_revision, values=values, context=context)
+
+
+def _patch_locked(*, model, fields, entity, decision, capability, expected_revision, values,
+                  context, managed=False, operation_id=None, confirmed=False):
+    """Requires the caller's canonical lock context inside the shared atomic boundary."""
+    from uuid import uuid4
+    current = _revision(context["entity_type"], context["entity_id"], context["sharing_domain_id"], entity)
+    if (type(expected_revision) is not Revision or type(expected_revision.revision) is not int
+            or type(expected_revision.write_stamp) is not UUID or expected_revision != current):
+        raise CanonicalWriteError("STALE_REVISION")
+    if type(values) is not dict or not values or set(values)-fields:
+        raise CanonicalWriteError("INVALID_FIELDS")
+    try:
+        for name, value in values.items():
+            field = model._meta.get_field(name)
+            if name == 'is_published':
+                if type(value) is not bool: raise ValidationError("Invalid publication type")
+            elif value is not None and not isinstance(value, str):
+                raise ValidationError("Invalid value type")
+            field.clean(value, None)
+    except ValidationError:
+        raise CanonicalWriteError("INVALID_VALUES") from None
+    # Fetch only allowed patch values after successful fresh authorization.
+    entity.update(model.objects.filter(pk=context["entity_id"]).values(*sorted(fields)).get())
+    changes = {key: value for key, value in values.items() if value != entity[key]}
+    if not changes:
+        raise CanonicalWriteError("NO_CHANGES")
+    published = bool(entity.get('is_published', False))
+    if managed:
+        required = []
+        if set(changes)-{'is_published'}:
+            required.append(sharing_access.Capability.EDIT_PUBLISHED_CORE if published else sharing_access.Capability.EDIT_SHARED_CORE)
+        if 'is_published' in changes: required.append(sharing_access.Capability.PUBLISH)
+        for required_capability in required:
+            fresh = sharing_access.assess_access(**{k:v for k,v in context.items() if k!='capability'}, capability=required_capability)
+            if not fresh.allowed: raise CanonicalWriteError(fresh.code)
+        if (published or changes.get('is_published') is True) and confirmed is not True:
+            raise CanonicalWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
+        if set(changes)=={'is_published'}: capability=sharing_access.Capability.PUBLISH
+        elif published: capability=sharing_access.Capability.EDIT_PUBLISHED_CORE
+        else: capability=sharing_access.Capability.EDIT_SHARED_CORE
+    _enabled()
+    # The row and auth prerequisites remain locked. Recheck clock-dependent
+    # current agreement at the UPDATE's own statement time (no grace).
+    columns = sorted(changes)
+    quote = connection.ops.quote_name
+    assignments = ', '.join(quote(name)+'=%s' for name in columns)
+    sql = f'''UPDATE {quote(model._meta.db_table)} SET {assignments}, updated_at=statement_timestamp()
+        WHERE id=%s AND sharing_domain_id=%s AND canonical_write_stamp=%s
+        AND %s = (SELECT id FROM crm_sharingagreement
+            WHERE sharing_domain_id=%s AND effective_at <= statement_timestamp()
+            ORDER BY effective_at DESC LIMIT 1)
+        RETURNING canonical_write_stamp, statement_timestamp()'''
+    params = [changes[k] for k in columns] + [context['entity_id'], context['sharing_domain_id'], current.write_stamp,
+        decision.agreement_id, context['sharing_domain_id']]
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+        result = cursor.fetchone()
+    if result is None:
+        raise CanonicalWriteError("STALE_AUTHORIZATION_OR_REVISION")
+    stamp, occurred_at = result
+    CanonicalWriteAudit.objects.create(actor_id=context['user_id'], tenant_id=context['tenant_id'],
+        assignment_id=context['assignment_id'], sharing_domain_id=context['sharing_domain_id'],
+        agreement_id=decision.agreement_id, entity_type=context['entity_type'], entity_id=context['entity_id'],
+        operation_id=operation_id or uuid4(), previous_write_stamp=current.write_stamp, publication_confirmed=confirmed is True,
+        action=capability.value, previous_revision=current.revision, revision=current.revision+1,
+        write_stamp=stamp, changed_fields=columns, occurred_at=occurred_at)
+    return Revision(current.entity_type, current.entity_id, current.sharing_domain_id, current.revision+1, stamp)

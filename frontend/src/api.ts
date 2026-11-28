@@ -1,3 +1,4 @@
+import type { EditorialEntity } from "./editorialTagForms";
 import type {
   Category,
   ExportJob,
@@ -734,7 +735,7 @@ export const revokeSharingAcceptance = (id: number) =>
   request(`/api/auth/access-management/acceptances/${id}/revoke/`, {method: "POST", body: "{}"});
 
 export type EditorialTag = { id: number; name: string; slug: string; kind: "shared_editorial" | "internal" };
-export type EditorialTagContext = { mode: "legacy" | "unavailable" | "shared"; enabled: boolean; shared_catalog?: EditorialTag[]; can_create_shared?: boolean };
+export type EditorialTagContext = { mode: "legacy" | "unavailable" | "shared"; enabled: boolean; profile_journey?: boolean; shared_catalog?: EditorialTag[]; can_create_shared?: boolean };
 export type ProfileEditorialTags = {
   shared: EditorialTag[]; internal: EditorialTag[]; internal_catalog: EditorialTag[];
   revision: string; can_write_shared: boolean; can_write_internal: boolean;
@@ -753,4 +754,19 @@ export function saveProfileEditorialTags(tenant: number, kind: "organization" | 
 }
 export function readBackEditorialTags(tenant: number, kind: "organization" | "person", id: number, before_revision: string, operation_id: string) {
   return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/read-back/`, {method:"POST",body:JSON.stringify({before_revision,operation_id})});
+}
+
+export type ManagedProfileRow = {id:number; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
+export type ManagedProfile = {core:Record<string,string|boolean|null>; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
+export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
+  return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});
+}
+export function getManagedProfile(tenant:number,entity:EditorialEntity,id:number) {
+  return request<ManagedProfile>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,undefined,{forbiddenIsLocal:true});
+}
+export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:number,payload:{revision:string;operation_id:string;values:Record<string,string|boolean|null>;note_patch:{action:"set";value:string|null}|{action:"delete"}|null;tag_patch:{shared_ids:number[];internal_names:string[]}|null;confirmed_public:boolean}) {
+  return request<{saved:boolean;revision:string}>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,{method:"PUT",body:JSON.stringify(payload)});
+}
+export function readBackManagedProfile(tenant:number,entity:EditorialEntity,id:number,before_revision:string,operation_id:string) {
+  return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/read-back/`,{method:"POST",body:JSON.stringify({before_revision,operation_id})});
 }

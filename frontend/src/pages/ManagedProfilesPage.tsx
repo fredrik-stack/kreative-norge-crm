@@ -1,0 +1,89 @@
+import {ProfileThumbnail} from "../components/ProfileThumbnail";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {Link,useParams} from "react-router-dom";
+import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow} from "../api";
+import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
+import {EditorialTagsField} from "../components/EditorialTagsField";
+import {Field} from "../components/Field";
+export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean>;discard:()=>void};
+
+export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void}) {
+  const params=useParams();const selected=Number(entity==="organization"?params.orgId:params.personId)||null;
+  const [rows,setRows]=useState<ManagedProfileRow[]>([]);
+  const [loaded,setLoaded]=useState<ManagedProfile|null>(null);
+  const [values,setValues]=useState<Record<string,string|boolean|null>>({});
+  const [note,setNote]=useState("");const [deletingNote,setDeletingNote]=useState(false);
+  const [tagForm,setTagForm]=useState<EditorialTagForm|null>(null);
+  const registerTags=useCallback((_entity:EditorialEntity,form:EditorialTagForm|null)=>setTagForm(form),[]);
+  const [query,setQuery]=useState("");const [tagKey,setTagKey]=useState("");
+  const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
+  const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
+  const writing=useRef(false);const generation=useRef(0);
+  const path=entity==="organization"?"organizations":"people";
+  const reload=useCallback(async()=>setRows(await getManagedProfiles(tenantId,entity)),[tenantId,entity]);
+  useEffect(()=>{let active=true;setRows([]);setQuery("");setTagKey("");getManagedProfiles(tenantId,entity).then(data=>{if(active)setRows(data);}).catch(()=>{if(active)setError("Profiler kunne ikke hentes. Ingen gammel datakilde brukes.");});return()=>{active=false;};},[tenantId,entity]);
+  useEffect(()=>{const current=++generation.current;setLoaded(null);setValues({});setNote("");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);
+    if(selected!==null)void getManagedProfile(tenantId,entity,selected).then(data=>{if(current!==generation.current)return;setLoaded(data);setValues(data.core);setNote(data.note.value??"");}).catch(()=>{if(current===generation.current)setError("Profilen kunne ikke hentes. Ingen private legacydata brukes som fallback.");});
+    return()=>{generation.current++;};
+  },[tenantId,entity,selected]);
+  const coreDirty=Boolean(loaded&&JSON.stringify(values)!==JSON.stringify(loaded.core));
+  const noteDirty=Boolean(loaded&&(deletingNote||note!==(loaded.note.value??"")));
+  const dirty=coreDirty||noteDirty||Boolean(tagForm?.dirty)||uncertain;
+  const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty));
+  const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);tagForm?.discard();},[loaded,tagForm]);
+  const save=useCallback(async()=>{
+    if(writing.current||uncertain||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
+    if(!dirty)return true;
+    if(publicEffect&&!confirmed){setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
+    writing.current=true;setSaving(true);setError(null);setStatus(null);
+    const payload={revision:loaded.revision,operation_id:crypto.randomUUID(),values:coreDirty?values:{},note_patch:noteDirty?(deletingNote?{action:"delete" as const}:{action:"set" as const,value:note}):null,tag_patch:tagForm.dirty?tagForm.profilePatch:null,confirmed_public:confirmed};
+    try {
+      try {await saveManagedProfile(tenantId,entity,selected,payload);}
+      catch(err){
+        if(err instanceof ApiError&&err.status<500)throw err;
+        const receipt=await readBackManagedProfile(tenantId,entity,selected,payload.revision,payload.operation_id);
+        if(!receipt.committed||!receipt.current){setUncertain(true);throw new Error("Uavklart commit");}
+      }
+      setStatus("Profilen er lagret.");
+      try {
+        const fresh=await getManagedProfile(tenantId,entity,selected);
+        setLoaded(fresh);setValues(fresh.core);setNote(fresh.note.value??"");setDeletingNote(false);setConfirmed(false);
+        await tagForm.afterCommit?.();await reload();setUncertain(false);
+      } catch {setUncertain(true);setError("Lagringen er bekreftet. Last inn gjeldende status før neste endring.");}
+      return true;
+    } catch(err){
+      if(!(err instanceof ApiError&&err.status<500))setUncertain(true);
+      setError(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse.");return false;
+    } finally {writing.current=false;setSaving(false);}
+  },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload]);
+  const handle=useMemo(()=>({dirty,saving,save,discard}),[dirty,saving,save,discard]);
+  useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
+  const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
+  const visible=rows.filter(row=>{
+    if(query&&!JSON.stringify([row.name,row.full_name,row.description,row.email,row.note,row.tags.map(t=>t.name),row.internal_tags.map(t=>t.name)]).toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")))return false;
+    if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
+  });
+  const disabled=saving||uncertain;
+  return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
+    {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
+    {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
+    {selected===null?<div className="editor-card-grid">{visible.map(row=><article className="editor-card public-like" key={row.id}>
+      <Link to={`/${path}/${row.id}`}><ProfileThumbnail url={row.image?.square.url} kind={row.image?.kind} name={row.name??row.full_name??""}/></Link><div className="editor-card-body"><Link to={`/${path}/${row.id}`}><strong>{row.name??row.full_name}</strong></Link>
+      <div className="internal-tag-chips">{row.tags.map(t=><span key={`s:${t.id}`} className="mini-pill tag">{t.name}</span>)}{row.internal_tags.map(t=><span key={`i:${t.id}`} className="mini-pill internal-tag">{t.name} · intern</span>)}</div></div>
+    </article>)}</div>:loaded?<form className="managed-profile-form" onSubmit={e=>{e.preventDefault();void save();}}>
+      <Link to={`/${path}`}>Tilbake til oversikten</Link>
+      <ProfileThumbnail url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>
+      <h1>{entity==="organization"?"Rediger aktør":"Rediger person"}</h1>
+      <Field label="Navn"><input value={String(values[entity==="organization"?"name":"full_name"]??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,[entity==="organization"?"name":"full_name"]:e.target.value}))}/></Field>
+      {entity==="organization"?<><Field label="Beskrivelse"><textarea value={String(values.description??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></Field><Field label="Offisiell aktøre-post"><input type="email" value={String(values.email??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,email:e.target.value}))}/></Field><label><input type="checkbox" checked={values.is_published===true} disabled={disabled||!loaded.can_publish} onChange={e=>setValues(v=>({...v,is_published:e.target.checked}))}/>Vis aktøren offentlig</label></>:null}
+      <h2>Felles og interne tags</h2><EditorialTagsField tenantId={tenantId} entity={entity} entityId={selected} register={registerTags}>{null}</EditorialTagsField>
+      <Field label="Privat notat"><textarea value={note} disabled={disabled||!loaded.can_write_private||deletingNote} onChange={e=>setNote(e.target.value)} /></Field>
+      <small>Notatet tilhører ditt aktive Musikkontor og vises aldri offentlig.</small>
+      <button type="button" className="ghost-button" disabled={disabled||!loaded.can_write_private||loaded.note.state==="absent"||loaded.note.state==="deleted"} onClick={()=>setDeletingNote(true)}>Fjern privat notat</button>
+      {deletingNote?<p role="status">Notatet fjernes når du lagrer profilen.</p>:null}
+      {publicEffect?<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter at endringen gjelder aktøren i hele samarbeidet og på PUBLIC.</label>:null}
+      <p className="meta">Øvrige eksisterende profilopplysninger er bevart. Kontakt-/relasjons- og stedsredigering åpnes gjennom sine egne godkjente overganger.</p>
+      <div className="profile-form-actions"><button className="primary-button" disabled={disabled||!dirty||tagForm?.mode!=="shared"}>Lagre profil</button><button type="button" className="ghost-button" disabled={disabled||!dirty} onClick={discard}>Forkast endringer</button></div>
+    </form>:<p role="status">Henter profil…</p>}
+  </section>;
+}

@@ -9,6 +9,7 @@ import {
   createTag,
   createOrganization,
   getCategories,
+  getEditorialTagContext,
   createOrganizationPerson,
   createPerson,
   createPersonContact,
@@ -142,6 +143,7 @@ const emptyLinkedPersonDraft: LinkedPersonDraft = {
 
 export function useEditorData() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [managedMode,setManagedMode]=useState<"checking"|"legacy"|"shared"|"blocked">("checking");
   const [tenantId, setTenantId] = useState<number | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const currentTenantId = useRef(tenantId);
@@ -204,6 +206,7 @@ export function useEditorData() {
       })
       .catch((err: Error) => {
         if (!cancelled) {
+          setManagedMode("blocked");
           setError(err.message);
           setTenantDataError(err.message);
         }
@@ -224,14 +227,17 @@ export function useEditorData() {
     setTenantDataLoaded(false);
     setTenantDataLoading(true);
 
-    Promise.all([
-      getOrganizations(tenantId),
-      getPersons(tenantId),
-      getTags(tenantId),
-      getOrganizationPeople(tenantId),
-    ])
-      .then(([orgs, people, tenantTags, links]) => {
-        if (cancelled) return;
+    setManagedMode("checking");
+    getEditorialTagContext(tenantId).then(ctx=>{
+      if(cancelled)return null;
+      if(ctx.mode==="shared"&&ctx.profile_journey===true) {setManagedMode("shared");setTenantDataLoaded(true);setTenantDataLoading(false);return null;}
+      if(ctx.mode!=="legacy"&&ctx.mode!=="shared") {setManagedMode("blocked");throw new Error("Tilgangen er midlertidig utilgjengelig.");}
+      setManagedMode("legacy");
+      return Promise.all([getOrganizations(tenantId),getPersons(tenantId),getTags(tenantId),getOrganizationPeople(tenantId)]);
+    })
+      .then(data => {
+        if (cancelled||data===null) return;
+        const [orgs,people,tenantTags,links]=data;
         setOrganizations(orgs);
         setPersons(people);
         setTags(tenantTags);
@@ -255,6 +261,7 @@ export function useEditorData() {
       })
       .catch((err: Error) => {
         if (!cancelled) {
+          setManagedMode("blocked");
           setError(err.message);
           setTenantDataError(err.message);
           setTenantDataLoaded(true);
@@ -271,11 +278,11 @@ export function useEditorData() {
   useEffect(() => {
     let cancelled = false;
     setInternalTagCatalog(null);
-    if (tenantId) void getInternalTags(tenantId)
+    if (tenantId && managedMode==="legacy") void getInternalTags(tenantId)
       .then(tags => { if (!cancelled) setInternalTagCatalog({ tenantId, tags }); })
       .catch(() => { /* Authorized profile values remain available as suggestions. */ });
     return () => { cancelled = true; };
-  }, [tenantId]);
+  }, [tenantId,managedMode]);
 
   const selectedOrganization =
     typeof selectedOrgId === "number"
@@ -911,7 +918,7 @@ export function useEditorData() {
     currentTenantRole === "gruppeadmin" ||
     currentTenantRole === "redigerer";
   const canDelete = currentTenantRole === "superadmin" || currentTenantRole === "gruppeadmin";
-  const canImportExport = canWrite;
+  const canImportExport = canWrite && managedMode==="legacy";
   const isReadOnly = currentTenantRole === "leser";
 
   return {
@@ -980,6 +987,7 @@ export function useEditorData() {
     organizationFieldErrors,
     organizationLastSavedAt,
     organizationHasUnsavedChanges,
+    managedMode,
     editorialTagForms,
     registerEditorialTagForm,
     editorialTagsSaving: Boolean(editorialTagForms.organization?.saving||editorialTagForms.person?.saving),

@@ -1,5 +1,18 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Leveranse D1 – inaktiv profil-/privatnotatgrunnmur 2026-11-29
+
+Implementert lokalt: én atomisk, revisjonskontrollert core/tagg/notat-save med
+handlingsaudit og UUID-bundet commit/read-back; tapsfrie private tilstander og
+varig tombstone. Org navn/beskrivelse/offisiell e-post/publisering og Person-navn
+har en liten managed Editor-reise med egne søk, typed tags og navigasjonsvern.
+Separat PUBLISH/global bekreftelse; ingen rollefallback. Gamle alternative
+HTTP/Admin/import/AI/ORM/SQL-writes stenges etter authority. Ingen reell kopiering,
+medlemskap, avtale eller gateaktivering. D2 image-home/assignment-bridge og samlet
+cutoverport gjenstår. Lokal861/89, frontend90/TS/build og desktop/mobil er grønne;
+review/PR/CI og staging er ikke ferdigmeldt.
+[Presis felt-, privacy-, commit- og restorekontrakt](operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+
 ## Leveranse C – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #130 / API `cfa9bc628e784391b65143deea083d4ea95d2fc2` og kun SQL0044 er

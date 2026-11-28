@@ -499,6 +499,18 @@ og senere godkjent aktivering. [Kontrakt/status](../features/PUBLIC.md#canonical
 
 ### 11. Image-home uten reassosiering
 
+**Eierbeslutning 2026-11-29:** alle brukere med autorisert redigeringstilgang
+skal kunne overføre bildeansvaret mellom Musikkontor; dette ansvaret skal reguleres
+i godkjent brukeravtale. Den separate TRANSFER_IMAGE_HOME-capabilityen skal derfor
+kunne gis de eksisterende redaktørrollene, uten et krav om SUPERADMIN i begge
+kontorer. Eksplisitt aktivt medlemskap/eget assignment, riktig SharingDomain og
+gjeldende avtaleaksept kreves fortsatt; Django-gruppe/staff/superuser gir ingen
+automatisk rett. Handlingen flytter bare framtidig image-write-scope, ikke gamle
+private credentials eller historiske bildedata. Beslutningen oppretter ingen
+reelle roller, aksepter eller overføringer. Teknisk bridge følger separat D2
+innen det samlede 6A-mandatet; den er ikke implementert/aktivert av D1.
+
+
 Hver canonical Organization skal til enhver tid ha nøyaktig én aktiv,
 eksplisitt image-home-assignment. Image home må være en aktiv assignment til
 samme Organization og samme SharingDomain. Private image writes skal feile

@@ -1,0 +1,168 @@
+"""Managed core + own notes + typed tags in one atomic, freshly authorized save.
+
+No legacy note fallback. Empty overlay, SQL NULL and durable deletion differ.
+Only the existing explicit authority/gates can connect the HTTP/Editor journey.
+"""
+from django.conf import settings
+from django.db import connection
+from django.db.models import Prefetch
+from django.utils import timezone
+from crm.models import (Organization, Person, OrganizationNoteOverlay, PersonNoteOverlay,
+    CanonicalWriteAudit, PrivateNoteAudit, ManagedProfileCommit, SharingDomainAuthority, InternalTag,
+    SharedOrganizationTag, SharedPersonTag)
+from crm.services import canonical_writer as core, shared_editorial_tags as tags, sharing_access as access
+from crm.services.domain_backfill import _hash
+
+
+class ManagedProfileError(Exception): pass
+CORE_FIELDS={'organization':frozenset({'name','description','email','is_published'}),'person':frozenset({'full_name'})}
+OVERLAYS={'organization':OrganizationNoteOverlay,'person':PersonNoteOverlay}
+
+
+def enabled(domain):
+    for name in ('STRICT_TENANT_ACCESS_ENABLED','SHARING_ACCESS_ENABLED','CANONICAL_WRITER_ENABLED','TENANT_NOTE_OVERLAYS_ENABLED','SHARED_EDITORIAL_TAGS_ENABLED'):
+        if getattr(settings,name) is not True: raise ManagedProfileError('MANAGED_PROFILE_DISABLED')
+    if not SharingDomainAuthority.objects.filter(sharing_domain_id=domain).exists():raise ManagedProfileError('AUTHORITY_REQUIRED')
+
+
+def note_state(ctx):
+    row=OVERLAYS[ctx['entity_type']].objects.filter(assignment_id=ctx['assignment_id']).values('note','revision','is_deleted').first()
+    if row is None:return {'state':'absent','value':None,'revision':0}
+    return {'state':'deleted' if row['is_deleted'] else 'null' if row['note'] is None else 'text',
+        'value':row['note'],'revision':row['revision']}
+
+
+def _snapshot(entity,ctx):
+    model=tags.CASES[ctx['entity_type']][0]
+    return {'core':model.objects.filter(pk=entity.pk).values(*sorted(CORE_FIELDS[ctx['entity_type']])).get(),
+        'canonical_revision':core._revision(ctx['entity_type'],entity.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':entity.canonical_write_stamp}),
+        'tags':tags.snapshot(entity,ctx),'note':note_state(ctx)}
+
+
+def _token(snapshot):
+    # Opaque private response only. Never store individual note hashes in audit/Git.
+    revision=snapshot['canonical_revision']
+    return _hash({**snapshot,'canonical_revision':{'revision':revision.revision,'stamp':str(revision.write_stamp)}})
+
+
+def read_profile(**ctx):
+    enabled(ctx['sharing_domain_id'])
+    with tags.boundary():
+        entity,_=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        state=_snapshot(entity,ctx)
+        return {'core':state['core'],'note':state['note'],'revision':_token(state),
+            'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
+            'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),
+            'can_write_core':access.assess_access(**ctx,capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE).allowed,
+            'can_publish':ctx['entity_type']=='organization' and access.assess_access(**ctx,capability=access.Capability.PUBLISH).allowed,
+            'can_write_private':access.assess_access(**ctx,capability=access.Capability.WRITE_PRIVATE_OVERLAY).allowed}
+
+
+def _write_note(ctx,decision,patch,operation_id):
+    if not isinstance(patch,dict) or set(patch) not in ({'action','value'},{'action'}):raise ManagedProfileError('INVALID_NOTE_PATCH')
+    action=patch.get('action')
+    if action=='set' and set(patch)=={'action','value'} and (patch['value'] is None or isinstance(patch['value'],str)):
+        value=patch['value'];deleted=False;event='set_null' if value is None else 'set_text'
+    elif action=='delete' and set(patch)=={'action'}:value=None;deleted=True;event='delete'
+    else:raise ManagedProfileError('INVALID_NOTE_PATCH')
+    fresh=access.assess_access(**ctx,capability=access.Capability.WRITE_PRIVATE_OVERLAY)
+    if not fresh.allowed:raise ManagedProfileError(fresh.code)
+    model=OVERLAYS[ctx['entity_type']];row=model.objects.select_for_update().filter(assignment_id=ctx['assignment_id']).first()
+    if row and (row.note,row.is_deleted)==(value,deleted):return False
+    if row is None and deleted:return False
+    before=row.revision if row else 0
+    if row:
+        row.note=value;row.is_deleted=deleted;row.revision=before+1;row.save(update_fields=['note','is_deleted','revision','updated_at'])
+    else:model.objects.create(assignment_id=ctx['assignment_id'],note=value,is_deleted=deleted,revision=1)
+    PrivateNoteAudit.objects.create(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=fresh.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],previous_revision=before,revision=before+1,action=event,occurred_at=timezone.now())
+    return True
+
+
+def write_profile(*, expected_revision, operation_id, values, note_patch=None, tag_patch=None, confirmed_public=False, **ctx):
+    enabled(ctx['sharing_domain_id']);operation_id=tags.operation_uuid(operation_id)
+    if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset()):raise ManagedProfileError('INVALID_FIELDS')
+    with tags.boundary():
+        entity,decision=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        if ManagedProfileCommit.objects.filter(operation_id=operation_id).exists():raise ManagedProfileError('OPERATION_ALREADY_COMMITTED')
+        state=_snapshot(entity,ctx);before=_token(state)
+        if not isinstance(expected_revision,str) or before!=expected_revision:raise ManagedProfileError('STALE_REVISION')
+        changed=False
+        patch={k:v for k,v in values.items() if state['core'][k]!=v}
+        if patch:
+            model=tags.CASES[ctx['entity_type']][0]
+            capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE
+            result=core._patch_locked(model=model,fields=CORE_FIELDS[ctx['entity_type']],entity={'canonical_write_stamp':entity.canonical_write_stamp,'is_published':getattr(entity,'is_published',False)},decision=decision,capability=capability,expected_revision=state['canonical_revision'],values=patch,context=ctx,managed=True,operation_id=operation_id,confirmed=confirmed_public)
+            entity.canonical_write_stamp=result.write_stamp
+            if 'is_published' in patch:entity.is_published=patch['is_published']
+            changed=True
+        if note_patch is not None:changed=_write_note(ctx,decision,note_patch,operation_id) or changed
+        if tag_patch is not None:
+            if not isinstance(tag_patch,dict) or set(tag_patch)!={'shared_ids','internal_names'}:raise ManagedProfileError('INVALID_TAG_PATCH')
+            if getattr(entity,'is_published',False) and set(tag_patch.get('shared_ids',[]))!=set(state['tags']['shared']) and confirmed_public is not True:
+                raise core.CanonicalWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
+            # The same domain/entity locks and table fence are already held.
+            tag_before=tags._hash(tags.snapshot(entity,ctx))
+            try:
+                tags._write_profile_tags_locked(expected_revision=tag_before,operation_id=str(operation_id),**tag_patch,**ctx)
+                changed=True
+            except tags.SharedTagError as error:
+                if str(error)!='NO_CHANGES':raise
+        if not changed:raise ManagedProfileError('NO_CHANGES')
+        enabled(ctx['sharing_domain_id'])
+        after=_token(_snapshot(entity,ctx))
+        ManagedProfileCommit.objects.create(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],before_token=before,after_token=after,occurred_at=timezone.now())
+        with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+        return {'saved':True,'revision':after,'operation_id':str(operation_id)}
+
+
+def read_back(*,operation_id,before_revision,**ctx):
+    enabled(ctx['sharing_domain_id']);operation_id=tags.operation_uuid(operation_id)
+    with tags.boundary():
+        entity,_=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        query={key:ctx[key] for key in ('actor_id','tenant_id','assignment_id','sharing_domain_id','entity_type','entity_id') if key in ctx}
+        query['actor_id']=ctx['user_id'];query['operation_id']=operation_id
+        if not isinstance(before_revision,str):raise ManagedProfileError('INVALID_REVISION')
+        receipt=ManagedProfileCommit.objects.filter(**query,before_token=before_revision).first()
+        current=_token(_snapshot(entity,ctx))
+        return {'committed':receipt is not None,'current':receipt is not None and receipt.after_token==current,'revision':current}
+
+
+def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
+    """Assigned rows only. Batch reads never select a legacy note/foreign overlay."""
+    from crm.models import TenantMembership
+    from crm.services.images.projection import prefetch_public_image_projection, project_public_image_catalog
+    if entity_type not in tags.CASES:raise ManagedProfileError('INVALID_SCOPE')
+    enabled(ctx['sharing_domain_id'])
+    with tags.boundary():
+        tags.lock_context(ctx,access.Capability.SHARED_MATCH,False)
+        if not TenantMembership.objects.filter(user_id=ctx['user_id'],tenant_id=ctx['tenant_id'],is_active=True,role__in=access.CAPABILITY_ROLES[access.Capability.READ_PRIVATE_OVERLAY]).exists():raise ManagedProfileError('CAPABILITY_DENIED')
+        model,assignments,link,field=tags.CASES[entity_type]
+        own=assignments.objects.filter(tenant_id=ctx['tenant_id'],tenant__sharing_domain_id=ctx['sharing_domain_id'],**{field.replace('_id','__sharing_domain_id'):ctx['sharing_domain_id']})
+        own_rows=list(own.values('id',field));by_entity={r[field]:r['id'] for r in own_rows}
+        columns=['id','sharing_domain_id','created_at','updated_at',*CORE_FIELDS[entity_type]]
+        if entity_type=='organization':columns.append('tenant_id') # existing public image identity, never serialized
+        queryset=model.objects.filter(pk__in=by_entity,sharing_domain_id=ctx['sharing_domain_id']).only(*columns).order_by('name' if entity_type=='organization' else 'full_name')
+        shared=link.objects.filter(tag__sharing_domain_id=ctx['sharing_domain_id']).select_related('tag').order_by('tag__name','tag_id')
+        queryset=queryset.prefetch_related(Prefetch('shared'+entity_type+'tag_set',queryset=shared,to_attr='_managed_shared'),Prefetch('internal_tags',queryset=InternalTag.objects.filter(tenant_id=ctx['tenant_id']).order_by('name','pk'),to_attr='_managed_internal'),'categories','subcategories__category')
+        if entity_type=='organization' and settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED:queryset=prefetch_public_image_projection(queryset)
+        entities=list(queryset)
+        overlays={r['assignment_id']:r for r in OVERLAYS[entity_type].objects.filter(assignment_id__in=[r['id'] for r in own_rows]).values('assignment_id','note','revision','is_deleted')}
+        images=project_public_image_catalog(entities) if entity_type=='organization' and settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED else {}
+        result=[]
+        for entity in entities:
+            row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]}
+            note=overlays.get(by_entity[entity.pk]);note_value=None if not note or note['is_deleted'] else note['note']
+            row.update(id=entity.pk,note=note_value,note_state='absent' if note is None else 'deleted' if note['is_deleted'] else 'null' if note['note'] is None else 'text',
+                tags=[{'id':l.tag_id,'name':l.tag.name,'slug':l.tag.slug,'kind':'shared_editorial'} for l in entity._managed_shared],
+                internal_tags=[{'id':t.pk,'name':t.name,'slug':t.slug,'kind':'internal'} for t in entity._managed_internal],
+                categories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.categories.all()],
+                subcategories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.subcategories.all()])
+            if entity_type=='organization':row['image']=images[entity.pk].projection.as_dict() if entity.pk in images else None
+            searchable=[row.get(k) for k in ('name','full_name','description','email','note')]+[t['name'] for key in ('tags','internal_tags','categories','subcategories') for t in row[key]]
+            if query and query.casefold() not in ' '.join(str(v or '') for v in searchable).casefold():continue
+            if tag_kind is not None:
+                key='tags' if tag_kind=='shared_editorial' else 'internal_tags' if tag_kind=='internal' else None
+                if key is None:raise ManagedProfileError('INVALID_TAG_KIND')
+                if not any(t['id']==tag_id for t in row[key]):continue
+            result.append(row)
+        return result

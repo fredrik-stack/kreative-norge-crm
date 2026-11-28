@@ -1,3 +1,4 @@
+import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
 import { AccessManagementPage } from "./pages/AccessManagementPage";
 import { getManagementContext } from "./api";
 import type { AuthSession } from "./api";
@@ -35,6 +36,8 @@ function AppShell() {
 
 function EditorShell({ username, user, onLogout }: { username: string; user: AuthSession["user"]; onLogout: () => void }) {
   const editor = useEditorData();
+  const [managedForm,setManagedForm]=useState<ManagedForm|null>(null);
+  const managed=editor.managedMode==="shared";
   const [managementEnabled, setManagementEnabled] = useState(false);
   useEffect(() => { let active = true;
     getManagementContext().then(value => {if (active) setManagementEnabled(value.enabled);}).catch(() => {});
@@ -72,17 +75,17 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
     onPeoplePage,
   ]);
   const unsavedGuard = useUnsavedChangesGuard({
-    hasUnsavedChanges: onPeoplePage
+    hasUnsavedChanges: managed ? Boolean(managedForm?.dirty) : onPeoplePage
       ? editor.peopleHasUnsavedChanges
       : onOrganizationsPage
         ? editor.organizationHasUnsavedChanges
         : editor.hasUnsavedChanges,
     tenants: editor.tenants,
-    dirtySummary,
+    dirtySummary:managed?["Profilskjema"]:dirtySummary,
     applyTenantSelection: editor.applyTenantSelection,
-    saveAllPendingChanges: editor.saveAllPendingChanges,
-    discardAllPendingChanges: editor.discardAllPendingChanges,
-    isSaving: editor.editorialTagsSaving || editor.saveState === "saving" || editor.personSaveState === "saving" || editor.organizationDeleting,
+    saveAllPendingChanges: managed ? managedForm?.save??(async()=>false) : editor.saveAllPendingChanges,
+    discardAllPendingChanges: managed ? managedForm?.discard??(()=>{}) : editor.discardAllPendingChanges,
+    isSaving: Boolean(managedForm?.saving)||editor.editorialTagsSaving || editor.saveState === "saving" || editor.personSaveState === "saving" || editor.organizationDeleting,
   });
 
   const goToEditorHome = () => {
@@ -140,7 +143,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
           </> : null}
           {managementEnabled ? <NavLink to="/access" className="nav-link">Tilgang og avtale</NavLink> : null}
           <button type="button" className="nav-link nav-unavailable" disabled title="Kart er ikke tilgjengelig ennå"><EditorIcon name="map" />Kart</button>
-          {user?.can_access_admin ? <a href="/admin/" className="nav-link editor-admin-link" onClick={event => { event.preventDefault(); unsavedGuard.requestAction("Admin", () => window.location.assign("/admin/")); }}><EditorIcon name="admin" />Admin</a> : null}
+          {user?.can_access_admin && !managed ? <a href="/admin/" className="nav-link editor-admin-link" onClick={event => { event.preventDefault(); unsavedGuard.requestAction("Admin", () => window.location.assign("/admin/")); }}><EditorIcon name="admin" />Admin</a> : null}
         </nav>
         <div className="editor-user-panel">
           <div className="editor-user-heading"><span className="user-initials" aria-hidden="true">{initials}</span><div><strong>{user?.display_name || username}</strong>{user?.is_superuser ? <small>Plattform-superbruker</small> : null}<small>{({superadmin:"Superadmin",gruppeadmin:"Gruppeadmin",redigerer:"Redigerer",leser:"Leser"} as Record<string,string>)[editor.currentTenantRole ?? ""] ?? "Ingen tenanttilgang"} i aktivt kontor</small></div></div>
@@ -153,7 +156,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
         </div>
       </aside>
       <div className="editor-main">
-      {onOverviewPage ? <section className="overview-tools" aria-label={isPeopleOverview ? "Søk og filtrer personer" : "Søk og filtrer aktører"}>
+      {onOverviewPage && editor.managedMode==="legacy" ? <section className="overview-tools" aria-label={isPeopleOverview ? "Søk og filtrer personer" : "Søk og filtrer aktører"}>
           {onOverviewPage ? (
             <div className="hero-controls">
               <input
@@ -272,10 +275,10 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
         <Routes>
           <Route path="/access" element={<AccessManagementPage username={username} />} />
           <Route path="/" element={<Navigate to="/organizations" replace />} />
-          <Route path="/organizations" element={<OrganizationsPage />} />
-          <Route path="/organizations/:orgId" element={<OrganizationsPage />} />
-          <Route path="/people" element={<PeoplePage />} />
-          <Route path="/people/:personId" element={<PeoplePage />} />
+          <Route path="/organizations" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`org:${editor.tenantId}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm}/>:<OrganizationsPage />} />
+          <Route path="/organizations/:orgId" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`org:${editor.tenantId}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm}/>:<OrganizationsPage />} />
+          <Route path="/people" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`person:${editor.tenantId}`} tenantId={editor.tenantId} entity="person" register={setManagedForm}/>:<PeoplePage />} />
+          <Route path="/people/:personId" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`person:${editor.tenantId}`} tenantId={editor.tenantId} entity="person" register={setManagedForm}/>:<PeoplePage />} />
           <Route path="/import-export" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/import" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/export" element={editor.canImportExport ? <ImportExportPage mode="export" /> : null} />
