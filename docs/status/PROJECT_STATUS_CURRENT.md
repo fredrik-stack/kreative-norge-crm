@@ -1,5 +1,29 @@
 # Project Status Current
 
+## Shared editorial tags – teknisk stagingverifisert, inaktiv 2026-11-28
+
+PR #125 / API `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6` og kun 0042 er
+verifisert i staging. Seks nye tabeller er tomme, 30 constraints/syv triggere/to
+funksjoner kontrollert og restmigrasjonsplan tom. Frontend PR #121, DB-container,
+miljø/dependencies, bilder/Brave og øvrig infrastruktur er bevart. Seks gater av.
+
+Fersk CLI-plan er READY/writes0: 62 kilder→58 begreper, fire godkjente grupper,
+77 aktør-/26 personkoblinger, ingen nye/endrede kilder eller blockers. Digest og
+private plandetaljer er utenfor Git. Alle 62 tabellers eksisterende data/stamps/
+relasjoner/migrasjoner og målte schemaobjekter er bevart i endelig kontrollvindu;
+InternalTag og private koblinger består. Ingen mapping-apply, profiltestwrites,
+ny avtale/medlemskap, writer-/PUBLIC-cutover eller aktivering.
+
+Første vindu ble avbrutt av operatørens sorteringskontroll; API ble tilbakeført
+uten schema-reverse. Eierbekreftet bilderedigering under pausen er bevart og
+inngår i ny baseline, safety READY75→75. Endelige pre/post-backup/fullverify/
+isolert PostgreSQL16-restore og ekstern HTTPS/bundle/bildekontroll er grønne.
+Timere er normale og skrivepausen opphevet. [Faktisk evidens, bevisgrenser og
+neste separate applygate](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
+Ingen ny generell kartlegging eller omkamp om vedtatt taggpolicy trengs.
+Dokumentasjonsmerge gir ingen deploy. Fase 6A er ikke lukket.
+
+
 ## Fase 6A – godkjent shared tagggrunnmur, kodeleveranse 2026-11-28
 
 Eier har godkjent alle 62 historiske Tag-kilder som Shared editorial og fire

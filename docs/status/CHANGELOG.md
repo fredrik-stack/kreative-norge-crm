@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-28 – Shared tags/0042 teknisk stagingverifisert
+
+- API PR #125, kun0042 via MigrationExecutor; seks tomme tabeller og seks gater av.
+- Fersk READ ONLY CLI-plan READY/writes0:62→58,77 aktør-/26 personkoblinger.
+- Levende CRM-/InternalTag-/image-/ledgerdata bevart i ferskt sluttvindu; ingen
+  mapping-apply/aktivering. Pre/post-backup/fullverify/isolert restore, HTTPS og
+  normale timere verifisert; pause opphevet. [Evidens og bevisgrenser](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
+
+
 ## 2026-11-28 – Godkjent klassifisering og inaktiv shared tagggrunnmur
 
 - Eiergodkjent 62→58 med fire eksplisitte grupper; Sami/Sápmi separate.

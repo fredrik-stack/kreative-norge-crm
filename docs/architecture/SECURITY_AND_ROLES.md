@@ -11,6 +11,9 @@ leses/skrives bare i eget tenant-scope. Legacy Editor/PUBLIC/import er fortsatt
 autoritative, og senere drift må avklares før shared aktivering.
 [Modeller, felt-/audit-/token-/operatørkontrakt og stoppgrenser](../operations/SHARED_EDITORIAL_TAGS.md).
 Ingen staging-schema/apply eller aktivering inngår i kodeleveransen.
+Separat stagingetappe har nå verifisert kun0042, seks tomme tabeller og
+READY-plan/writes0 med alle seks gater av. Alle gamle data og private tags er
+bevart; ingen mapping-apply eller autoritetsovergang. [Faktisk stagingevidens](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
 
 ## Canonical PUBLIC-identitet før cutover – 2026-11-15
 
