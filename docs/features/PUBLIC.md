@@ -1,5 +1,13 @@
 # Feature: Public
 
+## Taggkopi A – stagingutført, ingen aktivering 2026-11-28
+
+Godkjent 62→58-mapping er nå atomisk kopiert og uavhengig read-back-verifisert:
+58 begreper,77 aktør-/26 personkoblinger,62 proveniensrader,én batch. Legacy/private
+rader og koblinger er bevart; ingen nye capabilities eller PUBLIC-reader er
+aktivert. Seks gater er av. [Faktisk bevis og autoritetsgrense](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
+
+
 ## API/taggskjema stagingverifisert, PUBLIC uendret – 2026-11-28
 
 API er nå PR #125 / `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, schema0042.

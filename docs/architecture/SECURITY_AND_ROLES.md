@@ -1,5 +1,13 @@
 # Security and Roles
 
+## Taggkopi A – stagingutført, ingen aktivering 2026-11-28
+
+Godkjent 62→58-mapping er nå atomisk kopiert og uavhengig read-back-verifisert:
+58 begreper,77 aktør-/26 personkoblinger,62 proveniensrader,én batch. Legacy/private
+rader og koblinger er bevart; ingen nye capabilities eller PUBLIC-reader er
+aktivert. Seks gater er av. [Faktisk bevis og autoritetsgrense](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
+
+
 ## Shared editorial tags – inaktiv autorisasjon 2026-11-28
 
 0042 oppretter seks tomme, additive tabeller med domain-/FK-/unikhetsvern og

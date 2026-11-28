@@ -1,5 +1,41 @@
 # Roadmap
 
+## Samlet eiermandat for teknisk 6A-fullføring – 2026-11-28
+
+Én samlet bestilling autoriserer separate, avgrensede leveranser med automatisk
+videreføring mellom grønne review-/CI-/stagingporter:
+
+- **A:** Fersk READY-plan og én kontrollert ekte staging-apply av godkjente
+  62→58-tags, atomisk batchbevis og uavhengig read-back. Bevar legacy/private data.
+- **B:** Sammenhengende Editor-reise for eksplisitte shared/interne tags og
+  sikre alle gamle skrivere mot bypass/divergens før eventuell autoritetsovergang.
+- **C:** Felles canonical PUBLIC-projeksjon for API/HTML/søk/filtre, kun godkjente
+  shared tags, fail-closed og beskyttet mot stale kopitilstand.
+- **D:** Nødvendig canonical/publication-writer, private notatlesere/skrivere/søk,
+  image-home og gamle tilgangsinnganger etter ADR-011. Ingen 6B/6C/7-utvidelse.
+
+Hver implementeringsdel får egen kode-PR, PostgreSQL16/syntetiske tester,
+relevante faktiske desktop-/mobil-E2E, separat review/re-review, grønn PR/main-CI
+og nødvendig stagingverifisering. Sanitert driftsevidens leveres separat.
+Eier redigerer ikke CRM-data under den samlede økten. Hvert data-/deployvindu
+krever likevel fersk baseline, quiescence og pre/post-backup/fullverify/isolert
+restore. Normal drift gjenopprettes ved sluttpunktet.
+
+Ingen reelle brukere, medlemskap, avtaler eller forvaltningsfullmakter opprettes.
+Ingen reell notatkopi uten konkret fersk eiergodkjent mapping; ingen tvetydig
+image-home-backfill/transfer eller reassosiering av gammel bilde-/denyhistorikk.
+Manglende reell autorisasjon løses ved ferdig testet kode og gater OFF, aldri
+bypass. PUBLIC-cutover krever sikre gamle skrivere, konsistens og rollback;
+ellers leveres målprojeksjonen bak avslått gate. Ingen produksjonssetting,
+live restore eller destruktiv historikk-/datarollback. Fase 6A/flerbrukeraktivering
+merkes ikke ferdig mens nødvendige eksterne porter gjenstår.
+
+**Gjennomføring:** A er utført/read-back-verifisert med 62→58,77/26 koblinger,
+62 proveniensrader og én batch; gater av. [Evidens](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-a--godkjent-mapping-utført-2026-11-28).
+B–D ikke levert i dette mandatet ennå.
+Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
+
+
 ## Shared editorial tags – teknisk stagingverifisert, inaktiv 2026-11-28
 
 PR #125 / API `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6` og kun 0042 er

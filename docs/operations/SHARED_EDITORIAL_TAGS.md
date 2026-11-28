@@ -1,5 +1,64 @@
 # Shared editorial tags – inaktiv grunnmur
 
+## Leveranse A – godkjent mapping utført 2026-11-28
+
+Samlet eiermandat for teknisk 6A-fullføring autoriserer nå reell taggkopiering.
+Dette opphever tidligere datert «ingen apply»-grense bare for de 62 navngitte
+kildene/fire gruppene. Ingen ytterligere klassifisering, notatkopiering,
+medlemskap, avtaler eller aktivering er godkjent som sideeffekt.
+
+Eksisterende CLI ble brukt uendret på staging-API
+`4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, etter separat hashbundet review av
+operatørhjelperne og fersk kontroll av databaseidentitet, godkjent privatmanifest,
+kodebaseline og eksisterende autorisert operatør. API ble kontrollert stanset/
+drenert, andre aktive klientjobber avvist og helt fersk READ ONLY-plan produsert:
+READY,0 writes,0 blockers,62 kilder/58 begreper/77 aktør-/26 personkoblinger,
+0 nye/endrede/manglende kilder. Fire godkjente grupper ble kontrollert eksakt.
+Ingen historisk plan eller snapshot ble brukt som gyldig skriveplan.
+
+Nøyaktig ett CLI `--apply` med unik batch `phase6a-tags-20261128-a-01` og privat
+kvitteringssti committet atomisk. Uavhengig `--read-batch` i ny prosess og ny
+forbindelse bekreftet COMMITTED_VERIFIED og source_matches/targets_match.
+58 SharedEditorialTag,77 SharedOrganizationTag,26 SharedPersonTag,
+62 LegacyEditorialTagMapping og én EditorialTagMappingBatch er lagret;
+EditorialTagAudit er fortsatt tom. Union/unikhetskontroller bekrefter ingen
+doble felles koblinger. Sami/Sápmi er separate. Ingen apply-retry eller
+ukjent commitutfall oppstod; ved slikt utfall leser operatørsekvensen batch før
+noen videre kopiering og stopper dersom utfallet ikke kan bekreftes.
+
+Alle eksisterende 56 tabellers rader og øvrige schema-/migrasjonsbevis er eksakt
+bevart. Tag-kilder/tenant/navn/slug/ID, ubrukte tags, legacyrelasjoner, 128 aktører,
+157 personer, alle timestamps/stamps, åtte InternalTag med104 aktør-/131
+personkoblinger, auth/session, noter, kontakter og image-/releasehistorikk består.
+Kun tilsiktede inserts i de seks måltabellene er tillatt; ingen schemaendring.
+Kildeproveniens beskytter kopierte Tag-rader mot fysisk sletting. Legacykoblinger
+forblir autoritative og kan fortsatt redigeres i dagens modus; senere drift
+skal oppdages, aldri repareres ved å replaye gamle koblinger.
+
+Samme API-container ble gjenstartet uten kode-/miljø-/dependencyendring; web/DB,
+frontend PR #121, host-media/static og installert drift er uendret. Eksisterende
+API/session/Admin/private-tags-lesing, PUBLIC API/HTML/ID-/alias og122 publiserte
+Editor-previews lik PUBLIC består. HTTPS bekrefter begge bundlefiler og seks
+asset-/fallbackvarianter. Brave-context/eiergrense er lest uten providerkall.
+Hele ledgerbytes og READY75→75 består; seks funksjonsgater er fortsatt av.
+Ingen reelle profiler/bilder eller rettigheter er endret av operatørsekvensen.
+
+Prearkiv `kreative-norge-staging-20261128T211112Z` og postarkiv
+`kreative-norge-staging-20261128T211229Z` er fullverifisert og isolert PG16-restoret
+på samme arkiv-ID/dumpchecksum. Postrestore kontrollerer forventede shared-
+radantall, constraints/triggere og private-tag-antall i tillegg til etablerte
+kontroller; ikke full radfingerprinting av samtlige restoretabeller. Egne
+engangsvolumer er fjernet, ingen prune/compact/live restore, API og timere er
+normale. Full plan/digest/receipt og profilfingeravtrykk er private utenfor Git.
+[Sanitert evidens](../status/evidence/phase6a-tags-apply-2026-11-28/checks.json).
+
+**A er ferdig kopiert, men shared tags er fortsatt inaktive i brukerreisene.**
+B–D fortsetter under det samlede mandatet. Ingen automatisk notatkopi eller
+PUBLIC-/writer-/flerbrukeraktivering følger kopieringen. Legacy/state fra A er
+ikke en løpende synkronisering eller framtidig blindt replaygrunnlag.
+Dokumentasjonsmerge deployes ikke.
+
+
 ## Teknisk stagingverifisert, fortsatt inaktiv – 2026-11-28
 
 PR #125 / API `4e84d7f04c20ece2b5491a04dcfe8259f6d40bd6`, image
