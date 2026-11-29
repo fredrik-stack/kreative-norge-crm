@@ -206,7 +206,7 @@ export function useEditorData() {
       })
       .catch((err: Error) => {
         if (!cancelled) {
-          setManagedMode("blocked");
+          setManagedMode(legacyConfirmed?"legacy":"blocked");
           setError(err.message);
           setTenantDataError(err.message);
         }
@@ -227,12 +227,13 @@ export function useEditorData() {
     setTenantDataLoaded(false);
     setTenantDataLoading(true);
 
+    let legacyConfirmed=false;
     setManagedMode("checking");
     getEditorialTagContext(tenantId).then(ctx=>{
       if(cancelled)return null;
       if(ctx.mode==="shared"&&ctx.profile_journey===true) {setManagedMode("shared");setTenantDataLoaded(true);setTenantDataLoading(false);return null;}
       if(ctx.mode!=="legacy") {setManagedMode("blocked");throw new Error("Tilgangen er midlertidig utilgjengelig.");}
-      setManagedMode("legacy");
+      legacyConfirmed=true;setManagedMode("legacy");
       return Promise.all([getOrganizations(tenantId),getPersons(tenantId),getTags(tenantId),getOrganizationPeople(tenantId)]);
     })
       .then(data => {
@@ -261,7 +262,7 @@ export function useEditorData() {
       })
       .catch((err: Error) => {
         if (!cancelled) {
-          setManagedMode("blocked");
+          setManagedMode(legacyConfirmed?"legacy":"blocked");
           setError(err.message);
           setTenantDataError(err.message);
           setTenantDataLoaded(true);
