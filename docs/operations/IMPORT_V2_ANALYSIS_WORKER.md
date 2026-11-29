@@ -111,3 +111,28 @@ ble startet i karantene. Filkorrupsjon ble avvist.
 
 [Timingdata](../status/evidence/phase7b-analysis-local-timing.json) ·
 [Restorebevis](../status/evidence/phase7b-analysis-isolated-restore.json)
+
+## Teknisk stagingverifikasjon – 2026-11-29
+
+7B-A er ordinært merget gjennom PR #154 og teknisk stagingverifisert på
+`80da7a33fb587f6dfe9ce3992ea6a437a1213d18`. Migrasjon 0057 legger til tre
+tomme analysetabeller. Staging har 90 tabeller og tom migrasjonsplan. Alle 87
+gamle tabeller, de 53 legacyjobbene, privat importroot, bilder og safetyledger
+er bevart. Pre- og post-backup, fullverify, isolerte PG16-restorer og HTTPS
+består. Den bekreftede skrivepausen på 210 sekunder er avsluttet.
+
+Alle 17 relevante gater og bildeinstrumentering er OFF. Workerstart i levende
+runtime ble avvist med stengt port. Positiv kjøring er verifisert i isolert
+PostgreSQL 16. Reell import er HOLD, og matching, berikelse og bildeforslag
+følger videre 7B.
+
+[PR #154](https://github.com/fredrik-stack/kreative-norge-crm/pull/154) ·
+[CI på reviewet head](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46314965814) ·
+[Main-CI på mergecommiten](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46316584561) ·
+[Sanitert stagingbevis](../status/evidence/phase7b-analysis-staging-2026-11-29.json)
+
+Vilkår for aktivering av reell import ligger i
+[retensjonskontrakten](IMPORT_V2_RETENTION.md) og i eksisterende tilgangs- og
+providerkontrakter. Anonym Chromium på desktop og mobil verifiserte innlogging og de faktiske
+JS-/CSS-filene uten sidefeil eller horisontal overflow.
+Den publiserte dokumentasjonen endrer ikke appens deployversjon.
