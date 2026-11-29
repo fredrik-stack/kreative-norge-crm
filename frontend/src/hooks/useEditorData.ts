@@ -231,7 +231,7 @@ export function useEditorData() {
     getEditorialTagContext(tenantId).then(ctx=>{
       if(cancelled)return null;
       if(ctx.mode==="shared"&&ctx.profile_journey===true) {setManagedMode("shared");setTenantDataLoaded(true);setTenantDataLoading(false);return null;}
-      if(ctx.mode!=="legacy"&&ctx.mode!=="shared") {setManagedMode("blocked");throw new Error("Tilgangen er midlertidig utilgjengelig.");}
+      if(ctx.mode!=="legacy") {setManagedMode("blocked");throw new Error("Tilgangen er midlertidig utilgjengelig.");}
       setManagedMode("legacy");
       return Promise.all([getOrganizations(tenantId),getPersons(tenantId),getTags(tenantId),getOrganizationPeople(tenantId)]);
     })

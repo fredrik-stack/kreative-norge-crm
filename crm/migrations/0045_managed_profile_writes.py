@@ -62,6 +62,8 @@ CREATE FUNCTION crm_canonical_audit_guard() RETURNS trigger LANGUAGE plpgsql AS 
 DECLARE latest bigint;
 BEGIN
  NEW.transaction_id:=txid_current();
+ PERFORM 1 FROM crm_sharingdomain WHERE id=NEW.sharing_domain_id FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Canonical audit domain must be current' USING ERRCODE='23514'; END IF;
  IF NOT crm_domain_managed(NEW.sharing_domain_id) THEN RETURN NEW; END IF;
  IF NEW.operation_id IS NULL OR NEW.previous_write_stamp IS NULL OR NOT crm_profile_write_authorized(NEW.actor_id,NEW.tenant_id,NEW.sharing_domain_id,NEW.entity_type,NEW.entity_id,NEW.assignment_id,NEW.agreement_id) THEN
   RAISE EXCEPTION 'Canonical audit requires exact authorization and receipt' USING ERRCODE='23514';
@@ -167,6 +169,9 @@ CREATE FUNCTION crm_managed_related_guard() RETURNS trigger LANGUAGE plpgsql AS 
 DECLARE domains bigint[]:=ARRAY[]::bigint[]; entity bigint; prior_entity bigint; d bigint; new_row jsonb; old_row jsonb;
 BEGIN
  IF TG_TABLE_NAME IN ('crm_category','crm_subcategory') THEN
+  IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Global taxonomy writes require READ COMMITTED' USING ERRCODE='23514'; END IF;
+  LOCK TABLE crm_sharingdomain IN SHARE MODE;
+  PERFORM 1 FROM crm_sharingdomain ORDER BY id FOR SHARE;
   IF EXISTS(SELECT 1 FROM crm_sharingdomainauthority) THEN RAISE EXCEPTION 'Managed taxonomy requires separate authorized writer' USING ERRCODE='23514'; END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
  END IF;

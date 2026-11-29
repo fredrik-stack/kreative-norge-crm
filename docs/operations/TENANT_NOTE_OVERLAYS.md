@@ -15,7 +15,10 @@ writer i én READ COMMITTED-transaksjon, med etablert låserekkefølge og2s/30s-
 timeouts. Org-kontrakten er navn, beskrivelse, offisiell e-post og is_published;
 Person-kontrakten er full_name. Ingen generell modellskrivemotor. Telefon/URL-er,
 klassifisering, kontakter/relasjoner/sted og øvrige eksisterende verdier er bevart,
-men har ingen ny managed writer i D1. Gamle tilknyttede writes sperres etter
+men har ingen ny managed writer i D1. Globale kategori-/underkategoriwrites krever READ COMMITTED, delt domaintabell-
+lås (også mot nye domains) og domainradlås; gamle
+RR-snapshots kan ikke passere authority. Canonical audit bruker samme epochfence.
+Gamle tilknyttede writes sperres etter
 markør, også M2M/directSQL; de må senere ha egne typed operasjoner før åpning.
 
 Core, egne eksakte notater og shared/interne tags kan lagres samlet, eller som
@@ -121,8 +124,8 @@ Image-ledger/nyere deny-state og alle historiske bildeidentiteter bevares separa
 
 Lokal PG16 fullregresjon861 OK (ett opt-in-browser-skip); siste direkte
 legacy-/provider-/scope-/HTTP-/concurrency-/COMMIT-regresjon89 OK og siste
-15 D1-tester og samlet reviewregresjon71 OK. Frontend90,
-TypeScript/build og10 nye faktiske Chromium desktop-/mobilregresjoner samt7
+17 D1-tester og samlet reviewregresjon71 OK. Frontend90,
+TypeScript/build og11 nye faktiske Chromium desktop-/mobilregresjoner samt7
 eksisterende typed-tag-regresjoner er verifisert. Full siste-head-CI og separat
 review kreves før merge; staging/evidens følger egne ferske driftsporter.
 

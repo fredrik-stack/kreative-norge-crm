@@ -17,7 +17,7 @@ class ManagedProfileTests(TransactionTestCase):
         fixtures.EditorialTagTests.setUp(self)
         with override_settings(STRICT_TENANT_ACCESS_ENABLED=False):self.apply()
         self.auth();self.ctx=self.context
-        if self._testMethodName!="test_unbound_legacy_scope_is_closed":self.mark()
+        if self._testMethodName not in ("test_unbound_legacy_scope_is_closed","test_stale_repeatable_read_guards_close_global_taxonomy_and_audit","test_taxonomy_boundary_fences_new_domains_until_commit"):self.mark()
     def read(self,**changes):return profiles.read_profile(**(self.ctx|changes))
     def save(self,*,values=None,note=None,tags_patch=None,revision=None,op=None,confirmed=False,**changes):
         return profiles.write_profile(expected_revision=revision or self.read()['revision'],operation_id=op or str(uuid.uuid4()),values=values or {},note_patch=note,tag_patch=tags_patch,confirmed_public=confirmed,**(self.ctx|changes))
@@ -195,3 +195,45 @@ class ManagedProfileTests(TransactionTestCase):
             with self.assertRaisesMessage(tags.SharedTagError,'CAPABILITY_DENIED'):
                 self.save(values={'is_published':False},tags_patch={'shared_ids':[],'internal_names':[]},confirmed=True)
         self.assertEqual(self.read(),before);self.assertEqual(ManagedProfileCommit.objects.count(),count)
+
+    def test_stale_repeatable_read_guards_close_global_taxonomy_and_audit(self):
+        import threading
+        from django.db import connection,connections
+        from crm.models import Category,Subcategory,SharingDomainAuthority
+        category=Category.objects.create(name='Before authority',slug='before-authority')
+        subcategory=Subcategory.objects.create(category=category,name='Before authority',slug='before-authority')
+        ready=threading.Barrier(4);go=threading.Event();errors=[]
+        def action(index):
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+                    self.assertEqual(SharingDomainAuthority.objects.count(),0);ready.wait(5);self.assertTrue(go.wait(5))
+                    if index==0:Category.objects.filter(pk=category.pk).update(name='Stale')
+                    elif index==1:Subcategory.objects.filter(pk=subcategory.pk).update(name='Stale')
+                    else:CanonicalWriteAudit.objects.create(actor_id=self.user.pk,tenant_id=self.tenants[0].pk,assignment_id=self.assignment.pk,sharing_domain_id=self.domain.pk,agreement_id=self.agreement.pk,entity_type='organization',entity_id=self.org.pk,action='edit_shared_core',previous_revision=0,revision=1,write_stamp=uuid.uuid4(),changed_fields=['name'],occurred_at=__import__('django.utils.timezone',fromlist=['now']).now())
+            except Exception as error:errors.append(error)
+            finally:connections.close_all()
+        workers=[threading.Thread(target=action,args=(i,)) for i in range(3)]
+        for worker in workers:worker.start()
+        ready.wait(5);self.mark();go.set()
+        for worker in workers:worker.join(7);self.assertFalse(worker.is_alive())
+        self.assertEqual(len(errors),3);self.assertTrue(all(isinstance(e,DatabaseError) for e in errors),str(errors))
+        category.refresh_from_db();subcategory.refresh_from_db();self.assertEqual(category.name,'Before authority');self.assertEqual(subcategory.name,'Before authority');self.assertEqual(CanonicalWriteAudit.objects.count(),0)
+
+    def test_taxonomy_boundary_fences_new_domains_until_commit(self):
+        import threading
+        from django.db import connection,connections
+        from crm.models import Category,SharingDomain
+        category=Category.objects.create(name='Before domain',slug='before-domain');errors=[]
+        def create_domain():
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:cursor.execute("SET LOCAL lock_timeout='300ms'")
+                    SharingDomain.objects.create(name='Concurrent new domain',slug='concurrent-new-domain')
+            except Exception as error:errors.append(error)
+            finally:connections.close_all()
+        with transaction.atomic():
+            Category.objects.filter(pk=category.pk).update(name='Serialized first')
+            worker=threading.Thread(target=create_domain);worker.start();worker.join(3);self.assertFalse(worker.is_alive())
+            self.assertEqual(len(errors),1);self.assertIsInstance(errors[0],DatabaseError)
+        self.assertFalse(SharingDomain.objects.filter(slug='concurrent-new-domain').exists())

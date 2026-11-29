@@ -88,3 +88,7 @@ test('failed post-commit tag refresh locks discard and next save',async({page})=
   await discard.evaluate(button=>(button as HTMLButtonElement).click());expect(f.counts().puts).toBe(1);
   await expect(page.getByRole('button',{name:'Fjern intern tag New committed private',exact:true})).toBeVisible();
 });
+test('shared mode without full profile gates never attempts legacy reads',async({page})=>{
+  await setupMockEditorApi(page);const legacy:string[]=[];page.on('request',r=>{if(r.url().match(/\/api\/tenants\/1\/(organizations|persons|tags|internal-tags|organization-people)\//))legacy.push(r.url());});
+  await page.route('**/api/tenants/1/editorial-tags/',r=>r.fulfill({json:{mode:'shared',enabled:true,profile_journey:false}}));await page.goto('/organizations');await loginAsEditor(page);await expect(page.getByText('Profiltilgangen er midlertidig utilgjengelig.',{exact:true})).toBeVisible();expect(legacy).toEqual([]);await expect(page.getByRole('button',{name:'Logg inn',exact:true})).toHaveCount(0);
+});
