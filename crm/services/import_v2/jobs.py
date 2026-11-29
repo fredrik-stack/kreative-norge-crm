@@ -76,14 +76,15 @@ def _append(state,*,payload,operation_id,request_digest,user_id,agreement_id):
  state.revision+=1;state.save(update_fields=['revision'])
  return ImportDraftRevision.objects.create(job=state.job,source=state.source,revision=state.revision,operation_id=operation_id,request_digest=request_digest,actor_id=user_id,agreement_id=agreement_id,payload=payload)
 
-def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value):
+def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value,target_tenant_id=None):
  enabled();op=operation(operation_id)
+ if type(target_tenant_id) is not int or target_tenant_id!=tenant_id:raise DraftError("EXPLICIT_JOB_TENANT_REQUIRED")
  if not isinstance(content,bytes) or not content or len(content)>storage.MAX_FILE_BYTES:raise DraftError('IMPORT_FILE_SIZE')
  if branch not in ('PACKAGE','CUSTOM','CHECKIN'):raise DraftError('INVALID_SOURCE_BRANCH')
  source=sources.inspect(content,format)
  if branch=='PACKAGE':base=candidates.build(source,branch,{})
  else:base={'candidates':[],'source_problems':[],'mapping_complete':False}
- request_digest=digest(dict(content_sha256=hashlib.sha256(content).hexdigest(),format=format,branch=branch,settings=settings_value))
+ request_digest=digest(dict(content_sha256=hashlib.sha256(content).hexdigest(),format=format,branch=branch,settings=settings_value,target_tenant_id=target_tenant_id))
  with storage.storage_lock():
   with boundary():
    domain,decision=authorize(user_id=user_id,tenant_id=tenant_id)

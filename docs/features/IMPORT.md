@@ -5,7 +5,7 @@
 Privat storage/filmanifest, KN_IMPORT/1 med fire ark, flerkontakt/kanalvalg,
 CSV/XLSX/Checkin-Excel-mapping, varige utkast og O-24-startreise er implementert/
 testet på draftPR#150/#152. Ingen merge/deploy, reell upload eller stagingaktivering.
-Legacyfunksjonen nedenfor består.18målrettede7A-PG16tester, fire faktiske API/
+Legacyfunksjonen nedenfor består.19målrettede7A-PG16tester, fire faktiske API/
 Chromiumreiser og isolert87-tabellers/4-fil-restore er verifisert. Analyse/review/
 fullføring og direkte Checkin-API er ikke levert. [Kontrakt og bevisgrenser](../operations/IMPORT_V2_START.md).
 

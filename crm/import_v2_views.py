@@ -42,13 +42,15 @@ class DraftListView(DraftView):
  def get(self,request,tenant_id):return Response({'jobs':jobs.list_jobs(**self.ctx(request,tenant_id))})
  def post(self,request,tenant_id):
   ctx=self.ctx(request,tenant_id)
-  if set(request.data)!={'operation_id','file','format','branch','settings'}:raise ValidationError({'code':'EXPLICIT_SOURCE_REQUIRED'})
+  if set(request.data)!={'operation_id','file','format','branch','settings','target_tenant_id'}:raise ValidationError({'code':'EXPLICIT_SOURCE_REQUIRED'})
   import json
-  try:settings_value=json.loads(request.data['settings'])
+  try:
+   settings_value=json.loads(request.data['settings'])
+   target_tenant_id=int(request.data['target_tenant_id'])
   except (ValueError,TypeError):raise ValidationError({'code':'INVALID_SETTINGS'}) from None
   file=request.FILES.get('file')
   if not file or file.size>storage.MAX_FILE_BYTES:raise ValidationError({'code':'IMPORT_FILE_SIZE'})
-  return Response(jobs.create(**ctx,operation_id=request.data['operation_id'],content=file.read(storage.MAX_FILE_BYTES+1),format=request.data['format'],branch=request.data['branch'],settings_value=settings_value),status=201)
+  return Response(jobs.create(**ctx,operation_id=request.data['operation_id'],content=file.read(storage.MAX_FILE_BYTES+1),format=request.data['format'],branch=request.data['branch'],settings_value=settings_value,target_tenant_id=target_tenant_id),status=201)
 
 class DraftDetailView(DraftView):
  def get(self,request,tenant_id,job_id):return Response(jobs.read(job_id=job_id,**self.ctx(request,tenant_id)))

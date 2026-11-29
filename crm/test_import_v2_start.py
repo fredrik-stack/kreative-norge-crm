@@ -37,7 +37,7 @@ class ImportStartTests(TransactionTestCase):
   self.ctx={'user_id':self.user.pk,'tenant_id':self.tenant.pk}
   self.choices={'name':'Synthetic import','reviewer_id':self.user.pk,'phone_country':'','enrichment':'NONE'}
  def create(self,rows=None,**kw):
-  return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices)|kw))
+  return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices,target_tenant_id=self.tenant.pk)|kw))
  def command(self,state,action,**kw):return jobs.update(job_id=state['id'],**self.ctx,**(dict(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),action=action)|kw))
  def test_package_template_prompt_contract_multi_contact_blank_false_and_reopen(self):
   rows={'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor','is_published':'false'}],
@@ -115,7 +115,7 @@ class ImportStartTests(TransactionTestCase):
   client=APIClient();client.force_authenticate(self.user);url=f'/api/tenants/{self.tenant.pk}/import-v2/'
   response=client.get(url+'context/');self.assertEqual(response.status_code,200,response.content);self.assertIn('no-store',response['Cache-Control'])
   upload=SimpleUploadedFile('synthetic.xlsx',package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic'}]}))
-  response=client.post(url+'jobs/',{'operation_id':str(uuid.uuid4()),'file':upload,'format':'XLSX','branch':'PACKAGE','settings':json.dumps(self.choices)},format='multipart');self.assertEqual(response.status_code,201,response.content)
+  response=client.post(url+'jobs/',{'operation_id':str(uuid.uuid4()),'file':upload,'format':'XLSX','branch':'PACKAGE','settings':json.dumps(self.choices),'target_tenant_id':str(self.tenant.pk)},format='multipart');self.assertEqual(response.status_code,201,response.content)
   state=response.json();self.assertEqual(client.get(url+f'jobs/{state["id"]}/').status_code,200)
   with override_settings(IMPORT_V2_ENABLED=False):self.assertEqual(client.get(url+f'jobs/{state["id"]}/').status_code,404)
   self.assertEqual(client.get(f'/api/tenants/{self.tenant.pk+999}/import-v2/jobs/{state["id"]}/').status_code,403)
@@ -199,7 +199,7 @@ class ImportStartTests(TransactionTestCase):
   other_tenant=fixture_bound(Tenant,name='Synthetic other office',slug='synthetic-other-import',sharing_domain=self.domain)
   TenantMembership.objects.create(user=self.user,tenant=other_tenant,role='redigerer')
   ctx=self.ctx|{'tenant_id':other_tenant.pk}
-  second=jobs.create(**ctx,operation_id=str(uuid.uuid4()),content=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic same source id'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices)
+  second=jobs.create(**ctx,operation_id=str(uuid.uuid4()),content=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic same source id'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices,target_tenant_id=other_tenant.pk)
   self.assertNotEqual(state['id'],second['id'])
   with self.assertRaisesMessage(jobs.DraftError,'JOB_NOT_FOUND'):jobs.read(job_id=state['id'],**ctx)
   other=get_user_model().objects.create_user(username='synthetic-other-import-reviewer')
@@ -209,3 +209,9 @@ class ImportStartTests(TransactionTestCase):
   self.assertEqual(jobs.list_jobs(user_id=other.pk,tenant_id=self.tenant.pk),[])
   assigned=self.command(state,{'kind':'SETTINGS','settings':self.choices|{'reviewer_id':other.pk}})
   self.assertEqual(jobs.read(job_id=state['id'],user_id=other.pk,tenant_id=self.tenant.pk)['revision'],assigned['revision'])
+
+ def test_job_office_is_explicit_and_cannot_spoof_request_tenant(self):
+  for target in (None,False,self.tenant.pk+999):
+   with self.assertRaisesMessage(jobs.DraftError,'EXPLICIT_JOB_TENANT_REQUIRED'):self.create(target_tenant_id=target)
+  self.assertEqual(ImportJob.objects.count(),0)
+  self.assertEqual(self.create(target_tenant_id=self.tenant.pk)['id'],ImportJob.objects.get().pk)

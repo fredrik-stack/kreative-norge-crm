@@ -5,7 +5,7 @@
 - DraftPR#150/#152: additive0055–0056, private immutable original-/rapportmanifest,
   reviderteutkast, KN_IMPORT/1-mal/prompt/parser, eksplisittmapping og O-24-regler.
 - Editor bruker eksisterende fontfamilier/UI-6-skala; fire faktiske API/PG16/
-  Chromiumreiser på1366/1440/390,100/500profiler.18målrettede7A-tester grønne.
+  Chromiumreiser på1366/1440/390,100/500profiler.19målrettede7A-tester grønne.
 - Isolert network-none PG16-restore:87tabeller radlike,3jobber/35revisjoner/
   4verifisertefiler inklusive rapport; korruptfil avvises. Ekte off-serverBorg og
   operativ hostmount/retensjon gjenstår før reellupload.

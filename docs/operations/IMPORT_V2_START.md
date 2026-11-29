@@ -65,7 +65,10 @@ Kildenavn «Distrikt» bevares. Mappingrader starter sammenfoldet.
 
 ## O-24 og jobbvalg
 
-Musikkontor velges uttrykkelig som jobbens eksisterende aktive kontor; teksten
+Musikkontor må velges uttrykkelig i Jobb og fil (starter uten valg).
+API krever target_tenant_id som matcher serverens autoriserte arbeidskontekst;
+manglende eller feil kontorvalg avvises før lagring. Andre autoriserte kontorer
+velges gjennom eksisterende Editor-kontorvelger før oppretting. Teksten
 forklarer separat fremtidigtilknytning uten oppdatering av profil/bilde. Reviewer,
 telefonland og tre profilnivåer lagres. Fire scopes:ALL,TYPE,FILTERED,MANUAL.
 Tre serverfiltre: manglendehovedkategori,manglenderelevantunderkategori og
@@ -95,7 +98,7 @@ Første actualAPI/PG16/Chromium: tre reiser på1366×768/100profiler,
 1440×900/500profiler og390×844/100profiler består, med opplasting/mapping/O24,
 gjenåpning, ekte tapt create-svar etter commit/read-back, stale og kontrollert
 nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
-18målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
+19målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
 multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
 Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
 manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-
