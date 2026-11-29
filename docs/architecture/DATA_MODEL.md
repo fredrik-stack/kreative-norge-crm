@@ -806,9 +806,12 @@ aktivering. Ingen gater, reelle homes/assignments eller transfers er aktivert.
 ## Leveranse D3 – inaktiv privat image-home-bro 2026-11-29
 
 0047 legger til en tom `ManagedImageWriteAudit`, nullable `creation_operation_id`
-på rendition sets/selections og én aktiv selection per canonical Organization.
+på rendition sets/selections, nullable `creation_transaction_id` på rendition
+sets og én aktiv selection per canonical Organization.
 Eksisterende felt, tenantidentiteter og bildehistorikk omskrives ikke. Nye
-proveniensfelt er NULL for gamle rader. Constraints, immutable/deferred SQL-vern
+proveniensfelt er NULL for gamle rader. Renditions kan bare legges til når
+settet ble opprettet i samme toptransaksjon; en gammel prosesserings-UUID kan
+ikke utvide et eksisterende sett. Constraints, immutable/deferred SQL-vern
 og operasjons-UUID binder selection/review/release til samme autoriserte audit
 og transaksjon, også gjennom interne savepoints. GUC binder proveniens; den gir
 ingen rettighet. Eksakt aktiv bruker, assignment, medlemskap, avtale, capability
@@ -844,6 +847,6 @@ autoritativ for serving og permanent deny; ingen gjenoppliving ved kode-rollback
 Skjema-rollback er ikke operativ strategi: behold additiv 0047 og gamle data ved
 API-rollback. Før eventuell apply kreves fersk baseline, null aktive canonical
 selectionkollisjoner, pre/post-backup, fullverify og isolert PG16-restore.
-Sammenlign gamle felt uten de to nye metadatafeltene, kontroller disse separat
+Sammenlign gamle felt uten de tre nye metadatafeltene, kontroller disse separat
 som NULL, og verifiser partial unique-index i `pg_index`. Ingen reelle bildevalg,
 homes, overføringer eller providerkall inngår i stagingverifikasjonen.

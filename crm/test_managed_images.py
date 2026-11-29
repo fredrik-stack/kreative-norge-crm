@@ -98,6 +98,34 @@ class ManagedImageTests(TransactionTestCase):
                 with connection.cursor() as cursor:cursor.execute(sql)
         self.assertTrue(ImageAsset.objects.exists());self.assertEqual(ManagedImageWriteAudit.objects.count(),1)
 
+    def test_old_processing_uuid_cannot_append_to_incomplete_rendition_set(self):
+        from crm.models import ImageRendition
+        from crm.services.images import home_access
+        selected=self.approve(self.upload());source=OrganizationImageSelection.objects.get(pk=selected['selection_id']).rendition_set
+        original=ImageRendition.objects.filter(rendition_set=source).first()
+        with home_access.boundary(action='upload-process',actor=self.user,tenant_id=self.tenants[0].pk,organization_id=self.org.pk):
+            prepared=ImageRenditionSet.objects.create(tenant_id=source.tenant_id,asset_id=source.asset_id,fit_mode='cover',processing_version='synthetic',render_config_hash_sha256='c'*64)
+        prepared.refresh_from_db();self.assertIsNotNone(prepared.creation_transaction_id)
+        self.assertEqual(ImageRendition.objects.filter(rendition_set=prepared).count(),0)
+        with self.assertRaisesMessage(DatabaseError,'Managed image metadata is immutable'),transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT set_config('crm.image_operation_id',%s,true)",[str(prepared.creation_operation_id)])
+                cursor.execute("INSERT INTO crm_imagerendition (tenant_id,rendition_set_id,variant,output_format,width,height,file_size_bytes,artifact_storage_key,checksum_sha256,created_at) SELECT tenant_id,%s,variant,output_format,width,height,file_size_bytes,artifact_storage_key,checksum_sha256,created_at FROM crm_imagerendition WHERE id=%s",[prepared.pk,original.pk])
+        self.assertEqual(ImageRendition.objects.filter(rendition_set=prepared).count(),0)
+
+    def test_release_mapping_cannot_escape_managed_history_to_unmanaged_release(self):
+        from crm.models import OrganizationImageReleaseRendition
+        with override_settings(STRICT_TENANT_ACCESS_ENABLED=False):
+            other=workflow.OrganizationImageReleaseWorkflowTests.run_workflow(self).release
+        done=self.complete(self.approve(self.upload())['revision'])
+        owned=OrganizationImageReleaseRendition.objects.filter(release__release_id=done['release_id']).first()
+        snapshot=list(OrganizationImageReleaseRendition.objects.order_by('pk').values())
+        with self.assertRaisesMessage(DatabaseError,'Managed release mappings are immutable'),transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute('DELETE FROM crm_organizationimagereleaserendition WHERE release_id=%s AND variant=%s',[other.pk,owned.variant])
+                cursor.execute('UPDATE crm_organizationimagereleaserendition SET release_id=%s WHERE id=%s',[other.pk,owned.pk])
+        self.assertEqual(list(OrganizationImageReleaseRendition.objects.order_by('pk').values()),snapshot)
+
     def test_lost_commit_reply_uses_exact_receipt_and_replay_is_rejected(self):
         from django.db import InterfaceError
         ref=self.upload();op=str(uuid4());payload={'approval_ref':ref,'expected_revision':0,'rights_confirmed':True,'alt_text':'Synthetic','public_credit':'Synthetic'}

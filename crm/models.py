@@ -397,6 +397,7 @@ class ImageAsset(models.Model):
 
 
 class ImageRenditionSet(models.Model):
+    creation_transaction_id = models.PositiveBigIntegerField(null=True,editable=False)
     creation_operation_id = models.UUIDField(null=True,editable=False)
 
     class FitMode(models.TextChoices):

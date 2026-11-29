@@ -9,6 +9,10 @@ CREATE FUNCTION crm_image_creation_operation() RETURNS trigger LANGUAGE plpgsql 
 BEGIN
  IF TG_OP='INSERT' THEN NEW.creation_operation_id:=NULLIF(current_setting('crm.image_operation_id',true),'')::uuid;
  ELSE NEW.creation_operation_id:=OLD.creation_operation_id; END IF;
+ IF TG_TABLE_NAME='crm_imagerenditionset' THEN
+  IF TG_OP='INSERT' THEN NEW.creation_transaction_id:=CASE WHEN NEW.creation_operation_id IS NOT NULL THEN txid_current() ELSE NULL END;
+  ELSE NEW.creation_transaction_id:=OLD.creation_transaction_id; END IF;
+ END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER image_selection_creation_operation BEFORE INSERT OR UPDATE ON crm_organizationimageselection FOR EACH ROW EXECUTE FUNCTION crm_image_creation_operation();
@@ -87,12 +91,15 @@ CREATE CONSTRAINT TRIGGER managed_image_review AFTER INSERT OR UPDATE OR DELETE 
 CREATE CONSTRAINT TRIGGER managed_image_release AFTER INSERT OR UPDATE OR DELETE ON crm_organizationimagerelease DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_image_binding_guard();
 -- Release rendition rows have no tenant field: resolve their immutable parent.
 CREATE FUNCTION crm_image_release_mapping_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE target bigint; domain bigint; receipt boolean;
+DECLARE target bigint; prior bigint; domain bigint; prior_domain bigint; receipt boolean;
 BEGIN
- IF TG_OP='DELETE' THEN target:=OLD.release_id; ELSE target:=NEW.release_id; END IF;
- SELECT t.sharing_domain_id INTO domain FROM crm_organizationimagerelease r JOIN crm_tenant t ON t.id=r.tenant_id WHERE r.id=target FOR SHARE OF t;
- PERFORM 1 FROM crm_sharingdomain WHERE id=domain FOR SHARE;
- IF NOT crm_domain_managed(domain) THEN RETURN NULL; END IF;
+ IF TG_OP<>'DELETE' THEN target:=NEW.release_id; END IF;
+ IF TG_OP<>'INSERT' THEN prior:=OLD.release_id; END IF;
+ PERFORM 1 FROM crm_organizationimagerelease r JOIN crm_tenant t ON t.id=r.tenant_id WHERE r.id IN (target,prior) ORDER BY t.id FOR SHARE OF t;
+ SELECT t.sharing_domain_id INTO domain FROM crm_organizationimagerelease r JOIN crm_tenant t ON t.id=r.tenant_id WHERE r.id=target;
+ SELECT t.sharing_domain_id INTO prior_domain FROM crm_organizationimagerelease r JOIN crm_tenant t ON t.id=r.tenant_id WHERE r.id=prior;
+ PERFORM 1 FROM crm_sharingdomain WHERE id IN (domain,prior_domain) ORDER BY id FOR SHARE;
+ IF NOT crm_domain_managed(domain) AND NOT crm_domain_managed(prior_domain) THEN RETURN NULL; END IF;
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Managed release mappings are immutable' USING ERRCODE='23514'; END IF;
  SELECT EXISTS(SELECT 1 FROM crm_managedimagewriteaudit a JOIN crm_organizationimagerelease r ON r.release_id=a.release_id JOIN crm_imagerendition d ON d.id=NEW.rendition_id WHERE a.transaction_id=txid_current() AND a.action='complete' AND r.id=NEW.release_id AND r.organization_id=a.organization_id AND r.tenant_id=a.target_tenant_id AND d.tenant_id=r.tenant_id AND d.rendition_set_id=r.rendition_set_id AND NEW.variant=d.variant AND NEW.output_format=d.output_format AND NEW.artifact_storage_key_snapshot=d.artifact_storage_key AND NEW.artifact_checksum_sha256_snapshot=d.checksum_sha256 AND crm_image_write_authorized(a)) INTO receipt;
  IF NOT receipt THEN RAISE EXCEPTION 'Managed release mapping requires current atomic release evidence' USING ERRCODE='23514'; END IF;
@@ -109,7 +116,7 @@ BEGIN
  SELECT sharing_domain_id INTO prior FROM crm_tenant WHERE id=old_tenant;
  PERFORM 1 FROM crm_sharingdomain WHERE id IN (domain,prior) ORDER BY id FOR SHARE;
  IF NOT crm_domain_managed(domain) AND NOT crm_domain_managed(prior) THEN IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF; END IF;
- IF TG_OP='INSERT' AND TG_TABLE_NAME='crm_imagerendition' AND EXISTS(SELECT 1 FROM crm_imagerenditionset r JOIN crm_imageasset a ON a.id=r.asset_id WHERE r.id=NEW.rendition_set_id AND r.tenant_id=NEW.tenant_id AND a.tenant_id=NEW.tenant_id AND r.creation_operation_id::text=current_setting('crm.image_operation_id',true) AND NEW.variant IN ('square','landscape','share')) THEN RETURN NEW; END IF;
+ IF TG_OP='INSERT' AND TG_TABLE_NAME='crm_imagerendition' AND EXISTS(SELECT 1 FROM crm_imagerenditionset r JOIN crm_imageasset a ON a.id=r.asset_id WHERE r.id=NEW.rendition_set_id AND r.tenant_id=NEW.tenant_id AND a.tenant_id=NEW.tenant_id AND r.creation_transaction_id=txid_current() AND r.creation_operation_id::text=current_setting('crm.image_operation_id',true) AND NEW.variant IN ('square','landscape','share')) THEN RETURN NEW; END IF;
  RAISE EXCEPTION 'Managed image metadata is immutable; use a new complete aggregate' USING ERRCODE='23514';
 END $$;
 CREATE TRIGGER managed_image_asset_metadata BEFORE UPDATE OR DELETE ON crm_imageasset FOR EACH ROW EXECUTE FUNCTION crm_image_metadata_guard();
@@ -154,6 +161,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(model_name='organizationimageselection',name='creation_operation_id',field=models.UUIDField(null=True,editable=False)),
         migrations.AddField(model_name='imagerenditionset',name='creation_operation_id',field=models.UUIDField(null=True,editable=False)),
+        migrations.AddField(model_name='imagerenditionset',name='creation_transaction_id',field=models.PositiveBigIntegerField(null=True,editable=False)),
         migrations.CreateModel(
             name='ManagedImageWriteAudit',
             fields=[
