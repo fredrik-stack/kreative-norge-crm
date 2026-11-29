@@ -99,9 +99,9 @@
       "writes": 0
     },
     "external_https": {
+      "bundle_files_verified": 2,
       "canonical_alias_html_cases": 2,
       "media_variants_unchanged": 6,
-      "new_bundle_files": 2,
       "published": 122,
       "status": "PASS"
     },
