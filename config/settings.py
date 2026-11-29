@@ -529,3 +529,11 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_IMPORT_ENABLED = os.getenv("OPENAI_IMPORT_ENABLED", "True").lower() == "true"
 OPENAI_IMPORT_MODEL = os.getenv("OPENAI_IMPORT_MODEL", "gpt-5.4").strip() or "gpt-5.4"
 OPENAI_IMPORT_TIMEOUT = float(os.getenv("OPENAI_IMPORT_TIMEOUT", "20"))
+
+# ADR-012: independent opt-in boundaries; shared authorization is still required.
+PLACE_READ_ENABLED = os.getenv('PLACE_READ_ENABLED', 'False').lower() == 'true'
+PLACE_WRITE_ENABLED = os.getenv('PLACE_WRITE_ENABLED', 'False').lower() == 'true'
+PLACE_PROVIDER_LOOKUP_ENABLED = os.getenv('PLACE_PROVIDER_LOOKUP_ENABLED', 'False').lower() == 'true'
+PLACE_SHADOW_ENABLED = os.getenv('PLACE_SHADOW_ENABLED', 'False').lower() == 'true'
+GEOGRAPHIC_SUGGESTIONS_ENABLED = os.getenv('GEOGRAPHIC_SUGGESTIONS_ENABLED', 'False').lower() == 'true'
+STRUCTURED_PLACE_PUBLIC_ENABLED = os.getenv('STRUCTURED_PLACE_PUBLIC_ENABLED', 'False').lower() == 'true'

@@ -76,3 +76,14 @@ urlpatterns = [
     path("", include(router.urls)),
     path("tenants/<int:tenant_id>/", include(tenant_router.urls)),
 ]
+
+# ADR-012 reference actions, independently disabled by default.
+from .place_views import PlaceCatalogView,PlaceContextView,PlaceReadBackView,PlaceProviderLookupView,PlaceCorrectionView,PlaceGovernView
+urlpatterns += [
+    path('tenants/<int:tenant_id>/places/context/',PlaceContextView.as_view(),name='place-context'),
+    path('tenants/<int:tenant_id>/places/read-back/',PlaceReadBackView.as_view(),name='place-read-back'),
+    path('tenants/<int:tenant_id>/places/source-lookup/',PlaceProviderLookupView.as_view(),name='place-source-lookup'),
+    path('tenants/<int:tenant_id>/places/<int:place_id>/correction/',PlaceCorrectionView.as_view(),name='place-correction'),
+    path('tenants/<int:tenant_id>/places/<int:place_id>/govern/',PlaceGovernView.as_view(),name='place-govern'),
+    path('tenants/<int:tenant_id>/places/',PlaceCatalogView.as_view(),name='place-catalog'),
+]

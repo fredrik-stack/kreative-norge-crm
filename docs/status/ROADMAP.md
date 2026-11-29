@@ -880,6 +880,8 @@ resten av dens leveranser er fullført.
 
 ### 6C – Stedskjerne uten kartavhengighet
 
+**Arbeid startet 2026-11-29:** A–D er samlet bestilt. Global Place/kilde-/create-kontrakt utvikles først, med nye defaultOFF-gater og uten reell mapping/aktivering. [Mandat og kontrakt](../operations/STRUCTURED_PLACES.md).
+
 **6C-STED** lukker nødvendig stedssøk/valg/oppretting/redigering i Editor og
 tekstlig PUBLIC. Den avtalte kartleveransen følger separat; se [samlet plan](EDITOR_PUBLIC_UI_COMPLETION_PLAN_2026-10-24.md).
 
