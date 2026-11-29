@@ -771,3 +771,7 @@ og profillagring blokkerer hverandre mens en kommando pågår. Thumbnail oppdate
 fra eksisterende authoritative projection etter bekreftet lagring. Tapt
 lagringssvar leser egen UUID-kvittering; ingen automatisk ny bildebeslutning.
 Dette er inaktiv kode bak eksisterende managed-porter, ikke en stagingaktivering.
+
+D3 er nå teknisk API/frontend/kun0047 stagingverifisert på PR #136-merge. Samme
+aktive legacy bildebrukerreise består; managed panelet og private home-tilganger
+er fortsatt inaktive. Ingen reelle bildevalg eller nye brukerrettigheter.

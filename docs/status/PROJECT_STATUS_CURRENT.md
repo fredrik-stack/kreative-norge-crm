@@ -3,20 +3,28 @@
 ## D4 – lokal samlet cutoverkontroll under leveranse 2026-11-29
 
 0048 styrker eksisterende engangsautoritet med verifisert initial home-/
-assignment-/privatnotatgrense, uten nye gater eller data-apply. D3 PR #136 er
-merget; dens main-CI/staging/evidens følges separat. D4-kode testes med faktisk
+assignment-/privatnotatgrense, uten nye gater eller data-apply. D3 PR #136 /0047
+er teknisk stagingverifisert med sju gater av. D4-kode testes med faktisk
 syntetisk notatkopikvittering; den er ikke stagingverifisert eller aktivert.
 Reelle memberships, avtaler, homes, notatkopi og samlet autoritetsovergang er
 fortsatt ikke utført. Samlet A–D-mandat fortsetter; ingen 6B/6C-utvidelse.
 
-## D3 – lokal image-home-bro under leveranse 2026-11-29
+## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
-Bildebroen gjenbruker eksisterende Editor-panel og bilde-/PUBLIC-/safetytjenester,
-med additive0047, eksakt home-autorisasjon og atomisk handlingsaudit. Kode og
-syntetiske tester leveres gjennom separat review/CI; ikke stagingverifisert ennå.
-Staging står på PR #134 /0046 og sju avslåtte gater. Ingen reelle homes,
-bildewrites eller autoritetsovergang. Samlet A–D-mandat fortsetter til nødvendig
-cutoverkontroll er levert; ingen 6B/6C-utvidelse.
+PR #136 / API og frontend `0eb7675f9fbfb90396f081f1904a69d0b1865233` og kun0047
+er stagingverifisert etter separat review/re-review og grønn PR/main-CI6/6.
+893 backendtester i siste PR-CI; frontend91, TS/build,23 relevante Chromium-
+reiser og siste6 med pending/UUID-read-back består.68 gamle tabellers felt,
+relasjoner, timestamps og stamps er bevart;69 tabeller, ny audit tom, tre nye
+metadatafelt på gamle bilder NULL, tom restplan. Sju gater effektivt/varig av.
+
+Pre/post-backup/fullverify/isolert PG16-restore og uavhengig HTTPS/runtime-
+readback består. Editor/PUBLIC/bilder/Brave, media/static og ledger READY75
+består; timere normale. Ingen reelle bildevalg, home/assignment/transfer,
+rettigheter, avtaler, notatkopi eller aktivering. Samlet cutoververn følger som
+separat D4; det samlede mandatet fortsetter, og eierens avtalte pause består.
+Dokumentasjonsmerge skal ikke deployes.
+[Presis kontrakt og sanitert evidens](../architecture/DATA_MODEL.md#d3--teknisk-stagingverifisert-privat-bildebro-2026-11-29).
 
 ## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 

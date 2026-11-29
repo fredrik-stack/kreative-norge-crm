@@ -1,5 +1,13 @@
 # Security and Roles
 
+## D3 – teknisk stagingverifisert, fortsatt fail-closed 2026-11-29
+
+PR #136 / kun0047 er stagingverifisert; ny bildeaudit og alle homes/tilganger er
+tomme. Sju gater effektivt/varig av. Ingen private bilde- eller sharedreiser er
+aktivert. Historisk scope, ledger READY75, legacy Editor/PUBLIC/Brave og data
+består. Samlet D4-cutoververn og reelle eksterne porter følger separat.
+[Presise bevis og begrensninger](DATA_MODEL.md#d3--teknisk-stagingverifisert-privat-bildebro-2026-11-29).
+
 ## Leveranse D1 – samlet inaktiv profil-/privatnotatkontrakt 2026-11-29
 
 Ny managed profilservice gjenbruker eksplisitt aktiv bruker/medlemskap/domain/

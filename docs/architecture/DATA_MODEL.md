@@ -851,6 +851,76 @@ Sammenlign gamle felt uten de tre nye metadatafeltene, kontroller disse separat
 som NULL, og verifiser partial unique-index i `pg_index`. Ingen reelle bildevalg,
 homes, overføringer eller providerkall inngår i stagingverifikasjonen.
 
+## D3 – teknisk stagingverifisert privat bildebro 2026-11-29
+
+[PR #136](https://github.com/fredrik-stack/kreative-norge-crm/pull/136) er ordinært
+merget til `0eb7675f9fbfb90396f081f1904a69d0b1865233`, med tom tre-diff mot separat
+reviewet head `ef3aa91203e4a8a1221fa4279a9e9668c062e392` fra base
+`28a22defc35318c029479cc98fc9993a6900b4e5`.
+[PR-CI46213412371](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46213412371)
+og [main-CI46214051234](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46214051234)
+er SUCCESS6/6. Siste PR-CI har893 backendtester OK, ett opt-in-browser-skip.
+Lokalt72 relevante regresjoner, siste11 managed-sikkerhets-/commit-/safetytester,
+frontend91/TypeScript/build,23 faktiske Chromium desktop/mobil-reiser og siste6
+med pending/UUID-read-back er grønne. To konkrete SQL-reviewfunn ble rettet og
+re-reviewet: gammel processing-UUID kan ikke utvide et eksisterende/incomplete
+rendition-sett, og en release-mapping kan ikke flyttes ut av managed historikk.
+
+API/frontend er kilde-/bundleverifisert fra samme merge. API-image
+`sha256:7f300e5fc928070402cca82d8e4aa6fbe214e44a3ccfd362f5d95a43edd02851`, web-image
+`sha256:87d99b5e3d86ad0c03527e35ae6e373585c4e26e0e10b2ff9f24dc8709317ff7`. Samme DB-container, miljø/mounts, dependencies,
+Docker/Compose, media/static, Caddy og driftsfiler består. Direkte Gunicorn;
+ingen automatisk migrate/collectstatic/installasjon eller dependencyoppgradering.
+Gamle frontendassets beholdes med ny bundle.
+
+Kun `0047_managed_image_home_bridge` er anvendt én gang med eksplisitt
+MigrationExecutor, READ COMMITTED/2s lock_timeout/30s statement_timeout.
+68→69 tabeller; ManagedImageWriteAudit er tom. Sju nye funksjonskropper,
+elleve triggere,21 constraints inklusive eksisterende tabeller og valid/ready
+partial unique-index for én aktiv canonical selection er kildebundet kontrollert.
+Tre nye nullable metadatafelt på gamle rendition sets/selections er alle NULL.
+Fingerprints av disse to tabellene sammenligner samtlige gamle felt separat fra
+ny metadata. Alle68 gamle tabellers rader, relasjoner, tidsstempler, canonical
+stamps og migrasjonshistorikk består; bare én migrasjonsrad er ny. Andre målte
+kolonner/constraints/indekser/triggere/CRM-funksjoner er uendret. Ingen historisk
+reassosiering, aktive bildevalg eller sikkerhetsendring.
+
+Preflight brukte gammel0046-kode til funksjonelle lesinger; target gjorde bare
+READ ONLY-migrasjonsplan før schema47. Etter apply ble target funksjonelt
+verifisert før promotering. Dette unngår nye kolonner/funksjoner mot gammelt
+schema. Reviewet operatørmanifest:
+`2472c82f75c4f2de91da10f277b9a183535edc5461ddb68f36ed118b57a98d43`.
+HTTPS-hjelperens lokale sti og skillet mellom aktiv bundle og historisk beholdte
+assets ble rettet/re-reviewet før utføring. Ingen avbrutt migrering eller rollback
+var nødvendig i D3-vinduet;0047 ble aldri reversert eller gjentatt.
+
+Pre-arkiv `kreative-norge-staging-20261129T021645Z` og post-arkiv
+`kreative-norge-staging-20261129T021803Z` har arkiv-ID-/dumpchecksum-bundet
+fullverify og isolert PostgreSQL16-restore, med ekstra schema-/funksjons-/
+privat-/taggkontroller. Egne restorevolumer er fjernet. Ingen live restore,
+prune, compact eller historisk datarydding. Uavhengig ny read-back bekrefter
+runtime, tom restplan, tre aktive/enablede timere og inaktive backup-/verify-
+services. Det avgrensede vinduet er avsluttet med normal drift; eierens pause
+under samlet A–D-mandat består til endelig sluttvarsel.
+
+Sju gater er effektivt og varigFalse. Nye ruter gir404 uten writes; auditmodellen
+er ikke registrert i Admin. Ingen authority, homes, transfers, assignments,
+medlemskap, avtaler, aksepter, fullmakter, private overlays eller notatkopibatcher
+er opprettet.128 aktører/157 personer,62 Tags,8 InternalTags/104 aktør-/131
+personkoblinger og A-kopi58/77/26/62/1 består.122 publiserte Editor-previews matcher
+PUBLIC (28 asset/94 fallback). Private bytepreview/foreign-tenant-avvisning,
+API/session/Admin og skrivebeskyttet membership-Admin for superuser består.
+Brave er fortsatt eierbegrenset;0 faktiske providerkall. Hele ledgerbytes og
+READY75, releases/keys/deny, media og historiske bildeverdier er bevart.
+
+[Sanitert maskinlesbart bevis](../status/evidence/phase6a-image-bridge-0047-2026-11-29/checks.json).
+Beviset publiserer aggregater/porter, ikke private notater, bilder, URL-er,
+profiler eller individuelle hashes. Schema-målingen dekker ikke alle sequences,
+owners, grants eller views; restore bruker etablert kontrakt og ekstra checks,
+ikke full fingerprint av hver gjenopprettet rad. Dette er teknisk inaktiv bro,
+ikke shared-aktivering. Samlet D4-cutoververn og reelle eksterne porter gjenstår.
+Dokumentasjonsmerge utløser ingen deploy.
+
 ## D4 – samlet engangs-cutoverkontroll 2026-11-29
 
 0048 legger bare til `crm_profile_cutover_ready(domain)` og erstatter body i

@@ -40,7 +40,8 @@ Sju gater av; ingen authority eller cutover. D1 er teknisk stagingverifisert som
 publication-writer med Editor-reise, PR #132/kun0045, review/PR/main-CI grønne.
 Gamle data og drift består, sju gater av. D2s home-/assignment-metadata og
 operasjoner er teknisk stagingverifisert på PR #134/kun0046, tre tomme tabeller.
-Privat image-bridge, samlet cutoververn og reell autoritetsovergang gjenstår.
+D3 privat image-bridge er teknisk stagingverifisert på PR #136/kun0047, ny audit
+tom og alle gater av. Samlet D4-cutoververn og reell autoritetsovergang gjenstår.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 
