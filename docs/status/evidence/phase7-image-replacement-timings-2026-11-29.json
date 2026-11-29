@@ -1,0 +1,480 @@
+{
+  "synthetic_only": true,
+  "environment": "local Python3.12 PostgreSQL16 Pillow real immutable storage; in-process safety anchor, no SSH/Borg latency",
+  "browser_total_measured": false,
+  "batches": [
+    {
+      "selected_images": 1,
+      "candidate_count": 1,
+      "timings": {
+        "preparation": {
+          "samples": 1,
+          "median_ms": 112.302,
+          "p95_ms": null
+        },
+        "durable_approval_api": {
+          "samples": 1,
+          "median_ms": 24.763,
+          "p95_ms": null
+        },
+        "public_completion_api": {
+          "samples": 1,
+          "median_ms": 66.667,
+          "p95_ms": null
+        },
+        "editor_state_api": {
+          "samples": 1,
+          "median_ms": 18.092,
+          "p95_ms": null
+        },
+        "perceived_confirmation_api_chain": {
+          "samples": 1,
+          "median_ms": 109.528,
+          "p95_ms": null
+        }
+      },
+      "spans": {
+        "bridge_checksum": {
+          "samples": 3,
+          "median_ms": 0.897,
+          "p95_ms": null
+        },
+        "approval": {
+          "samples": 1,
+          "median_ms": 23.279,
+          "p95_ms": null
+        },
+        "release_snapshot": {
+          "samples": 1,
+          "median_ms": 2.534,
+          "p95_ms": null
+        },
+        "anchor_total": {
+          "samples": 2,
+          "median_ms": 1.025,
+          "p95_ms": null
+        },
+        "bridge_reserve": {
+          "samples": 1,
+          "median_ms": 2.806,
+          "p95_ms": null
+        },
+        "release_bind": {
+          "samples": 1,
+          "median_ms": 17.678,
+          "p95_ms": null
+        },
+        "materialize_variant": {
+          "samples": 3,
+          "median_ms": 1.763,
+          "p95_ms": null
+        },
+        "materialize_verify": {
+          "samples": 9,
+          "median_ms": 0.765,
+          "p95_ms": null
+        },
+        "materialize_total": {
+          "samples": 1,
+          "median_ms": 9.14,
+          "p95_ms": null
+        },
+        "bridge_activate": {
+          "samples": 1,
+          "median_ms": 3.232,
+          "p95_ms": null
+        },
+        "release_total": {
+          "samples": 1,
+          "median_ms": 37.76,
+          "p95_ms": null
+        },
+        "bridge_authorize_many": {
+          "samples": 2,
+          "median_ms": 1.702,
+          "p95_ms": null
+        },
+        "readiness": {
+          "samples": 2,
+          "median_ms": 6.687,
+          "p95_ms": null
+        },
+        "bridge_authorize": {
+          "samples": 6,
+          "median_ms": 0.833,
+          "p95_ms": null
+        },
+        "projection": {
+          "samples": 2,
+          "median_ms": 6.713,
+          "p95_ms": null
+        },
+        "completion": {
+          "samples": 1,
+          "median_ms": 56.481,
+          "p95_ms": null
+        },
+        "editor_state": {
+          "samples": 1,
+          "median_ms": 16.538,
+          "p95_ms": null
+        }
+      }
+    },
+    {
+      "selected_images": 10,
+      "candidate_count": 10,
+      "timings": {
+        "preparation": {
+          "samples": 10,
+          "median_ms": 75.198,
+          "p95_ms": null
+        },
+        "durable_approval_api": {
+          "samples": 10,
+          "median_ms": 23.655,
+          "p95_ms": null
+        },
+        "public_completion_api": {
+          "samples": 10,
+          "median_ms": 65.939,
+          "p95_ms": null
+        },
+        "editor_state_api": {
+          "samples": 10,
+          "median_ms": 18.834,
+          "p95_ms": null
+        },
+        "perceived_confirmation_api_chain": {
+          "samples": 10,
+          "median_ms": 109.561,
+          "p95_ms": null
+        }
+      },
+      "spans": {
+        "bridge_checksum": {
+          "samples": 30,
+          "median_ms": 1.383,
+          "p95_ms": 1.723
+        },
+        "approval": {
+          "samples": 10,
+          "median_ms": 22.223,
+          "p95_ms": null
+        },
+        "release_snapshot": {
+          "samples": 10,
+          "median_ms": 2.306,
+          "p95_ms": null
+        },
+        "anchor_total": {
+          "samples": 20,
+          "median_ms": 1.071,
+          "p95_ms": 1.262
+        },
+        "bridge_reserve": {
+          "samples": 10,
+          "median_ms": 3.849,
+          "p95_ms": null
+        },
+        "release_bind": {
+          "samples": 10,
+          "median_ms": 17.586,
+          "p95_ms": null
+        },
+        "materialize_variant": {
+          "samples": 30,
+          "median_ms": 1.74,
+          "p95_ms": 1.825
+        },
+        "materialize_verify": {
+          "samples": 90,
+          "median_ms": 0.749,
+          "p95_ms": 0.807
+        },
+        "materialize_total": {
+          "samples": 10,
+          "median_ms": 9.232,
+          "p95_ms": null
+        },
+        "bridge_activate": {
+          "samples": 10,
+          "median_ms": 3.654,
+          "p95_ms": null
+        },
+        "release_total": {
+          "samples": 10,
+          "median_ms": 39.844,
+          "p95_ms": null
+        },
+        "bridge_authorize_many": {
+          "samples": 20,
+          "median_ms": 2.113,
+          "p95_ms": 2.746
+        },
+        "readiness": {
+          "samples": 20,
+          "median_ms": 6.929,
+          "p95_ms": 7.454
+        },
+        "bridge_authorize": {
+          "samples": 60,
+          "median_ms": 1.377,
+          "p95_ms": 1.708
+        },
+        "projection": {
+          "samples": 20,
+          "median_ms": 7.478,
+          "p95_ms": 8.346
+        },
+        "completion": {
+          "samples": 10,
+          "median_ms": 58.579,
+          "p95_ms": null
+        },
+        "editor_state": {
+          "samples": 10,
+          "median_ms": 17.366,
+          "p95_ms": null
+        }
+      }
+    },
+    {
+      "selected_images": 50,
+      "candidate_count": 50,
+      "timings": {
+        "preparation": {
+          "samples": 50,
+          "median_ms": 75.545,
+          "p95_ms": 79.782
+        },
+        "durable_approval_api": {
+          "samples": 50,
+          "median_ms": 26.914,
+          "p95_ms": 30.395
+        },
+        "public_completion_api": {
+          "samples": 50,
+          "median_ms": 100.476,
+          "p95_ms": 125.098
+        },
+        "editor_state_api": {
+          "samples": 50,
+          "median_ms": 31.681,
+          "p95_ms": 40.275
+        },
+        "perceived_confirmation_api_chain": {
+          "samples": 50,
+          "median_ms": 159.71,
+          "p95_ms": 193.658
+        }
+      },
+      "spans": {
+        "bridge_checksum": {
+          "samples": 150,
+          "median_ms": 4.286,
+          "p95_ms": 6.485
+        },
+        "approval": {
+          "samples": 50,
+          "median_ms": 25.399,
+          "p95_ms": 28.865
+        },
+        "release_snapshot": {
+          "samples": 50,
+          "median_ms": 2.305,
+          "p95_ms": 2.585
+        },
+        "anchor_total": {
+          "samples": 100,
+          "median_ms": 2.632,
+          "p95_ms": 3.658
+        },
+        "bridge_reserve": {
+          "samples": 50,
+          "median_ms": 10.976,
+          "p95_ms": 17.521
+        },
+        "release_bind": {
+          "samples": 50,
+          "median_ms": 17.339,
+          "p95_ms": 18.292
+        },
+        "materialize_variant": {
+          "samples": 150,
+          "median_ms": 1.818,
+          "p95_ms": 1.979
+        },
+        "materialize_verify": {
+          "samples": 450,
+          "median_ms": 0.771,
+          "p95_ms": 0.878
+        },
+        "materialize_total": {
+          "samples": 50,
+          "median_ms": 9.471,
+          "p95_ms": 10.261
+        },
+        "bridge_activate": {
+          "samples": 50,
+          "median_ms": 11.015,
+          "p95_ms": 16.617
+        },
+        "release_total": {
+          "samples": 50,
+          "median_ms": 60.836,
+          "p95_ms": 76.889
+        },
+        "bridge_authorize_many": {
+          "samples": 100,
+          "median_ms": 5.096,
+          "p95_ms": 7.098
+        },
+        "readiness": {
+          "samples": 100,
+          "median_ms": 10.095,
+          "p95_ms": 12.266
+        },
+        "bridge_authorize": {
+          "samples": 300,
+          "median_ms": 4.179,
+          "p95_ms": 6.315
+        },
+        "projection": {
+          "samples": 100,
+          "median_ms": 16.142,
+          "p95_ms": 23.13
+        },
+        "completion": {
+          "samples": 50,
+          "median_ms": 92.519,
+          "p95_ms": 117.168
+        },
+        "editor_state": {
+          "samples": 50,
+          "median_ms": 29.91,
+          "p95_ms": 38.471
+        }
+      }
+    },
+    {
+      "selected_images": 100,
+      "candidate_count": 100,
+      "timings": {
+        "preparation": {
+          "samples": 100,
+          "median_ms": 85.408,
+          "p95_ms": 98.584
+        },
+        "durable_approval_api": {
+          "samples": 100,
+          "median_ms": 34.084,
+          "p95_ms": 38.572
+        },
+        "public_completion_api": {
+          "samples": 100,
+          "median_ms": 176.039,
+          "p95_ms": 235.231
+        },
+        "editor_state_api": {
+          "samples": 100,
+          "median_ms": 62.523,
+          "p95_ms": 85.763
+        },
+        "perceived_confirmation_api_chain": {
+          "samples": 100,
+          "median_ms": 274.519,
+          "p95_ms": 359.775
+        }
+      },
+      "spans": {
+        "bridge_checksum": {
+          "samples": 300,
+          "median_ms": 10.897,
+          "p95_ms": 14.744
+        },
+        "approval": {
+          "samples": 100,
+          "median_ms": 32.627,
+          "p95_ms": 36.729
+        },
+        "release_snapshot": {
+          "samples": 100,
+          "median_ms": 2.345,
+          "p95_ms": 2.538
+        },
+        "anchor_total": {
+          "samples": 200,
+          "median_ms": 5.801,
+          "p95_ms": 7.977
+        },
+        "bridge_reserve": {
+          "samples": 100,
+          "median_ms": 27.001,
+          "p95_ms": 36.94
+        },
+        "release_bind": {
+          "samples": 100,
+          "median_ms": 18.959,
+          "p95_ms": 26.232
+        },
+        "materialize_variant": {
+          "samples": 300,
+          "median_ms": 1.829,
+          "p95_ms": 1.916
+        },
+        "materialize_verify": {
+          "samples": 900,
+          "median_ms": 0.777,
+          "p95_ms": 0.878
+        },
+        "materialize_total": {
+          "samples": 100,
+          "median_ms": 9.477,
+          "p95_ms": 9.905
+        },
+        "bridge_activate": {
+          "samples": 100,
+          "median_ms": 27.032,
+          "p95_ms": 37.22
+        },
+        "release_total": {
+          "samples": 100,
+          "median_ms": 107.871,
+          "p95_ms": 143.055
+        },
+        "bridge_authorize_many": {
+          "samples": 200,
+          "median_ms": 11.407,
+          "p95_ms": 15.349
+        },
+        "readiness": {
+          "samples": 200,
+          "median_ms": 17.519,
+          "p95_ms": 24.456
+        },
+        "bridge_authorize": {
+          "samples": 600,
+          "median_ms": 10.649,
+          "p95_ms": 14.566
+        },
+        "projection": {
+          "samples": 200,
+          "median_ms": 37.869,
+          "p95_ms": 51.946
+        },
+        "completion": {
+          "samples": 100,
+          "median_ms": 168.582,
+          "p95_ms": 227.712
+        },
+        "editor_state": {
+          "samples": 100,
+          "median_ms": 59.474,
+          "p95_ms": 82.487
+        }
+      }
+    }
+  ],
+  "scenario": "same_actor_cumulative_replacements"
+}

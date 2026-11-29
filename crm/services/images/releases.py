@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import dataclass
 
@@ -257,6 +258,7 @@ def _snapshot_locked_selection(selection_id: int) -> _SelectionSnapshot:
     )
 
 
+@timed('release_snapshot')
 def _take_snapshot(selection_id: int) -> _SelectionSnapshot:
     with transaction.atomic():
         return _snapshot_locked_selection(selection_id)
@@ -333,6 +335,7 @@ def _load_bound_aggregate(
     return release, mappings
 
 
+@timed('release_bind')
 def _bind_release(
     snapshot: _SelectionSnapshot,
     reservation: BridgeReservation,
@@ -411,6 +414,7 @@ def _materialization_inputs(
     )
 
 
+@timed('release_total')
 def create_organization_image_release(
     *, selection: OrganizationImageSelection
 ) -> OrganizationImageReleaseResult:

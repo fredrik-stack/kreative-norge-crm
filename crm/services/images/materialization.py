@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import dataclass
 from hashlib import sha256
@@ -169,6 +170,7 @@ def _read_existing(directory_fd: int, filename: str, item: MaterializationInput)
     _verify_bytes(data, item)
 
 
+@timed('materialize_variant')
 def _materialize_one(item: MaterializationInput, data: bytes) -> MaterializationResult:
     validate_storage_key(item.public_storage_key)
     expected_key = build_public_release_key(
@@ -236,6 +238,7 @@ def _materialize_one(item: MaterializationInput, data: bytes) -> Materialization
         os.close(root_fd)
 
 
+@timed('materialize_verify')
 def verify_materialized_rendition(item: MaterializationInput) -> None:
     root_fd = _open_delivery_root(create=False)
     releases_fd = release_fd = None
@@ -259,6 +262,7 @@ def verify_materialized_rendition(item: MaterializationInput) -> None:
         os.close(root_fd)
 
 
+@timed('materialize_total')
 def materialize_release(
     items: tuple[MaterializationInput, ...],
 ) -> tuple[MaterializationResult, ...]:

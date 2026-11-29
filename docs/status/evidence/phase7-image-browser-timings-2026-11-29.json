@@ -1,0 +1,28 @@
+{
+  "synthetic_only": true,
+  "samples": [
+    {
+      "approval_ms": 59.200000047683716,
+      "completion_ms": 100.5,
+      "state_ms": 36.40000009536743,
+      "browser_idle_ms": 201.5,
+      "perceived_chain_ms": 196.90000009536743
+    },
+    {
+      "approval_ms": 74.60000014305115,
+      "completion_ms": 100.80000019073486,
+      "state_ms": 33.39999985694885,
+      "browser_idle_ms": 213,
+      "perceived_chain_ms": 209
+    },
+    {
+      "approval_ms": 65.09999990463257,
+      "completion_ms": 101.20000004768372,
+      "state_ms": 30.200000047683716,
+      "browser_idle_ms": 201,
+      "perceived_chain_ms": 196.79999995231628
+    }
+  ],
+  "thumbnail_bytes_measured": false,
+  "real_borg": false
+}

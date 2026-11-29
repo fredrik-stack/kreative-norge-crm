@@ -1,3 +1,4 @@
+import {finishImageTiming,measureImageTiming} from "../imageTiming";
 import type {ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
@@ -1423,34 +1424,36 @@ export function OrganizationImagePanel(props: {
 
   async function onApprove() {
     if (!processed || !imageState || !rightsConfirmed) return;
+    const timingStart=performance.now();
     const generation = scopeGeneration.current;
     setBusy("approve");
     setError(null);
     try {
-      const approval = await approveOrganizationImage(tenantId, organizationId, {
+      const approval = await measureImageTiming("approval",()=>approveOrganizationImage(tenantId, organizationId, {
         approval_ref: processed.approval_ref,
         expected_revision: imageState.expected_revision,
         alt_text: altText.trim(),
         public_credit: publicCredit.trim(),
         rights_confirmed: true,
-      }, apiMode);
+      }, apiMode));
       if (scopeGeneration.current !== generation) return;
       // Approval is a committed request before external release work begins.
       invalidateProcessing();
       if (imageState.public_image?.enabled) {
-        await completeOrganizationImage(tenantId, organizationId, approval.revision, apiMode);
+        await measureImageTiming("completion",()=>completeOrganizationImage(tenantId, organizationId, approval.revision, apiMode));
       }
       if (scopeGeneration.current !== generation) return;
-      await loadState(generation);
+      await measureImageTiming("state",()=>loadState(generation));
     } catch (nextError) {
       if (scopeGeneration.current === generation) {
         setError(imageFlowError(nextError));
         try {
-          const fresh = await loadState(generation);
+          const fresh = await measureImageTiming("state",()=>loadState(generation));
           if (scopeGeneration.current === generation && fresh?.image_use?.pending) invalidateProcessing();
         } catch { /* keep the original failure; never replay the approval */ }
       }
     } finally {
+      finishImageTiming("perceived_total",timingStart);
       if (scopeGeneration.current === generation) setBusy(null);
     }
   }

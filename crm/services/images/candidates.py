@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -875,6 +876,7 @@ def read_rendition_preview(
     return body, content_type
 
 
+@timed('approval')
 def approve_image_candidate(
     *,
     actor,
@@ -946,6 +948,7 @@ def approve_official_image_candidate(**kwargs) -> OrganizationImageSelectionResu
     return approve_image_candidate(**kwargs)
 
 
+@timed('editor_state')
 def get_organization_image_state(
     *,
     actor,
