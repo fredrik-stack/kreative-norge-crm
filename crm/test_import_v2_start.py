@@ -164,6 +164,8 @@ class ImportStartTests(TransactionTestCase):
   state=self.create()
   from crm.models import ImportDraftState
   with self.assertRaises(DatabaseError),transaction.atomic():ImportDraftState.objects.filter(job_id=state['id']).update(revision=2)
+  identity=ImportDraftState.objects.get(job_id=state['id']).pk
+  with self.assertRaises(DatabaseError),transaction.atomic():ImportDraftState.objects.filter(job_id=state['id']).update(id=identity+100)
   self.assertEqual(jobs.read(job_id=state['id'],**self.ctx)['revision'],1)
  def test_concurrent_tabs_allow_exactly_one_revision_and_rollback_other(self):
   state=self.create();barrier=threading.Barrier(2);results=[]

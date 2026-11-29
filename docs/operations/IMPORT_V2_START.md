@@ -15,7 +15,9 @@ aktivert og ingen reelle brukere/medlemskap/avtaler/assignments opprettet.
 revisjoner. Gamle jobber forblir v1; legacy API/preview/AI/commit/Admin kan ikke
 skrive v2. Ingen konvertering/rerepreview sletter historikk. Migrasjon0056 oppretter
 tomme drafttabeller, unique operation/revision, source-/domene-/jobbscope og SQL-
-vern for immutable revisjoner og sammenhengende commitkjede. Ingen CRM-tabell
+vern for immutable revisjoner og sammenhengende commitkjede. Draftstate har
+egen stabilid og unik jobbreferanse, kompatibelt med eksisterende fullrad-
+bevaringskontrollers id-kontrakt. Ingen CRM-tabell
 oppdateres av7A. Semantisk historikk avviser schema-reverse; bevar og rett fremover.
 
 Kildevalg PACKAGE/CUSTOM/CHECKIN lager én privat originalmanifestreferanse og
@@ -133,3 +135,9 @@ Sanitert faktisk Editor-evidens fra syntetiske APIreiser:
 [1440×900](../status/evidence/phase7-import-1440.png),
 [390×844](../status/evidence/phase7-import-390.png).
 Fullsidebilder dokumenterer runtime, ikke ny manuell eieraksept.
+
+Full CI avdekket at eksisterende canonical-/kontakt-/PUBLIC-/notatbevaring
+sorterer hver tabell etter `id`. Draftstate bruker derfor egen vanlig `id` og
+fortsatt unik jobbreferanse. Eksisterende snapshotkontroller er beholdt; ingen
+bevaringsgate er svekket. Rettet0056 prøves i en ny tom syntetiskdatabase, mens
+tidligere testdatabaser bevares. Ny full siste-head-CI kreves etter denne rettingen.

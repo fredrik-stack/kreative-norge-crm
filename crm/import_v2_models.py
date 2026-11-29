@@ -39,7 +39,7 @@ class ImportFileSnapshot(models.Model):
 
 
 class ImportDraftState(models.Model):
-    job = models.OneToOneField('ImportJob', primary_key=True, on_delete=models.PROTECT, related_name='v2_draft')
+    job = models.OneToOneField('ImportJob', on_delete=models.PROTECT, related_name='v2_draft')
     sharing_domain = models.ForeignKey('SharingDomain', on_delete=models.PROTECT)
     source = models.ForeignKey(ImportFileSnapshot, on_delete=models.PROTECT)
     create_operation = models.UUIDField(unique=True)

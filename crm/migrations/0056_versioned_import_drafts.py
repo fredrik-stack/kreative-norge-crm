@@ -25,7 +25,8 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='ImportDraftState',
             fields=[
-                ('job', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, primary_key=True, related_name='v2_draft', serialize=False, to='crm.importjob')),
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('job', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='v2_draft', to='crm.importjob')),
                 ('create_operation', models.UUIDField(unique=True)),
                 ('create_digest', models.CharField(max_length=64)),
                 ('revision', models.PositiveIntegerField(default=0)),
@@ -62,7 +63,7 @@ CREATE TRIGGER crm_import_draft_guard BEFORE INSERT OR UPDATE OR DELETE ON crm_i
 CREATE FUNCTION crm_import_draft_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'import draft history cannot be deleted'; END IF;
- IF TG_OP='UPDATE' AND ((NEW.job_id,NEW.sharing_domain_id,NEW.source_id,NEW.create_operation,NEW.create_digest) IS DISTINCT FROM (OLD.job_id,OLD.sharing_domain_id,OLD.source_id,OLD.create_operation,OLD.create_digest) OR NEW.revision<>OLD.revision+1) THEN RAISE EXCEPTION 'import draft state is immutable except revision increment'; END IF;
+ IF TG_OP='UPDATE' AND ((NEW.id,NEW.job_id,NEW.sharing_domain_id,NEW.source_id,NEW.create_operation,NEW.create_digest) IS DISTINCT FROM (OLD.id,OLD.job_id,OLD.sharing_domain_id,OLD.source_id,OLD.create_operation,OLD.create_digest) OR NEW.revision<>OLD.revision+1) THEN RAISE EXCEPTION 'import draft state is immutable except revision increment'; END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER crm_import_draft_state_guard BEFORE UPDATE OR DELETE ON crm_importdraftstate FOR EACH ROW EXECUTE FUNCTION crm_import_draft_state_guard();

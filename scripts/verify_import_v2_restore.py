@@ -12,7 +12,7 @@ from crm.services.import_v2 import storage
 from ops.backup.import_files import verify_chain
 
 name=connection.settings_dict['NAME']
-if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
+if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
 SOURCE_CONTAINER='kn-6b-pg16'
 
 def run(args,**kw):
