@@ -1,5 +1,6 @@
 """One canonical typed geographic aggregate. Legacy fields are never written."""
 from uuid import uuid4
+from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 from crm.models import Organization,Person,OrganizationPlace,PersonPlace,Place,PlaceRelationCommit,OrganizationTenantAssignment,OrganizationPerson
@@ -30,7 +31,7 @@ def _visible(entity,ctx):
     for row in links.objects.filter(**{field:entity.pk}).select_related('place').order_by('pk'):
         values.append({**_row(row,field),'place':places.serialize(places.resolve(row.place))})
     cap=access.Capability.EDIT_PUBLISHED_CORE if isinstance(entity,Organization)and entity.is_published else access.Capability.EDIT_SHARED_CORE
-    return {'entity_id':entity.pk,'entity_type':ctx['entity_type'],'name':getattr(entity,'name',getattr(entity,'full_name','')),'revision':_hash(state),'legacy_text':state['legacy_text'],'rows':values,'can_write':access.assess_access(**ctx,capability=cap).allowed}
+    return {'entity_id':entity.pk,'entity_type':ctx['entity_type'],'name':getattr(entity,'name',getattr(entity,'full_name','')),'revision':_hash(state),'legacy_text':state['legacy_text'],'rows':values,'can_write':settings.PLACE_WRITE_ENABLED is True and settings.CANONICAL_WRITER_ENABLED is True and access.assess_access(**ctx,capability=cap).allowed}
 
 def _lock_places(ids):
     closure=set(ids)

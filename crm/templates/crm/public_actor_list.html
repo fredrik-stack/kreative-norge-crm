@@ -1,3 +1,4 @@
+{% load place_text %}
 <!doctype html>
 <html lang="no">
 <head>
@@ -480,7 +481,7 @@
             <div class="card-body">
               <div class="card-head">
                 <h2>{{ actor.name }}</h2>
-                <span class="municipality">{{ actor.municipalities|default:"-" }}</span>
+                <span class="municipality">{% actor_place_text actor as location_text %}{{ location_text|default:"-" }}</span>
               </div>
 
               <div class="meta-row">

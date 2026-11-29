@@ -810,3 +810,21 @@ export const createContactPerson=(tenant:number,actor:number,payload:Omit<Contac
 export const readBackContactCreation=(tenant:number,operation_id:string)=>request<{committed:boolean;current:boolean;person_id:number|null}>(`/api/tenants/${tenant}/contact-persons/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});
 export const previewNewContact=(tenant:number,actor:number,payload:unknown)=>request<ContactPreview>(`/api/tenants/${tenant}/contact-persons/at/${actor}/preview/`,{method:"POST",body:JSON.stringify(payload)});
 export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:number;person__full_name:string;title:string|null;role:string|null;status:string;publish_person:boolean}[]>(`/api/tenants/${tenant}/contact-actors/${actor}/`,undefined,{forbiddenIsLocal:true});
+
+export type PlaceRecord={id:number;name:string;country_code:string;kind:string;region:string;municipality:string;locality:string;status:string;revision_token?:string};
+export type PlaceSource={key?:string;confirmation_token?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
+export type PlaceContext={enabled:boolean;can_create:boolean;provider_lookup?:boolean;geographic_suggestions?:boolean};
+export type PlaceDraftRow={key:string;id:number|null;place_id:number;role:string;is_primary:boolean;is_public:boolean;active:boolean;raw_text:string;action:"SET"|"KEEP"|"REMOVE"};
+export type PlaceProfile={entity_id:number;entity_type:"organization"|"person";name:string;revision:string;legacy_text:string|null;can_write:boolean;rows:(Omit<PlaceDraftRow,"key"|"action">&{id:number;place:PlaceRecord})[]};
+export type PlaceAdvice={suggestions:{tenant_id:number;name:string;reasons:{place_id:number;label:string;namespace:string;code:string;source_version:string;ruleset_version:number}[]}[];fallbacks:{place_id:number;reason:string}[];advisory_only:true;writes:0};
+const placesPath=(tenant:number)=>`/api/tenants/${tenant}/places/`;
+const placeProfilePath=(tenant:number,kind:string,id:number)=>`/api/tenants/${tenant}/place-profiles/${kind}/${id}/`;
+export const getPlaceContext=(tenant:number)=>request<PlaceContext>(placesPath(tenant)+"context/",undefined,{forbiddenIsLocal:true});
+export const searchPlaces=(tenant:number,q:string,country:string)=>request<{places:PlaceRecord[];history:PlaceRecord[];sources:PlaceSource[];countries:Record<string,string>}>(placesPath(tenant)+`?q=${encodeURIComponent(q)}&country_code=${encodeURIComponent(country)}`,undefined,{forbiddenIsLocal:true});
+export const lookupPlaceSource=(tenant:number,query:string)=>request<{sources:PlaceSource[]}>(placesPath(tenant)+"source-lookup/",{method:"POST",body:JSON.stringify({query})},{forbiddenIsLocal:true});
+export const createPlace=(tenant:number,payload:unknown)=>request<{place:PlaceRecord;created:boolean}>(placesPath(tenant),{method:"POST",body:JSON.stringify(payload)},{forbiddenIsLocal:true});
+export const readBackPlace=(tenant:number,operation_id:string)=>request<{committed:boolean;current:boolean;place?:PlaceRecord}>(placesPath(tenant)+"read-back/",{method:"POST",body:JSON.stringify({operation_id})},{forbiddenIsLocal:true});
+export const getPlaceProfile=(tenant:number,kind:string,id:number)=>request<PlaceProfile>(placeProfilePath(tenant,kind,id),undefined,{forbiddenIsLocal:true});
+export const savePlaceProfile=(tenant:number,kind:string,id:number,payload:{revision:string;operation_id:string;rows:PlaceDraftRow[];confirmed_public:boolean})=>request(placeProfilePath(tenant,kind,id),{method:"PUT",body:JSON.stringify(payload)},{forbiddenIsLocal:true});
+export const readBackPlaceProfile=(tenant:number,kind:string,id:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(placeProfilePath(tenant,kind,id)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})},{forbiddenIsLocal:true});
+export const getPlaceAdvice=(tenant:number,place_ids:number[],chosen_tenant_id?:number)=>request<PlaceAdvice>(placesPath(tenant)+"geography/suggestions/",{method:"POST",body:JSON.stringify({place_ids,...(chosen_tenant_id?{chosen_tenant_id}:{})})},{forbiddenIsLocal:true});

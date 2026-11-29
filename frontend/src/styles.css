@@ -2573,3 +2573,20 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 .contact-edit-row > select { width: 180px; flex: 0 0 180px; }
 .contact-relation > .ghost-button { justify-self: start; }
 @media (max-width:640px) { .contact-edit-row > select { width: 100%; flex-basis: auto; } .contact-relation > .ghost-button { justify-self: stretch; } }
+
+/* Structured places reuse the Editor form rhythm and responsive surface. */
+.place-profile-page { max-width: 960px; width: 100%; padding: 1.25rem; margin: 0 auto; box-sizing: border-box; }
+.place-profile-page h1, .place-profile-page h2, .place-result { overflow-wrap: anywhere; }
+.place-profile-page fieldset { border: 0; margin: 1rem 0; padding: 0; min-width: 0; }
+.place-profile-page legend { font-size: 1.2rem; font-weight: 650; margin-bottom: .75rem; }
+.place-profile-page label { display: block; margin: .65rem 0; }
+.place-profile-page input[type="checkbox"], .place-profile-page input[type="radio"] { width: auto; margin-right: .5rem; }
+.place-profile-page .field { margin-bottom: .8rem; }
+.place-profile-page .field input, .place-profile-page .field select { max-width: 100%; box-sizing: border-box; }
+.place-legacy, .place-picker, .place-link-row, .place-advice { border: 1px solid var(--border, #d9dde4); border-radius: 10px; padding: 1rem; margin: 1rem 0; background: var(--surface, #fff); }
+.place-result { display: block; width: 100%; text-align: left; margin: .5rem 0; box-sizing: border-box; }
+.place-picker .ghost-button, .place-advice .ghost-button { margin: .25rem .4rem .25rem 0; white-space: normal; }
+.place-profile-link { margin: 1rem; align-self: start; }
+@media (max-width: 640px) { .place-profile-page { padding: .75rem; } .place-picker, .place-link-row, .place-advice { padding: .8rem; } .place-profile-page .contact-save-actions { flex-wrap: wrap; } .place-profile-page .contact-save-actions button { flex: 1 1 100%; } }
+
+.place-profile-page input[type=checkbox], .place-profile-page input[type=radio] { accent-color: #08745a; }

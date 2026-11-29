@@ -50,7 +50,9 @@ def read_profile(**ctx):
     with tags.boundary():
         entity,_=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
         state=_snapshot(entity,ctx)
-        return {'core':state['core'],'note':state['note'],'revision':_token(state),
+        from crm.services import place_relations
+        structured={'structured_places':place_relations._visible(entity,ctx)}if settings.PLACE_READ_ENABLED is True else {}
+        return {**structured,'core':state['core'],'note':state['note'],'revision':_token(state),
             'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
             'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),
             'can_write_core':access.assess_access(**ctx,capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE).allowed,

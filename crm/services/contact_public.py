@@ -46,6 +46,7 @@ def project_people(*, actor_published, rows):
             seen.add(identity)
             contacts.append({'type':channel['type'],'value':channel['value'],'dial_uri':phone_dial_uri(channel.get('normalized_value')) if channel['type']=='PHONE' else None})
         person={'full_name':row['full_name'],'municipality':row.get('municipality') or '', 'public_contacts':contacts}
+        if 'structured_places'in row:person['structured_places']=row['structured_places']
         if row.get('title'):person['title']=row['title']
         if row.get('role'):person['role']=row['role']
         result.append(person)
@@ -68,5 +69,6 @@ def target_people(actor):
     rows=[]
     for edge in edges:
         channels=[{'type':p.contact.type,'value':p.contact.value,'comparison_key':p.contact.comparison_key,'normalized_value':p.contact.normalized_value} for p in edge._contact_target_publications if p.contact.person_id==edge.person_id]
-        rows.append(dict(full_name=edge.person.full_name,municipality=edge.person.municipality,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,selected_contacts=channels))
+        from crm.services import place_public
+        rows.append(dict(full_name=edge.person.full_name,municipality=place_public.person_text(edge)if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else edge.person.municipality,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,selected_contacts=channels,**({'structured_places':place_public.person_places(edge)}if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else {})))
     return project_people(actor_published=True,rows=rows)

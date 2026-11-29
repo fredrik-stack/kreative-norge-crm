@@ -53,8 +53,17 @@ def _validate_target():
 
 
 def serve_public(request,get_response):
+    from crm.services import place_public
+    token=place_public._mode.set(settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True)
+    try:return _serve_public_context(request,get_response)
+    finally:place_public._mode.reset(token)
+
+
+def _serve_public_context(request,get_response):
     from crm.services import contact_public
     from crm.models import ContactDomainAuthority
+    from crm.models import PlaceDomainAuthority
+    if (settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True and settings.CANONICAL_PUBLIC_PROJECTION_ENABLED is not True) or (settings.STRUCTURED_PLACE_PUBLIC_ENABLED is not True and PlaceDomainAuthority.objects.exists()):return unavailable()
     contacts_enabled=settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True
     if (contacts_enabled and settings.CANONICAL_PUBLIC_PROJECTION_ENABLED is not True) or (not contacts_enabled and ContactDomainAuthority.objects.exists()):return unavailable()
     token=contact_public._mode.set(contacts_enabled)
@@ -163,7 +172,11 @@ def filter_public(queryset, params):
     subcategory = (params.get("subcategory") or "").strip()
     relation = "sharedorganizationtag__tag" if target_mode() else "tags"
     if query:
-        names = Q(name__icontains=query) | Q(org_number__icontains=query) | Q(municipalities__icontains=query) | Q(description__icontains=query)
+        geography=Q(municipalities__icontains=query)
+        if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True:
+            from crm.services.place_public import search_predicate
+            queryset,geography=search_predicate(queryset,query)
+        names = Q(name__icontains=query) | Q(org_number__icontains=query) | geography | Q(description__icontains=query)
         names |= Q(categories__name__icontains=query) | Q(subcategories__name__icontains=query)
         names |= Q(**{relation + "__name__icontains": query})
         if target_mode():

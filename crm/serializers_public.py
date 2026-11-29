@@ -7,6 +7,7 @@ from drf_spectacular.utils import extend_schema_field
 from .models import Organization, OrganizationPerson, PersonContact, Tag, Category, Subcategory
 from .services.images.projection import project_public_image
 from .services.canonical_public import public_tags
+from .services import place_public
 
 
 projection_logger = logging.getLogger("crm.public_image_projection")
@@ -39,6 +40,12 @@ class PublicPersonContactSerializer(serializers.ModelSerializer):
 
 
 class PublicPersonSerializer(serializers.Serializer):
+    structured_places = serializers.ListField(child=serializers.DictField(),required=False)
+    def get_fields(self):
+        fields=super().get_fields()
+        if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is not True:fields.pop("structured_places",None)
+        return fields
+
     full_name = serializers.CharField()
     title = serializers.CharField(allow_blank=True, allow_null=True, required=False)
     municipality = serializers.CharField(allow_blank=True, required=False)
@@ -71,6 +78,11 @@ class PublicImageSerializer(serializers.Serializer):
 
 
 class PublicActorSerializer(serializers.ModelSerializer):
+    structured_places = serializers.SerializerMethodField()
+    def get_structured_places(self,obj):
+        from crm.services.place_public import actor_places
+        return actor_places(obj)
+
     canonical_id = serializers.IntegerField(
         source="pk", read_only=True,
         help_text="Stabil Organization-PK (ADR-011), uavhengig av tenantassignments.",
@@ -98,6 +110,7 @@ class PublicActorSerializer(serializers.ModelSerializer):
         model = Organization
         fields = (
             "canonical_id",
+            "structured_places",
             "name",
             "org_number",
             "municipality",
@@ -123,6 +136,7 @@ class PublicActorSerializer(serializers.ModelSerializer):
 
     def get_fields(self):
         fields = super().get_fields()
+        if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is not True:fields.pop("structured_places",None)
         if not settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED:
             fields.pop("image", None)
         return fields
@@ -157,7 +171,8 @@ class PublicActorSerializer(serializers.ModelSerializer):
         return getattr(obj, "municipality", None)
 
     def get_municipalities(self, obj):
-        return getattr(obj, "municipalities", None)
+        from crm.services.place_public import actor_text
+        return actor_text(obj)
 
     def get_primary_link(self, obj):
         return obj.get_primary_link()
@@ -243,7 +258,8 @@ class PublicActorSerializer(serializers.ModelSerializer):
                 {
                     "full_name": getattr(person, "full_name", str(person)),
                     "title": getattr(person, "title", None),
-                    "municipality": getattr(person, "municipality", None),
+                    "municipality": place_public.person_text(op),
+                    **({"structured_places":place_public.person_places(op)} if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else {}),
                     "public_contacts": contacts,
                 }
             )
