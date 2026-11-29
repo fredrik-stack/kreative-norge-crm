@@ -215,3 +215,10 @@ it('private person tags participate in the guard and reset without a write', asy
   expect(result.current.personDraftHasUnsavedChanges).toBe(false);
   expect(fetchSpy).not.toHaveBeenCalled(); fetchSpy.mockRestore();
 });
+
+it('keeps failed tenant initialization blocked without a legacy-context variable',async()=>{
+  server.use(http.get('/api/tenants/',()=>HttpResponse.json({code:'synthetic_unavailable'},{status:503})));
+  const {result}=renderHook(()=>useEditorData());
+  await waitFor(()=>expect(result.current.managedMode).toBe('blocked'));
+  expect(result.current.error).toContain('503');expect(result.current.tenants).toEqual([]);
+});

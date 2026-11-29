@@ -124,7 +124,7 @@ Image-ledger/nyere deny-state og alle historiske bildeidentiteter bevares separa
 
 Lokal PG16 fullregresjon861 OK (ett opt-in-browser-skip); siste direkte
 legacy-/provider-/scope-/HTTP-/concurrency-/COMMIT-regresjon89 OK og siste
-17 D1-tester og samlet reviewregresjon71 OK. Frontend90,
+17 D1-tester og samlet reviewregresjon71 OK. Frontend91,
 TypeScript/build og11 nye faktiske Chromium desktop-/mobilregresjoner samt7
 eksisterende typed-tag-regresjoner er verifisert. Full siste-head-CI og separat
 review kreves før merge; staging/evidens følger egne ferske driftsporter.

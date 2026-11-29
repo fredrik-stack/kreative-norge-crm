@@ -206,7 +206,7 @@ export function useEditorData() {
       })
       .catch((err: Error) => {
         if (!cancelled) {
-          setManagedMode(legacyConfirmed?"legacy":"blocked");
+          setManagedMode("blocked");
           setError(err.message);
           setTenantDataError(err.message);
         }

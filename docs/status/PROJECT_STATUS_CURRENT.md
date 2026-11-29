@@ -9,7 +9,7 @@ har en liten managed Editor-reise med egne søk, typed tags og navigasjonsvern.
 Separat PUBLISH/global bekreftelse; ingen rollefallback. Gamle alternative
 HTTP/Admin/import/AI/ORM/SQL-writes stenges etter authority. Ingen reell kopiering,
 medlemskap, avtale eller gateaktivering. D2 image-home/assignment-bridge og samlet
-cutoverport gjenstår. Lokal861/89, frontend90/TS/build og desktop/mobil er grønne;
+cutoverport gjenstår. Lokal861/89, frontend91/TS/build og desktop/mobil er grønne;
 review/PR/CI og staging er ikke ferdigmeldt.
 [Presis felt-, privacy-, commit- og restorekontrakt](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
 

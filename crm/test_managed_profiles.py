@@ -114,6 +114,8 @@ class ManagedProfileTests(TransactionTestCase):
         url=prefix+f'managed-profiles/organization/{self.org.pk}/'
         response=client.get(url,secure=True);self.assertEqual(response.status_code,200)
         self.assertEqual(client.put(prefix+'managed-profiles/organization/',{},format='json',secure=True).status_code,405)
+        self.assertEqual(client.post('/api/categories/',{'name':'Blocked','slug':'blocked'},format='json',secure=True).status_code,403)
+        self.assertEqual(client.post('/api/subcategories/',{'name':'Blocked','slug':'blocked'},format='json',secure=True).status_code,403)
         body={'revision':response.data['revision'],'operation_id':str(uuid.uuid4()),'values':{},'note_patch':{'action':'set','value':''},'tag_patch':None,'confirmed_public':False}
         self.assertEqual(client.put(url,body,format='json',secure=True).status_code,200)
         self.assertEqual(client.get(prefix+'organizations/',secure=True).status_code,403)
