@@ -63,8 +63,8 @@ class SharingAccessTests(TestCase):
             for cap in (Capability.EDIT_SHARED_CORE, Capability.EDIT_PUBLISHED_CORE, Capability.PUBLISH, Capability.WRITE_PRIVATE_OVERLAY):
                 self.assertEqual(self.scoped(cap).allowed, role != "leser")
             self.assertEqual(self.check(capability=Capability.ADD_TO_OWN_TENANT, entity_type="organization", entity_id=self.org.pk).allowed, role != "leser")
-            for cap in (Capability.WRITE_IMAGE_HOME, Capability.TRANSFER_IMAGE_HOME):
-                self.assertFalse(self.scoped(cap).allowed)
+            self.assertFalse(self.scoped(Capability.WRITE_IMAGE_HOME).allowed)
+            self.assertEqual(self.scoped(Capability.TRANSFER_IMAGE_HOME).allowed, role != "leser")
         self.org.is_published = True; self.org.save()
         self.membership.role = "redigerer"; self.membership.save()
         self.assertEqual(self.scoped(Capability.EDIT_SHARED_CORE).code, "PUBLISHED_CAPABILITY_REQUIRED")

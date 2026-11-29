@@ -2456,3 +2456,67 @@ class MembershipManagementAudit(SharingRecord):
     previous_active = models.BooleanField(null=True)
     is_active = models.BooleanField()
     occurred_at = models.DateTimeField()
+
+
+class OrganizationImageHome(models.Model):
+    """Current future-write scope only. Historical image identities never move."""
+    organization = models.OneToOneField(Organization, on_delete=models.PROTECT, related_name='image_home')
+    assignment = models.OneToOneField(OrganizationTenantAssignment, on_delete=models.PROTECT, related_name='image_home')
+    revision = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(revision__gt=0), name='image_home_revision_positive')]
+
+
+class ImageHomeAudit(SharingRecord):
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    organization_id = models.PositiveBigIntegerField()
+    previous_home_assignment_id = models.PositiveBigIntegerField(null=True)
+    home_assignment_id = models.PositiveBigIntegerField()
+    home_tenant_id = models.PositiveBigIntegerField()
+    previous_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=16)
+    confirmed = models.BooleanField(default=False)
+    approval_reference = models.CharField(max_length=200, blank=True)
+    code_baseline = models.CharField(max_length=40, blank=True)
+    occurred_at = models.DateTimeField()
+
+    class Meta(SharingRecord.Meta):
+        abstract = False
+        constraints = [
+            models.UniqueConstraint(fields=['organization_id','revision'], name='image_home_audit_revision'),
+            models.CheckConstraint(condition=models.Q(revision=models.F('previous_revision')+1), name='image_home_audit_next_revision'),
+            models.CheckConstraint(condition=models.Q(action__in=['establish','create','transfer']), name='image_home_audit_action'),
+        ]
+
+
+class CanonicalAssignmentAudit(SharingRecord):
+    """Narrow creation/add-to-own evidence, not a general migration platform."""
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    entity_type = models.CharField(max_length=16)
+    entity_id = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=24)
+    tenant_ids = models.JSONField(default=list)
+    home_assignment_id = models.PositiveBigIntegerField(null=True)
+    expected_write_stamp = models.UUIDField(null=True)
+    occurred_at = models.DateTimeField()
+
+    class Meta(SharingRecord.Meta):
+        abstract = False
+        constraints = [
+            models.CheckConstraint(condition=models.Q(entity_type__in=['organization','person']), name='assignment_audit_entity_type'),
+            models.CheckConstraint(condition=(models.Q(action='create_organization',entity_type='organization',home_assignment_id__isnull=False,expected_write_stamp__isnull=True) | models.Q(action='add_to_own_tenant',home_assignment_id__isnull=True,expected_write_stamp__isnull=False)), name='assignment_audit_action_scope'),
+        ]

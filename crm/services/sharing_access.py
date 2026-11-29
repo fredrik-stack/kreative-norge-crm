@@ -17,6 +17,7 @@ from crm.models import (
 
 
 class Capability(StrEnum):
+    CREATE_SHARED_ORGANIZATION = "create_shared_organization"
     CREATE_SHARED_TAG = "create_shared_tag"
     SHARED_MATCH = "shared_match"
     ADD_TO_OWN_TENANT = "add_to_own_tenant"
@@ -31,8 +32,11 @@ class Capability(StrEnum):
 
 READERS = frozenset(TenantMembership.Role.values)
 EDITORS = READERS - {TenantMembership.Role.LESER}
-# Image-home capabilities are named but deliberately ungranted until its bridge.
+# Explicit editor membership grants each named action independently; never a Django role fallback.
 CAPABILITY_ROLES = {
+    Capability.CREATE_SHARED_ORGANIZATION: EDITORS,
+    Capability.WRITE_IMAGE_HOME: EDITORS,
+    Capability.TRANSFER_IMAGE_HOME: EDITORS,
     Capability.CREATE_SHARED_TAG: EDITORS,
     Capability.SHARED_MATCH: READERS,
     Capability.ADD_TO_OWN_TENANT: EDITORS,
@@ -92,7 +96,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     if not membership["current_agreement"] or not membership["accepted"]:
         return deny("AGREEMENT_REQUIRED")
     agreement_id = membership["current_agreement"]
-    if capability in {Capability.SHARED_MATCH, Capability.CREATE_SHARED_TAG}:
+    if capability in {Capability.SHARED_MATCH, Capability.CREATE_SHARED_TAG, Capability.CREATE_SHARED_ORGANIZATION}:
         if any(value is not None for value in (entity_type, entity_id, assignment_id)):
             return deny("INVALID_SCOPE")
         return AccessDecision(True, "ALLOWED", agreement_id)
@@ -105,7 +109,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     entity = model.objects.filter(pk=entity_id, sharing_domain_id=sharing_domain_id).values(*fields).first()
     if entity is None:
         return deny("INVALID_SCOPE")
-    if capability in {Capability.PUBLISH, Capability.EDIT_PUBLISHED_CORE} and model is not Organization:
+    if capability in {Capability.PUBLISH, Capability.EDIT_PUBLISHED_CORE, Capability.WRITE_IMAGE_HOME, Capability.TRANSFER_IMAGE_HOME} and model is not Organization:
         return deny("INVALID_SCOPE")
     if capability == Capability.EDIT_SHARED_CORE and model is Organization and entity["is_published"]:
         return deny("PUBLISHED_CAPABILITY_REQUIRED")
@@ -121,4 +125,8 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     ).exists()
     if not assigned:
         return deny("INVALID_ASSIGNMENT")
+    if capability == Capability.WRITE_IMAGE_HOME:
+        from crm.models import OrganizationImageHome
+        if not OrganizationImageHome.objects.filter(organization_id=entity_id,assignment_id=assignment_id).exists():
+            return deny("INVALID_IMAGE_HOME")
     return AccessDecision(True, "ALLOWED", agreement_id, assignment_id)

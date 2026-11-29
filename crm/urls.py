@@ -1,3 +1,4 @@
+from .canonical_assignment_views import CanonicalMatchView, CanonicalCreateView, CanonicalAddView, AssignmentReadBackView, ImageHomeView, ImageHomeReadBackView
 from .managed_profile_views import ManagedProfileView, ManagedProfileListView, ManagedProfileReadBackView
 from .sharing_tag_views import EditorialTagContextView, ProfileEditorialTagsView, ProfileTagReadBackView
 from django.urls import path, include
@@ -38,6 +39,12 @@ tenant_router.register(r"import-jobs", ImportJobViewSet, basename="tenant-import
 tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export-jobs")
 
 urlpatterns = [
+    path("tenants/<int:tenant_id>/canonical-match/<str:entity_type>/", CanonicalMatchView.as_view()),
+    path("tenants/<int:tenant_id>/canonical-create/", CanonicalCreateView.as_view()),
+    path("tenants/<int:tenant_id>/canonical-assign/<str:entity_type>/<int:entity_id>/", CanonicalAddView.as_view()),
+    path("tenants/<int:tenant_id>/canonical-assignment-read-back/", AssignmentReadBackView.as_view()),
+    path("tenants/<int:tenant_id>/image-home/<int:entity_id>/", ImageHomeView.as_view()),
+    path("tenants/<int:tenant_id>/image-home/<int:entity_id>/read-back/", ImageHomeReadBackView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/", ManagedProfileListView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/<int:entity_id>/", ManagedProfileView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/<int:entity_id>/read-back/", ManagedProfileReadBackView.as_view()),

@@ -770,3 +770,9 @@ export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:numbe
 export function readBackManagedProfile(tenant:number,entity:EditorialEntity,id:number,before_revision:string,operation_id:string) {
   return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/read-back/`,{method:"POST",body:JSON.stringify({before_revision,operation_id})});
 }
+
+export type ImageHomeRevision={organization_id:number;assignment_id:number;tenant_id:number;revision:number};
+export type ImageHomeContext={revision:ImageHomeRevision;home_tenant_name:string;targets:{assignment_id:number;tenant_id:number;name:string}[];can_write_private_image:boolean};
+export function getImageHome(tenant:number,id:number){return request<ImageHomeContext>(`/api/tenants/${tenant}/image-home/${id}/`,undefined,{forbiddenIsLocal:true});}
+export function transferImageHome(tenant:number,id:number,payload:{expected_revision:ImageHomeRevision;target_assignment_id:number;operation_id:string;confirmed:boolean}){return request<ImageHomeRevision>(`/api/tenants/${tenant}/image-home/${id}/`,{method:"PUT",body:JSON.stringify(payload)});}
+export function readBackImageHome(tenant:number,id:number,operation_id:string){return request<{committed:boolean;current:boolean}>(`/api/tenants/${tenant}/image-home/${id}/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});}

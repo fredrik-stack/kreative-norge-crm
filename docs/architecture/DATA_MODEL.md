@@ -688,3 +688,46 @@ OrganizationImageSelection
 ```
 
 Første låsing, replacement, ordinær fjerning til fallback, ordinær restore og formell takedown har append-only bildehistorikk. Discovery og søk har ikke egne persistente kandidat-events; retentionevents kommer i en separat leveranse. Assetet eies av tenant og kan finnes før en aktør. Den typed selection-modellen og release aggregate gjelder bare `Organization`, uten `GenericForeignKey`. Selection-revisjon er ikke release identity. Replacement, restore og senere autorisert republisering bruker ny release-UUID og nye keys; etter checksum-deny krever republisering også en annen originalchecksum. Safety-ledgeren er eneste lifecycle-/deny-authority, mens PostgreSQL beholder immutable releasehistorikk og takedownaudit. 3E.1A–3E.4 er aktive/verifiserte i staging; 3E.4-writegaten er fortsatt `False` som kode-/eksempelstandard og `True` bare i ignorert stagingkonfigurasjon.
+
+
+## Leveranse D2 – inaktiv assignment- og image-home-metadata 2026-11-29
+
+Additiv0046 oppretter tre tomme tabeller: OrganizationImageHome med én unik
+Organization/assignment og positiv revisjon; ImageHomeAudit med historiske
+identiteter/UUID/revisjon; CanonicalAssignmentAudit for typed ny Organization
+og add-to-own-tenant. Ingen eksisterende profiler, assignments eller imageobjekter
+endres, ingen seed/backfill. Historikk er immutable også i PostgreSQL.
+
+Hjemmet krever samme Organization og SharingDomain. Initial legacyhome kan bare
+etableres av kontrollert operatør med særskilt referanse/kodebaseline, eksplisitt
+editor-medlemskap, gjeldende aksept, egen legacyassignment og fersk profil-stamp.
+Ingen slik reell operasjon er autorisert eller utført i D2. Ny upublisert
+Organization opprettes atomisk med smale navn/beskrivelse/offisiell-e-post-felt,
+eksakte assignments og home. Singleassignment gir automatisk eget home; flere
+krever eksplisitt valg, ekstra plattformoperatørstatus OG eksplisitt editor-
+medlemskap/gjeldende aksept i samtlige valgte tenants. Superuser alene gir ingen
+rett. Senere add-to-own-tenant endrer aldri home. Ingen Person-nyopprettelse,
+automatisk matching/merge eller kontakt-/stedsomlegging.
+
+Transfer følger eierbeslutningen: alle aktive eksplisitte redaktørroller kan
+bruke separat TRANSFER_IMAGE_HOME fra eget gyldige assignment i samme domain.
+Mottakeren må være et eksisterende gyldig assignment til samme Organization.
+Det kreves ikke superadmin eller medlemskap i mottakende tenant. Bare framtidig
+image-write-ansvar flyttes. Ingen Org.tenant, core-stamp, assets, originals,
+renditions, selections, review events, releases, keys eller ledger omskrives.
+SQL krever current authorization og atomisk matching audit/home-revisjon.
+Stale/ABA og tapt commit-svar håndteres med expected revision og UUID-read-back,
+aldri blind retry. Fjerning/deaktivering av assignments er fortsatt sperret.
+
+Inaktive actorbundne private API-ruter har no-store og bruker eksisterende
+managed gates og authority. Matching gir bare canonical ID/navn/org.nr./stamp
+innen eksakt domain, ikke private data eller assignmentinventar. Minimal Editor-
+kontroll viser home og eksplisitt bekreftet transfer til eksisterende kontor;
+profilutkast/pending writes blokkerer parallell transfer. Det er ingen
+forvaltningsplattform eller ny funksjonsgate.
+
+D2 etablerer metadata og støttede operasjoner, ikke private image-lagringsruter.
+Den videre image-home-bridgen skal gjenbruke eksisterende bilde-/PUBLIC-projeksjon
+og bevare historisk tenant-scope. Samlet notat/home/assignment-cutoververn og
+reelle eksterne avtale-/medlemskaps-/restoreporter må fortsatt være oppfylt før
+aktivering. Ingen gater, reelle homes/assignments eller transfers er aktivert.
