@@ -303,6 +303,8 @@ def _upsert_person_contacts(person: Person, data: dict, row: ImportRow, job: Imp
 
 
 def commit_import_job(import_job: ImportJob, *, skip_unresolved: bool = False) -> ImportJob:
+    if import_job.workflow_version != 1:
+        raise ValueError("Legacy import cannot mutate a version 2 job")
     from crm.tenant_access import require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(import_job.tenant_id, WRITE_ROLES)

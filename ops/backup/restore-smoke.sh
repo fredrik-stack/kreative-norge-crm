@@ -135,6 +135,24 @@ if [ -n "$sample_path_token" ] || [ -n "$sample_checksum" ]; then
   [ "$sample_found" -eq 1 ] || backup_die "representative media sample is missing from archive"
 fi
 
+# Verify EVERY private import reference from the restored database, not a sample.
+import_root="$(sed -n 's/^import_private_root=//p' "$manifest_file")"
+has_import_manifest="$(docker exec "$restore_container" psql --username postgres --dbname restore_smoke --tuples-only --no-align --command="SELECT to_regclass('public.crm_importfilesnapshot') IS NOT NULL;" | tr -d '[:space:]')"
+if [ "$has_import_manifest" = "t" ]; then
+  import_count="$(docker exec "$restore_container" psql --username postgres --dbname restore_smoke --tuples-only --no-align --command="SELECT count(*) FROM crm_importfilesnapshot;" | tr -d '[:space:]')"
+  if [ "$import_count" != "0" ] || [ -n "$import_root" ]; then
+    [ -n "$import_root" ] || backup_die "import references exist without archived private root"
+    backup_require_normalized_path import_private_root "$import_root"
+    backup_validate_archive_member "${import_root#/}"
+    (
+      cd "$restore_dir"
+      backup_borg extract "$BORG_REPOSITORY::$latest_archive" "${import_root#/}"
+    )
+    docker exec "$restore_container" psql --username postgres --dbname restore_smoke --tuples-only --no-align --command="SELECT coalesce(json_agg(json_build_object('storage_key',storage_key,'manifest_version',manifest_version,'sha256',sha256,'size',size,'availability',availability)), '[]'::json) FROM crm_importfilesnapshot;" >"$restore_dir/import-files.json"
+    "$PYTHON_BIN" "$BACKUP_MODULE_DIR/import_files.py" --root "$restore_dir/${import_root#/}" --manifests "$restore_dir/import-files.json" >/dev/null
+  fi
+fi
+
 backup_status --event restore-success --timestamp "$(backup_now)" --archive "$latest_archive"
 gate_file="${RESTORE_GATE_FILE:-/var/lib/kreative-norge-backup/restore-smoke.ok}"
 backup_require_absolute_path RESTORE_GATE_FILE "$gate_file"
