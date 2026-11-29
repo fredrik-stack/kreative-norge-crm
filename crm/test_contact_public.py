@@ -1,7 +1,7 @@
-from django.test import TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 from crm import test_contact_writes as fixtures
-from crm.models import Person, ContactWriteCommit, OrganizationPerson, Organization
+from crm.models import Tenant, Person, PersonContact, ContactWriteCommit, OrganizationPerson, Organization
 from crm.services import contact_public, contact_writes as writer
 
 
@@ -99,3 +99,24 @@ class ContactShadowDuplicateTests(TransactionTestCase):
         self.assertEqual(report['target_channels'],2)
         self.assertEqual(report['removed_channel_occurrences'],4)
         self.assertEqual(report['added_channel_occurrences'],1)
+
+
+@override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=False,
+    CANONICAL_PUBLIC_PROJECTION_ENABLED=False, SECURE_SSL_REDIRECT=False)
+class LegacyContactPayloadTests(TestCase):
+    def test_disabled_target_preserves_exact_legacy_people_for_list_and_detail(self):
+        tenant=Tenant.objects.create(name='Synthetic legacy',slug='synthetic-legacy')
+        actor=Organization.objects.create(tenant=tenant,name='Legacy actor',is_published=True)
+        person=Person.objects.create(tenant=tenant,full_name='Legacy person',title='Legacy title',municipality='Oslo')
+        OrganizationPerson.objects.create(tenant=tenant,organization=actor,person=person,publish_person=True)
+        PersonContact.objects.create(tenant=tenant,person=person,type='EMAIL',value='public@example.invalid',is_public=True)
+        PersonContact.objects.create(tenant=tenant,person=person,type='EMAIL',value='private@example.invalid')
+        expected=[{'full_name':'Legacy person','title':'Legacy title','municipality':'Oslo',
+            'public_contacts':[{'type':'EMAIL','value':'public@example.invalid'}]}]
+        client=APIClient()
+        detail=client.get(f'/api/public/actors/id/{actor.pk}/')
+        self.assertEqual(detail.status_code,200)
+        self.assertEqual(detail.json()['people'],expected)
+        listing=client.get('/api/public/actors/')
+        self.assertEqual(listing.status_code,200)
+        self.assertEqual(listing.json()[0]['people'],expected)
