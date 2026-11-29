@@ -123,3 +123,16 @@ class PlacePublicTests(TransactionTestCase):
             self.assertEqual(row['attributions'][0]['label'],label);self.assertEqual(row['attributions'][0]['license'],'CC BY 4.0')
             from django.urls import reverse
             html=self.client.get(reverse('public-actor-detail',kwargs={'actor_id':actor.pk}));self.assertEqual(html.status_code,200,html.content);self.assertIn(label,html.content.decode())
+
+
+    def test_preview_gate_rollback_after_marker_never_returns_legacy(self):
+        self.cutover();state=contact_writes.read_contact_profile(**self.ctx);edge=state['relations'][0]
+        relation={k:edge[k]for k in ('organization_id','role','title','status','publish_person')}
+        relation['public_contact_keys']=[str(c)for c in edge['public_contact_ids']]
+        with override_settings(STRUCTURED_PLACE_PUBLIC_ENABLED=False):
+            with self.assertRaisesMessage(contact_writes.ContactWriteError,'PLACE_PUBLIC_UNAVAILABLE'):
+                contact_writes.preview_contact(full_name=state['full_name'],contact_patch={'action':'KEEP'},relation=relation,**self.ctx)
+            self.client.force_authenticate(self.user)
+            response=self.client.post(f'/api/tenants/{self.tenant.pk}/contact-profiles/{self.person.pk}/preview/',{'full_name':state['full_name'],'contact_patch':{'action':'KEEP'},'relation':relation},format='json')
+            self.assertEqual(response.status_code,503,response.content)
+            self.assertNotIn('Legacy visible person place',response.content.decode())

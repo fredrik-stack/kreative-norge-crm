@@ -236,3 +236,9 @@ Første fullmatrise999 grønn (1 etablert skip); siste-head-fullmatrise følger 
 rettingene. 74 øvrige Chromium-reiser besto; de fire PUBLIC-bildereisene ble
 kjørt separat med etablert dedikert bildefixture og besto4/4. Den første
 samkjøringen manglet denne fixturen og regnes ikke som grønn for de fire.
+
+Siste D re-reviewsekvenser er også dekket: forkast/statusinnlasting låses under
+georåd, og undo av gammel primær demoterer eventuelt nytt primærvalg atomisk i
+utkastet. Preview med Place-marker og avslått steds-PUBLIC gir kontrollert503,
+aldri gammel stedstekst. Målrettet PG16-matrise er nå18 (10 nye+8 kontakt);
+alle3 faktiske browserreiser er grønne med de nye sekvensene.

@@ -139,7 +139,11 @@ def credits(actor,include_people=False):
 def preview_person(person,actor,relation):
     # Called only inside the existing private, freshly authorized contact
     # transaction. Draft publication choices replace the edge, never the data.
-    if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is not True:return {'municipality':person.municipality}
+    if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is not True:
+        if authoritative(person):
+            from crm.services.contact_writes import ContactWriteError
+            raise ContactWriteError('PLACE_PUBLIC_UNAVAILABLE')
+        return {'municipality':person.municipality}
     allowed=actor.is_published and relation['status']=='ACTIVE'and relation['publish_person']and person.sharing_domain_id is not None and person.sharing_domain_id==actor.sharing_domain_id
     rows=_project(person,'person')if allowed else []
     return {'municipality':'; '.join(r['label']for r in rows)if authoritative(person)else person.municipality,'structured_places':rows}
