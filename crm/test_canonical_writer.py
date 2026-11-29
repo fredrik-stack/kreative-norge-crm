@@ -334,7 +334,7 @@ class CanonicalWriterMigrationTests(TransactionTestCase):
                 self.assertIsNotNone(row.pop('canonical_write_stamp'))
                 self.assertEqual(CanonicalWriteAudit.objects.count(),0)
             self.assertEqual(row,original)
-        CanonicalWriteAudit.objects.create(actor_id=1,tenant_id=tenant.pk,assignment_id=1,sharing_domain_id=1,
+        state.get_model("crm", "CanonicalWriteAudit").objects.create(actor_id=1,tenant_id=tenant.pk,assignment_id=1,sharing_domain_id=1,
             agreement_id=1,entity_type='organization',entity_id=organization.pk,action='edit_shared_core',
             previous_revision=0,revision=1,write_stamp=uuid4(),changed_fields=['name'],occurred_at=timezone.now())
         with self.assertRaises(RuntimeError),transaction.atomic():MigrationExecutor(connection).migrate([self.old])

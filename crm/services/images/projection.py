@@ -61,10 +61,10 @@ def prefetch_public_image_projection(queryset: QuerySet) -> QuerySet:
 
     releases = OrganizationImageRelease.objects.select_related(
         "tenant", "organization", "selection", "rendition_set__asset"
-    ).prefetch_related("renditions__rendition")
+    ).defer("organization__note").prefetch_related("renditions__rendition")
     selections = OrganizationImageSelection.objects.filter(
         status=OrganizationImageSelection.Status.ACTIVE
-    ).select_related("tenant", "organization", "rendition_set").prefetch_related(
+    ).select_related("tenant", "organization", "rendition_set").defer("organization__note").prefetch_related(
         Prefetch("public_releases", queryset=releases, to_attr="_projection_releases")
     )
     return queryset.prefetch_related(
@@ -108,12 +108,13 @@ def _active_selections(
         return tuple(prefetched)
     releases = OrganizationImageRelease.objects.select_related(
         "tenant", "organization", "selection", "rendition_set__asset"
-    ).prefetch_related("renditions__rendition")
+    ).defer("organization__note").prefetch_related("renditions__rendition")
     return tuple(
         organization.image_selections.filter(
             status=OrganizationImageSelection.Status.ACTIVE
         )
         .select_related("tenant", "organization", "rendition_set")
+        .defer("organization__note")
         .prefetch_related(
             Prefetch(
                 "public_releases",

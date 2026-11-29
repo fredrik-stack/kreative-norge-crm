@@ -78,8 +78,19 @@ def strict_role(user, tenant_id):
         raise TenantAccessUnavailable() from error
 
 
+def deny_managed_legacy(tenant_id):
+    """One-way data/provider boundary, independent of rollbacked feature flags.
+
+    The later authority transition must drain all already running legacy jobs.
+    This check never grants access to any managed operation.
+    """
+    if Tenant.objects.filter(pk=tenant_id,sharing_domain__sharingdomainauthority__isnull=False).exists():
+        raise PermissionDenied("Managed tenant requires a separately authorized typed operation.")
+
+
 def require_tenant_operation(tenant_id, roles, *, actor=_NO_ACTOR):
     """No implicit grant from a job creator, superuser or caller-supplied actor."""
+    deny_managed_legacy(tenant_id)
     if not strict_tenant_access():
         return
     scope = _request_scope.get()

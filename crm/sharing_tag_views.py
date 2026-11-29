@@ -51,7 +51,7 @@ class EditorialTagContextView(PrivateTagsView):
         ctx=self.context(request,tenant_id)
         catalog=tags.read_catalog(**ctx)
         can_create=access.assess_access(**ctx,capability=access.Capability.CREATE_SHARED_TAG).allowed
-        return Response({'mode':'shared','enabled':True,'shared_catalog':catalog,'can_create_shared':can_create})
+        return Response({'mode':'shared','enabled':True,'shared_catalog':catalog,'can_create_shared':can_create,'profile_journey':settings.CANONICAL_WRITER_ENABLED is True and settings.TENANT_NOTE_OVERLAYS_ENABLED is True})
     def post(self,request,tenant_id):
         ctx=self.context(request,tenant_id)
         if not isinstance(request.data,dict) or set(request.data)!={'kind','name'} or request.data.get('kind')!='shared_editorial':raise ValidationError({'code':'EXPLICIT_SHARED_KIND_REQUIRED'})
@@ -71,6 +71,8 @@ class ProfileEditorialTagsView(PrivateTagsView):
         result['can_write_internal']=access.assess_access(**ctx,capability=access.Capability.WRITE_PRIVATE_OVERLAY).allowed
         return Response(result)
     def put(self,request,tenant_id,entity_type,entity_id):
+        if settings.CANONICAL_WRITER_ENABLED is True and settings.TENANT_NOTE_OVERLAYS_ENABLED is True:
+            raise NotFound() # Complete managed saves use the shared atomic profile writer.
         ctx=self.context(request,tenant_id,entity_type,entity_id)
         if not isinstance(request.data,dict) or set(request.data)!={'revision','shared_ids','internal_names','operation_id'}:raise ValidationError({'code':'EXPLICIT_TYPED_TAG_PAYLOAD_REQUIRED'})
         revision=tags.write_profile_tags(expected_revision=request.data['revision'],shared_ids=request.data['shared_ids'],internal_names=request.data['internal_names'],operation_id=request.data['operation_id'],**ctx)

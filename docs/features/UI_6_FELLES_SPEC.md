@@ -1,5 +1,19 @@
 # UI-6-FELLES – felles utforming av eksisterende Editor-flater
 
+## Inaktiv managed 6A-profilreise – leveranse D1 2026-11-29
+
+Eksisterende Editor-shell, kontorvalg, Field, ProfileThumbnail, typed grønne og
+#C8FA00-interne tags og navigasjonsmodal gjenbrukes. Med senere authority og alle
+nødvendige porter kan aktør/person liste/søk vise canonical core og bare egne
+notater/interne tags; detalj har én atomisk Lagre profil med stale-/commitbevis.
+Publisert core/shared-endring krever global bekreftelse. Urørt blankt notat
+bevarer NULL/absent; tømming og eksplisitt Fjern notat er forskjellige handlinger.
+Ukjent svar leses tilbake, aldri blindt gjentatt. Ustøttede gamle felter bevares,
+men er ikke nye managed writers. Ingen endring av aktiv legacybilde-/Braveflyt.
+Faktisk desktop1280/mobil390 Chromium har verifisert aktør/person save/reopen,
+privat farge, lost reply, stale-utkast og navigasjonsvern. Ingen reell brukerreise
+eller gate er aktivert. [Kontrakt](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+
 ## Inaktiv typeskilt taggreise – 6A B
 
 Etter en senere godkjent autoritetsovergang bruker eksisterende aktør-/personform

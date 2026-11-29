@@ -640,6 +640,8 @@ def _heuristic_suggestions(tenant: Tenant, normalized_payload: dict, match_resul
 
 
 def build_pending_ai_suggestions(tenant: Tenant, normalized_payload: dict, match_result: dict) -> dict:
+    from crm.tenant_access import deny_managed_legacy
+    deny_managed_legacy(tenant.pk)
     heuristic = _sanitize_suggestions(_heuristic_suggestions(tenant, normalized_payload, match_result), "heuristic_fallback")
     if openai_is_ready():
         heuristic["provider"] = "pending_openai"
@@ -704,6 +706,8 @@ def _sanitize_suggestions(payload: dict[str, Any], fallback_provider: str) -> di
 
 
 def _build_openai_input(tenant: Tenant, normalized_payload: dict, match_result: dict) -> str:
+    from crm.tenant_access import deny_managed_legacy
+    deny_managed_legacy(tenant.pk)
     organization = normalized_payload.get("organization") or {}
     person = normalized_payload.get("person") or {}
     website_url = _infer_website_url(normalized_payload) or organization.get("website_url") or person.get("website_url")
@@ -903,6 +907,8 @@ def _generate_openai_suggestions(tenant: Tenant, normalized_payload: dict, match
 
 
 def generate_ai_suggestions(tenant: Tenant, normalized_payload: dict, match_result: dict) -> dict:
+    from crm.tenant_access import deny_managed_legacy
+    deny_managed_legacy(tenant.pk)
     heuristic = _sanitize_suggestions(_heuristic_suggestions(tenant, normalized_payload, match_result), "heuristic_fallback")
     if not settings.OPENAI_IMPORT_ENABLED:
         heuristic["diagnostic"].update(

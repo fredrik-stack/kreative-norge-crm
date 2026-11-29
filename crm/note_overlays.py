@@ -16,14 +16,14 @@ def require_overlay_storage():
 class NoteOverlayQuerySet(models.QuerySet):
     def update(self, **kwargs):
         require_overlay_storage()
-        if set(kwargs) - {"note"}:
+        if set(kwargs) - {"note", "revision", "is_deleted", "updated_at"}:
             raise NoteOverlayError("OVERLAY_IDENTITY_IMMUTABLE")
         return super().update(**kwargs)
 
     def _update(self, values):
         require_overlay_storage()
         # Model.save includes the unchanged assignment; the DB trigger checks it.
-        if any(field.name not in {"note", "assignment"} for field, _, _ in values):
+        if any(field.name not in {"note", "assignment", "revision", "is_deleted", "updated_at"} for field, _, _ in values):
             raise NoteOverlayError("OVERLAY_IDENTITY_IMMUTABLE")
         return super()._update(values)
 
@@ -44,7 +44,7 @@ class NoteOverlayQuerySet(models.QuerySet):
 
     def bulk_update(self, objs, fields, batch_size=None):
         require_overlay_storage()
-        if set(fields) - {"note"}:
+        if set(fields) - {"note", "revision", "is_deleted", "updated_at"}:
             raise NoteOverlayError("OVERLAY_IDENTITY_IMMUTABLE")
         return super().bulk_update(objs, fields, batch_size=batch_size)
 
@@ -64,9 +64,13 @@ class NoteOverlayManager(models.Manager.from_queryset(NoteOverlayQuerySet)):
 class NoteOverlayMixin(models.Model):
     objects = NoteOverlayManager()
     note = models.TextField(null=True, blank=True)
+    revision = models.PositiveBigIntegerField(default=0, editable=False)
+    is_deleted = models.BooleanField(default=False, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         abstract = True
+        constraints = [models.CheckConstraint(condition=models.Q(is_deleted=False) | models.Q(note__isnull=True), name='%(class)s_tombstone_empty')]
         base_manager_name = "objects"
         default_manager_name = "objects"
 

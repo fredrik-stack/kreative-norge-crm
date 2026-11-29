@@ -36,7 +36,9 @@ B er nå teknisk stagingverifisert som inaktiv typed-tag-/legacygrense fra PR #1
 schema0043 og seks gater av. [Bevis og gjenstående C/D](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
 C er nå teknisk API-only/SQL0044 stagingverifisert etter grønn review/PR/main-CI.
 Fersk SHADOW_MATCH/writes0 beviser62→58/77/26/122, uten nye/endrede kilder.
-Sju gater av; ingen authority eller cutover. D og reell autoritetsovergang gjenstår.
+Sju gater av; ingen authority eller cutover. D1 er lokalt implementert/testet som inaktiv samlet core/tagg/notat- og
+publication-writer med Editor-reise. Review/CI/staging gjenstår; D2 image-home/
+assignment og reell autoritetsovergang er fortsatt ikke ferdigmeldt.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 

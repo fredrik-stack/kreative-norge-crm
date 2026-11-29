@@ -2344,7 +2344,52 @@ class SharingAccessAudit(SharingRecord):
         constraints = [models.UniqueConstraint(fields=["event", "record_id"], name="sharing_audit_event_record")]
 
 
+class ManagedProfileCommit(SharingRecord):
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    entity_type = models.CharField(max_length=16)
+    entity_id = models.PositiveBigIntegerField()
+    before_token = models.CharField(max_length=64)
+    after_token = models.CharField(max_length=64)
+    occurred_at = models.DateTimeField()
+
+
+class PrivateNoteAudit(SharingRecord):
+    """Action evidence only. No note text or individual value hashes."""
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    entity_type = models.CharField(max_length=16)
+    entity_id = models.PositiveBigIntegerField()
+    previous_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=16)
+    occurred_at = models.DateTimeField()
+
+    class Meta(SharingRecord.Meta):
+        abstract = False
+        constraints = [
+            models.UniqueConstraint(fields=['entity_type', 'assignment_id', 'revision'], name='note_audit_assignment_revision'),
+            models.CheckConstraint(condition=models.Q(revision=models.F('previous_revision')+1), name='note_audit_next_revision'),
+            models.CheckConstraint(condition=models.Q(entity_type__in=['organization', 'person']), name='note_audit_entity_type'),
+            models.CheckConstraint(condition=models.Q(action__in=['set_null', 'set_text', 'delete']), name='note_audit_action'),
+        ]
+
+
 class CanonicalWriteAudit(SharingRecord):
+    operation_id = models.UUIDField(null=True, unique=True, editable=False)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    previous_write_stamp = models.UUIDField(null=True, editable=False)
+    publication_confirmed = models.BooleanField(default=False, editable=False)
     # Historical snapshots; no cascade/reassociation of action evidence.
     actor_id = models.PositiveBigIntegerField()
     tenant_id = models.PositiveBigIntegerField()
@@ -2366,7 +2411,7 @@ class CanonicalWriteAudit(SharingRecord):
             models.UniqueConstraint(fields=["entity_type", "entity_id", "revision"], name="canonical_audit_entity_revision"),
             models.CheckConstraint(condition=models.Q(revision=models.F("previous_revision")+1), name="canonical_audit_next_revision"),
             models.CheckConstraint(condition=models.Q(entity_type__in=["organization", "person"]), name="canonical_audit_entity_type"),
-            models.CheckConstraint(condition=models.Q(action__in=["edit_shared_core", "edit_published_core"]), name="canonical_audit_action"),
+            models.CheckConstraint(condition=models.Q(action__in=["edit_shared_core", "edit_published_core", "publish"]), name="canonical_audit_action"),
         ]
 
 

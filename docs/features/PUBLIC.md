@@ -1,5 +1,15 @@
 # Feature: Public
 
+## Publication writer i inaktiv D1 – 2026-11-29
+
+Managed Org-writer kan endre is_published bare med separat PUBLISH og eksplisitt
+global bekreftelse. Publisert core/offisiell e-post krever EDIT_PUBLISHED_CORE;
+core/tagg/notat-save er atomisk og auditert. PRIVATE notater/interne tags inngår
+aldri i PUBLIC. Ingen reell publisering eller gateaktivering er utført.
+Eksisterende kontakt-/telefon-/imagekontrakt består. Unødvendig legacynotat i
+image-prefetch deferred, uten ny resolver/projeksjon eller endret releasehistorikk.
+[Presis felt-/autorisasjonsgrense](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+
 ## Leveranse C – teknisk stagingverifisert, target fortsatt av 2026-11-29
 
 [PR #130](https://github.com/fredrik-stack/kreative-norge-crm/pull/130) er ordinært

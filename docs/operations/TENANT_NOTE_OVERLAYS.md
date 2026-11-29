@@ -1,5 +1,134 @@
 # Tenantprivate notater – inaktiv lagringsgrunnmur
 
+## Leveranse D1 – inaktiv samlet profil-/notatwriter 2026-11-29
+
+**Implementert i denne kodeleveransen, ikke stagingverifisert eller aktivert.**
+Eksisterende legacy Editor/API/Admin/import/PUBLIC er autoritative uten
+SharingDomainAuthority. Ingen reell notatkopi, medlemskap, aksept eller markør
+opprettes. D1 er én avgrenset del av samlet D; image-home/assignment-bridge og
+samlet overgangsport følger i D2. Ingen 6B-kontakt-/relasjons- eller 6C-stedsomlegging.
+
+### Felt og atomisk lagring
+
+`managed_profiles` gjenbruker eksisterende canonical patch/revision og typed-tag-
+writer i én READ COMMITTED-transaksjon, med etablert låserekkefølge og2s/30s-
+timeouts. Org-kontrakten er navn, beskrivelse, offisiell e-post og is_published;
+Person-kontrakten er full_name. Ingen generell modellskrivemotor. Telefon/URL-er,
+klassifisering, kontakter/relasjoner/sted og øvrige eksisterende verdier er bevart,
+men har ingen ny managed writer i D1. Globale kategori-/underkategoriwrites krever READ COMMITTED, delt domaintabell-
+lås (også mot nye domains) og domainradlås; gamle
+RR-snapshots kan ikke passere authority. Canonical audit bruker samme epochfence.
+Gamle tilknyttede writes sperres etter
+markør, også M2M/directSQL; de må senere ha egne typed operasjoner før åpning.
+
+Core, egne eksakte notater og shared/interne tags kan lagres samlet, eller som
+utelatte patches. Aktiv bruker, eksplisitt medlemskap/rolle, samme domain,
+gjeldende aksept, handlingsspesifikk capability og eget eksakte assignment
+kontrolleres på nytt under samme låser. Ingen Django-gruppe-/staff-/superuser-
+bypass. Utgått/tilbakekalt aksept eller auditfeil ruller hele saven tilbake.
+
+Publisering krever separat PUBLISH; endringer i allerede publisert core krever
+EDIT_PUBLISHED_CORE, også ved samtidig avpublisering. Publisering eller endring
+av publisert core/shared tags krever eksplisitt bekreftelse av den globale PUBLIC-
+effekten. Interne tags og private notater publiseres ikke. Offisiell aktøre-post
+følger eksisterende ADR-011/PUBLIC-kontrakt uten nytt publish_email-flagg.
+Den gamle tre-felts servicekontrakten forblir frakoblet legacyruter og deler
+patchimplementasjon, ikke en parallell resolver/writer.
+
+Expected revision binder canonical counter/DB-stamp, coreverdier, shared/egne
+interne tags og egen notattilstand. Fremmed tenants private notatendring blir
+ikke egen notatrevisjon. SQL-stamp utvides til offisiell e-post; counteren teller
+fortsatt bare auditerte canonical writes. Den er ikke revisjonshistorikk for alle
+gamle writes/andre felter. Ingen legacy verdi/timestamp/stamp endres av schemaet.
+
+`ManagedProfileCommit` er immutable atomisk commitbevis med UUID, actor/tenant/
+assignment/domain/agreement/objekt, tidspunkt og opaque før-/ettertoken.
+CanonicalWriteAudit og PrivateNoteAudit er handlingsbevis i samme transaksjon;
+ingen notattekst, rå kontaktverdi eller separat notatverdi-hash lagres i audit.
+SQL-guard krever fersk autorisasjon/revisjon og nåværende transaksjonsbevis.
+Ved tapt svar leses eget, eksakt UUID og før-token tilbake på frisk forbindelse:
+committed/current må være sanne. Aldri verdilikhet, blind retry eller andres
+kvittering. Stale/replay/ukjent commit beholder utkastet og stopper nye writes.
+
+### Private tilstander og søkerom
+
+Overlay har additive revision, is_deleted og updated_at. Kopierte rader starter
+med revision0/ikke slettet; ny managed write går til1. Ingen rad er absent;
+NULL er null; eksakt tom streng, whitespace/CRLF og tekst er text uten trimming.
+Utelatt patch bevarer tilstanden. Typed set(NULL) er forskjellig fra set("") og
+fra delete. Delete beholder en tom tombstone/revisjon; fysisk sletting og
+identitetsflytting av managed overlay avvises i DB. Fravær/tom/NULL/slettet gir
+aldri fallback til Organization.note/Person.note etter markør.
+
+Managed leser/listing henter bare assigned canonical core og det aktive
+Musikkontorets overlay/interne tags, med batch-prefetch. Den leser ikke private
+notater fra andre assignments. Søk bruker bare samme autoriserte DTO og egne
+notater/interne tags. PUBLIC, shared matching og providers får ingen overlays.
+Unødvendige legacy-notatfelt i eksisterende image-prefetch er deferred; samme
+imageprojection/release/fallback/deny resolver består.
+
+Gamle HTTP-/Admin-/operatørinnganger er sperret av authority også ved flaggrollback.
+Direkte legacy import-/matching-/AI-innganger stopper før managed data/provider;
+gammel note→description-logikk blir ikke en ny overlayrute. Før reell markør må
+alle gamle requests/jobs/providers stoppes og dreneres; en før-vurdering er aldri
+et varig grant. Ingen Import2.0-implementering eller ny provideravtale inngår.
+
+### HTTP/Editor og inaktive gater
+
+Nye private no-store GET-liste/detalj og PUT ligger under
+`/api/tenants/{tenant}/managed-profiles/{organization|person}/`; detaljen har
+egen POST read-back med operation_id/before_revision. Payload har bare revision,
+operation_id, values, note_patch, tag_patch og confirmed_public. Actor/domain/
+assignment kommer fra autentisering og serveroppslag, aldri klientpayload.
+GET-kontekst får profile_journey bare når authority og alle nødvendige eksisterende
+STRICT/SHARING/CANONICAL/NOTE/TAG-porter er oppfylt. Ingen ny runtimegate.
+Den gamle tag-only PUT er da lukket; samlet profilservice deler dens interne
+implementasjon. Felles katalogopprettelse er fortsatt en eksplisitt egen handling.
+
+Editor gjenbruker shell, tenantvalg, Field, typed tags, grønn/#C8FA00, thumbnails
+og eksisterende navigasjons-/lagringsvern. Managed aktør/person har navn, avgrenset
+core, egen notattekst, typed taggvalg og én atomisk Lagre profil. Egen oversikt
+søker/filtrerer felles og egne interne tags/notater. Manglende tilstand/403/404
+åpner ingen legacyfallback. NULL/absent vises blankt, men urørt felt sendes ikke;
+tømming sender eksakt tom tekst, og Fjern privat notat lager eksplisitt tombstone.
+D1 viser foreløpig bare den autoritative PUBLIC-image projection; upublisert
+privat bilde og egen image-home-preview krever D2s bridge, som fortsatt er stengt.
+Andre legacyfelt er bevart og holdes utenfor dette skjemaet. Den aktive eierens
+legacyreise og bilde-/Bravearbeidsflyt beholdes med gater av.
+
+### Kopiering, rollback og reelle aktiveringsporter
+
+Eksisterende copy_legacy_tenant_notes forblir insert-only: bare egen eksisterende
+legacyassignment, NULL-profiler uten ny rad, ingen overwrite eller blind retry.
+Ny metadata endrer ikke notatverdiene. Ny kode krever alltid fersk, eiergodkjent
+privat plan/digest, backup/restore og egen data-applyfullmakt. **Ingen faktisk
+kopiering eller ny kopiplan er utført i D1.** Daterte READY-planer kan ikke brukes.
+Etter legacyredigering må kilde/mål avstemmes uten å overskrive nye notater.
+
+0045 legger bare til to tomme historikktabeller, små audit-/overlaymetadatafelt,
+constraints og autorisasjons-/legacy-/revisjonstriggere. Gamle notatfelter/data
+beholdes. Reverse stopper ved authority, canonical/private audit, commitbevis
+eller én eneste overlayrad, også NULL/tom. Ingen schema-reverse er autorisert.
+Før semantic writes kan kode rulles tilbake med additivt schema beholdt. Etter
+privat autoritet kreves minst kode som kjenner hele managed-/tombstonekontrakten;
+flagg av stenger nye lesere, og gammel notatfallback må aldri åpnes igjen.
+
+**Restoreport er fortsatt ekstern før aktivering:** en gammel DB-backup kan ha
+mistet nyere slettinger, tilbakekallinger og authority. Ikke start legacy/managed
+CRM etter live restore før uavhengig autoritets-/slettings-/revisjonsavstemming og
+nyere tilgangsdeny-state er bevist. Eksisterende image-ledger beskytter bilder,
+ikke private notater. D1 innfører ingen påstått null-RPO-notatjournal. Reell
+notataktivering må derfor vente på konkret restore-sikker operatørprosedyre og
+evidens, samt fersk separat godkjent kopimapping. Ingen live restore inngår her.
+Image-ledger/nyere deny-state og alle historiske bildeidentiteter bevares separat.
+
+Lokal PG16 fullregresjon861 OK (ett opt-in-browser-skip); siste direkte
+legacy-/provider-/scope-/HTTP-/concurrency-/COMMIT-regresjon89 OK og siste
+17 D1-tester og samlet reviewregresjon71 OK. Frontend91,
+TypeScript/build og11 nye faktiske Chromium desktop-/mobilregresjoner samt7
+eksisterende typed-tag-regresjoner er verifisert. Full siste-head-CI og separat
+review kreves før merge; staging/evidens følger egne ferske driftsporter.
+
 ## Stagingverifisering 2026-11-07 – schema0036, gate av
 
 **TEKNISK STAGINGVERIFISERT / INGEN NOTATKOPIERING.** Prosjekteier bestilte

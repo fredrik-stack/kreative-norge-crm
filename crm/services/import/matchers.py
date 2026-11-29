@@ -14,6 +14,8 @@ def _candidate_payload(queryset, label_field: str) -> list[dict]:
 
 
 def match_organization(tenant: Tenant, normalized_payload: dict) -> dict:
+    from crm.tenant_access import deny_managed_legacy
+    deny_managed_legacy(tenant.pk)
     data = normalized_payload["organization"]
     if not data["name"] and not data["org_number"]:
         return {"status": "NONE", "rule": None, "exact_id": None, "candidates": []}
@@ -55,6 +57,8 @@ def match_organization(tenant: Tenant, normalized_payload: dict) -> dict:
 
 
 def match_person(tenant: Tenant, normalized_payload: dict, organization_match: dict) -> dict:
+    from crm.tenant_access import deny_managed_legacy
+    deny_managed_legacy(tenant.pk)
     data = normalized_payload["person"]
     if not data["full_name"] and not data["email"]:
         return {"status": "NONE", "rule": None, "exact_id": None, "candidates": []}
