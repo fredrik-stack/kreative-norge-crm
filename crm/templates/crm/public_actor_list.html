@@ -481,7 +481,7 @@
             <div class="card-body">
               <div class="card-head">
                 <h2>{{ actor.name }}</h2>
-                <span class="municipality">{% actor_place_text actor as location_text %}{{ location_text|default:"-" }}</span>
+                <span class="municipality">{% actor_place_text actor as location_text %}{{ location_text|default:"-" }}</span>{% if actor.public_place_credits %}<small class="place-source-credit">Stedsgrunnlag: {% for credit in actor.public_place_credits %}<a href="{{ credit.url }}" rel="noreferrer">{{ credit.label }}</a> ({{ credit.license }}){% if not forloop.last %} · {% endif %}{% endfor %}</small>{% endif %}
               </div>
 
               <div class="meta-row">

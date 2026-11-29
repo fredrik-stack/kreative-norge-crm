@@ -51,7 +51,11 @@ def read_profile(**ctx):
         entity,_=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
         state=_snapshot(entity,ctx)
         from crm.services import place_relations
-        structured={'structured_places':place_relations._visible(entity,ctx)}if settings.PLACE_READ_ENABLED is True else {}
+        structured={}
+        if settings.PLACE_READ_ENABLED is True:
+            _,links,field,_=place_relations.CASES[ctx['entity_type']]
+            place_relations._lock_places(set(links.objects.filter(**{field:entity.pk}).values_list('place_id',flat=True)))
+            structured={'structured_places':place_relations._visible(entity,ctx)}
         return {**structured,'core':state['core'],'note':state['note'],'revision':_token(state),
             'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
             'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),

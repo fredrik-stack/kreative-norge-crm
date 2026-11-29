@@ -219,3 +219,20 @@ reiser på1280/390px dekker kilde/manual/reuse, similarity-avvisning, primær/ro
 public/private, georåd/overstyringsbekreftelse, lagre/gjenåpne, navigasjonsvern,
 person uten kart, reell commit med mistet HTTP-svar og stale-utkast. Alle grønne.
 Full backend-/Chromium-regresjon og separate kode-/UI-reviews følger før merge.
+
+
+D-review rettet seks konkrete funn: rådgivningssvar bindes til et låst stedsutvalg,
+semantisk tilbakeføring gjør skjemaet rent, og angre fjerning gjenoppretter hele
+primær-/offentlig-/rolletilstanden. Kontaktpreview bruker samme stedskontrakt også
+ved draft-endret personpublisering. Aktør/personstedsdata og kildeidentiteter
+batchhentes, med requestbundet cache og bounded redirect-kjede; positiv test gir
+høyst én authorityspørring under samlet projeksjon, uten vekst per aktør/person.
+PUBLIC metadata og HTML viser relevant fast SSB-/© Kartverket-kreditering og
+CC BY4.0-lenke. Ingen rå providerpayload er lagt til. Additiv privat profilvisning
+låser de samme globale referansene som den egne stedsruten.
+
+Etter retting: 9 nye PUBLIC/API-regresjoner +8 kontakt-PUBLIC grønne på PG16.
+Første fullmatrise999 grønn (1 etablert skip); siste-head-fullmatrise følger etter
+rettingene. 74 øvrige Chromium-reiser besto; de fire PUBLIC-bildereisene ble
+kjørt separat med etablert dedikert bildefixture og besto4/4. Den første
+samkjøringen manglet denne fixturen og regnes ikke som grønn for de fire.

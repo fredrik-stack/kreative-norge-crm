@@ -37,10 +37,12 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
                 )
             )
         )
+        from crm.services.place_public import prefetch_person_edges
+        public_people=prefetch_person_edges(public_people)
         if target_mode():
             # Personal legacy notes/raw contact fields are unnecessary here.
             public_people = public_people.only(
-                "pk", "organization_id", "person_id", "status", "publish_person",
+                "pk", "organization_id", "person_id", "status", "publish_person", "sharing_domain_id", "person__sharing_domain_id",
                 "person__id", "person__full_name", "person__title", "person__municipality",
             )
             if self.action == "list":

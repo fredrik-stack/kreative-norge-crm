@@ -84,6 +84,8 @@ class PublicActorListView(ListView):
 
         for actor in context["actors"]:
             actor.public_tags = public_tags(actor)
+            from crm.services.place_public import credits
+            actor.public_place_credits=credits(actor)
 
         context["available_tags"] = tags
         context["available_categories"] = CATEGORY_OPTIONS
@@ -123,6 +125,8 @@ class PublicActorDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["actor"].public_tags = public_tags(context["actor"])
+        from crm.services.place_public import credits
+        context["place_credits"]=credits(context["actor"],include_people=True)
         from crm.services.contact_public import target_mode as contacts_target, target_people
         context['contact_projection_active'] = contacts_target()
         if context['contact_projection_active']:

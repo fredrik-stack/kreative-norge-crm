@@ -286,11 +286,12 @@ def preview_contact(*, full_name, contact_patch, relation, **ctx):
         person,_=_person_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
         actor_ctx=_actor_context(relation['organization_id'],ctx)
         actor,_=locks.lock_context(actor_ctx,access.Capability.READ_PRIVATE_OVERLAY)
-        actor=Organization.objects.only('is_published').get(pk=actor.pk)
+        actor=Organization.objects.only('is_published','sharing_domain_id').get(pk=actor.pk)
         state=_snapshot(person,ctx);rows=_parse_channels(contact_patch,state)
         channels={r.get('key',str(r['id'])):r for r in (state['contacts'] if rows is None else rows)}
         if any(key not in channels for key in chosen):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
-        row={**relation,'full_name':full_name,'municipality':person.municipality,'selected_contacts':[channels[key] for key in chosen]}
+        from crm.services.place_public import preview_person
+        row={**relation,'full_name':full_name,**preview_person(person,actor,relation),'selected_contacts':[channels[key] for key in chosen]}
         return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[row]),'draft':True}
 
 
@@ -344,11 +345,11 @@ def preview_new_contact(*, organization_id, full_name, contact_patch, relation, 
     with boundary(ctx['sharing_domain_id']):
         actor_ctx=_actor_context(organization_id,ctx)
         actor,_=locks.lock_context(actor_ctx,access.Capability.READ_PRIVATE_OVERLAY)
-        actor=Organization.objects.only('is_published').get(pk=actor.pk)
+        actor=Organization.objects.only('is_published','sharing_domain_id').get(pk=actor.pk)
         rows=_parse_channels(contact_patch,{'contacts':[]}) or []
         channels={row['key']:row for row in rows}
         if any(k not in channels for k in chosen):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
-        return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[{**relation,'full_name':full_name,'municipality':'','selected_contacts':[channels[k] for k in chosen]}]),'draft':True}
+        return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[{**relation,'full_name':full_name,'municipality':'',**({'structured_places':[]}if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else {}),'selected_contacts':[channels[k] for k in chosen]}]),'draft':True}
 
 
 def actor_contacts(*, organization_id, **ctx):

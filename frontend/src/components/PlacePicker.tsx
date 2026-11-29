@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ApiError,searchPlaces,lookupPlaceSource,createPlace,readBackPlace,type PlaceRecord,type PlaceSource,type PlaceContext} from '../api';
 import {Field} from './Field';
 
-export function PlacePicker({tenant,context,onSelect,onBusy}:{tenant:number;context:PlaceContext;onSelect:(place:PlaceRecord)=>void;onBusy:(busy:boolean)=>void}){
+export function PlacePicker({tenant,context,onSelect,onBusy,blocked=false}:{tenant:number;context:PlaceContext;onSelect:(place:PlaceRecord)=>void;onBusy:(busy:boolean)=>void;blocked?:boolean}){
   const [query,setQuery]=useState('');const [country,setCountry]=useState('NO');const [countries,setCountries]=useState<Record<string,string>>({NO:'Norge'});
   const [places,setPlaces]=useState<PlaceRecord[]>([]);const [sources,setSources]=useState<PlaceSource[]>([]);const [history,setHistory]=useState<PlaceRecord[]>([]);
   const [selected,setSelected]=useState<PlaceSource|null>(null);const [manual,setManual]=useState(false);const [kind,setKind]=useState('LOCALITY');const [region,setRegion]=useState('');const [municipality,setMunicipality]=useState('');const [confirmed,setConfirmed]=useState(false);
@@ -24,7 +24,7 @@ export function PlacePicker({tenant,context,onSelect,onBusy}:{tenant:number;cont
     finally{if(current===generation.current){locked.current=false;setBusy(false);}}
   }
   async function check(){if(!pending.current||locked.current)return;locked.current=true;setBusy(true);const current=generation.current;try{const r=await readBackPlace(tenant,pending.current);if(!r.committed||!r.current||!r.place)throw new Error('unknown');if(current===generation.current){pending.current=null;setUncertain(false);setError('');setManual(false);setSelected(null);setConfirmed(false);onSelect(r.place);}}catch{if(current===generation.current)setError('Utfallet er fortsatt uavklart. Ingen ny opprettelse er sendt.');}finally{if(current===generation.current){locked.current=false;setBusy(false);}}}
-  const disabled=busy||uncertain;
+  const disabled=busy||uncertain||blocked;
   return <section className="place-picker" aria-label="Finn eller opprett sted"><h2>Finn eller opprett sted</h2>
     <fieldset disabled={disabled}><Field label="Land"><select value={country} onChange={e=>{setCountry(e.target.value);setSelected(null);setConfirmed(false);setPlaces([]);setSources([]);}}>{Object.entries(countries).sort((a,b)=>a[1].localeCompare(b[1],'nb')).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></Field>
     <Field label="Stedsnavn eller offentlig kode"><input value={query} maxLength={100} onChange={e=>{setQuery(e.target.value);setSelected(null);setConfirmed(false);}}/></Field>

@@ -247,6 +247,7 @@ class PublicActorSerializer(serializers.ModelSerializer):
 
         people_payload = []
         for op in links:
+            op.organization=obj
             person = op.person
             contacts = getattr(person, "_public_contacts", None)
             if contacts is None:

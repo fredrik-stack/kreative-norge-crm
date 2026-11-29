@@ -75,3 +75,51 @@ class PlacePublicTests(TransactionTestCase):
         self.assertEqual(state['structured_places']['rows'][0]['place_id'],self.locations[2])
         with override_settings(PLACE_WRITE_ENABLED=False):self.assertFalse(place_relations.read(**self.ctx)['can_write'])
         with override_settings(PLACE_READ_ENABLED=False):self.assertNotIn('structured_places',managed_profiles.read_profile(**self.ctx))
+
+    def test_contact_preview_matches_public_places_and_draft_publication_choice(self):
+        self.cutover();state=contact_writes.read_contact_profile(**self.ctx)
+        edge=state['relations'][0]
+        relation={k:edge[k]for k in ('organization_id','role','title','status','publish_person')}
+        relation['public_contact_keys']=[str(c)for c in edge['public_contact_ids']]
+        preview=contact_writes.preview_contact(full_name=state['full_name'],contact_patch={'action':'KEEP'},relation=relation,**self.ctx)
+        actual=self.api(0).json()['people'][0]
+        self.assertEqual(preview['people'][0]['municipality'],actual['municipality'])
+        self.assertEqual(preview['people'][0]['structured_places'],actual['structured_places'])
+        self.assertNotIn('Legacy visible person place',str(preview))
+        off=contact_writes.preview_contact(full_name=state['full_name'],contact_patch={'action':'KEEP'},relation=relation|{'publish_person':False},**self.ctx)
+        self.assertEqual(off['people'],[])
+        link=PersonPlace.objects.get(person=self.person);ctx=self.ctx
+        rows=place_relations.read(**ctx)['rows'];draft=[]
+        for r in rows:draft.append({k:r[k]for k in ('id','place_id','role','is_primary','active','raw_text')}|{'key':str(r['id']),'action':'SET','is_public':False})
+        place_relations.write(revision=place_relations.read(**ctx)['revision'],operation_id=str(uuid.uuid4()),rows=draft,confirmed_public=True,**ctx)
+        private=contact_writes.preview_contact(full_name=state['full_name'],contact_patch={'action':'KEEP'},relation=relation,**ctx)
+        self.assertEqual(private['people'][0]['municipality'],'');self.assertEqual(private['people'][0]['structured_places'],[])
+
+    def test_prefetched_place_and_contact_projection_has_constant_query_count(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from crm.services import canonical_public,contact_public
+        mode=canonical_public._mode.set(True);place_mode=place_public._mode.set(True);cache=place_public._cache.set({'authority':{},'projections':{}})
+        try:
+            actors=list(place_public.prefetch_actors(contact_public.prefetch_people(Organization.objects.filter(is_published=True))))
+            with CaptureQueriesContext(connection)as queries:
+                for actor in actors:
+                    place_public.actor_places(actor);place_public.actor_text(actor)
+                    contact_public.target_people(actor);place_public.credits(actor,include_people=True)
+            self.assertLessEqual(len(queries),1,[q['sql']for q in queries])
+        finally:canonical_public._mode.reset(mode);place_public._mode.reset(place_mode);place_public._cache.reset(cache)
+
+    def test_source_attribution_is_minimized_and_visible_in_public_html(self):
+        from crm.services import place_sources as sources
+        for ns,code,label in [('SSB_KLASS_104','18','SSB Klass'),('KARTVERKET_SSR_STED','586988','© Kartverket')]:
+            source=next(r for r in sources.catalog()['records']if r['namespace']==ns and r['external_id']==code and sources.current(r))
+            place=places.create(operation_id=str(uuid.uuid4()),source_key=sources.record_key(source),**self.base)['place']['id']
+            actor=self.actors[1];assignment=OrganizationTenantAssignment.objects.get(organization=actor,tenant=self.tenant)
+            ctx=self.base|dict(entity_type='organization',entity_id=actor.pk,assignment_id=assignment.pk);state=place_relations.read(**ctx)
+            rows=[{k:r[k]for k in ('id','place_id','role','is_primary','is_public','active','raw_text')}|{'key':str(r['id']),'action':'KEEP'}for r in state['rows']]
+            rows.append(dict(key='source',id=None,place_id=place,role='ACTIVITY_LOCATION',is_primary=False,is_public=True,active=True,raw_text='Not public',action='SET'))
+            place_relations.write(revision=state['revision'],operation_id=str(uuid.uuid4()),rows=rows,confirmed_public=True,**ctx)
+            payload=self.api(1).json();row=next(p for p in payload['structured_places']if p['place_id']==place)
+            self.assertEqual(row['attributions'][0]['label'],label);self.assertEqual(row['attributions'][0]['license'],'CC BY 4.0')
+            from django.urls import reverse
+            html=self.client.get(reverse('public-actor-detail',kwargs={'actor_id':actor.pk}));self.assertEqual(html.status_code,200,html.content);self.assertIn(label,html.content.decode())

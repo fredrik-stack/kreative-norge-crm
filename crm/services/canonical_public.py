@@ -55,8 +55,10 @@ def _validate_target():
 def serve_public(request,get_response):
     from crm.services import place_public
     token=place_public._mode.set(settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True)
+    cache_token=place_public._cache.set({'authority':{},'projections':{}})
     try:return _serve_public_context(request,get_response)
-    finally:place_public._mode.reset(token)
+    finally:
+        place_public._mode.reset(token);place_public._cache.reset(cache_token)
 
 
 def _serve_public_context(request,get_response):
@@ -115,6 +117,8 @@ def _serve_public(request, get_response):
 
 
 def prefetch_tags(queryset):
+    from crm.services.place_public import prefetch_actors
+    queryset=prefetch_actors(queryset)
     if not target_mode():
         return queryset.prefetch_related("tags")
     links = SharedOrganizationTag.objects.filter(
@@ -145,14 +149,16 @@ def public_tag_catalog():
 
 def target_public_people():
     """Existing ACTIVE/publish_person/is_public rules; fetch only public person fields."""
-    return OrganizationPerson.objects.filter(status="ACTIVE", publish_person=True).select_related(
+    rows=OrganizationPerson.objects.filter(status="ACTIVE", publish_person=True).select_related(
         "person",
     ).only(
-        "pk", "organization_id", "person_id", "status", "publish_person",
+        "pk", "organization_id", "person_id", "status", "publish_person", "sharing_domain_id", "person__sharing_domain_id",
         "person__id", "person__full_name", "person__title", "person__municipality",
     ).prefetch_related(Prefetch(
         "person__contacts", queryset=PersonContact.objects.filter(is_public=True).order_by("type", "value"),
     )).order_by("person__full_name", "person_id")
+    from crm.services.place_public import prefetch_person_edges
+    return prefetch_person_edges(rows)
 
 
 def prefetch_site_people(queryset):
