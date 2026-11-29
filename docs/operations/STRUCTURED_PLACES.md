@@ -1,0 +1,91 @@
+# Fase 6C – stedskjerne, geografi og Editor/PUBLIC
+
+## Mandat og grenser – 2026-11-29
+
+Prosjekteier bestiller samlet A–D-implementering, syntetisk PG16-/Chromium-testing,
+uavhengige reviews, PR-er, ordinær merge, grønn PR/main-CI og teknisk staging.
+ADR-012 §28 tillater stedskjerne og STEDER-grunnlag før koordinater/kart.
+Ingen Google, koordinatmodell, kartmarkør, personkart, Import2.0, eksport eller
+produksjonssetting inngår. Ingen reell Place-/relasjonsbackfill eller ny rettighet
+uten fersk godkjent mapping. De ni 6A/6B-gatene skal forbli av.
+
+## A – global Place og kontrollerte kilder
+
+0052 legger til tom Place, PlaceSourceIdentity, PlaceChange, GlobalPlaceGrant og
+GlobalPlaceGrantRevocation. Ingen seed, eksterne kall eller endring av gamle
+CRM-felt ved migrering. Place er global referansedata uten tenant/domain-eierskap,
+CRM-notater eller koordinater. Navn alene er aldri unik identitet. Manuell identitet
+inkluderer land/type/region/kommune/locality; kildeidentitet inkluderer namespace,
+ekstern ID og kontrollert versjon. Like navn i ulike områder kan eksistere.
+
+Create/reuse er serverstyrt og krever eksplisitt aktivt medlemskap, gjeldende
+avtaleaksept og CREATE_PLACE. Eksakte identiteter gjenbrukes; lignende eller
+konfliktende treff krever eksplisitt valg, aldri automatisk merge. Manuelt sted
+krever brukerbekreftelse og relevant geografisk kontekst. Det blir canonical
+USER uten systemvaliderte administrative koder, og kan ikke drive geografiske regler.
+READ_PLACES, CREATE_PLACE, PROPOSE_PLACE_CORRECTION og MANAGE_GLOBAL_PLACE er egne
+capabilities uten gruppe-/Django-superuser-fallback. Global forvaltning krever i
+tillegg en eksplisitt, ikke tilbakekalt GlobalPlaceGrant; tenant-SUPERADMIN alene
+holder ikke. Ingen reell fullmakt opprettes i leveransen.
+
+Normal bruker kan foreslå rettelse. Globalt privilegert tjeneste tilbyr rename,
+kontrollert source refresh, deaktivering/reaktivering og eksplisitt redirect/merge
+med forventet revisjon og global bekreftelse. Originale relasjoner/kildeidentiteter
+og historie beholdes. Referert Place slettes ikke. Immutable PlaceChange er både
+audit og UUID-kvittering; scope og gjeldende avtale valideres ved commit. SQL
+avviser manglende/mismatchet kvittering, direkte bypass, omskrevet historikk og
+ugyldig redirect. Ukjent commit gir scoped read-back, aldri blind replay.
+
+### Verifisert kildekontrakt
+
+Kontrollert 2026-11-29 mot offisielle kilder:
+
+- [Kartverkets vilkår](https://www.kartverket.no/api-og-data/vilkar-for-bruk),
+  oppdatert 23.11.26: CC BY 4.0; SSR-bruk krediteres med © Kartverket og lenke.
+- [Kartverkets veiledning](https://www.kartverket.no/api-og-data/stedsnavndata/brukarrettleiing-stadnamn-api)
+  peker på `https://ws.geonorge.no/stedsnavn/v1/openapi.json`. ADR-012s eldre
+  api.kartverket-adresse er ikke adapterens runtime-endepunkt.
+- [SSB Klass API](https://data.ssb.no/api/klass/v1/api-guide.html): read-only og
+  CC BY 4.0. Klass104 er fylker, Klass131 kommuner, Klass100 internasjonale
+  alfa-2-land-/territoriekoder tilpasset SSB. Spesielle ikke-bokstavkoder utelates.
+
+`crm/data/place_sources_20261129.json` er et datert, minimert offentlig snapshot:
+3388 poster /15 kildeversjoner, gjeldende og historiske norske versjoner fra2017,
+252 alfa-2-land-/territorieposter og separat verifisert SSR-sted586988 for Svalbard.
+Versjon, gyldighet, navn/alternative skrivemåter, namespace og proveniens beholdes.
+SSB-kommune0301 bevarer ledende null. Historiske treff er reviewgrunnlag, ikke
+automatisk gjeldende geografisk sannhet. Ingen kilderegisterrad eller Place
+opprettes automatisk i stagingdatabasen ved å levere dette kodegrunnlaget.
+
+Svalbard er SSR-territorium2100, ikke et oppfunnet fylke i Klass104. Alfa-2 SJ
+betyr Svalbard og Jan Mayen samlet og gir derfor ikke alene Nord-forslag.
+SSR-stedsnummer, stedsnavnnummer og skrivemåte-ID holdes adskilt; adapteren bruker
+namespace KARTVERKET_SSR_STED med stednummer.
+
+Eksplisitt SSR-oppslag sender bare stedsstreng og eventuelt validert kommunenummer.
+Ingen person-/aktør-ID, navn, kontakter eller CRM-relasjoner sendes. Faste HTTPS-
+endepunkter, ingen redirect, timeout, svargrense og whitelist av navn/administrativ
+kontekst; koordinater og ukjente felt lagres aldri. Server signerer bekreftelsesgrunnlag
+med15minutters gyldighet. Ingen nettverkskall skjer i write-/importtransaksjonen.
+SSB-kildevalg kan fungere uten nettverk; utenlandske byer/steder kan opprettes
+brukerbekreftet med land og kontekst uten en ny geografisk provider.
+
+### Gater og API
+
+PLACE_READ_ENABLED, PLACE_WRITE_ENABLED, PLACE_PROVIDER_LOOKUP_ENABLED,
+PLACE_SHADOW_ENABLED, GEOGRAPHIC_SUGGESTIONS_ENABLED og
+STRUCTURED_PLACE_PUBLIC_ENABLED er separate defaultOFF-gater. Ingen frontend
+åpner dem. Eksisterende ni gater forblir av; ny shared funksjonalitet har ingen
+legacy-/superuser-bypass.
+
+Private/no-store ruter under `/api/tenants/<tenant_id>/places/`: katalog/søk og
+create/reuse, `context/`, `read-back/`, `source-lookup/`, `<id>/correction/` og
+`<id>/govern/`. Klienten velger sted og eksplisitt geografisk kontekst; autentisert
+bruker og tenant/domain bindes server-side og autoriseres i transaksjonen.
+
+## Leveransestatus
+
+A har13 grønne målrettede PG16-tester, inklusive faktisk mistet commit-ack/read-back, concurrency/reuse, negative scopes, globalgrant, kildewhitelist, rollback og direkte SQL-vern. Full regresjonsmatrise og separat review pågår. B-relasjoner, C-parser/shadow/regler
+og D-Editor/API/PUBLIC følger i samme mandat. Ingen staging- eller aktiveringspåstand
+følger av denne foreløpige kode-/dokumentasjonsstatusen. Full målarkitektur med
+koordinater/kart i ADR-012 er ikke lukket av6C.

@@ -2628,3 +2628,6 @@ class ManagedImageWriteAudit(SharingRecord):
             models.CheckConstraint(condition=models.Q(action__in=['approve','complete','fallback','restore','takedown']),name='managed_image_audit_action'),
             models.CheckConstraint(condition=models.Q(home_revision__gt=0,selection_id__gt=0,selection_revision__gt=0),name='managed_image_audit_revision_positive'),
         ]
+
+# Global reference models use string CRM scope only in their immutable receipts.
+from .place_models import Place, PlaceSourceIdentity, GlobalPlaceGrant, GlobalPlaceGrantRevocation, PlaceChange
