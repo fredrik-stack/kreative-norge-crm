@@ -39,6 +39,7 @@ class ContactWriteTests(TransactionTestCase):
             self.edges.append(OrganizationPerson.objects.create(tenant=self.tenant,sharing_domain=self.domain,organization=actor,person=self.person,title='Title '+str(i),role='Role '+str(i),publish_person=True))
             self.contacts.append(PersonContact.objects.create(tenant=self.tenant,person=self.person,type='EMAIL',is_primary=i==0,is_public=i==0,**contact_identity('EMAIL','channel'+str(i)+'@example.invalid')))
             Publication.objects.create(organization_person=self.edges[i],contact=self.contacts[i])
+        if hasattr(self,'before_contact_mapping'):self.before_contact_mapping()
         prepare_synthetic_cutover(self.domain)
         SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC',code_baseline='a'*40)
         ContactDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC ONLY',source_digest='b'*64)

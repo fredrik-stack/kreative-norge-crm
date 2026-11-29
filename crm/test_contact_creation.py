@@ -42,3 +42,15 @@ class ContactCreationTests(TransactionTestCase):
         from django.db import models
         with self.assertRaises(DatabaseError),transaction.atomic():
             models.QuerySet(model=Person).bulk_create([Person(tenant=self.tenant,sharing_domain=self.domain,full_name='Bypass')])
+
+    def test_legitimate_existing_person_update_cannot_claim_creation(self):
+        from crm.services import canonical_writer as core
+        from django.utils import timezone
+        with self.assertRaises(core.CanonicalWriteError),writer.boundary(self.domain.pk):
+            person,decision=writer._person_context(self.ctx,writer.access.Capability.EDIT_SHARED_CORE)
+            expected=core._revision('person',person.pk,self.domain.pk,{'canonical_write_stamp':person.canonical_write_stamp})
+            core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=writer.access.Capability.EDIT_SHARED_CORE,expected_revision=expected,values={'full_name':'Existing updated'},context=self.ctx)
+            ContactWriteCommit.objects.create(operation_id=uuid.uuid4(),actor_id=self.user.pk,tenant_id=self.tenant.pk,sharing_domain_id=self.domain.pk,assignment_id=self.assignment.pk,person_id=person.pk,agreement_id=self.agreement.pk,before_token='c'*64,after_token='d'*64,organization_ids=[a.pk for a in self.actors],created_person=True,publication_confirmed=True,occurred_at=timezone.now())
+            with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+        self.assertFalse(ContactWriteCommit.objects.exists())
+        self.person.refresh_from_db();self.assertEqual(self.person.full_name,'Synthetic person')

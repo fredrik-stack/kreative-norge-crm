@@ -70,3 +70,32 @@ class ContactPublicTests(TransactionTestCase):
         self.assertEqual(report['summary']['target_people'],2)
         self.assertNotIn('@example.invalid',str(report['summary']))
         self.assertEqual(ContactWriteCommit.objects.count(),before)
+
+    def test_prefetched_target_people_need_no_queries_per_actor(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        actors=list(contact_public.prefetch_people(Organization.objects.filter(is_published=True)))
+        with CaptureQueriesContext(connection) as queries:
+            payloads=[contact_public.target_people(actor) for actor in actors]
+        self.assertEqual(len(queries),0)
+        self.assertEqual(len(payloads),2)
+
+@override_settings(STRICT_TENANT_ACCESS_ENABLED=True,SHARING_ACCESS_ENABLED=True,CANONICAL_WRITER_ENABLED=True,CONTACT_WRITER_ENABLED=True,SHARED_EDITORIAL_TAGS_ENABLED=True,TENANT_NOTE_OVERLAYS_ENABLED=True,SECURE_SSL_REDIRECT=False)
+class ContactShadowDuplicateTests(TransactionTestCase):
+    setUp=fixtures.ContactWriteTests.setUp
+    def before_contact_mapping(self):
+        from crm.test_phase6a1_foundation import fixture_bound,fixture_assignment
+        from crm.models import Person,PersonContact,PersonTenantAssignment,OrganizationPerson
+        from crm.services.contact_identity import contact_identity
+        duplicate=fixture_bound(Person,tenant=self.tenant,sharing_domain=self.domain,full_name=self.person.full_name)
+        fixture_assignment(PersonTenantAssignment,tenant=self.tenant,person=duplicate)
+        OrganizationPerson.objects.create(tenant=self.tenant,sharing_domain=self.domain,person=duplicate,organization=self.actors[0],publish_person=True)
+        for person in (self.person,duplicate):
+            PersonContact.objects.create(tenant=self.tenant,person=person,type='PHONE',is_public=True,**contact_identity('PHONE','+4790012345'))
+    def test_shadow_counts_same_name_shared_phone_as_separate_occurrences(self):
+        from crm.services.contact_shadow import shadow
+        report=shadow()['summary']
+        self.assertEqual(report['legacy_channels'],5)
+        self.assertEqual(report['target_channels'],2)
+        self.assertEqual(report['removed_channel_occurrences'],4)
+        self.assertEqual(report['added_channel_occurrences'],1)

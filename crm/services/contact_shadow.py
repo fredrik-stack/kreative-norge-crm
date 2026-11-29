@@ -1,6 +1,7 @@
 """Private READ ONLY before/target diff. A difference never authorizes mapping."""
 from django.db import connection,transaction
 from django.core.management.base import CommandError
+from collections import Counter
 from crm.models import Organization,OrganizationPerson,PersonContact
 from crm.services.contact_public import target_people
 
@@ -31,7 +32,7 @@ def shadow():
                 summary[name+'_people']+=len(people)
                 summary[name+'_channels']+=sum(len(p['public_contacts']) for p in people)
                 summary[name+'_titles']+=sum(bool(p.get('title')) for p in people)
-            old={(p['full_name'],c['type'],c['value']) for p in before for c in p['public_contacts']}
-            new={(p['full_name'],c['type'],c['value']) for p in after for c in p['public_contacts']}
-            summary['added_channel_occurrences']+=len(new-old);summary['removed_channel_occurrences']+=len(old-new)
+            old=Counter((p['full_name'],c['type'],c['value']) for p in before for c in p['public_contacts'])
+            new=Counter((p['full_name'],c['type'],c['value']) for p in after for c in p['public_contacts'])
+            summary['added_channel_occurrences']+=(new-old).total();summary['removed_channel_occurrences']+=(old-new).total()
         return {'state':'SHADOW_MATCH' if not summary['changed_actors'] else 'SHADOW_DIFFERENT_MAPPING_REQUIRED','not_mapping_approval':True,'summary':summary,'private_comparison':rows}

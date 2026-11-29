@@ -46,7 +46,8 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
             if self.action == "list":
                 queryset = filter_public(queryset, self.request.query_params)
         if settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True:
-            queryset = prefetch_tags(queryset).prefetch_related('categories', 'subcategories__category')
+            from crm.services.contact_public import prefetch_people
+            queryset = prefetch_people(prefetch_tags(queryset)).prefetch_related('categories', 'subcategories__category')
         else:
             queryset = prefetch_tags(queryset).prefetch_related(
             "categories",

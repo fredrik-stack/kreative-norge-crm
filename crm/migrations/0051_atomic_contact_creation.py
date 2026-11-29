@@ -29,12 +29,18 @@ END $$;
 CREATE CONSTRAINT TRIGGER contact_person_created AFTER INSERT ON crm_person DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_person_created();
 CREATE FUNCTION crm_contact_creation_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF NEW.created_person AND NOT EXISTS(SELECT 1 FROM crm_person p WHERE p.id=NEW.person_id AND p.xmin::text::bigint=(txid_current()%4294967296)) THEN
+ IF NEW.created_person AND (
+  NOT EXISTS(SELECT 1 FROM crm_person p JOIN crm_persontenantassignment a ON a.id=NEW.assignment_id
+   WHERE p.id=NEW.person_id AND p.tenant_id=NEW.tenant_id AND p.sharing_domain_id=NEW.sharing_domain_id
+   AND a.person_id=p.id AND a.tenant_id=NEW.tenant_id
+   AND p.xmin::text::bigint=(txid_current()%4294967296) AND a.xmin::text::bigint=(txid_current()%4294967296))
+  OR EXISTS(SELECT 1 FROM crm_canonicalwriteaudit a WHERE a.transaction_id=txid_current() AND a.entity_type='person' AND a.entity_id=NEW.person_id)
+ ) THEN
   RAISE EXCEPTION 'Creation receipt requires new person in exact transaction' USING ERRCODE='23514';
  END IF;
- RETURN NEW;
+ RETURN NULL;
 END $$;
-CREATE TRIGGER contact_creation_receipt BEFORE INSERT ON crm_contactwritecommit FOR EACH ROW EXECUTE FUNCTION crm_contact_creation_receipt();
+CREATE CONSTRAINT TRIGGER contact_creation_receipt AFTER INSERT ON crm_contactwritecommit DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_creation_receipt();
 '''
 REVERSE='''DROP TRIGGER contact_creation_receipt ON crm_contactwritecommit;
 DROP FUNCTION crm_contact_creation_receipt();

@@ -52,17 +52,24 @@ def _validate_target():
         raise PublicProjectionUnavailable()
 
 
-def serve_public(request, get_response):
+def serve_public(request,get_response):
+    from crm.services import contact_public
+    from crm.models import ContactDomainAuthority
+    contacts_enabled=settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True
+    if (contacts_enabled and settings.CANONICAL_PUBLIC_PROJECTION_ENABLED is not True) or (not contacts_enabled and ContactDomainAuthority.objects.exists()):return unavailable()
+    token=contact_public._mode.set(contacts_enabled)
+    try:return _serve_public(request,get_response)
+    finally:contact_public._mode.reset(token)
+
+
+def _serve_public(request, get_response):
     """Activation drains legacy requests before recording authority and flags.
 
     With a marker, flag rollback never reopens a legacy reader. Target rendering
     is eager inside a single PostgreSQL snapshot, including HTML/template reads.
     """
     enabled = settings.CANONICAL_PUBLIC_PROJECTION_ENABLED is True
-    from crm.models import ContactDomainAuthority
     contacts_enabled = settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True
-    if (contacts_enabled and not enabled) or (not contacts_enabled and ContactDomainAuthority.objects.exists()):
-        return unavailable()
     if not enabled:
         if SharingDomainAuthority.objects.exists():
             return unavailable()
@@ -141,7 +148,8 @@ def target_public_people():
 
 def prefetch_site_people(queryset):
     if settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True:
-        return queryset
+        from crm.services.contact_public import prefetch_people
+        return prefetch_people(queryset)
     if not target_mode():
         return queryset.prefetch_related("org_people__person__contacts")
     return queryset.prefetch_related(Prefetch("org_people", queryset=target_public_people()))

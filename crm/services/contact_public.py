@@ -4,13 +4,19 @@ Legacy remains unchanged while no contact marker exists and flag is OFF.
 A contact marker is one-way: flag rollback cannot reopen global publication.
 """
 from django.conf import settings
-from django.db.models import F
-from crm.models import OrganizationPerson, ContactDomainAuthority
+from contextvars import ContextVar
+from django.db.models import F, Prefetch
+from crm.models import OrganizationPerson, ContactDomainAuthority, OrganizationPersonContactPublication
 from crm.services.phone_writes import phone_dial_uri
+
+
+_mode = ContextVar('contact_public_target', default=None)
 
 
 def target_mode():
     from crm.services.canonical_public import target_mode as canonical_mode, PublicProjectionUnavailable
+    mode=_mode.get()
+    if mode is not None:return mode
     if settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True:
         if not canonical_mode(): raise PublicProjectionUnavailable()
         return True
@@ -46,11 +52,21 @@ def project_people(*, actor_published, rows):
     return result
 
 
+def target_edges():
+    choices=OrganizationPersonContactPublication.objects.select_related('contact').only('id','organization_person_id','contact_id','contact__person_id','contact__type','contact__value','contact__comparison_key','contact__normalized_value')
+    return OrganizationPerson.objects.filter(sharing_domain__isnull=False,sharing_domain_id=F('organization__sharing_domain_id'),person__sharing_domain_id=F('organization__sharing_domain_id'),status='ACTIVE',publish_person=True).select_related('person').only('id','person_id','organization_id','status','publish_person','role','title','person__full_name','person__municipality').prefetch_related(Prefetch('contact_publications',queryset=choices,to_attr='_contact_target_publications')).order_by('person__full_name','person_id')
+
+
+def prefetch_people(queryset):
+    return queryset.prefetch_related(Prefetch('org_people',queryset=target_edges(),to_attr='_contact_target_edges'))
+
+
 def target_people(actor):
     if not actor.is_published or actor.sharing_domain_id is None:return []
-    edges=OrganizationPerson.objects.filter(organization=actor,sharing_domain_id=actor.sharing_domain_id,person__sharing_domain_id=actor.sharing_domain_id,status='ACTIVE',publish_person=True).select_related('person').only('id','person_id','organization_id','status','publish_person','role','title','person__full_name','person__municipality').prefetch_related('contact_publications__contact').order_by('person__full_name','person_id')
+    edges=getattr(actor,'_contact_target_edges',None)
+    if edges is None:edges=target_edges().filter(organization=actor)
     rows=[]
     for edge in edges:
-        channels=[{'type':p.contact.type,'value':p.contact.value,'comparison_key':p.contact.comparison_key,'normalized_value':p.contact.normalized_value} for p in edge.contact_publications.all() if p.contact.person_id==edge.person_id]
+        channels=[{'type':p.contact.type,'value':p.contact.value,'comparison_key':p.contact.comparison_key,'normalized_value':p.contact.normalized_value} for p in edge._contact_target_publications if p.contact.person_id==edge.person_id]
         rows.append(dict(full_name=edge.person.full_name,municipality=edge.person.municipality,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,selected_contacts=channels))
     return project_people(actor_published=True,rows=rows)

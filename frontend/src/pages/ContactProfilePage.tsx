@@ -33,7 +33,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
   const busy=useRef(false);const generation=useRef(0);
   const pendingOperation=useRef<{operation_id:string;before_revision:string;person:number|null}|null>(null);
   const apply=useCallback((state:ContactProfile)=>{const next=draftFrom(state,null);setProfile(state);setDraft(next);setBaseline(JSON.stringify(next));setActors(state.actors);setConfirmed(false);setUncertain(false);setPreview(null);},[]);
-  useEffect(()=>{const current=++generation.current;setNavigateAfterSave(null);setProfile(null);setDraft(null);setError(null);setStatus(null);setPreview(null);setUncertain(false);setConfirmed(false);
+  useEffect(()=>{const current=++generation.current;setNavigateAfterSave(null);busy.current=false;pendingOperation.current=null;setSaving(false);setPreviewBusy(false);setProfile(null);setDraft(null);setError(null);setStatus(null);setPreview(null);setUncertain(false);setConfirmed(false);
     if(person)void getContactProfile(tenantId,person).then(state=>{if(current!==generation.current)return;const base=draftFrom(state,null);const next=draftFrom(state,actor);setProfile(state);setDraft(next);setBaseline(JSON.stringify(base));setActors(state.actors);}).catch(()=>{if(current===generation.current)setError("Kontakter kunne ikke hentes. Ingen annen kontaktkilde brukes.");});
     else if(actor)void getManagedProfiles(tenantId,"organization").then(rows=>{if(current!==generation.current)return;const list=rows.map(r=>({id:r.id,name:r.name??"Aktør",is_published:r.is_published===true}));if(!list.some(a=>a.id===actor))throw new Error("scope");setActors(list);const next={full_name:"",rows:[],relations:[relationDraft(actor)]};setDraft(next);setBaseline(JSON.stringify(next));}).catch(()=>{if(current===generation.current)setError("Aktørtilgangen kunne ikke bekreftes.");});
     return()=>{generation.current++;};
@@ -61,7 +61,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
       if(savedPerson){try{apply(await getContactProfile(tenantId,savedPerson));pendingOperation.current=null;if(!person)setNavigateAfterSave(savedPerson);}catch{setUncertain(true);setError("Lagringen er bekreftet. Les gjeldende status før neste endring.");}}
       return true;
     } catch(error){if(current===generation.current){if(!(error instanceof ApiError&&error.status<500))setUncertain(true);setError(errorMessage(error));}return false;}
-    finally {busy.current=false;if(current===generation.current)setSaving(false);}
+    finally {if(current===generation.current){busy.current=false;setSaving(false);}}
   },[patch,person,actor,tenantId,dirty,publicEffect,confirmed,uncertain,previewBusy,apply,navigate]);
   const handle=useMemo(()=>({dirty,saving:saving||previewBusy,save,discard}),[dirty,saving,previewBusy,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
@@ -70,6 +70,24 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
   function editRow(key:string,values:Partial<ContactDraftRow>){update(d=>({...d,rows:d.rows.map(r=>r.key===key?{...r,...values}:r)}));}
   function editRelation(id:number,values:Partial<RelationDraft>){update(d=>({...d,relations:d.relations.map(r=>r.organization_id===id?{...r,...values}:r)}));}
   async function showPreview(relation:RelationDraft){if(!draft||previewBusy)return;setPreviewBusy(true);setError(null);const current=generation.current;try{const {deleted:_,...r}=relation;const payload={full_name:draft.full_name,contact_patch:{action:"EDIT",rows:draft.rows},relation:r};const result=person?await previewContact(tenantId,person,payload):await previewNewContact(tenantId,relation.organization_id,payload);if(current===generation.current)setPreview(result);}catch(error){if(current===generation.current)setError(errorMessage(error));}finally{if(current===generation.current)setPreviewBusy(false);}}
+  async function readCurrent(){
+    if(!person||busy.current||!window.confirm("Forkast utkastet og hent gjeldende lagrede kontaktdata?"))return;
+    const current=generation.current;busy.current=true;setSaving(true);
+    try{const fresh=await getContactProfile(tenantId,person);if(current!==generation.current)return;apply(fresh);pendingOperation.current=null;setError(null);}
+    catch{if(current===generation.current)setError("Gjeldende status kunne ikke hentes. Utkastet er beholdt.");}
+    finally{if(current===generation.current){busy.current=false;setSaving(false);}}
+  }
+  async function checkOutcome(){
+    const pending=pendingOperation.current;if(!pending||busy.current)return;
+    const current=generation.current;busy.current=true;setSaving(true);
+    try{let savedPerson=pending.person;
+      if(savedPerson){const receipt=await readBackContact(tenantId,savedPerson,pending.before_revision,pending.operation_id);if(!receipt.committed||!receipt.current)throw new Error("unknown");}
+      else{const receipt=await readBackContactCreation(tenantId,pending.operation_id);if(!receipt.committed||!receipt.current||!receipt.person_id)throw new Error("unknown");savedPerson=receipt.person_id;}
+      const fresh=await getContactProfile(tenantId,savedPerson);if(current!==generation.current)return;
+      apply(fresh);pendingOperation.current=null;setError(null);setStatus("Lagringen er bekreftet.");if(!person)setNavigateAfterSave(savedPerson);
+    }catch{if(current===generation.current)setError("Lagringen er fortsatt uavklart eller nyere endringer finnes. Utkastet er beholdt; ingen ny skriving er sendt.");}
+    finally{if(current===generation.current){busy.current=false;setSaving(false);}}
+  }
   return <section className="contact-profile-page">
     <Link className="ghost-button" to={actor?`/organizations/${actor}`:person?`/people/${person}`:"/people"}>Tilbake til profilen</Link>
     <h1>{person?"Person og kontakter":"Ny kontaktperson"}</h1>
@@ -112,8 +130,8 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
       {preview?<aside className="contact-preview" aria-label="Offentlig kontaktforhåndsvisning"><h2>Offentlig forhåndsvisning · utkast</h2>{!preview.actor_published?<p>Aktøren er ikke publisert.</p>:preview.people.length===0?<p>Kontaktpersonen vises ikke offentlig.</p>:preview.people.map((p,i)=><article key={i}><strong>{p.full_name}</strong>{p.title?<p>{p.title}</p>:null}{p.role?<p>{p.role}</p>:null}{p.public_contacts.map((c,j)=><p key={j}>{c.value}</p>)}{p.public_contacts.length===0?<p>Ingen offentlige kontaktkanaler.</p>:null}</article>)}</aside>:null}
       {publicEffect&&dirty?<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter at endringen kan påvirke kontaktpersonen på offentlige aktørsider.</label>:null}
       <div className="profile-form-actions contact-save-actions"><span role="status">{saving?"Lagrer…":uncertain?"Utfallet må avklares":dirty?"Ulagrede endringer":"Alt er lagret"}</span><button className="primary-button" disabled={disabled||!dirty}>Lagre person og kontakter</button><button type="button" className="ghost-button" disabled={saving||uncertain||!dirty} onClick={discard}>Forkast endringer</button></div>
-      {uncertain&&pendingOperation.current?<button type="button" className="ghost-button" disabled={saving} onClick={()=>{const pending=pendingOperation.current;if(!pending||busy.current)return;busy.current=true;setSaving(true);void(async()=>{try{let savedPerson=pending.person;if(savedPerson){const receipt=await readBackContact(tenantId,savedPerson,pending.before_revision,pending.operation_id);if(!receipt.committed||!receipt.current)throw new Error("unknown");}else{const receipt=await readBackContactCreation(tenantId,pending.operation_id);if(!receipt.committed||!receipt.current||!receipt.person_id)throw new Error("unknown");savedPerson=receipt.person_id;}apply(await getContactProfile(tenantId,savedPerson));pendingOperation.current=null;setError(null);setStatus("Lagringen er bekreftet.");if(!person)setNavigateAfterSave(savedPerson);}catch{setError("Lagringen er fortsatt uavklart eller nyere endringer finnes. Utkastet er beholdt; ingen ny skriving er sendt.");}finally{busy.current=false;setSaving(false);}})();}}>Kontroller lagringsutfall</button>:null}
-      {error&&person?<button type="button" className="ghost-button" disabled={saving} onClick={()=>{if(window.confirm("Forkast utkastet og hent gjeldende lagrede kontaktdata?"))void getContactProfile(tenantId,person).then(state=>{apply(state);pendingOperation.current=null;setError(null);}).catch(()=>setError("Gjeldende status kunne ikke hentes. Utkastet er beholdt."));}}>Last inn gjeldende status</button>:null}
+      {uncertain&&pendingOperation.current?<button type="button" className="ghost-button" disabled={saving} onClick={()=>void checkOutcome()}>Kontroller lagringsutfall</button>:null}
+      {error&&person?<button type="button" className="ghost-button" disabled={saving} onClick={()=>void readCurrent()}>Last inn gjeldende status</button>:null}
     </form>}
   </section>;
 }
