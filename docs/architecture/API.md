@@ -1,5 +1,10 @@
 # API
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+Analysegrunnlagskontroll har privat POST/GET og operasjonsbundet read-back. Serveren returnerer status og antall, uten kandidatdata eller reservasjonstokens.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7A – aktiverings- og retensjonsgrense, 2026-11-29
 
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15

@@ -1,0 +1,112 @@
+# Import 2.0 – grunnlagskontroll og worker i 7B-A
+
+7B-A binder arbeidsgrunnlaget til én lagret 7A-utkastrevisjon. Arbeidstypen
+`CHECK_BASIS` kontrollerer kildefil og kandidatgrunnlag. Den leverer status og
+antall behandlede oppgaver. Matching, berikelse og bildeforslag tilhører videre
+7B. Review, fullføring og offentlig bildeetterarbeid følger egne etapper.
+
+## Privat API og data
+
+Under `/api/tenants/{tenant}/import-v2/jobs/{job}/analysis/`:
+
+| Inngang | Kontrakt |
+| --- | --- |
+| POST | `expected_revision` og `operation_id` (UUID). Oppretter kjøring og oppgaver atomisk. |
+| GET | Nyeste kjøring eller `analysis: null`, faktisk antall per status og hvilken revisjon som gjelder. |
+| POST `read-back/` | `operation_id`. Svarer om operasjonen er registrert og viser den registrerte kjøringen. |
+
+Samme oppretter av operasjonen, jobb, UUID og revisjon gjenbruker kjøringen.
+Gjenbruk av UUID med en annen revisjon gir 409. En ny operasjon for en revisjon
+som allerede har en kjøring, gir 409. Endret utkast gir utdaterte resultater
+og krever en uttrykkelig ny oppstart på en ny revisjon.
+
+`ImportAnalysisRun` refererer den immutable utkastrevisjonen og dens
+kildemanifest. Den lagrer SHA-256 av det effektive kandidatgrunnlaget. Beregningen
+bruker 7As lagrede feltvalg og fryste O-24-mål. Det opprettes én kompakt oppgave
+per kandidat med ordinal og type. Varige `ImportAnalysisAttempt` lagrer
+forsøksnummer, fencing-token, databaseidentitet, leasefrist og oppgavens utfall.
+Ingen ny kopi av fil, råkontakter, kildepakke eller utkastpayload inngår i
+arbeidsradene. API-et returnerer ingen tokens, providerpayload eller kildedata.
+
+## Worker, tilgang og recovery
+
+Workerkommandoen `run_import_analysis_worker --synthetic --database-identity
+<identitet>` kjører i samme appimage. Aktivering krever
+`IMPORT_V2_ANALYSIS_ENABLED`, `IMPORT_V2_ENABLED` og den eksisterende
+strict/sharing-kontrakten. Analyseflagget er default OFF. Ingen worker er startet
+som del av stagingkonfigurasjonen. Positiv kjøring bruker isolert PostgreSQL 16
+med syntetiske brukere og eksplisitt tilgang.
+
+Arbeid reserveres kortvarig med PostgreSQL-klokke og 60 sekunders lease. Ved
+utløp kan en ny reservasjon overta med nytt token. Resultatet avvises hvis token,
+forsøksnummer, frist eller databaseidentitet avviker. Kildeverifisering og
+oppgavearbeid utføres uten å holde database- eller domenelåser. Kort retry for
+midlertidig feil ligger i den samme arbeidstabellen. Tre varige forsøk inkluderer
+første forsøk og krasj. Permanente feil avslutter oppgaven. Utdatert utkast,
+tilgang eller kilde stopper aktivt arbeid for denne kjøringen.
+
+Eksplisitt medlemskap, riktig tenant og SharingDomain, gjeldende avtale,
+capability og privat jobbtilgang valideres ved oppstart, før arbeid og ved
+resultatcommit. Endret reviewer er en ny utkastrevisjon. Arbeideren bruker den
+opprinnelige bestillerens autorisasjon, med separat kontroll av gjeldende reviewer.
+
+Eksterne kall i senere etapper kan gjentas etter krasj. Reservasjonsmekanismen
+gir ikke exactly-once for en ekstern leverandør. Fremtidige leverandøradaptere
+må bevare varig kallbudsjett og knytte eventuelle idempotensnøkler til den samme
+arbeidsidentiteten. 7B-A utfører ingen eksterne kall.
+
+## Backup, restore og retensjon
+
+0057 oppretter tre tomme tabeller med referanselenker til gamle importdata.
+Migrasjonen flytter ingen eksisterende data. Etter at analysehistorikk finnes,
+krever schemaendringer en fremoverretting. En teknisk rollback bruker gammel
+kode med analyseporten stengt og bevarer schema og historikk.
+
+Eksisterende Borg-backup omfatter de nye PostgreSQL-tabellene og den private
+originalfilen. Isolert restore skal bevare jobb → revisjon/manifest → kjøring →
+oppgave → forsøk og utfall. Restorekarantene kjøres med porter OFF og uten worker.
+Tokenet binder reservasjonen til PostgreSQL-systemidentitet og databasenavn.
+En dump/restore til nytt cluster eller databasenavn kan derfor ikke fullføre med
+eldre lease. En eventuell fysisk gjenoppretting med samme databaseidentitet
+holdes i karantene med porter OFF inntil gamle leases har utløpt og operatøren
+har verifisert recovery. Worker gjenopptar aldri et gammelt token ved prosessstart.
+
+Kjøring, oppgaver, forsøk, stopputfall og digester tilhører jobbens arbeidsdata.
+De skal inngå i jobbens samlede retensjons- og restorekontrakt. Endelig minimalt
+kvitteringsgrunnlag er fortsatt åpent. Retensjonsporten for reell upload er HOLD.
+Borg 14/8/12 og den godkjente 90-/30-dagersretningen følger gjeldende policy.
+
+## Senere bildearbeid
+
+Varig bildevalg og offentlig etterarbeid skal ha egne statuser. Publisering
+følger eksplisitt fullføring og eksisterende safety-, deny- og restorekontrakt.
+Et godkjent immutable asset og renditionset skal kunne gjenbrukes. Disse kravene
+styrer senere design av etterarbeidsoppgaver og innfører ingen ny bildemotor her.
+
+## Isolert verifikasjon
+
+31 PostgreSQL 16-tester dekker 7A og 7B-A, med egne prosesser som avbrytes
+før og etter resultatcommit. Faktisk Chromium dekker tapt oppstartssvar,
+lukket Editor, kjøring i separat worker, gjenåpning på mobil og utdatert
+grunnlag etter endring av jobbreglene. 100 av 100 oppgaver ble fullført mens
+Editor var lukket.
+
+Ved 1, 50, 100 og 500 syntetiske kandidater brukte status 15 SQL-utsagn
+(inklusive autorisasjon og transaksjonskommandoer) i hvert tilfelle og 190–194
+bytes for det serialiserte statusobjektet i målingen. Det kom ingen
+SQL-spørring eller responsrad per kandidat i status. Lagring vokser med antall
+kandidater og faktiske forsøk. Start beregner effektivt kandidatgrunnlag én
+gang fra lagret revisjon. Worker verifiserer kildefil før arbeid og resultat,
+slik at øvre filstørrelse og fremtidig samtidighet må måles separat.
+
+Ved 500 kandidater tok oppstart 49,7 ms. Medianer var 9,1 ms for reservasjon,
+9,6 ms for kontroll før arbeid, 10,2 ms for resultatcommit og 6,3 ms for status.
+Dette er sekvensielle, lokale målinger med små syntetiske filer.
+
+Nettverksisolert PG16-restore bevarte alle 90 tabeller, seks kildefiler,
+seks kjøringer, 752 oppgaver og 752 forsøk. Ett aktivt forsøk beholdt sin
+opprinnelige databaseidentitet, som avviker fra restoreinstansen. Ingen worker
+ble startet i karantene. Filkorrupsjon ble avvist.
+
+[Timingdata](../status/evidence/phase7b-analysis-local-timing.json) ·
+[Restorebevis](../status/evidence/phase7b-analysis-isolated-restore.json)

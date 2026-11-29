@@ -2638,3 +2638,4 @@ from .place_models import GeographicTenantRuleSet, GeographicTenantRule, Geograp
 # ADR-013 private persistent import history; legacy jobs remain workflow version 1.
 from .import_v2_models import ImportFileSnapshot
 from .import_v2_models import ImportDraftState, ImportDraftRevision
+from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisRun, ImportAnalysisTask

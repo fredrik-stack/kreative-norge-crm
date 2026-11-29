@@ -834,7 +834,7 @@ export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:str
 export type ImportV2Mapping = Record<string,{entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
 export type ImportV2State = {id:number;revision:number;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
-export type ImportV2Context = {enabled:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
+export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
 export type ImportV2Source = {suggestions:Record<string,{column:string;target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
@@ -846,3 +846,30 @@ export const saveImportV2=(tenant:number,id:number,data:unknown)=>request<Import
 export const readBackImportV2=(tenant:number,id:number,op:string)=>request<{committed:boolean;current:boolean;ack_revision:number|null;current_revision:number}>(importV2Path(tenant)+`jobs/${id}/read-back/`,{method:"POST",body:JSON.stringify({operation_id:op})});
 export const readBackImportV2Create=(tenant:number,op:string)=>request<{committed:boolean;job?:ImportV2State}>(importV2Path(tenant)+"create-read-back/",{method:"POST",body:JSON.stringify({operation_id:op})});
 export const importV2Download=(tenant:number,artifact:string)=>`${API_BASE}${importV2Path(tenant)}download/${artifact}/`;
+
+export type ImportAnalysisStatus = {
+  id: number;
+  revision: number;
+  current_revision: number;
+  mode: "BASIS_CHECK";
+  status: "WAITING" | "RUNNING" | "COMPLETED" | "FAILED" | "STALE" | "ACCESS_REVOKED" | "SOURCE_UNAVAILABLE";
+  total: number;
+  waiting: number;
+  running: number;
+  completed: number;
+  failed: number;
+  stopped: number;
+};
+const analysisPath = (tenant: number, job: number) => importV2Path(tenant) + `jobs/${job}/analysis/`;
+export const getImportAnalysisStatus = (tenant: number, job: number, signal?: AbortSignal) =>
+  request<{analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job), {signal}, {forbiddenIsLocal: true});
+export const startImportAnalysis = (tenant: number, job: number, revision: number, operation: string) =>
+  request<ImportAnalysisStatus>(analysisPath(tenant, job), {
+    method: "POST",
+    body: JSON.stringify({expected_revision: revision, operation_id: operation}),
+  }, {forbiddenIsLocal: true});
+export const readBackImportAnalysis = (tenant: number, job: number, operation: string) =>
+  request<{committed: boolean; analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job) + "read-back/", {
+    method: "POST",
+    body: JSON.stringify({operation_id: operation}),
+  }, {forbiddenIsLocal: true});

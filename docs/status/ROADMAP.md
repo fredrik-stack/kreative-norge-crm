@@ -1,5 +1,10 @@
 # Roadmap
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+7B-A leverer varig arbeidsgrunnlag og avgrenset status. Videre 7B omfatter matching/identitet, berikelse, bildeforslag og samlet analysevisning. Aktivering og reell import har egne porter.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
 
 PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste

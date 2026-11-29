@@ -1,5 +1,10 @@
 # Feature: Import
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+7B-A legger til vedvarende grunnlagskontroll, worker, forsøk og versjonsvern. Matching, berikelse og bildeforslag inngår i videre 7B.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## Import 2.0 – syntetisk7A kodeleveranse, 2026-11-29
 
 Privat storage/filmanifest, KN_IMPORT/1 med fire ark, flerkontakt/kanalvalg,

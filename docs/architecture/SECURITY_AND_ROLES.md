@@ -1,5 +1,10 @@
 # Security and Roles
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+7B-A kontrollerer den opprinnelige bestillerens og gjeldende reviewers tilgang gjennom 7As private jobb- og domenekontrakt. Analyseporten er default OFF.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7A – aktiverings- og retensjonsgrense, 2026-11-29
 
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15

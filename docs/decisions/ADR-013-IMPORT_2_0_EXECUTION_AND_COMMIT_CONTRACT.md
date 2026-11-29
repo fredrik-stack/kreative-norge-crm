@@ -1,5 +1,10 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+Implementeringsnote for første del av §4. 7B-A bruker PostgreSQL-reservasjoner og syntetisk grunnlagskontroll i eksisterende appimage. Den vedtatte worker- og bildekontrakten består.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## Retensjons- og typografipresisering – eierbeslutning 2026-11-29
 
 [Importretensjon](../operations/IMPORT_V2_RETENTION.md) fastsetter målretningen:

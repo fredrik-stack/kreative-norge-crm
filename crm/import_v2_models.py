@@ -64,3 +64,98 @@ class ImportDraftRevision(models.Model):
             models.UniqueConstraint(fields=['job','operation_id'],name='import_draft_operation_unique'),
             models.CheckConstraint(condition=models.Q(revision__gte=1),name='import_draft_positive_revision'),
         ]
+
+
+class ImportAnalysisRun(models.Model):
+    class Stop(models.TextChoices):
+        STALE = "STALE"
+        ACCESS_REVOKED = "ACCESS_REVOKED"
+        SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
+
+    draft = models.OneToOneField(ImportDraftRevision, on_delete=models.PROTECT)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    agreement = models.ForeignKey("SharingAgreement", on_delete=models.PROTECT)
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    basis_digest = models.CharField(max_length=64)
+    stop_code = models.CharField(max_length=24, choices=Stop.choices, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["requested_by", "operation_id"], name="import_analysis_operation")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(stop_code__in=["", "STALE", "ACCESS_REVOKED", "SOURCE_UNAVAILABLE"]),
+                name="import_analysis_stop_code",
+            ),
+        ]
+
+
+class ImportAnalysisTask(models.Model):
+    class Status(models.TextChoices):
+        WAITING = "WAITING"
+        LEASED = "LEASED"
+        SUCCEEDED = "SUCCEEDED"
+        FAILED = "FAILED"
+        STOPPED = "STOPPED"
+
+    class Kind(models.TextChoices):
+        CHECK_BASIS = "CHECK_BASIS"
+
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="tasks")
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.CHECK_BASIS)
+    ordinal = models.PositiveIntegerField()
+    candidate_kind = models.CharField(max_length=8)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.WAITING)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
+    due_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["due_at", "id"], condition=models.Q(due_at__isnull=False), name="import_analysis_due"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["run", "kind", "ordinal"], name="import_analysis_task_identity"),
+            models.CheckConstraint(condition=models.Q(attempt_count__lte=3), name="import_analysis_attempt_budget"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["WAITING", "LEASED"], due_at__isnull=False)
+                | models.Q(status__in=["SUCCEEDED", "FAILED", "STOPPED"], due_at__isnull=True),
+                name="import_analysis_task_due",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"]),
+                name="import_analysis_task_kind",
+            ),
+        ]
+
+
+class ImportAnalysisAttempt(models.Model):
+    class Outcome(models.TextChoices):
+        LEASED = "LEASED"
+        SUCCEEDED = "SUCCEEDED"
+        RETRY = "RETRY"
+        PERMANENT_FAILURE = "PERMANENT_FAILURE"
+        EXPIRED = "EXPIRED"
+        STOPPED = "STOPPED"
+
+    task = models.ForeignKey(ImportAnalysisTask, on_delete=models.PROTECT, related_name="attempts")
+    number = models.PositiveSmallIntegerField()
+    token = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    database_identity = models.CharField(max_length=112)
+    lease_until = models.DateTimeField()
+    outcome = models.CharField(max_length=20, choices=Outcome.choices, default=Outcome.LEASED)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["task", "number"], name="import_analysis_attempt_number"),
+            models.UniqueConstraint(fields=["task"], condition=models.Q(outcome="LEASED"), name="import_analysis_one_lease"),
+            models.CheckConstraint(
+                condition=models.Q(number__gte=1, number__lte=3), name="import_analysis_attempt_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(outcome="LEASED", finished_at__isnull=True)
+                | models.Q(outcome__in=["SUCCEEDED", "RETRY", "PERMANENT_FAILURE", "EXPIRED", "STOPPED"], finished_at__isnull=False),
+                name="import_analysis_attempt_outcome",
+            ),
+        ]
