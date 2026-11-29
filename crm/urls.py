@@ -93,3 +93,10 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/place-profiles/<str:entity_type>/<int:entity_id>/',PlaceProfileView.as_view(),name='place-profile'),
     path('tenants/<int:tenant_id>/place-profiles/<str:entity_type>/<int:entity_id>/read-back/',PlaceProfileReadBackView.as_view(),name='place-profile-read-back'),
 ]
+
+from .geography_views import GeographicRulesView,GeographicReadBackView,GeographicSuggestionsView
+urlpatterns += [
+    path('tenants/<int:tenant_id>/places/geography/rules/',GeographicRulesView.as_view(),name='place-geographic-rules'),
+    path('tenants/<int:tenant_id>/places/geography/read-back/',GeographicReadBackView.as_view(),name='place-geographic-read-back'),
+    path('tenants/<int:tenant_id>/places/geography/suggestions/',GeographicSuggestionsView.as_view(),name='place-geographic-suggestions'),
+]

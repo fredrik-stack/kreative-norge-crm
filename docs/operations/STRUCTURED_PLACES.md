@@ -123,3 +123,56 @@ kode-rollback beholder additivt schema og senere targetrollback må feile lukket
 Ingen marker, rettighet, kobling eller publication opprettes i migrering/staging.
 
 B-review rettet atomisk rollebytte ved å frigjøre aktive uniqueslots før sluttverdier, og styrket enveis cutoverinnsetting med READ COMMITTED, domain/user/medlemskaps-/referanselås og gyldig eksplisitt operatør med gjeldende avtale. Ingen apply-rute er lagt til.
+
+
+## C – geografiske regler og skrivebeskyttede kandidater
+
+0054 legger til tre tomme tabeller: GeographicTenantRuleSet, GeographicTenantRule
+og GeographicRuleChange. Ingen regler eller tenantassignments seedes i staging.
+Eksplisitt MANAGE_GEOGRAPHIC_RULES krever aktivt gruppeadmin-/superadmin-medlemskap
+og gjeldende bruker/domain-avtale; Django-superuser gir ingen rett. Hver endring
+oppetter en ny domainbundet versjon med immutable regler/audit, expected revision,
+UUID/read-back og atomisk pensjonering av forrige versjon. SQL beskytter scope,
+hel kvittering, gyldighet og historikk. Read-back av en pensjonert versjon er ikke
+current. Bare tjenestekontrollerte gjeldende offentlige koder kan velges.
+
+Standardsettet har ADR-012s 16 regler: Nord=18/55/56 + SSR-territorium2100,
+Tempo=50/15, Brak=46, STAR=11, SØRF=42, ØKS=40/33/39, MØST=03/32/34/31.
+Regler kan overlappe, og flere steder kan gi flere forklarte forslag. Match krever
+SOURCE-bekreftet Place med systemvaliderte gjeldende administrative koder og
+regelens kildeversjon; manuelt navn, historisk kode, SJ-landkode eller koordinater
+gir aldri geografisk match. Utenlandsk/uavklart utfall er eksplisitt ikke-geografisk
+råd om gjeldende handlingstenant. Redaktørens overstyring er bare lokal bekreftelse,
+ingen assignment, medlemskap eller tilgangsendring.
+
+API under `places/geography/`: `rules/` GET/PUT, `read-back/` POST og
+`suggestions/` POST. Sistnevnte mottar bare Place-ID-er og valgfri gjeldende tenant,
+aldri personidentitet eller kontaktdata. Alt er private/no-store og gatebeskyttet.
+
+Parseren er deterministisk, uten nettverk/DB-writes. Den beholder råtekst, deler
+flere verdier, bruker eksplisitt land/fylkeskontekst, skiller entydige kandidater,
+like navn, historikk, utenlandsk og uavklart. Daterte SSB-endringstabeller gir
+forklarbar historisk kandidatlinje; bare entydig etterfølger følges. Uendrede
+koder/navn kan følges mellom naboversjoner. Splittede koder velges aldri automatisk.
+Historisk navn uten kvalifiserende kontekst kan fortsatt være tvetydig selv om ett
+av navnene finnes i dag. Ingen kandidat er en godkjent mapping.
+
+`shadow_structured_places --private-output <absolutt privat fil>` krever egen
+PLACE_SHADOW_ENABLED. Den kjører REPEATABLE READ READ ONLY med tids-/antallsgrense,
+grupperer bare geografitekst/antall og skriver private kandidater med 0600.
+Ingen profil-ID-er, navn, kontakter eller tenanttilknytning eksporteres i grunnlaget.
+Stdout inneholder bare samlede statusantall, structured-link-/cutoverantall,
+writes=0 og mapping_approved=false. Ingen apply-/backfill-rute finnes.
+
+Fersk, avgrenset stagingkartlegging 29.11.26: 128 aktører /157 personer,
+125/143 med stedsverdi, 57/46 ulike tekstverdier inklusive tom. Privat gruppert
+kildegrunnlag er bevart for review, uten profilidentifikatorer. Endelig parser- og
+staging-shadowutfall rapporteres etter teknisk deploy. Reell mapping krever ferskt
+per-entity-grunnlag og godkjenning; dette er ikke gjennomført her.
+
+C har 11 grønne målrettede PG16-/parser-tester: alle16 territorieutfall,
+utenlandsk/uavklart, overlapp/flere steder, versjonering, stale/concurrency,
+faktisk mistet commit-ack/read-back, rollback, negative rettigheter, direkte SQL,
+PII-avvisning og private kandidatgrenser. Full regresjon og uavhengig review følger.
+
+C-review bevarer nå et eksplisitt reviewkrav ved uløst historisk kommunesplitt, selv om samme navn finnes i gjeldende versjon (Haram/Ålesund). Ugyldig fylkeskvalifikasjon kan ikke skjule et andre sted i en kommaseparert liste (Bergen, Oslo). Egne regresjoner dekker begge.
