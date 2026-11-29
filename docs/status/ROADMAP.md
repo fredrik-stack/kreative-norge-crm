@@ -1,11 +1,12 @@
 # Roadmap
 
-## 7B-A – vedvarende arbeidsgrunnlag
+## 7B-A – teknisk stagingverifisert – 2026-11-29
 
-7B-A leverer varig arbeidsgrunnlag og avgrenset status. Videre 7B omfatter matching/identitet, berikelse, bildeforslag og samlet analysevisning. Aktivering og reell import har egne porter.
+7B-A er teknisk stagingverifisert med 0057 og analyseporten OFF. Neste anbefalte leveranse er 7B-B for matching og identitet, med syntetisk verifikasjon. Berikelse, bildeforslag og samlet analysevisning følger etter gjeldende grenser. Reell upload er HOLD.
+
 [Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
 
-## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
+## Historisk sluttpunkt for 7A – 2026-11-29
 
 PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste
 PR-/main-CI. API/frontend er `82e98419bd2e38ce3b6446b5478abb6a46a1e48d`.
@@ -945,7 +946,7 @@ krav om automatisk staging-deploy.
 
 ## Fase 7 – Implementer Import 2.0
 
-**Status:** Privat storage og 7A er ordinært merget og teknisk stagingverifisert. Reell upload/aktivering er stengt; samlet retensjon og nødvendig tilgang gjenstår. 7B–7E er ikke implementert. Se samlet 7A-verifikasjon øverst.
+**Status:** Privat storage og 7A er ordinært merget og teknisk stagingverifisert. 7B-A er teknisk stagingverifisert. Videre 7B og 7C–7E gjenstår. Reell import er HOLD i påvente av retensjon og nødvendig tilgang.
 Kjerneimport leveres etter verifisert 6A–6C og nødvendig storage; kart er separat.
 
 - gjenbruk den eksisterende importmotoren som teknisk fundament

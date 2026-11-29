@@ -1,11 +1,22 @@
 # Project Status Current
 
-## 7B-A – vedvarende arbeidsgrunnlag
+## 7B-A – teknisk stagingverifisert – 2026-11-29
 
-7B-A er implementert bak default-OFF-port og verifisert isolert med PostgreSQL 16, separat worker, Chromium og restore. Den daterte 7A-rapporten nedenfor beskriver siste verifiserte stagingbaseline.
+7B-A er ordinært merget gjennom PR #154 og teknisk stagingverifisert på
+`80da7a33fb587f6dfe9ce3992ea6a437a1213d18`. Migrasjon 0057 legger til tre
+tomme analysetabeller. Staging har 90 tabeller og tom migrasjonsplan. Alle 87
+gamle tabeller, de 53 legacyjobbene, privat importroot, bilder og safetyledger
+er bevart. Pre- og post-backup, fullverify, isolerte PG16-restorer og HTTPS
+består. Den bekreftede skrivepausen på 210 sekunder er avsluttet.
+
+Alle 17 relevante gater og bildeinstrumentering er OFF. Workerstart i levende
+runtime ble avvist med stengt port. Positiv kjøring er verifisert i isolert
+PostgreSQL 16. Reell import er HOLD, og matching, berikelse og bildeforslag
+følger videre 7B.
+
 [Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
 
-## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
+## Historisk sluttpunkt for 7A – 2026-11-29
 
 PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste
 PR-/main-CI. API/frontend er `82e98419bd2e38ce3b6446b5478abb6a46a1e48d`.

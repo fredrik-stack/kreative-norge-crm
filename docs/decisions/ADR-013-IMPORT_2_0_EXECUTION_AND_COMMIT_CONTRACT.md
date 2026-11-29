@@ -2,7 +2,9 @@
 
 ## 7B-A – vedvarende arbeidsgrunnlag
 
-Implementeringsnote for første del av §4. 7B-A bruker PostgreSQL-reservasjoner og syntetisk grunnlagskontroll i eksisterende appimage. Den vedtatte worker- og bildekontrakten består.
+7B-A gjennomfører første del av §4 med PostgreSQL-reservasjoner og syntetisk
+grunnlagskontroll i eksisterende appimage. Migrasjon 0057 og avstengt analyseport
+er verifisert i staging. Den vedtatte worker- og bildekontrakten består.
 [Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
 
 ## Retensjons- og typografipresisering – eierbeslutning 2026-11-29
@@ -27,7 +29,7 @@ Privat lagring/manifest og kilde/mapping/O24/reviderteutkast er ordinært merget
 og teknisk stagingverifisert gjennom PR #150/#152/#151, API/frontend `82e98419`,
 schema 0056/87 tabeller. Alle 16 gater OFF; ingen reell upload eller funksjonsaktivering.
 [Samlet verifikasjon og gjenværende porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
-Worker/analyse, reviewgodkjenning og fullføringsplan/kvittering er ikke levert.
+7A-grunnmuren omfattet kilde, mapping og utkast. Senere 7B-A-status står øverst.
 Målarkitekturen under består; eldre «ikke implementert» beskriver plangodkjenningen.
 
 ## 6C-implementeringsnote – 2026-11-29
@@ -41,7 +43,8 @@ receipt-/etterarbeidskrav består. [Faktiske bevis og porter](../operations/STRU
 
 ## Status
 
-Godkjent målarkitektur – privat lagringsgrunnmur og 7A teknisk stagingverifisert, fortsatt inaktivt for reell import; 7B–7E ikke implementert.
+Godkjent målarkitektur. Privat lagringsgrunnmur, 7A og 7B-A er teknisk
+stagingverifisert. Reell import er HOLD. Videre 7B og 7C–7E gjenstår.
 
 **Beslutningsdato:** 2026-10-13
 

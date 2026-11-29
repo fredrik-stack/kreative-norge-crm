@@ -1,6 +1,12 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
+## 7B-A – teknisk stagingverifisert – 2026-11-29
+
+7B-A er teknisk stagingverifisert på `80da7a33` med migrasjon 0057 og 90 tabeller. Analyseporten er av, og reell import er HOLD.
+
+[Kontrakt og verifikasjon](operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
+## Historisk sluttpunkt for 7A – 2026-11-29
 
 PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste
 PR-/main-CI. API/frontend er `82e98419bd2e38ce3b6446b5478abb6a46a1e48d`.

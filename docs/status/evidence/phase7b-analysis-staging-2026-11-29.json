@@ -1,0 +1,129 @@
+{
+  "anonymous_chromium": {
+    "authenticated_analysis_tested": false,
+    "browser": "Chromium",
+    "bundle_hashes_match": true,
+    "errors": 0,
+    "http_status": 200,
+    "overflow": false,
+    "passed": true,
+    "private_review_sha256": "3cedd335683d2cf84f4161aa119a309ea4f220a644c9e4f8e12c14953a5f483c",
+    "viewports": [
+      {
+        "height": 768,
+        "width": 1366
+      },
+      {
+        "height": 844,
+        "width": 390
+      }
+    ]
+  },
+  "backup_receipts": {
+    "post": {
+      "archive": "kreative-norge-staging-20261129T223629Z",
+      "archive_id": "bd0fc11d46800a26bdffc5f9d09f4223d5f464519ef85da7c28dd923d3f13c7f",
+      "dump_sha256": "fd709bcabdad9747b0bf74685e1a61f2297295da9b4edcb92348f9ccdf4d0c28",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "pre": {
+      "archive": "kreative-norge-staging-20261129T223456Z",
+      "archive_id": "bebc9fa8e223ea8e5e02eba86096cfd3a56adf0b59a1abaa9d57ee6c6b29f764",
+      "dump_sha256": "eba205fb4fd7fefb5a73a91d1f3c049e3ba50304acfb3a0f1592bee846138a6e",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    }
+  },
+  "feature_gates": {
+    "ACCESS_MANAGEMENT_ENABLED": false,
+    "CANONICAL_PUBLIC_PROJECTION_ENABLED": false,
+    "CANONICAL_WRITER_ENABLED": false,
+    "CONTACT_PUBLIC_PROJECTION_ENABLED": false,
+    "CONTACT_WRITER_ENABLED": false,
+    "GEOGRAPHIC_SUGGESTIONS_ENABLED": false,
+    "IMPORT_V2_ANALYSIS_ENABLED": false,
+    "IMPORT_V2_ENABLED": false,
+    "PLACE_PROVIDER_LOOKUP_ENABLED": false,
+    "PLACE_READ_ENABLED": false,
+    "PLACE_SHADOW_ENABLED": false,
+    "PLACE_WRITE_ENABLED": false,
+    "SHARED_EDITORIAL_TAGS_ENABLED": false,
+    "SHARING_ACCESS_ENABLED": false,
+    "STRICT_TENANT_ACCESS_ENABLED": false,
+    "STRUCTURED_PLACE_PUBLIC_ENABLED": false,
+    "TENANT_NOTE_OVERLAYS_ENABLED": false
+  },
+  "https": {
+    "baseline_comparison_passed": true,
+    "bundle_files_verified": 2,
+    "media_variants_verified": 6,
+    "public_count": 122,
+    "representative_public_aliases_verified": 2
+  },
+  "import_root_canary_verified_from_pre_and_post_borg": true,
+  "local_date": "2026-11-29",
+  "manifest_sha256": "8aa5f2d2701912f124d0c599876c0dde37a15f036530e1bfa87d37b45cc89fd5",
+  "new_analysis_tables": {
+    "crm_importanalysisattempt": 0,
+    "crm_importanalysisrun": 0,
+    "crm_importanalysistask": 0
+  },
+  "old_import_jobs_workflow_1": 53,
+  "result": {
+    "all_old_import_jobs_workflow1": true,
+    "all_old_rows_stamps_and_relations_preserved": true,
+    "api_commit": "80da7a33fb587f6dfe9ce3992ea6a437a1213d18",
+    "frontend_commit": "80da7a33fb587f6dfe9ce3992ea6a437a1213d18",
+    "instrumentation_off": true,
+    "media_static_ledger_db_container_env_dependencies_preserved": true,
+    "migration_count": 1,
+    "old_tables": 87,
+    "pre_post_backup_fullverify_isolated_exact_restore": true,
+    "private_import": {
+      "api_only_mount": true,
+      "canary_preserved": true,
+      "no_public_exposure": true,
+      "root_mode": "0700"
+    },
+    "public_editor_images_brave_preserved": true,
+    "remaining_migrations": 0,
+    "schema": "0057_import_analysis_worker",
+    "seventeen_gates_off": true,
+    "status": "STAGING_VERIFIED",
+    "tables": 90,
+    "three_new_tables_empty": true,
+    "timers_restored": true,
+    "worker_refused_disabled_start": true
+  },
+  "reviewed_head": "70cb4d0541686ba610b6bf81e0a465c2c10cc000",
+  "runtime_review": {
+    "active_backup_retention": {
+      "daily": 14,
+      "monthly": 12,
+      "weekly": 8
+    },
+    "backup_files_identical_to_target": 7,
+    "end_utc": "2026-11-29T22:41:32Z",
+    "frozen_prior_tables_with_equal_hashes": 87,
+    "ledger_cursor": 75,
+    "ledger_ready": true,
+    "passed": true,
+    "same_db_container_and_image": true,
+    "start_utc": "2026-11-29T22:38:23Z",
+    "timers_active": true,
+    "verified_api_source_files": 275,
+    "verified_web_bundle_files_including_index": 3,
+    "worker_running": false
+  },
+  "timing_on": false,
+  "write_pause": {
+    "end_utc": "2026-11-29T22:37:58Z",
+    "seconds": 210,
+    "start_utc": "2026-11-29T22:34:28Z"
+  }
+}

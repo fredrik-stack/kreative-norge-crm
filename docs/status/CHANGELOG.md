@@ -1,8 +1,9 @@
 # Changelog
 
-## 7B-A – vedvarende arbeidsgrunnlag
+## 7B-A – teknisk stagingverifisert – 2026-11-29
 
-7B-A legger til en versjonsbundet, vedvarende grunnlagskontroll med restart, retry og vern mot sene resultater. Positive tester bruker isolert syntetisk grunnlag.
+PR #154 er teknisk stagingverifisert på `80da7a33`. Migrasjon 0057 la til tre tomme analysetabeller. Pre- og post-backup, isolerte restorer og databevaring besto. Workeren avviste oppstart med analyseporten av.
+
 [Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
 
 ## 2026-11-29 – 7A teknisk staging, privat persistens og bildediagnose
