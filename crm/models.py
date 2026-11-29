@@ -2631,3 +2631,4 @@ class ManagedImageWriteAudit(SharingRecord):
 
 # Global reference models use string CRM scope only in their immutable receipts.
 from .place_models import Place, PlaceSourceIdentity, GlobalPlaceGrant, GlobalPlaceGrantRevocation, PlaceChange
+from .place_models import OrganizationPlace, PersonPlace, PlaceRelationCommit, PlaceDomainAuthority

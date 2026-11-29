@@ -87,3 +87,62 @@ class PlaceChange(SharingRecord):
     after_token=models.CharField(max_length=64)
     payload=models.JSONField(default=dict)
     occurred_at=models.DateTimeField()
+
+
+class OrganizationPlace(models.Model):
+    organization=models.ForeignKey('crm.Organization',on_delete=models.PROTECT,related_name='structured_places')
+    sharing_domain=models.ForeignKey('crm.SharingDomain',on_delete=models.PROTECT)
+    place=models.ForeignKey(Place,on_delete=models.PROTECT,related_name='organization_links')
+    role=models.CharField(max_length=24,choices=[('BASE','Base'),('ACTIVITY_LOCATION','Aktivitetssted'),('OTHER','Annet')],default='BASE')
+    is_primary=models.BooleanField(default=False)
+    is_public=models.BooleanField(default=False)
+    active=models.BooleanField(default=True)
+    raw_text=models.TextField(blank=True)
+    provenance=models.JSONField(default=dict)
+    revision=models.PositiveBigIntegerField(default=1)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['organization'],condition=models.Q(active=True,is_primary=True),name='org_place_one_active_primary'),models.UniqueConstraint(fields=['organization','place','role'],condition=models.Q(active=True),name='org_place_active_unique'),models.CheckConstraint(condition=models.Q(role__in=['BASE','ACTIVITY_LOCATION','OTHER']),name='org_place_role_valid'),models.CheckConstraint(condition=models.Q(revision__gt=0),name='org_place_revision_positive'),models.CheckConstraint(condition=models.Q(active=True)|models.Q(is_primary=False,is_public=False),name='org_place_inactive_private')]
+
+
+class PersonPlace(models.Model):
+    person=models.ForeignKey('crm.Person',on_delete=models.PROTECT,related_name='structured_places')
+    sharing_domain=models.ForeignKey('crm.SharingDomain',on_delete=models.PROTECT)
+    place=models.ForeignKey(Place,on_delete=models.PROTECT,related_name='person_links')
+    role=models.CharField(max_length=24,choices=[('BASE','Base'),('ACTIVITY_LOCATION','Aktivitetssted'),('OTHER','Annet')],default='BASE')
+    is_primary=models.BooleanField(default=False)
+    is_public=models.BooleanField(default=False)
+    active=models.BooleanField(default=True)
+    raw_text=models.TextField(blank=True)
+    provenance=models.JSONField(default=dict)
+    revision=models.PositiveBigIntegerField(default=1)
+    updated_at=models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['person'],condition=models.Q(active=True,is_primary=True),name='person_place_one_active_primary'),models.UniqueConstraint(fields=['person','place','role'],condition=models.Q(active=True),name='person_place_active_unique'),models.CheckConstraint(condition=models.Q(role__in=['BASE','ACTIVITY_LOCATION','OTHER']),name='person_place_role_valid'),models.CheckConstraint(condition=models.Q(revision__gt=0),name='person_place_revision_positive'),models.CheckConstraint(condition=models.Q(active=True)|models.Q(is_primary=False,is_public=False),name='person_place_inactive_private')]
+
+
+class PlaceRelationCommit(SharingRecord):
+    operation_id=models.UUIDField(unique=True)
+    transaction_id=models.PositiveBigIntegerField()
+    actor_id=models.PositiveBigIntegerField()
+    tenant_id=models.PositiveBigIntegerField()
+    sharing_domain_id=models.PositiveBigIntegerField()
+    assignment_id=models.PositiveBigIntegerField()
+    agreement_id=models.PositiveBigIntegerField()
+    entity_type=models.CharField(max_length=16,choices=[('organization','Aktør'),('person','Person')])
+    entity_id=models.PositiveBigIntegerField()
+    before_token=models.CharField(max_length=64)
+    after_token=models.CharField(max_length=64)
+    payload=models.JSONField(default=dict)
+    organization_ids=models.JSONField(default=list)
+    publication_confirmed=models.BooleanField(default=False)
+    occurred_at=models.DateTimeField()
+
+
+class PlaceDomainAuthority(SharingRecord):
+    """One-way evidence of a separately approved fresh geographic mapping."""
+    sharing_domain=models.OneToOneField('crm.SharingDomain',on_delete=models.PROTECT)
+    source_digest=models.CharField(max_length=64)
+    approval_reference=models.CharField(max_length=255)
+    actor_id=models.PositiveBigIntegerField()
+    created_at=models.DateTimeField(auto_now_add=True)
