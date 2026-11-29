@@ -84,6 +84,9 @@ DROP FUNCTION crm_contact_edge_scope();
 
 def require_unused(apps, schema_editor):
     with schema_editor.connection.cursor() as cursor:
+        cursor.execute('SHOW transaction_isolation')
+        if cursor.fetchone()[0] != 'read committed':
+            raise RuntimeError('Contact schema reverse requires READ COMMITTED.')
         cursor.execute("SET LOCAL lock_timeout='2s'")
         cursor.execute("SET LOCAL statement_timeout='30s'")
         cursor.execute('LOCK TABLE crm_organizationperson,crm_personcontact,crm_organizationpersoncontactpublication IN ACCESS EXCLUSIVE MODE')

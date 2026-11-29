@@ -62,6 +62,18 @@ Git. Den er ikke godkjent mapping. Første filskrivingsforsøk manglet riktig
 modulkontekst og skrev ingen fil/data; korrigert kjøring fullførte inventaret.
 Alle beslutninger står ubesvart/ikke godkjent.
 
+Separat review av første head fant for bred privat kildekopiering. Den fangede
+snapshoten ble minimert til eksplisitte kontakt-/tittel-/scopefelt, uten ny
+DB-lesing og med ny kontaktspesifikk digest. Begge private filkopier er erstattet
+med minimert innhold og fortsatt0600. Ingen notater eller øvrige profiler inngår.
+
+Reviewrettinger validerer canonical kant allerede før første kanalvalg, krever
+READ COMMITTED ved publication/reassosiering og avviser schemareverse med nye
+semantiske data. En eksisterende Editor-regresjon avdekket at DRF genererte en
+ubetinget unikhetsvalidator fra den nye betingede primærconstrainten. Denne
+erstattes av serializerens eksisterende eksplisitte primær-/telefonvalidering;
+databasens samtidighetsconstraint består. Flere ikke-primære kanaler tillates.
+
 Tallene er daterte bevis, aldri applygrunnlag for senere levende data.
 Global tittel velges ikke automatisk for hver aktør, og global is_public kopieres
 ikke automatisk til relasjonspublisering. Før reell omlegging må eier avgjøre

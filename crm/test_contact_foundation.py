@@ -1,10 +1,12 @@
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, DatabaseError, transaction
+from django.db import IntegrityError, DatabaseError, transaction, connection
+from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from crm.models import (Tenant, Person, PersonContact, Organization, OrganizationPerson,
                         SharingDomain, OrganizationPersonContactPublication as Publication)
 from crm.services.contact_identity import contact_identity
 from crm.services.contact_inventory import inventory
+from crm.test_phase6a1_foundation import fixture_bound
 
 
 class ContactFoundationTests(TestCase):
@@ -69,6 +71,16 @@ class ContactFoundationTests(TestCase):
         self.edge.refresh_from_db()
         self.assertIsNone(self.edge.sharing_domain_id)
 
+    def test_canonical_edge_accepts_same_domain_and_rejects_wrong_tenant(self):
+        domain = SharingDomain.objects.create(name='Domain', slug='domain')
+        tenant = fixture_bound(Tenant, name='Bound', slug='bound', sharing_domain=domain)
+        person = fixture_bound(Person, tenant=tenant, sharing_domain=domain, full_name='Bound')
+        actor = fixture_bound(Organization, tenant=tenant, sharing_domain=domain, name='Bound')
+        edge = OrganizationPerson.objects.create(tenant=tenant, sharing_domain=domain, person=person, organization=actor)
+        self.assertEqual(edge.sharing_domain_id, domain.pk)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            OrganizationPerson.objects.filter(pk=edge.pk).update(tenant=self.tenant)
+
 
 class ContactInventoryTests(TransactionTestCase):
     def test_read_only_inventory_preserves_rows_and_leaves_decisions_unset(self):
@@ -84,4 +96,43 @@ class ContactInventoryTests(TransactionTestCase):
         self.assertEqual(plan['summary']['legacy_public_channel_occurrences'], 1)
         self.assertFalse(plan['decisions'][0]['approved'])
         self.assertIsNone(plan['decisions'][0]['title'])
+        self.assertNotIn('note', plan['source']['people'][0])
+        self.assertNotIn('full_name', plan['source']['people'][0])
         self.assertEqual(before, list(Person.objects.values()))
+
+    def test_schema_reverse_blocks_new_state_and_repeatable_read(self):
+        from importlib import import_module
+        migration = import_module('crm.migrations.0049_contact_relation_foundation')
+        tenant = Tenant.objects.create(name='Synthetic', slug='synthetic')
+        person = Person.objects.create(tenant=tenant, full_name='Synthetic')
+        actor = Organization.objects.create(tenant=tenant, name='Synthetic')
+        edge = OrganizationPerson.objects.create(tenant=tenant, person=person, organization=actor)
+        contact = PersonContact.objects.create(tenant=tenant, person=person, type='EMAIL', value='one@example.invalid')
+        for model, pk, field in [(PersonContact, contact.pk, 'comparison_key'), (OrganizationPerson, edge.pk, 'role'), (OrganizationPerson, edge.pk, 'title')]:
+            model.objects.filter(pk=pk).update(**{field: 'synthetic'})
+            with self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
+                MigrationExecutor(connection).migrate([('crm', '0048_managed_cutover_readiness')])
+            model.objects.filter(pk=pk).update(**{field: None})
+        Publication.objects.create(organization_person=edge, contact=contact)
+        with self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
+            MigrationExecutor(connection).migrate([('crm', '0048_managed_cutover_readiness')])
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            with self.assertRaisesMessage(RuntimeError, 'READ COMMITTED'):
+                migration.require_unused(None, type('Editor', (), {'connection': connection})())
+
+    def test_repeatable_read_rejects_publication_and_reassociation(self):
+        tenant = Tenant.objects.create(name='Synthetic', slug='synthetic')
+        person = Person.objects.create(tenant=tenant, full_name='Synthetic')
+        other = Person.objects.create(tenant=tenant, full_name='Other')
+        actor = Organization.objects.create(tenant=tenant, name='Synthetic')
+        edge = OrganizationPerson.objects.create(tenant=tenant, person=person, organization=actor)
+        contact = PersonContact.objects.create(tenant=tenant, person=person, type='EMAIL', value='one@example.invalid')
+        for action in [lambda: Publication.objects.create(organization_person=edge, contact=contact),
+                       lambda: PersonContact.objects.filter(pk=contact.pk).update(person=other),
+                       lambda: OrganizationPerson.objects.filter(pk=edge.pk).update(person=other)]:
+            with self.assertRaises(DatabaseError), transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+                action()
