@@ -1,0 +1,114 @@
+{
+  "date": "2026-11-29",
+  "result": {
+    "all_old_import_jobs_workflow1": true,
+    "all_old_rows_stamps_and_relations_preserved": true,
+    "api_commit": "82e98419bd2e38ce3b6446b5478abb6a46a1e48d",
+    "frontend_commit": "82e98419bd2e38ce3b6446b5478abb6a46a1e48d",
+    "instrumentation_off": true,
+    "media_static_ledger_db_container_env_dependencies_preserved": true,
+    "migration_count": 2,
+    "old_tables": 84,
+    "pre_post_backup_fullverify_isolated_exact_restore": true,
+    "private_import": {
+      "api_only_mount": true,
+      "canary_preserved": true,
+      "no_public_exposure": true,
+      "root_mode": "0700"
+    },
+    "public_editor_images_brave_preserved": true,
+    "remaining_migrations": 0,
+    "schema": "0056_versioned_import_drafts",
+    "sixteen_gates_off": true,
+    "status": "STAGING_VERIFIED",
+    "tables": 87,
+    "three_new_tables_empty": true,
+    "timers_restored": true
+  },
+  "reviewed_head": "dad21b828e6f77584779c874b896c9090b150bf7",
+  "helper_manifest_sha256": "2d8a05e75cf7e819978ec20a423163f82af0e1c143631ab5a78eaf1268e19dcb",
+  "baseline": {
+    "old_tables": 84,
+    "organizations": 128,
+    "persons": 157,
+    "legacy_import_jobs": 53,
+    "tenant_memberships": 0,
+    "safety_ready": true,
+    "safety_cursor": 75
+  },
+  "new_tables": {
+    "crm_importfilesnapshot": 0,
+    "crm_importdraftstate": 0,
+    "crm_importdraftrevision": 0
+  },
+  "gates": {
+    "ACCESS_MANAGEMENT_ENABLED": false,
+    "CANONICAL_PUBLIC_PROJECTION_ENABLED": false,
+    "CANONICAL_WRITER_ENABLED": false,
+    "CONTACT_PUBLIC_PROJECTION_ENABLED": false,
+    "CONTACT_WRITER_ENABLED": false,
+    "GEOGRAPHIC_SUGGESTIONS_ENABLED": false,
+    "IMPORT_V2_ENABLED": false,
+    "PLACE_PROVIDER_LOOKUP_ENABLED": false,
+    "PLACE_READ_ENABLED": false,
+    "PLACE_SHADOW_ENABLED": false,
+    "PLACE_WRITE_ENABLED": false,
+    "SHARED_EDITORIAL_TAGS_ENABLED": false,
+    "SHARING_ACCESS_ENABLED": false,
+    "STRICT_TENANT_ACCESS_ENABLED": false,
+    "STRUCTURED_PLACE_PUBLIC_ENABLED": false,
+    "TENANT_NOTE_OVERLAYS_ENABLED": false
+  },
+  "timing_enabled": false,
+  "backup_receipts": {
+    "pre": {
+      "archive": "kreative-norge-staging-20261129T203840Z",
+      "archive_id": "1596dd8c1aaa1a7b13afdcda1934e3ce88b14ad94e13ada3fce30a927c900884",
+      "dump_sha256": "a9c3e375b8db541d4e068dee58a26934ded37abcc08e0aea8f5043016aed29e3",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "post": {
+      "archive": "kreative-norge-staging-20261129T204014Z",
+      "archive_id": "86659a08f90af8ac3dfc92043062fac127f837bbd8a563a73d19f1c6ec36ec16",
+      "dump_sha256": "c05d303f39ce291858cb856b40f25b89d396d142ce1de5b0da00580bd8be2f9a",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    }
+  },
+  "canary_restored_from_real_borg_post_archive": true,
+  "backup_installed_files": [
+    "backup.sh",
+    "verify.sh",
+    "restore-smoke.sh",
+    "lib.sh",
+    "status.py",
+    "import_files.py",
+    "install.sh"
+  ],
+  "general_borg_retention": {
+    "daily": 14,
+    "weekly": 8,
+    "monthly": 12
+  },
+  "new_real_users_memberships_agreements_grants_assignments": false,
+  "real_upload_enabled": false,
+  "retention_policy_approved": true,
+  "combined_retention_implemented": false,
+  "existing_data_backup_image_deletion_performed": false,
+  "write_pause": {
+    "start_utc": "2026-11-29T20:38:10.298971+00:00",
+    "end_utc": "2026-11-29T20:41:49.862064+00:00",
+    "seconds": 220
+  },
+  "https": {
+    "public_count": 122,
+    "bundle_files_verified": 2,
+    "media_variants_verified": 6,
+    "public_api_html_alias_compatibility": true
+  }
+}

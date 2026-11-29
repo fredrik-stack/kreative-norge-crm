@@ -2,11 +2,12 @@
 
 ## Mandat og leveransegrense – 2026-11-29
 
-Eierbestilt fase7: privat storage og syntetisk7A etter ADR-013/5E. Implementering,
-tester, separate reviews og draftPR-er; **ingen merge, deploy, reell upload eller
-stagingdataendring uten uttrykkelig godkjenning**. Ingen eksisterende gate aktiveres.
+Privat storage, syntetisk7A og bildeinstrumentering er ordinært merget gjennom
+PR #150/#152/#151 etter separat review og grønn siste-head-CI. Nytt eiermandat
+29.november autoriserer kontrollert teknisk staging etter grønn samlet main-CI.
+Reell upload og funksjonsaktivering inngår ikke. Faktisk driftsbevis føres separat
+nedenfor; kodeleveranse alene er ingen aktiveringspåstand.
 
-Dette er kodeforberedelse, ikke stagingverifisert eller aktivert lagring.
 Legacyimporten beholdes. Alle gamle ImportJob får workflow_version1; ingen
 konvertering, filflytting, kildeinventar eller rekonstruksjon av historisk tapte filer.
 Legacy Admin kan ikke opprette/lese/endre v2-jobber; workflowversjonen er ikke et skjemafelt.
@@ -15,11 +16,11 @@ og preview/commit. Kilde-ID-er er aldri CRM-ID-er eller fullmakt.
 
 ## Privat persistens
 
-`IMPORT_PRIVATE_ROOT` er et separat absolutt mode0700 hostområde uten symlinks,
+`IMPORT_PRIVATE_ROOT` er et separat absolutt mode 0700 hostområde uten symlinks,
 utenfor repo, static, imageoriginaler, renditions og delivery. Staging Compose
-forbereder `/srv/kreative-norge/imports-private` bare i API, aldri web. Operatør må
-opprette og kontrollere hostområdet før godkjent deploy; ingen runtime er opprettet
-av denne kodeleveransen. En recreate skal bruke samme hostmount. Ingen offentlig
+monterer `/srv/kreative-norge/imports-private` bare i API, aldri web. Hostområdet
+er opprettet og teknisk verifisert root:root med mode 0700; faktisk API-recreate bevarer en
+privat canary med mode 0600. Samme hostmount skal brukes ved senere recreate. Ingen offentlig
 URL/FileField/mediafallback. `IMPORT_V2_ENABLED` er fail-closed/defaultOFF.
 
 ImportFileSnapshot har UUID, jobbreferanse, oppretter, manifestversjon1,
@@ -39,7 +40,9 @@ krever separat validert privat root og samme `.maintenance.lock` som Django.
 Backup tar sharedflock før pg_dump og holder den gjennom arkivering. Ingestion og
 sletting tar exclusiveflock før DB-låser; ingen fil kan forsvinne mellom dump og
 arkiv. Installer kopierer også `import_files.py`. Root arkiveres eksplisitt og
-registreres i backupmanifestet. Ingen installert drift/timer er endret.
+registreres i backupmanifestet. De sju reviewede backupfilene inklusive
+import_files.py/install.sh er installert; bare IMPORT_PRIVATE_ROOT er lagt til
+backup.env. Systemd, nøkler og 14/8/12 er uendret; timerne er gjenopprettet.
 
 Isolert PG16-restoresmoke leser ALLE manifestelementer fra den restaurerte DB-en,
 henter det private filområdet og verifiserer versjon, key, SHA256, størrelse og
@@ -48,10 +51,12 @@ filer avviser restoregaten. Eksisterende FK-er bevarer jobb→fil-kjeden. Senere
 kandidater/beslutninger/kvitteringer må inngå i samme kjedekontroll når de finnes;
 7D-kjeden er ikke implementert eller bevist av lagringsgrunnmuren alene.
 
-**Retensjon nå: HOLD, ingen automatisk sletting eller fastsatte retensjonsdager.**
-Reelle originalfiler, DB-rådata, rapporter, ferdige utilknyttede bilder og backupkopier
-krever en konkret eiergodkjent retensjonsplan før første reelleupload. Det er en
-operativ aktiveringsport, ikke en ny arkitekturrunde.
+**Samlet retensjonsgjennomføring: HOLD.** Eier har godkjent90-/30-dagersretningen,
+brukte bilder etter eksisterende ADR-er og providerkandidater≤30 min uten persistens.
+Borg 14/8/12 består. [Detaljert beslutning, alle kopilag/restore og åpne valg](IMPORT_V2_RETENTION.md).
+Ingen scheduler/samlet DB-/revisjons-/bilde-/backuppurge er implementert eller
+operativt verifisert. Varslingsfrist, unntak og minimal kvitteringsvarighet er
+fortsatt uavklart. Ingen eksisterende data/backuphistorikk slettes her.
 
 Operatorfunksjonen `delete_snapshot` har ingen HTTP-rute eller scheduler. Den
 krever eksplisitte policy-, godkjennings- og backupreferanser, committer en
@@ -82,3 +87,16 @@ ikke dette. Ikke slå på shared/writer/kontakt/sted/PUBLIC-gater for å åpne i
 Målrettet PG16-kjøring:11/11 lagringstester grønne etter reviewrettinger; Borggrunnmurens eksisterende
 68 tester grønne. Videre kontroller og separat review føres i leveransePR på eksakt
 head. Ingen av disse resultatene er et stagingbevis.
+
+## Faktisk operativ mount/backup – 2026-11-29
+
+API/frontend `82e98419` og additive0055–0056 er teknisk stagingverifisert:87 tabeller,
+alle 53 legacyjobber fortsatt v1, alle 84 gamle tabellers verdier bevart og alle 3 nye tabeller
+tomme. Pre/postBorgarkiv har bestått fullverify og isolert network-nonePG16restore
+med eksakt fullrad-/schemakontroll. Postarkivet gjenoppretter også faktisk privat
+importroot/canary med riktig checksum/mode. Alle 16 gater OFF og instrumentering av.
+
+Dette beviser operativ mount/recreate/arkivering med en syntetisk filprobe; ingen
+reelle importjobber/filer er opprettet. Positiv manifest-/utkastkjede med 4 filer og
+87 tabeller er separat isolert test, ikke livebackfill eller7D-kvitteringsbevis.
+Ingen eksisterende data/backuphistorikk/bilder slettet. [Samlet bevis og grenser](PHASE7A_STAGING_VERIFICATION_2026-11-29.md).

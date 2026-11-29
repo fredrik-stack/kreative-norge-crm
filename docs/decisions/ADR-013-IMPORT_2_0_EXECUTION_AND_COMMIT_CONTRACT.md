@@ -1,8 +1,29 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Retensjons- og typografipresisering – eierbeslutning 2026-11-29
+
+[Importretensjon](../operations/IMPORT_V2_RETENTION.md) fastsetter målretningen:
+aktive jobber beholdes, inaktive varsles etter90 dager før kontrollert sletting,
+rå-/arbeidsdata30 dager etter fullført/avbrutt og ferdige utilknyttede bilder30 dager
+uten andre gyldige referanser. Minimal historikk/kvittering har fortsatt uavklart
+varighet; varslingsfrist/unntak er åpne. Uvalgte providerkandidater≤30 min uten
+persistens/backup, brukte bilder følger eksisterende ADR-er, Borg 14/8/12 består.
+Dette godkjenner ikke fysisk sletting eller samlet implementert retensjon; reell
+upload er HOLD til implementering og operativ verifikasjon er gjennomført.
+
+Editor-typografien skal bestå også gjennom 7B–7E: IBM Plex Sans, Space Grotesk,
+eksisterende størrelser/vekter/fallbacks og UI-6, med UXv6rev4/O-24. Ingen ny
+fontskala eller eget designsystem.
+
+
 ## 7A-implementeringsnote – 2026-11-29
 
-Privat lagring/manifest og syntetisk kilde/mapping/O24/reviderteutkast er implementert/testet på draftPR#150/#152. Detaljert kode-/review-/test-/restorestatus og aktiveringsporter finnes i [7A-kontrakten](../operations/IMPORT_V2_START.md). Ingen merge/deploy, reell upload, worker/analyse, reviewgodkjenning eller fullføringsplan/kvittering er levert. Målarkitekturen under består; eldre «ikke implementert»-status er den historiske plangodkjenningen.
+Privat lagring/manifest og kilde/mapping/O24/reviderteutkast er ordinært merget
+og teknisk stagingverifisert gjennom PR #150/#152/#151, API/frontend `82e98419`,
+schema 0056/87 tabeller. Alle 16 gater OFF; ingen reell upload eller funksjonsaktivering.
+[Samlet verifikasjon og gjenværende porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
+Worker/analyse, reviewgodkjenning og fullføringsplan/kvittering er ikke levert.
+Målarkitekturen under består; eldre «ikke implementert» beskriver plangodkjenningen.
 
 ## 6C-implementeringsnote – 2026-11-29
 
@@ -15,7 +36,7 @@ receipt-/etterarbeidskrav består. [Faktiske bevis og porter](../operations/STRU
 
 ## Status
 
-Godkjent målarkitektur – privat lagringsgrunnmur og syntetisk7A implementert på egne kodegrener;7B–7E ikke implementert. Ingen stagingaktivering.
+Godkjent målarkitektur – privat lagringsgrunnmur og 7A teknisk stagingverifisert, fortsatt inaktivt for reell import; 7B–7E ikke implementert.
 
 **Beslutningsdato:** 2026-10-13
 

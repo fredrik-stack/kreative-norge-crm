@@ -1,9 +1,17 @@
 # Fase 5E – godkjent implementerings- og testplan
 
+## Bindende typografikontinuitet for senere importetapper – 2026-11-29
+
+Eierkravet gjelder også 7B–7E: behold IBM Plex Sans, Space Grotesk, eksisterende
+fontstørrelser, vekter, fallbacks og godkjent UI-6-skala. UX v6 revisjon4/O-24
+består. Ingen separat importfontskala eller nytt designsystem er godkjent.
+
+
 ## Fase7A – syntetisk kode-/UI-leveranse,2026-11-29
 
-Privat storage og start/mapping/jobbregler/O24 er implementert/testet på
-separate draftPR#150/#152. Ingen merge/deploy/reellupload eller gateaktivering.
+Privat storage og start/mapping/jobbregler/O24 er ordinært merget og teknisk
+stagingverifisert på82e98419/schema 0056. Alle 16 gater OFF, ingen reell upload
+eller funksjonsaktivering. [Samlet driftsbevis](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
 Godkjent UXv6rev4 og Editor-typografi består; ingen ny prototyperunde.
 [Levert kontrakt, actualChromium/PG16/restore og gjenstående porter](../operations/IMPORT_V2_START.md).
 Analyse/review/fullføring og senere produktetapper er fortsatt planlagt.

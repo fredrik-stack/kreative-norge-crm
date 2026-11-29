@@ -2,11 +2,13 @@
 
 ## Mandat og status – 2026-11-29
 
-Eier observerer15–16sekunder ved bekreftelse av allerede prosessert bilde.
-Skrivebeskyttet kodeanalyse er bundet til mainc27515c. Ingen reell bildeendring,
-y stagingmåling eller ny providerbruk inngår. Avgrenset opt-in-instrumentering og
-syntetiske målinger følger i egen PR; ingen bildearkitekturombygging eller
-sikkerhetsoptimalisering er utført. Ingen merge/deploy uten eiergodkjenning.
+Instrumenteringen fra PR #151 er ordinært merget med privat storage og 7A på
+main`82e98419bd2e38ce3b6446b5478abb6a46a1e48d`. Under nytt eiermandat er
+skrivebeskyttet driftsdiagnose og isolert faktisk Borg/SSH-måling gjennomført;
+se den nye off-server-diagnosen nedenfor. Ingen levende profil-/ledgerwrites,
+providerbruk eller bildeoptimalisering. Instrumenteringen er fortsatt defaultOFF,
+og alle midlertidige måleprosesser er stoppet. De eldre lokale målingene er
+bevart som daterte bevis med sin opprinnelige InProcess-avgrensning.
 
 ## Faktisk kjede og hypoteser
 
@@ -123,3 +125,74 @@ Reproduksjon krever eksplisittnavngitt tom lokalimagebrowserDB og
 `scripts/serve_image_confirmation_benchmark.py`, lokalVite4174 med opt-inflagget
 og `IMAGE_CONFIRMATION_LIVE_E2E=synthetic-only` for den særskiltePlaywrighttesten.
 Ingen reelle bildevalg eller stagingdata inngår.
+
+## Reell isolert off-server-diagnose – 2026-11-29
+
+Tre komplette Chromium-prøver bruker normal upload/approve/complete/state gjennom
+lokal API, isolert PG16 og nginx, faktisk Unix-socketbridge på stagingverten og
+Borg1.2.8/SSH til Storage Box. Egen ledger, media og Borgcache. Eksisterende
+kryptert generell backuprepo er brukt bare for syntetiske image-safety-UUID-arkiver;
+produksjonens safetyrepo/config er aldri brukt. Ekstra SSH streamlocal-hopp,
+forskjellig repo/cache og lokal HTTP betyr at dette ikke er en eksakt måling av
+prosjekteiers stagingreise. Ingen p95 eller bulkkapasitet utledes fra tre prøver.
+
+| Fase | Median |
+| --- | ---: |
+| Browser approval | 174,5 ms |
+| Browser offentlig etterarbeid | 18 898,0 ms |
+| Browser state | 517,6 ms |
+| Klikk → ledig Editor | 19 594,2 ms |
+| Thumbnail load / decode / render fra klikk | 19 749,4 / 19 751,8 / 19 773,0 ms |
+| API reserve / activate | 8 977,5 / 9 110,1 ms |
+| API materialisering | 34,7 ms |
+| Host lifecycle-låseventing | 0,009 ms |
+
+Thumbnailen lastes/dekodes faktisk. Chromium ElementTiming observerer positiv
+renderTime for riktig nye thumbnail i alle tre prøver, med teststyrt scrolling
+opp til thumbnailen umiddelbart etter klikk. Dette er en eksplisitt synlighetsprøve,
+ikke uendret staging-viewport. Bytestørrelse/transferkostnad og separat levering
+av tre nye PUBLIC-varianter er ikke målt av denne harnessen. Dobbelt requestAnimationFrame
+brukes ikke som paintbevis. Eksisterende staging-PUBLIC-varianter kontrolleres
+separat ved deploy og skal ikke tilskrives den syntetiske målingen.
+
+Seks målte reserve-/activateankre bruker median8 915,3ms peranker. Borg info
+2 946,9ms, list1 368,6ms (to peranker), create1 574,9ms og extract1 478,9ms.
+Disse nested-spanene overlapper; de skal ikke summeres med anchor_total.
+Reserve+activate står i de tre individuelle API-prøvene for omtrent95–96 % av
+etterarbeidet. Låseventing/materialisering forklarer ikke sekundersforsinkelsen.
+Dette støtter sterkt hypotesen om synkron Borg/SSH-ankring som hovedkostnad i det
+målte oppsettet og gjør den observerte stagingventingen plausibel; ulikt oppsett
+hindrer en påstand om eksakt kausal fordeling av prosjekteiers15–16sekunder.
+
+Én innledende prøve nådde testens gamle femsekundersgrense før Borg fullførte.
+Serveroperasjonen fullførte sikkert; den er oppført som utelatt oppvarming, ikke
+som en tapt/feilet datacommit. Testgrensen ble60sekunder; tre etterfølgende prøver
+består. Ny ledger har8events og9beholdte syntetiske arkiver inklusive initialanker.
+Alle eksisterende arkivnavn/ID-er og levende ledgerhash/helse er uendret. Ingen
+prune/delete/compact/init eller live profil-/DB-write. Midlertidige host-/API-/web-
+prosesser og instrumentering er stoppet, backup-/verifytimere gjenopprettet.
+
+### Avgrenset anbefaling, ikke implementert
+
+1. Første brukerforbedring bør skille «valget er varig lagret» fra «offentlig
+   etterarbeid er ferdig». Approve er allerede et separat varig serversteg.
+   Foreslå eksplisitt ventende/feilet/ferdig status og trygg idempotent retry/
+   read-back for etterarbeidet, med revisjonsbinding og uten falsk PUBLIC-klarhet.
+   Editor kan kvittere riktig etter approval uten å hevde at bildet er publisert.
+   Avklar denne UX-/recoverykontrakten før endring; ingen worker eller flytting/
+   svekking av synkron anchor er godkjent eller levert.
+2. Bruk eksisterende authorize_many der samme readscope kontrollerer flere
+   varianter/profiler. Unngå doble state/projectionoppslag i samme revisjon etter
+   eksplisitt kontroll av deny-/readcursor. Dette kan redusere sekundærkostnad,
+   men løser ikke den målte ankerkostnaden på rundt18sekunder. Ingen caching som
+   skjuler ferske deny-/tilgangsendringer, og ingen omgåelse av readiness.
+3. Gjenbruk samme godkjente immutable asset/renditionset og selection/revision
+   gjennom senere importkandidat, gjennomgang og fullføring. Idempotent
+   reserve/activate skal bruke eksisterende identitet, ikke lage nytt bildegrunnlag
+   ved hvert trinn. Dette er et senere implementeringskrav, ikke bevist 7B/7D-flyt.
+4. En endring i antall, plassering eller synkronitet for safetyankre krever ny
+   arkitekturvurdering og uttrykkelig eiergodkjenning. Ingen slik optimalisering
+   er implementert. Neste7B bør bygge analyse/berikelse/bildeforslag med dette
+   skillet som avklart inngang, og fortsatt holde reell upload/providerporter lukket.
+
+[Saniterte prøver, faser, bevaring og begrensninger](../status/evidence/phase7-image-offserver-2026-11-29.json).

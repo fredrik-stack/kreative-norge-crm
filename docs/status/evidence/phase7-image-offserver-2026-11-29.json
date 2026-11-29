@@ -1,0 +1,333 @@
+{
+  "date": "2026-11-29",
+  "source_head": "c537845a8a9f5d55f3f3b4482d194a75c9d1ff62",
+  "synthetic_only": true,
+  "real_borg_ssh": true,
+  "sample_count": 3,
+  "excluded_warmup_count": 1,
+  "warmup_reason": "original local-only 5s assertion expired; server completed safely; test timeout raised to60s",
+  "browser": {
+    "synthetic_only": true,
+    "samples": [
+      {
+        "approval_ms": 174.5,
+        "completion_ms": 18662.400000095367,
+        "state_ms": 517.5999999046326,
+        "browser_idle_ms": 19360.599999904633,
+        "perceived_chain_ms": 19355.10000014305,
+        "thumbnail": {
+          "loads": [
+            {
+              "load_ms": 19512.599999904633,
+              "decode_ms": 19514.099999904633,
+              "natural_width": 512
+            }
+          ],
+          "paint_ms": [
+            19527.5
+          ],
+          "paint_observed": true,
+          "scroll_to_thumbnail_after_click": true
+        }
+      },
+      {
+        "approval_ms": 173.29999995231628,
+        "completion_ms": 18898,
+        "state_ms": 516.8999998569489,
+        "browser_idle_ms": 19594.200000047684,
+        "perceived_chain_ms": 19588.39999985695,
+        "thumbnail": {
+          "loads": [
+            {
+              "load_ms": 19749.39999985695,
+              "decode_ms": 19751.799999952316,
+              "natural_width": 512
+            }
+          ],
+          "paint_ms": [
+            19773
+          ],
+          "paint_observed": true,
+          "scroll_to_thumbnail_after_click": true
+        }
+      },
+      {
+        "approval_ms": 177.40000009536743,
+        "completion_ms": 19316.400000095367,
+        "state_ms": 519.1000001430511,
+        "browser_idle_ms": 20018.599999904633,
+        "perceived_chain_ms": 20013.200000047684,
+        "thumbnail": {
+          "loads": [
+            {
+              "load_ms": 20191.099999904633,
+              "decode_ms": 20193.799999952316,
+              "natural_width": 512
+            }
+          ],
+          "paint_ms": [
+            20214.5
+          ],
+          "paint_observed": true,
+          "scroll_to_thumbnail_after_click": true
+        }
+      }
+    ],
+    "thumbnail_bytes_measured": false,
+    "thumbnail_load_decode_measured": true,
+    "real_borg": true
+  },
+  "browser_summary": {
+    "approval_ms": {
+      "n": 3,
+      "median_ms": 174.5,
+      "min_ms": 173.3,
+      "max_ms": 177.4
+    },
+    "completion_ms": {
+      "n": 3,
+      "median_ms": 18898,
+      "min_ms": 18662.4,
+      "max_ms": 19316.4
+    },
+    "state_ms": {
+      "n": 3,
+      "median_ms": 517.6,
+      "min_ms": 516.9,
+      "max_ms": 519.1
+    },
+    "browser_idle_ms": {
+      "n": 3,
+      "median_ms": 19594.2,
+      "min_ms": 19360.6,
+      "max_ms": 20018.6
+    },
+    "thumbnail_load_ms": {
+      "n": 3,
+      "median_ms": 19749.4,
+      "min_ms": 19512.6,
+      "max_ms": 20191.1
+    },
+    "thumbnail_decode_ms": {
+      "n": 3,
+      "median_ms": 19751.8,
+      "min_ms": 19514.1,
+      "max_ms": 20193.8
+    },
+    "thumbnail_render_ms": {
+      "n": 3,
+      "median_ms": 19773,
+      "min_ms": 19527.5,
+      "max_ms": 20214.5
+    }
+  },
+  "api_last_three_releases": {
+    "approval": {
+      "n": 3,
+      "median_ms": 145.937,
+      "min_ms": 145.088,
+      "max_ms": 150.686
+    },
+    "completion": {
+      "n": 3,
+      "median_ms": 18860.476,
+      "min_ms": 18622.251,
+      "max_ms": 19277.407
+    },
+    "editor_state": {
+      "n": 3,
+      "median_ms": 482.088,
+      "min_ms": 477.712,
+      "max_ms": 486.227
+    },
+    "bridge_reserve": {
+      "n": 3,
+      "median_ms": 8977.459,
+      "min_ms": 8895.681,
+      "max_ms": 9131.298
+    },
+    "bridge_activate": {
+      "n": 3,
+      "median_ms": 9110.077,
+      "min_ms": 8929.353,
+      "max_ms": 9222.47
+    },
+    "materialize_total": {
+      "n": 3,
+      "median_ms": 34.733,
+      "min_ms": 11.85,
+      "max_ms": 34.864
+    },
+    "materialize_verify": {
+      "n": 9,
+      "median_ms": 3.245,
+      "min_ms": 1.731,
+      "max_ms": 4.932
+    },
+    "readiness": {
+      "n": 9,
+      "median_ms": 133.752,
+      "min_ms": 0.002,
+      "max_ms": 247.529
+    },
+    "projection": {
+      "n": 11,
+      "median_ms": 347.963,
+      "min_ms": 0.009,
+      "max_ms": 751.993
+    }
+  },
+  "host_last_six_anchor_samples": {
+    "anchor_total": {
+      "n": 6,
+      "median_ms": 8915.263,
+      "min_ms": 8765.953,
+      "max_ms": 9071.227
+    },
+    "anchor_repository": {
+      "n": 6,
+      "median_ms": 3102.125,
+      "min_ms": 2986.543,
+      "max_ms": 3275.976
+    },
+    "anchor_create": {
+      "n": 6,
+      "median_ms": 1575.584,
+      "min_ms": 1546.224,
+      "max_ms": 1585.969
+    },
+    "borg_info": {
+      "n": 6,
+      "median_ms": 2946.939,
+      "min_ms": 2833.497,
+      "max_ms": 3099.972
+    },
+    "borg_list": {
+      "n": 12,
+      "median_ms": 1368.602,
+      "min_ms": 1341.728,
+      "max_ms": 1410.736
+    },
+    "borg_create": {
+      "n": 6,
+      "median_ms": 1574.885,
+      "min_ms": 1545.592,
+      "max_ms": 1585.374
+    },
+    "borg_extract": {
+      "n": 6,
+      "median_ms": 1478.908,
+      "min_ms": 1426.556,
+      "max_ms": 1526.283
+    }
+  },
+  "host_mutation_lock_wait": {
+    "n": 6,
+    "median_ms": 0.009,
+    "min_ms": 0.008,
+    "max_ms": 0.013
+  },
+  "operation_counts_all_including_initial_anchor_and_warmup": {
+    "borg_info": 9,
+    "borg_list": 19,
+    "borg_create": 9,
+    "borg_extract": 9
+  },
+  "preservation": {
+    "existing_archive_ids_preserved": true,
+    "synthetic_archives_added": 9,
+    "synthetic_archives_retained": true,
+    "test_ledger_ready": true,
+    "test_event_cursor": 8,
+    "live_ledger_sha_unchanged": true,
+    "production_safety_repository_never_used": true,
+    "instrumentation_process_stopped": true
+  },
+  "cleanup": {
+    "timers_restored": true,
+    "live_health_unchanged": true,
+    "bridge_exit": 0,
+    "cleanup_ok": true,
+    "diagnostic_checks_passed": true,
+    "source_head": "c537845a8a9f5d55f3f3b4482d194a75c9d1ff62"
+  },
+  "limitations": [
+    "Local API/PG16/nginx/Chromium; extra SSH streamlocal hop to actual staging host bridge.",
+    "Existing general encrypted Borg repository, separate synthetic ledger/cache; production safety repository never used.",
+    "Three samples, no p95 or bulk-throughput claim.",
+    "Thumbnail ElementTiming with explicit scroll-to-thumbnail immediately after click, not unchanged staging viewport behavior.",
+    "Thumbnail load/decode/render measured; separate transfer-size and three PUBLIC variant byte verification were not measured in this harness.",
+    "Readiness/projection stats cover all recorded calls including warmup; nested spans overlap and must not be summed.",
+    "Sequential samples do not measure contended lifecycle locks or concurrent production load."
+  ],
+  "temporary_instrumentation_active": false,
+  "optimization_implemented": false,
+  "api_samples": [
+    {
+      "approval": 145.937,
+      "completion": 18622.251,
+      "bridge_reserve": 8895.681,
+      "bridge_activate": 8929.353,
+      "materialize_total": 34.733,
+      "reserve_activate_share_of_completion_percent": 95.719
+    },
+    {
+      "approval": 145.088,
+      "completion": 18860.476,
+      "bridge_reserve": 8977.459,
+      "bridge_activate": 9110.077,
+      "materialize_total": 11.85,
+      "reserve_activate_share_of_completion_percent": 95.902
+    },
+    {
+      "approval": 150.686,
+      "completion": 19277.407,
+      "bridge_reserve": 9131.298,
+      "bridge_activate": 9222.47,
+      "materialize_total": 34.864,
+      "reserve_activate_share_of_completion_percent": 95.209
+    }
+  ],
+  "api_all_recorded_secondary_spans": {
+    "bridge_checksum": {
+      "n": 12,
+      "median_ms": 83.624,
+      "min_ms": 80.515,
+      "max_ms": 146.977
+    },
+    "bridge_authorize": {
+      "n": 28,
+      "median_ms": 120.161,
+      "min_ms": 85.367,
+      "max_ms": 303.43
+    },
+    "bridge_authorize_many": {
+      "n": 9,
+      "median_ms": 112.239,
+      "min_ms": 92.008,
+      "max_ms": 216.965
+    },
+    "projection_catalog": {
+      "n": 2,
+      "median_ms": 63.118,
+      "min_ms": 0.116,
+      "max_ms": 126.12
+    },
+    "release_snapshot": {
+      "n": 4,
+      "median_ms": 2.812,
+      "min_ms": 2.745,
+      "max_ms": 2.903
+    },
+    "release_bind": {
+      "n": 4,
+      "median_ms": 77.263,
+      "min_ms": 33.739,
+      "max_ms": 98.844
+    }
+  },
+  "source_scope": "PR151 instrumentation",
+  "api_frontend_source_head": "dad21b828e6f77584779c874b896c9090b150bf7",
+  "host_instrumentation_source_head": "c537845a8a9f5d55f3f3b4482d194a75c9d1ff62",
+  "api_frontend_tree_identical_to_staging_commit": "82e98419bd2e38ce3b6446b5478abb6a46a1e48d"
+}

@@ -1,5 +1,14 @@
 # Security and Roles
 
+## 7A – aktiverings- og retensjonsgrense, 2026-11-29
+
+Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
+forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
+superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
+er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
+ikke levert eller startet av dette mandatet.
+
+
 ## Privat importutkast – kodeleveranse 2026-11-29
 
 MANAGE_IMPORT_DRAFT krever eksplisitt aktivt editormedlemskap, nøyaktig SharingDomain og gjeldende avtale/aksept. Oppretter/nåværende reviewer avgrenser private jobber. Import v2 er defaultOFF og krever eksisterende strict/sharingporter; ingen superuser-/legacyfallback. Ingen gateaktivering inngår. [Kontrakt](../operations/IMPORT_V2_START.md).

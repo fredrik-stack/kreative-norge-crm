@@ -2,12 +2,16 @@
 
 ## Mandat, avhengighet og faktisk grense – 2026-11-29
 
-Fase7 leverer privat storageA og syntetisk7A på separate avhengige grener/PR-er,
-pluss separat bildeytelsesdiagnose. Godkjent ADR-013,5E,UXv6rev4/O-24 ogUI-6 er
-styrende. Ingen merge/deploy/reellstagingwrite eller opplasting er godkjent.
-Dette dokumentet beskriver kodeleveransen, ikke stagingaktivering.
-[Lagring/retensjon/restoreporter](IMPORT_V2_STORAGE.md) består. Ingen6A–6C-gate er
-aktivert og ingen reelle brukere/medlemskap/avtaler/assignments opprettet.
+Privat storageA, 7A og bildeinstrumentering er ordinært merget i PR #150/#152/#151
+etter separat review/CI. API/frontend `82e98419` og additive0055–0056 er teknisk
+stagingverifisert med87 tabeller, tom migrasjonsplan og tre nye tabeller tomme.
+[Samlet driftsbevis](PHASE7A_STAGING_VERIFICATION_2026-11-29.md) omfatter mount,
+recreate, backup/fullverify/restorer og full data-/safetybevaring. Ingen reell
+upload eller funksjonsaktivering; alle 15 tidligere gater og IMPORT_V2_ENABLED er OFF.
+
+ADR-013,5E,UXv6rev4/O-24 og UI-6 er styrende. Ingen reelle brukere, medlemskap,
+avtaler, assignments eller grants er opprettet. [Lagring/retensjon/restoreporter](IMPORT_V2_STORAGE.md)
+består: vedtatt produktpolicy er ikke samlet implementert/verifisert retensjon.
 
 ## Levert startreise
 
@@ -106,7 +110,7 @@ nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
 multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
 Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
 manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-
-og UI-re-review er uten blokkerende funn på9cf9e0a; sistehead-CI følger PR#152.
+og UI-re-review er uten blokkerende funn på9cf9e0a; sistehead-CI følger PR #152.
 
 ## Videre til7B
 
@@ -121,14 +125,14 @@ etterarbeidskø. Bildekrav/diagnose følger egen leveranse; ingen nyytelsesgaran
 
 [Sanitert resultat](../status/evidence/phase7-import-restore-2026-11-29.json):
 nytt network-none PostgreSQL16 fra eksisterende lokalimage, eksakt radlikhet for
-alle87tabeller fra den ferske syntetiske E2E-databasen.3jobber/3draftstates/
+alle87 tabeller fra den ferske syntetiske E2E-databasen.3jobber/3draftstates/
 35revisjoner,3originaler og1rapportsnapshot er gjenopprettet; alle4filer har riktig
 manifestversjon/størrelse/checksum/READY og0brutte kjeder. Bevisst filkorrupsjon
 avvises. Kildedatabasen er bevart; lokal testtrafikk var stanset under kontrollen.
 Dette verifiserer faktisk levert jobb→kilde→draft/kandidatgrunnlag→rapportkjede.
 Reviewbeslutninger og7D-fullføringskvitteringer finnes ikke og er ikke påstått
-restaurert. Ekte off-serverBorg/fullverify/hostmount/staging er fortsatt en egen
-ikkeutført aktiveringsport. Ingen reelle data var del av testen.
+restaurert. Dette lokale beviset dokumenterer ikke off-serverBorg/fullverify eller operativ
+stagingmount; disse føres som separate driftsbevis. Ingen reelle data var del av testen.
 
 Sanitert faktisk Editor-evidens fra syntetiske APIreiser:
 [1366×768](../status/evidence/phase7-import-1366.png),
@@ -140,4 +144,18 @@ Full CI avdekket at eksisterende canonical-/kontakt-/PUBLIC-/notatbevaring
 sorterer hver tabell etter `id`. Draftstate bruker derfor egen vanlig `id` og
 fortsatt unik jobbreferanse. Eksisterende snapshotkontroller er beholdt; ingen
 bevaringsgate er svekket. Rettet0056 prøves i en ny tom syntetiskdatabase, mens
-tidligere testdatabaser bevares. Ny full siste-head-CI kreves etter denne rettingen.
+tidligere testdatabaser bevares. Full siste-head-CI på integrerthead består med 1038 tester, ett etablert skip; den
+godkjente rettingen og eksisterende bevaringskontroller er med.
+
+## Typografi gjennom 7B–7E – eierpresisering 2026-11-29
+
+IBM Plex Sans, Space Grotesk, eksisterende størrelser/vekter/fallbacks og godkjent
+UI-6-skala skal videreføres gjennom alle senere importetapper. UXv6rev4/O-24
+består; ingen separat importfontskala eller nytt designsystem er godkjent.
+
+## Retensjonsbeslutning og gjenværende gjennomføring
+
+[Godkjent 90-/30-dagersretning og uavklarte gjennomføringsvalg](IMPORT_V2_RETENTION.md)
+er produktpolicy, ikke implementert samlet retensjon. Reell upload forblir HOLD
+inntil nødvendige produktvalg, implementering, tester og operativ verifikasjon,
+samt eksplisitt tilgang/avtalegrunnlag, foreligger.

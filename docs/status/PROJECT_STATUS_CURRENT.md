@@ -1,12 +1,29 @@
 # Project Status Current
 
-## Fase7 – kodeleveranse, ikke stagingaktivert – 2026-11-29
+## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
 
-Privat storage og syntetisk7A er levert på separate draftPR#150/#152; bildeinstrumentering/diagnose på PR#151. Bare lokale syntetiske writes/tester; ingen merge/deploy/stagingendring eller gateaktivering. 20målrettede7A-PG16tester, fire faktiskeChromiumreiser på1366/1440/390 og isolert87-tabellers/4-fil-restore består. [Presise bevisgrenser og porter](../operations/IMPORT_V2_START.md). CI/review-head følger PR-ene, ikke en stagingpåstand.
+PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste
+PR-/main-CI. API/frontend er `82e98419bd2e38ce3b6446b5478abb6a46a1e48d`.
+Bare additive 0055–0056 er anvendt: 87 tabeller, tom restplan, tre nye tabeller
+tomme og alle 53 gamle importjobber fortsatt workflow_version=1. Alle gamle
+radverdier, bilder, media/static, tags, DB-container og ledger READY75 er bevart.
+Privat importområde med eier root:root og mode 0700, API-only mount, recreate og koordinert Borg
+med pre/post-fullverify og isolert PG16-restore er faktisk verifisert.
 
-## 6C – teknisk stagingverifisert, stedskjernen fortsatt inaktiv – 2026-11-29
+**Alle 15 tidligere gater og IMPORT_V2_ENABLED er OFF.** Ingen reell upload,
+ny bruker/medlemskap/avtale/grant/assignment eller funksjonsaktivering. Godkjent
+90-/30-dagers retensjonsretning er ikke implementert samlet retensjon; reell
+upload er HOLD. Varslingsfrist, unntak og kvitteringsvarighet er fortsatt åpne.
+Bildeprøver med reell Borg/SSH viser median 174,5 ms approval, 18,898 s etterarbeid
+og 19,594 s klikk→idle; 95–96 % av API-etterarbeidet ligger i reserve+activate.
+Dette er isolert diagnose, ikke eksakt stagingkausalitet eller optimalisering.
+Skrivepausen er over og timere/normal drift er gjenopprettet.
 
-PR#145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste
+[Samlet verifikasjon og presise porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
+
+## Historisk 6C-sluttpunkt før 7A – 2026-11-29
+
+PR #145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste
 PR-/main-CI6/6. API/frontend er `48adc0db1005079e8522187c63ecafc3f0bbd50c`. Bare additive0052–0054 er
 anvendt én gang:84 tabeller, tom restplan og12 nye semantiske tabeller tomme.
 Alle72 gamle tabellers registrerte verdier, relasjoner, timestamps og stamps,

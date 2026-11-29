@@ -1,5 +1,14 @@
 # API
 
+## 7A – aktiverings- og retensjonsgrense, 2026-11-29
+
+Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
+forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
+superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
+er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
+ikke levert eller startet av dette mandatet.
+
+
 ## Import v2 – privat 7A API, kodeleveranse 2026-11-29
 
 Egne gatebeskyttede tenantinnganger gir immutable kildesnapshot, revidert utkast, settings/mapping/frosset regelutvalg og scoped UUID-read-back. Ingenanalyse-/reviewgodkjenning/PUBLIC-/commit-rute. Legacyjobber forblir v1. [Kontrakt, autorisasjon og API-innganger](../operations/IMPORT_V2_START.md).

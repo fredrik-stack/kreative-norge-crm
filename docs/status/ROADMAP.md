@@ -1,12 +1,29 @@
 # Roadmap
 
-## Fase7A – teknisk kodeleveranse, ikke aktivert – 2026-11-29
+## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
 
-Privat storage og syntetisk kilde/mapping/reviderteutkast/O24 er implementert/testet i draftPR#150/#152. Ingen merge/deploy/reellupload; operativ storage/Borg/retensjon/tilgang gjenstår ved relevant aktivering.7Bworker/analyse/bildekandidater er neste produktetappe og ikke startet. [Faktisk leveranse](../operations/IMPORT_V2_START.md).
+PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste
+PR-/main-CI. API/frontend er `82e98419bd2e38ce3b6446b5478abb6a46a1e48d`.
+Bare additive 0055–0056 er anvendt: 87 tabeller, tom restplan, tre nye tabeller
+tomme og alle 53 gamle importjobber fortsatt workflow_version=1. Alle gamle
+radverdier, bilder, media/static, tags, DB-container og ledger READY75 er bevart.
+Privat importområde med eier root:root og mode 0700, API-only mount, recreate og koordinert Borg
+med pre/post-fullverify og isolert PG16-restore er faktisk verifisert.
 
-## 6C-stedskjerne teknisk stagingverifisert – 2026-11-29
+**Alle 15 tidligere gater og IMPORT_V2_ENABLED er OFF.** Ingen reell upload,
+ny bruker/medlemskap/avtale/grant/assignment eller funksjonsaktivering. Godkjent
+90-/30-dagers retensjonsretning er ikke implementert samlet retensjon; reell
+upload er HOLD. Varslingsfrist, unntak og kvitteringsvarighet er fortsatt åpne.
+Bildeprøver med reell Borg/SSH viser median 174,5 ms approval, 18,898 s etterarbeid
+og 19,594 s klikk→idle; 95–96 % av API-etterarbeidet ligger i reserve+activate.
+Dette er isolert diagnose, ikke eksakt stagingkausalitet eller optimalisering.
+Skrivepausen er over og timere/normal drift er gjenopprettet.
 
-A–D / PR#145–148 er separat reviewet, ordinært merget og grønn PR/main-CI6/6.
+[Samlet verifikasjon og presise porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
+
+## Historisk 6C-sluttpunkt før 7A – 2026-11-29
+
+A–D / PR #145–148 er separat reviewet, ordinært merget og grønn PR/main-CI6/6.
 API/frontend `48adc0db1005`, schema0054/84 tabeller/tom plan;12 nye
 semantiske tabeller tomme. Alle ni gamle +seks nye gater OFF. Ingen faktisk
 mapping/cutover/autorisasjonsaktivering eller backfill; gamle data/drift består.
@@ -923,7 +940,7 @@ krav om automatisk staging-deploy.
 
 ## Fase 7 – Implementer Import 2.0
 
-**Status:** Eiergodkjent retning i5E; privat storage og syntetisk7A implementert/testet på draftPR#150/#152. Ikke merget, deployet eller aktivert;7B–7E gjenstår.
+**Status:** Privat storage og 7A er ordinært merget og teknisk stagingverifisert. Reell upload/aktivering er stengt; samlet retensjon og nødvendig tilgang gjenstår. 7B–7E er ikke implementert. Se samlet 7A-verifikasjon øverst.
 Kjerneimport leveres etter verifisert 6A–6C og nødvendig storage; kart er separat.
 
 - gjenbruk den eksisterende importmotoren som teknisk fundament
