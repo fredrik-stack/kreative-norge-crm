@@ -41,6 +41,8 @@ class CanonicalPublicProjectionTests(TransactionTestCase):
         fixtures.EditorialTagTests.setUp(self)
         self.apply()
         self.auth(published=True)
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         Organization.objects.filter(pk=self.org.pk).update(
             name="Public synthetic actor", org_number="998544092", email="official@example.invalid",
         )
@@ -51,7 +53,10 @@ class CanonicalPublicProjectionTests(TransactionTestCase):
         self.id_path = reverse("public-actors-canonical-detail", kwargs={"canonical_id": self.org.pk})
         self.html_path = reverse("public-actor-detail", kwargs={"actor_id": self.org.pk})
 
-    def mark(self, domain=None):
+    def mark(self, domain=None, prepare=True):
+        if prepare:
+            from crm.test_cutover_helpers import prepare_synthetic_cutover
+            prepare_synthetic_cutover(domain or self.domain)
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
@@ -175,10 +180,9 @@ class CanonicalPublicProjectionTests(TransactionTestCase):
 
     @override_settings(CANONICAL_PUBLIC_PROJECTION_ENABLED=True)
     def test_target_is_read_only_and_rejects_missing_published_assignment(self):
-        published = self.orgs[1]
-        Organization.objects.filter(pk=published.pk).update(is_published=True)
-        self.mark()
+        published=fixture_bound(Organization,tenant=self.tenants[0],sharing_domain=self.domain,name='Unassigned published synthetic',note=None,is_published=True)
         before = list(Organization.objects.values())
+        with self.assertRaises(DatabaseError):self.mark(prepare=False)
         self.assertEqual(self.client.get("/api/public/actors/").status_code, 503)
         self.assertEqual(list(Organization.objects.values()), before)
         self.assertEqual(EditorialTagAudit.objects.count(), 0)
@@ -221,7 +225,8 @@ class CanonicalPublicProjectionTests(TransactionTestCase):
     def test_tag_projection_queries_are_batched_independent_of_card_count(self):
         for org in self.orgs[1:16]:
             Organization.objects.filter(pk=org.pk).update(is_published=True)
-            fixture_assignment(OrganizationTenantAssignment,organization=org,tenant=org.tenant)
+            if not OrganizationTenantAssignment.objects.filter(organization=org,tenant=org.tenant).exists():
+                fixture_assignment(OrganizationTenantAssignment,organization=org,tenant=org.tenant)
         self.mark()
         for params,expected in (({"q":"Public synthetic actor"},1),({},16)):
             with CaptureQueriesContext(connection) as queries:

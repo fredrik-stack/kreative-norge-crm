@@ -2131,3 +2131,14 @@ ledgerdeny er terminale også ved ukjent DB-commit; eksisterende read-back/
 recovery gjelder. Gamle image/API/ORM-skriveinnganger er stengt etter domainets
 engangsautoritet, også ved flagg-rollback. Native legacyreise er uendret før
 autoritet. Defaultgater forblir av, og dette oppretter ingen reell tilgang.
+
+## D4 – initial datagrense før tilgangsaktivering 2026-11-29
+
+Den eksisterende engangsautoriteten krever fra0048 også komplette egne
+assignments, initial auditert legacyhome og verifisert, eksakt notatkopi.
+Uavklarte/NULL/foreign data blir aldri automatisk reparert eller publisert.
+Dette er ingen ny brukerfullmakt: membership/agreement/capability og fravær av
+global rollefallback gjelder fortsatt ved hver senere write. Reelle medlemskap/
+avtaler/aksepter og restore-sikker notatavstemming er eksterne aktiveringsporter.
+Legacy Editor fungerer videre før den eksplisitte overgangen; ingen gammel
+rolle eller reell tillatt brukerreise endres av denne inaktive leveransen.

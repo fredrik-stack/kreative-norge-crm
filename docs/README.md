@@ -1,5 +1,8 @@
 # Kreative Norge CRM – dokumentasjon
 
+D4 samlet cutoverkontroll er lokal kode under levering, ikke aktivert.
+[Operativ kontrakt og gjenværende porter](operations/TENANT_NOTE_OVERLAYS.md#d4--samlet-initial-autoritetsovergang-fortsatt-inaktiv-2026-11-29).
+
 D3-bildebro er lokal kode under separat leveranse, ikke stagingaktivert.
 [Modell- og sikkerhetskontrakt](architecture/DATA_MODEL.md#leveranse-d3--inaktiv-privat-image-home-bro-2026-11-29).
 

@@ -20,6 +20,8 @@ class ImageHomeTests(TransactionTestCase):
         self.accepted=SharingAgreementAcceptance.objects.create(user=self.user,tenant=self.tenants[0],agreement=self.agreement)
         self.ctx={'user_id':self.user.pk,'tenant_id':self.tenants[0].pk,'sharing_domain_id':self.domain.pk}
     def mark(self):
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         with transaction.atomic():
             with connection.cursor() as c:c.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
             SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC ONLY',code_baseline='a'*40)

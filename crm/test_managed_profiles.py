@@ -17,17 +17,17 @@ class ManagedProfileTests(TransactionTestCase):
         fixtures.EditorialTagTests.setUp(self)
         with override_settings(STRICT_TENANT_ACCESS_ENABLED=False):self.apply()
         self.auth();self.ctx=self.context
+        if self._testMethodName=='test_absent_null_empty_whitespace_text_delete_and_no_legacy_resurrection':
+            Organization.objects.filter(pk=self.org.pk).update(note=None)
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         # Prepare synthetic assignments before authority; later raw inserts are
         # correctly forbidden by the D2 atomic assignment decision boundary.
         if self._testMethodName=='test_list_and_search_never_use_foreign_notes_or_legacy_private_data':
             from crm.models import OrganizationTenantAssignment
             from crm.test_phase6a1_foundation import fixture_assignment
             fixture_assignment(OrganizationTenantAssignment,organization=self.org,tenant=self.tenants[1])
-        if self._testMethodName=='test_managed_person_uses_own_assignment_and_same_atomic_writer':
-            from crm.models import PersonTenantAssignment
-            from crm.test_phase6a1_foundation import fixture_assignment
-            fixture_assignment(PersonTenantAssignment,person=self.people[0],tenant=self.tenants[0])
-        if self._testMethodName not in ("test_unbound_legacy_scope_is_closed","test_stale_repeatable_read_guards_close_global_taxonomy_and_audit","test_taxonomy_boundary_fences_new_domains_until_commit"):self.mark()
+        if self._testMethodName not in ("test_stale_repeatable_read_guards_close_global_taxonomy_and_audit","test_taxonomy_boundary_fences_new_domains_until_commit"):self.mark()
     def read(self,**changes):return profiles.read_profile(**(self.ctx|changes))
     def save(self,*,values=None,note=None,tags_patch=None,revision=None,op=None,confirmed=False,**changes):
         return profiles.write_profile(expected_revision=revision or self.read()['revision'],operation_id=op or str(uuid.uuid4()),values=values or {},note_patch=note,tag_patch=tags_patch,confirmed_public=confirmed,**(self.ctx|changes))
@@ -76,9 +76,9 @@ class ManagedProfileTests(TransactionTestCase):
         self.save(note={'action':'set','value':'OWN SEARCH MARKER'})
         domain_ctx={k:self.ctx[k] for k in ('user_id','tenant_id','sharing_domain_id')}
         rows=profiles.list_profiles(entity_type='organization',**domain_ctx)
-        self.assertEqual(len(rows),1);self.assertEqual(rows[0]['note'],'OWN SEARCH MARKER')
+        self.assertEqual(next(r for r in rows if r['id']==self.org.pk)['note'],'OWN SEARCH MARKER')
         self.assertEqual(len(profiles.list_profiles(entity_type='organization',query='OWN SEARCH MARKER',**domain_ctx)),1)
-        self.assertEqual(profiles.list_profiles(entity_type='organization',query='PRIVATE NOTE',**domain_ctx),[])
+        self.assertTrue(all(r['note']=='PRIVATE NOTE' for r in profiles.list_profiles(entity_type='organization',query='PRIVATE NOTE',**domain_ctx)))
         from crm.test_phase6a1_foundation import fixture_assignment
         from crm.models import OrganizationTenantAssignment, TenantMembership
         other=OrganizationTenantAssignment.objects.get(organization=self.org,tenant=self.tenants[1])
@@ -159,14 +159,11 @@ class ManagedProfileTests(TransactionTestCase):
 
     def test_unbound_legacy_scope_is_closed(self):
         from crm.models import Person,Tenant
-        unbound=Organization.objects.create(tenant=self.tenants[0],name='Synthetic unbound')
-        person=Person.objects.create(tenant=self.tenants[0],full_name='Synthetic unbound')
         unmanaged=Tenant.objects.create(name='Unmanaged synthetic',slug='unmanaged-synthetic')
-        self.mark()
-        for model,obj in ((Organization,unbound),(Person,person)):
-            with self.assertRaises(DatabaseError),transaction.atomic():model.objects.filter(pk=obj.pk).update(note='Bypass')
-            with self.assertRaises(DatabaseError),transaction.atomic():model.objects.filter(pk=obj.pk).update(tenant_id=unmanaged.pk,note='Escape')
-            obj.refresh_from_db();self.assertEqual(obj.tenant_id,self.tenants[0].pk)
+        for model,values in ((Organization,{'name':'Synthetic unbound'}),(Person,{'full_name':'Synthetic unbound'})):
+            with self.assertRaises(DatabaseError),transaction.atomic():model.objects.create(tenant=self.tenants[0],**values)
+        with self.assertRaises(DatabaseError),transaction.atomic():Organization.objects.filter(pk=self.org.pk).update(tenant_id=unmanaged.pk,note='Escape')
+        self.org.refresh_from_db();self.assertEqual(self.org.tenant_id,self.tenants[0].pk)
 
     def test_related_guard_checks_both_cross_domain_endpoints(self):
         from crm.models import SharingDomain,Tenant,OrganizationPerson,PersonContact

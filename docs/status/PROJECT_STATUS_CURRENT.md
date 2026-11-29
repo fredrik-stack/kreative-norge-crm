@@ -1,5 +1,14 @@
 # Project Status Current
 
+## D4 – lokal samlet cutoverkontroll under leveranse 2026-11-29
+
+0048 styrker eksisterende engangsautoritet med verifisert initial home-/
+assignment-/privatnotatgrense, uten nye gater eller data-apply. D3 PR #136 er
+merget; dens main-CI/staging/evidens følges separat. D4-kode testes med faktisk
+syntetisk notatkopikvittering; den er ikke stagingverifisert eller aktivert.
+Reelle memberships, avtaler, homes, notatkopi og samlet autoritetsovergang er
+fortsatt ikke utført. Samlet A–D-mandat fortsetter; ingen 6B/6C-utvidelse.
+
 ## D3 – lokal image-home-bro under leveranse 2026-11-29
 
 Bildebroen gjenbruker eksisterende Editor-panel og bilde-/PUBLIC-/safetytjenester,

@@ -850,3 +850,18 @@ selectionkollisjoner, pre/post-backup, fullverify og isolert PG16-restore.
 Sammenlign gamle felt uten de tre nye metadatafeltene, kontroller disse separat
 som NULL, og verifiser partial unique-index i `pg_index`. Ingen reelle bildevalg,
 homes, overføringer eller providerkall inngår i stagingverifikasjonen.
+
+## D4 – samlet engangs-cutoverkontroll 2026-11-29
+
+0048 legger bare til `crm_profile_cutover_ready(domain)` og erstatter body i
+eksisterende `crm_authority_insert_guard` med taggkontroll **og** profilkontroll
+etter samme RC/epoch-lås. Ingen modell, raddata, ny runtime-gate eller reader
+endres. SQL-readiness er read-only og krever eksakte egne assignments, initial
+auditert legacyhome, tapsfrie egne ikke-NULL-overlays med varig kopibatchproveniens,
+fravær av NULL-/foreign-/endrede overlays og riktig private-tag-scope.
+Authority-insert er fortsatt en eksplisitt operatørhandling; ingen HTTP/Admin/
+startup-kall er lagt til. Reverse etter autoritet avvises.
+
+Den faktiske note-copy-kontrakten gjenbrukes i syntetiske testfixtures, før
+senere ekstra assignments. Testhjelperen er ingen runtime-/operatorimplementasjon.
+[Operativ rekkefølge, rollback og eksterne porter](../operations/TENANT_NOTE_OVERLAYS.md#d4--samlet-initial-autoritetsovergang-fortsatt-inaktiv-2026-11-29).
