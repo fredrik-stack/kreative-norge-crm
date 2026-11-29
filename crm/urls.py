@@ -24,6 +24,8 @@ from .views import (
     ExportJobViewSet,
 )
 
+from crm.contact_views import ContactProfileView, ContactReadBackView
+
 router = DefaultRouter()
 router.register(r"tenants", TenantViewSet, basename="tenant")
 router.register(r"categories", CategoryViewSet, basename="category")
@@ -40,6 +42,8 @@ tenant_router.register(r"import-jobs", ImportJobViewSet, basename="tenant-import
 tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export-jobs")
 
 urlpatterns = [
+    path("tenants/<int:tenant_id>/contact-profiles/<int:person_id>/", ContactProfileView.as_view()),
+    path("tenants/<int:tenant_id>/contact-profiles/<int:person_id>/read-back/", ContactReadBackView.as_view()),
     path("tenants/<int:tenant_id>/canonical-match/<str:entity_type>/", CanonicalMatchView.as_view()),
     path("tenants/<int:tenant_id>/canonical-create/", CanonicalCreateView.as_view()),
     path("tenants/<int:tenant_id>/canonical-assign/<str:entity_type>/<int:entity_id>/", CanonicalAddView.as_view()),

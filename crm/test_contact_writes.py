@@ -1,0 +1,186 @@
+import uuid
+import threading
+from datetime import timedelta
+from unittest.mock import patch
+from django.contrib.auth import get_user_model
+from django.db import connection, transaction, DatabaseError, InterfaceError, close_old_connections
+from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from crm.models import (Tenant, SharingDomain, Person, Organization, OrganizationPerson,
+    PersonContact, OrganizationPersonContactPublication as Publication,
+    PersonTenantAssignment, OrganizationTenantAssignment, TenantMembership,
+    SharingAgreement, SharingAgreementAcceptance, SharingDomainAuthority,
+    ContactDomainAuthority, ContactWriteCommit)
+from crm.services import contact_writes as writer, sharing_access as access
+from crm.services.contact_identity import contact_identity
+from crm.test_phase6a1_foundation import fixture_bound, fixture_assignment
+from crm.test_cutover_helpers import prepare_synthetic_cutover
+
+
+@override_settings(STRICT_TENANT_ACCESS_ENABLED=True, SHARING_ACCESS_ENABLED=True,
+    CANONICAL_WRITER_ENABLED=True, CONTACT_WRITER_ENABLED=True, SHARED_EDITORIAL_TAGS_ENABLED=True,
+    TENANT_NOTE_OVERLAYS_ENABLED=True, SECURE_SSL_REDIRECT=False)
+class ContactWriteTests(TransactionTestCase):
+    def setUp(self):
+        self.domain=SharingDomain.objects.create(name='Synthetic',slug='synthetic')
+        self.tenant=fixture_bound(Tenant,name='Synthetic',slug='synthetic',sharing_domain=self.domain)
+        self.user=get_user_model().objects.create_user(username='synthetic',is_staff=True,is_superuser=True)
+        TenantMembership.objects.create(user=self.user,tenant=self.tenant,role='redigerer',is_active=True)
+        self.agreement=SharingAgreement.objects.create(sharing_domain=self.domain,version=1,text='SYNTHETIC',effective_at=timezone.now()-timedelta(days=1),created_by=self.user)
+        SharingAgreementAcceptance.objects.create(user=self.user,tenant=self.tenant,agreement=self.agreement)
+        self.person=fixture_bound(Person,tenant=self.tenant,sharing_domain=self.domain,full_name='Synthetic person',title='LEGACY TITLE',email='legacy@example.invalid')
+        self.assignment=fixture_assignment(PersonTenantAssignment,person=self.person,tenant=self.tenant)
+        self.actors=[];self.edges=[];self.contacts=[]
+        for i in range(2):
+            actor=fixture_bound(Organization,tenant=self.tenant,sharing_domain=self.domain,name='Actor '+str(i),is_published=True)
+            fixture_assignment(OrganizationTenantAssignment,organization=actor,tenant=self.tenant)
+            self.actors.append(actor)
+            self.edges.append(OrganizationPerson.objects.create(tenant=self.tenant,sharing_domain=self.domain,organization=actor,person=self.person,title='Title '+str(i),role='Role '+str(i),publish_person=True))
+            self.contacts.append(PersonContact.objects.create(tenant=self.tenant,person=self.person,type='EMAIL',is_primary=i==0,is_public=i==0,**contact_identity('EMAIL','channel'+str(i)+'@example.invalid')))
+            Publication.objects.create(organization_person=self.edges[i],contact=self.contacts[i])
+        prepare_synthetic_cutover(self.domain)
+        SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC',code_baseline='a'*40)
+        ContactDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC ONLY',source_digest='b'*64)
+        self.ctx=dict(user_id=self.user.pk,tenant_id=self.tenant.pk,sharing_domain_id=self.domain.pk,entity_type='person',entity_id=self.person.pk,assignment_id=self.assignment.pk)
+
+    def read(self,**kw):return writer.read_contact_profile(**(self.ctx|kw))
+    def rows(self):
+        return [dict(key=str(c['id']),id=c['id'],type=c['type'],value=c['value'],region=c['normalization_region'],is_primary=c['is_primary'],action='SET') for c in self.read()['contacts']]
+    def save(self,*,contacts=None,relations=None,name=None,revision=None,op=None,confirmed=True,**kw):
+        return writer.write_contact_profile(expected_revision=revision or self.read()['revision'],operation_id=op or str(uuid.uuid4()),full_name=name or self.read()['full_name'],contact_patch=contacts or {'action':'KEEP'},relation_patch=relations or [],confirmed_public=confirmed,**(self.ctx|kw))
+    def relation(self,i,**kw):
+        edge=self.edges[i]
+        return dict(action='SET',organization_id=edge.organization_id,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,public_contact_keys=[str(self.contacts[i].pk)])|kw
+
+    def test_atomic_multi_channel_primary_relation_title_and_legacy_preservation(self):
+        before=self.read();rows=self.rows();rows[0]['is_primary']=False;rows[1]['is_primary']=True
+        rows.append(dict(key='new-phone',id=None,type='PHONE',value='900 12 345',region='NO',is_primary=True,action='SET'))
+        result=self.save(contacts={'action':'EDIT','rows':rows},relations=[self.relation(0,title='Director',public_contact_keys=['new-phone']),self.relation(1,title='Adviser')],name='New name')
+        after=self.read();self.assertNotEqual(before['revision'],after['revision']);self.assertEqual(result['revision'],after['revision'])
+        self.assertEqual([r['title'] for r in after['relations']],['Director','Adviser'])
+        self.assertEqual(sum(r['is_primary'] for r in after['contacts']),2)
+        self.person.refresh_from_db();self.assertEqual(self.person.title,'LEGACY TITLE');self.assertEqual(self.person.email,'legacy@example.invalid')
+        phone=PersonContact.objects.get(type='PHONE');self.assertFalse(phone.is_public);self.assertEqual(phone.normalized_value,'+4790012345')
+        self.assertEqual(Publication.objects.get(organization_person=self.edges[0]).contact_id,phone.pk)
+        self.assertNotIn('@example',str(list(ContactWriteCommit.objects.values())))
+
+    def test_duplicate_email_phone_and_two_primaries_are_rejected_atomically(self):
+        before=self.read();rows=self.rows();rows[1]['value']=rows[0]['value'].upper()
+        with self.assertRaisesMessage(writer.ContactWriteError,'DUPLICATE_CONTACT'):self.save(contacts={'action':'EDIT','rows':rows})
+        rows=self.rows();rows[1]['is_primary']=True
+        with self.assertRaisesMessage(writer.ContactWriteError,'MULTIPLE_PRIMARY'):self.save(contacts={'action':'EDIT','rows':rows})
+        self.assertEqual(self.read()['revision'],before['revision']);self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_delete_requires_explicit_release_and_clear_never_promotes_or_publishes(self):
+        before=self.read()
+        with self.assertRaisesMessage(writer.ContactWriteError,'CONTACT_IN_USE'):self.save(contacts={'action':'CLEAR'})
+        self.assertEqual(before['revision'],self.read()['revision'])
+        self.save(contacts={'action':'CLEAR'},relations=[self.relation(0,public_contact_keys=[]),self.relation(1,public_contact_keys=[])])
+        self.assertEqual(PersonContact.objects.count(),0);self.assertEqual(Publication.objects.count(),0)
+        self.person.refresh_from_db();self.assertEqual(self.person.email,'legacy@example.invalid')
+
+    def test_keep_omission_stale_and_operation_uuid_are_explicit(self):
+        before=self.read();op=str(uuid.uuid4())
+        self.save(name='Changed',op=op)
+        with self.assertRaisesMessage(writer.ContactWriteError,'STALE_REVISION'):self.save(name='Stale',revision=before['revision'])
+        with self.assertRaisesMessage(writer.ContactWriteError,'OPERATION_ALREADY_COMMITTED'):self.save(name='Retry',op=op)
+        with self.assertRaisesMessage(writer.ContactWriteError,'EXPLICIT_CONTACT_DELETE_REQUIRED'):self.save(contacts={'action':'EDIT','rows':self.rows()[:1]})
+        self.assertEqual(PersonContact.objects.count(),2)
+
+    def test_private_public_effect_confirmation_and_capabilities(self):
+        with self.assertRaisesMessage(writer.ContactWriteError,'GLOBAL_PUBLIC_EFFECT'):self.save(name='Public effect',confirmed=False)
+        with patch.object(access,'CAPABILITY_ROLES',access.CAPABILITY_ROLES|{access.Capability.PUBLISH:frozenset()}):
+            with self.assertRaisesMessage(writer.ContactWriteError,'CAPABILITY_DENIED'):self.save(relations=[self.relation(0,publish_person=False)])
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_membership_agreement_domain_assignment_and_gate_fail_closed(self):
+        with override_settings(CONTACT_WRITER_ENABLED=False):
+            with self.assertRaisesMessage(writer.ContactWriteError,'DISABLED'):self.read()
+        with self.assertRaises(Exception):self.read(assignment_id=self.assignment.pk+1000)
+        with self.assertRaises(Exception):self.read(sharing_domain_id=self.domain.pk+1000)
+        TenantMembership.objects.filter(user=self.user).update(is_active=False)
+        with self.assertRaises(Exception):self.read()
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_failed_audit_rolls_back_every_contact_and_relation(self):
+        before=self.read();rows=self.rows();rows[0]['value']='changed@example.invalid'
+        with patch.object(ContactWriteCommit.objects,'create',side_effect=DatabaseError('SYNTHETIC PRIVATE ERROR')):
+            with self.assertRaisesMessage(core_error(),'WRITE_OUTCOME_REQUIRES_READBACK'):
+                self.save(contacts={'action':'EDIT','rows':rows},relations=[self.relation(0,title='Rollback')])
+        self.assertEqual(before,self.read())
+
+    def test_unknown_commit_reads_exact_scoped_receipt_and_rejects_replay(self):
+        before=self.read();op=str(uuid.uuid4());commit=connection._commit
+        def lost():commit();raise InterfaceError('synthetic lost ack')
+        with patch.object(connection,'_commit',side_effect=lost):
+            with self.assertRaisesMessage(core_error(),'WRITE_OUTCOME_REQUIRES_READBACK'):self.save(name='Committed',op=op,revision=before['revision'])
+        self.assertTrue(writer.read_back(operation_id=op,before_revision=before['revision'],**self.ctx)['current'])
+        self.assertFalse(writer.read_back(operation_id=op,before_revision='0'*64,**self.ctx)['committed'])
+        with self.assertRaisesMessage(writer.ContactWriteError,'OPERATION_ALREADY_COMMITTED'):self.save(op=op,name='No replay')
+
+    def test_legacy_raw_contact_edge_and_selection_writers_are_fenced(self):
+        actions=[lambda:PersonContact.objects.filter(pk=self.contacts[0].pk).update(value='bypass@example.invalid'),lambda:OrganizationPerson.objects.filter(pk=self.edges[0].pk).update(title='Bypass'),lambda:Publication.objects.all().delete()]
+        for action in actions:
+            with self.assertRaises(DatabaseError),transaction.atomic():action()
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_unselected_channel_and_edge_cannot_escape_to_unbound_scope(self):
+        other_tenant=Tenant.objects.create(name='Unbound',slug='unbound')
+        other=Person.objects.create(tenant=other_tenant,full_name='Unbound')
+        # Selected-row guards are insufficient: even unselected canonical rows
+        # must retain their domain, person and historical provenance.
+        self.save(relations=[self.relation(0,public_contact_keys=[]),self.relation(1,public_contact_keys=[])])
+        for action in [lambda:PersonContact.objects.filter(pk=self.contacts[0].pk).update(person=other,tenant=other_tenant),lambda:OrganizationPerson.objects.filter(pk=self.edges[0].pk).update(person=other,tenant=other_tenant,sharing_domain=None),lambda:OrganizationPerson.objects.create(tenant=other_tenant,organization=self.actors[0],person=other)]:
+            with self.assertRaises(DatabaseError),transaction.atomic():action()
+
+    def test_raw_receipt_cannot_omit_public_actor_effect(self):
+        with self.assertRaises(DatabaseError),transaction.atomic():
+            PersonContact.objects.filter(pk=self.contacts[0].pk).update(value='bypass@example.invalid')
+            ContactWriteCommit.objects.create(operation_id=uuid.uuid4(),actor_id=self.user.pk,tenant_id=self.tenant.pk,sharing_domain_id=self.domain.pk,assignment_id=self.assignment.pk,person_id=self.person.pk,agreement_id=self.agreement.pk,before_token='c'*64,after_token='d'*64,organization_ids=[],publication_confirmed=False,occurred_at=timezone.now())
+
+    def test_http_contract_binds_scope_and_malformed_region_is_controlled(self):
+        client=APIClient();client.force_login(self.user)
+        url=f'/api/tenants/{self.tenant.pk}/contact-profiles/{self.person.pk}/'
+        response=client.get(url);self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response['Cache-Control'])
+        for region in ([],{},42):
+            rows=self.rows()+[dict(key='new-phone',id=None,type='PHONE',value='90012345',region=region,is_primary=True,action='SET')]
+            payload=dict(revision=self.read()['revision'],operation_id=str(uuid.uuid4()),full_name='Synthetic person',contact_patch={'action':'EDIT','rows':rows},relation_patch=[],confirmed_public=True)
+            result=client.put(url,payload,format='json')
+            self.assertEqual(result.status_code,400,result.content)
+            self.assertEqual(result.json()['code'],'INVALID_CONTACT_REGION')
+        with override_settings(CONTACT_WRITER_ENABLED=False):self.assertEqual(client.get(url).status_code,404)
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_two_connections_save_same_revision_once_and_reject_stale_waiter(self):
+        revision=self.read()['revision'];barrier=threading.Barrier(3);results=[];errors=[]
+        def worker(name):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=5)
+                results.append(self.save(name=name,revision=revision))
+            except Exception as error:errors.append(error)
+            finally:close_old_connections()
+        with transaction.atomic():
+            SharingDomain.objects.select_for_update().get(pk=self.domain.pk)
+            threads=[threading.Thread(target=worker,args=('Concurrent '+str(i),)) for i in range(2)]
+            for thread in threads:thread.start()
+            barrier.wait(timeout=5)
+        for thread in threads:thread.join(timeout=10)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(len(results),1);self.assertEqual(len(errors),1)
+        self.assertIsInstance(errors[0],writer.ContactWriteError);self.assertEqual(str(errors[0]),'STALE_REVISION')
+        self.assertEqual(ContactWriteCommit.objects.count(),1)
+
+    def test_old_managed_profile_name_writer_requires_contact_receipt(self):
+        from crm.services import managed_profiles as profiles, shared_editorial_tags as tags
+        before=self.read();state=profiles.read_profile(**self.ctx)
+        with self.assertRaises((core_error(),tags.SharedTagError)):
+            profiles.write_profile(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),values={'full_name':'Parallel old writer'},**self.ctx)
+        self.assertEqual(self.read(),before);self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+
+def core_error():
+    from crm.services.canonical_writer import CanonicalWriteError
+    return CanonicalWriteError

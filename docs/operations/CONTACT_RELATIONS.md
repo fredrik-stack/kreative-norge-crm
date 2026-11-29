@@ -83,6 +83,38 @@ kan ikke bli offentlige som migreringsbivirkning.
 
 ## Verifisering og rollback
 
+## B – inaktiv atomisk eksisterende-person-kontrakt under utvikling
+
+0050 legger til tom ContactDomainAuthority og ContactWriteCommit. Markerens
+innsetting krever canonical6A-authority og eksplisitt ferdig kontakt-/kantmapping;
+ingen apply- eller aktiveringsrute leveres. Den kan ikke oppdateres/slettes.
+CONTACT_WRITER_ENABLED og CONTACT_PUBLIC_PROJECTION_ENABLED er defaultFalse.
+Markeren er ikke et medlemskap, en avtaleaksept eller en tilgangsfullmakt.
+
+Personprofilens full_name, flere kanaler, primærbytte, rolle/tittel, nye/slettede
+aktørkoblinger og eksplisitte kanalvalg lagres i én durable READ COMMITTED-
+transaksjon. Alle berørte aktører krever eksakt egen assignment og capability;
+offentlig effekt krever eksplisitt bekreftelse. Gamle direktefelt og globalt
+is_public endres aldri. Nye kontakter får is_publicFalse. Kontaktvalg på andre
+koblinger slettes ikke automatisk ved kanalDELETE/CLEAR: CONTACT_IN_USE gir
+rollback inntil berørte valg er eksplisitt frigitt i samme aggregate.
+
+Kontaktpatch har KEEP, CLEAR eller EDIT med eksplisitte KEEP/SET/DELETE-rader;
+utelatte eksisterende rader er feil. Primærbytte demoterer før promovering.
+Normaliseringsduplikater avvises per person/type. Koblede personer forblir én
+Person, ingen automatisk personmerge. Et privat aggregattoken inkluderer
+profilstamp, alle kanter/valg/kanaler og sist committede receipt. UUID/read-back
+skiller bekreftet aktuell commit fra manglende eller senere endret resultat.
+Ingen blind retry etter nettverks-/COMMIT-feil. Audit inneholder scope og tokens,
+ingen kontaktverdier. SQL-vern krever atomisk autorisert receipt ved kontakt-,
+kant- og valgendringer; eksisterende legacyruter forblir sperret av6A-authority.
+
+HTTP-kontrakten er inaktiv under `contact-profiles/<person_id>/` med eget
+read-back-endepunkt. Klient leverer ingen actor/domain/assignment-kontekst.
+Alle svar er private/no-store. Teknisk lokalt:9 syntetiske PG16-writertester
+består. Ny-person-oppretting, UI, preview, PUBLIC/shadow og samlet staging
+gjenstår i denne pågående leveransen. Hele6B er ikke ferdigmeldt.
+
 Lokalt brukes separat PostgreSQL16 med bare syntetiske data. Migrasjonen skal
 bevare alle gamle felt, relasjoner, tidsstempler og stamps; null nye
 publiseringsrader. Tester dekker primærunikhet, normaliserte duplikater,

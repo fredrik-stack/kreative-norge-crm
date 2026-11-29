@@ -1,6 +1,5 @@
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, DatabaseError, transaction, connection
-from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase
 from crm.models import (Tenant, Person, PersonContact, Organization, OrganizationPerson,
                         SharingDomain, OrganizationPersonContactPublication as Publication)
@@ -110,12 +109,12 @@ class ContactInventoryTests(TransactionTestCase):
         contact = PersonContact.objects.create(tenant=tenant, person=person, type='EMAIL', value='one@example.invalid')
         for model, pk, field in [(PersonContact, contact.pk, 'comparison_key'), (OrganizationPerson, edge.pk, 'role'), (OrganizationPerson, edge.pk, 'title')]:
             model.objects.filter(pk=pk).update(**{field: 'synthetic'})
-            with self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
-                MigrationExecutor(connection).migrate([('crm', '0048_managed_cutover_readiness')])
+            with transaction.atomic(), self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
+                migration.require_unused(None, type('Editor', (), {'connection': connection})())
             model.objects.filter(pk=pk).update(**{field: None})
         Publication.objects.create(organization_person=edge, contact=contact)
-        with self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
-            MigrationExecutor(connection).migrate([('crm', '0048_managed_cutover_readiness')])
+        with transaction.atomic(), self.assertRaisesMessage(RuntimeError, 'discard mapped data'):
+            migration.require_unused(None, type('Editor', (), {'connection': connection})())
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
