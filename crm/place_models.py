@@ -45,7 +45,7 @@ class PlaceSourceIdentity(SharingRecord):
     namespace=models.CharField(max_length=64)
     external_id=models.CharField(max_length=64)
     version=models.CharField(max_length=80)
-    valid_from=models.DateField()
+    valid_from=models.DateField(null=True,blank=True)
     valid_to=models.DateField(null=True,blank=True)
     source_url=models.URLField(max_length=1500)
     attribution=models.CharField(max_length=255)

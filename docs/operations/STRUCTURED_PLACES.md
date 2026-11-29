@@ -14,12 +14,12 @@ uten fersk godkjent mapping. De ni 6A/6B-gatene skal forbli av.
 0052 legger til tom Place, PlaceSourceIdentity, PlaceChange, GlobalPlaceGrant og
 GlobalPlaceGrantRevocation. Ingen seed, eksterne kall eller endring av gamle
 CRM-felt ved migrering. Place er global referansedata uten tenant/domain-eierskap,
-CRM-notater eller koordinater. Navn alene er aldri unik identitet. Manuell identitet
+CRM-notater eller koordinater. Navn alene er aldri unik identitet. Sjeldne globale registermutasjoner serialiseres på tvers av domener, slik at også similarity-kontrollen er beskyttet mot samtidighet. Manuell identitet
 inkluderer land/type/region/kommune/locality; kildeidentitet inkluderer namespace,
 ekstern ID og kontrollert versjon. Like navn i ulike områder kan eksistere.
 
 Create/reuse er serverstyrt og krever eksplisitt aktivt medlemskap, gjeldende
-avtaleaksept og CREATE_PLACE. Eksakte identiteter gjenbrukes; lignende eller
+avtaleaksept og CREATE_PLACE. Eksakte identiteter gjenbrukes; deaktivert/redirectet historikk inngår i konfliktkontrollen. lignende eller
 konfliktende treff krever eksplisitt valg, aldri automatisk merge. Manuelt sted
 krever brukerbekreftelse og relevant geografisk kontekst. Det blir canonical
 USER uten systemvaliderte administrative koder, og kan ikke drive geografiske regler.
@@ -65,7 +65,7 @@ namespace KARTVERKET_SSR_STED med stednummer.
 Eksplisitt SSR-oppslag sender bare stedsstreng og eventuelt validert kommunenummer.
 Ingen person-/aktør-ID, navn, kontakter eller CRM-relasjoner sendes. Faste HTTPS-
 endepunkter, ingen redirect, timeout, svargrense og whitelist av navn/administrativ
-kontekst; koordinater og ukjente felt lagres aldri. Server signerer bekreftelsesgrunnlag
+kontekst; koordinater og ukjente felt lagres aldri. Bare stedstatus aktiv, med godkjent prioritert skrivemåte, kan bekreftes; relikt, planlagt og manglende status avvises. SSRs ukjente gyldighetsstart lagres som NULL, ikke en oppfunnet startdato. Server signerer bekreftelsesgrunnlag
 med15minutters gyldighet. Ingen nettverkskall skjer i write-/importtransaksjonen.
 SSB-kildevalg kan fungere uten nettverk; utenlandske byer/steder kan opprettes
 brukerbekreftet med land og kontekst uten en ny geografisk provider.
@@ -85,7 +85,9 @@ bruker og tenant/domain bindes server-side og autoriseres i transaksjonen.
 
 ## Leveransestatus
 
-A har13 grønne målrettede PG16-tester, inklusive faktisk mistet commit-ack/read-back, concurrency/reuse, negative scopes, globalgrant, kildewhitelist, rollback og direkte SQL-vern. Full regresjonsmatrise og separat review pågår. B-relasjoner, C-parser/shadow/regler
+A har13 grønne opprinnelige målrettede PG16-tester, inklusive faktisk mistet commit-ack/read-back, concurrency/reuse, negative scopes, globalgrant, kildewhitelist, rollback og direkte SQL-vern. Full regresjonsmatrise og separat review pågår. B-relasjoner, C-parser/shadow/regler
 og D-Editor/API/PUBLIC følger i samme mandat. Ingen staging- eller aktiveringspåstand
 følger av denne foreløpige kode-/dokumentasjonsstatusen. Full målarkitektur med
 koordinater/kart i ADR-012 er ikke lukket av6C.
+
+A-review fant fire konkrete hull: global similarity-concurrency, SSR-stedstatus, inaktiv historikk og reverseisolasjon. De er rettet med global registerlås, aktiv-status-whitelist, historikkonflikt og READ COMMITTED-guard, med egne negative tester. Ingen reell data-/schemaendring i staging.

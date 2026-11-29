@@ -26,7 +26,8 @@ def catalog():return json.loads(CATALOG.read_text())
 
 def current(record):
     today=timezone.localdate().isoformat()
-    return record['valid_from']<=today and (record.get('valid_to') is None or today<record['valid_to'])
+    if record['namespace']=='KARTVERKET_SSR_STED' and record.get('source_status')!='aktiv':return False
+    return (record.get('valid_from') is None or record['valid_from']<=today) and (record.get('valid_to') is None or today<record['valid_to'])
 
 def countries():
     return {r['country_code']:r['name'] for r in catalog()['records'] if r['kind']=='COUNTRY' and current(r)}
@@ -77,7 +78,7 @@ def lookup_ssr(query,*,municipality_code=None):
     if settings.PLACE_PROVIDER_LOOKUP_ENABLED is not True:raise SourceError('PROVIDER_LOOKUP_DISABLED')
     q=normalize(query)
     if not 2<=len(q)<=100 or any(c in query for c in ('@','\n','\r')):raise SourceError('INVALID_QUERY')
-    params={'sok':query,'treffPerSide':20,'filtrer':'navn.stedsnummer,navn.stedsnavn,navn.kommuner,navn.fylker,navn.navneobjekttype,metadata'}
+    params={'sok':query,'treffPerSide':20,'filtrer':'navn.stedsnummer,navn.stedstatus,navn.stedsnavn,navn.kommuner,navn.fylker,navn.navneobjekttype,metadata'}
     if municipality_code:
         if not re.fullmatch(r'\d{4}',municipality_code) or not any(r['namespace']=='SSB_KLASS_131' and r['external_id']==municipality_code and current(r) for r in catalog()['records']):raise SourceError('INVALID_MUNICIPALITY')
         params['knr']=municipality_code
@@ -92,11 +93,12 @@ def lookup_ssr(query,*,municipality_code=None):
     except Exception:raise SourceError('PROVIDER_UNAVAILABLE') from None
     result=[]
     for row in body.get('navn',[])[:20]:
+        if row.get('stedstatus')!='aktiv':continue
         names=[n['skrivemåte'] for n in row.get('stedsnavn',[]) if n.get('skrivemåtestatus') in ('godkjent og prioritert','internasjonal og prioritert') and isinstance(n.get('skrivemåte'),str)]
         if not names or type(row.get('stedsnummer')) is not int:continue
         # Reject incidental fuzzy matches; an explicit candidate must have a unique geographic context.
         municipalities=[m['kommunenummer'] for m in row.get('kommuner',[]) if re.fullmatch(r'\d{4}',str(m.get('kommunenummer','')))]
-        r={'namespace':'KARTVERKET_SSR_STED','external_id':str(row['stedsnummer']),'version':timezone.localdate().isoformat(),'name':names[0],'aliases':list(dict.fromkeys(names)), 'kind':'TERRITORY' if row['stedsnummer']==586988 else {'Fylke':'REGION','Kommune':'MUNICIPALITY','By':'CITY'}.get(row.get('navneobjekttype'),'LOCALITY'),'country_code':'NO','region':', '.join(x.get('fylkesnavn','') for x in row.get('fylker',[])),'municipality':', '.join(x.get('kommunenavn','') for x in row.get('kommuner',[])),'region_code':'','municipality_code':'','municipality_codes':municipalities,'valid_from':timezone.localdate().isoformat(),'valid_to':None,'source_url':'https://ws.geonorge.no/stedsnavn/v1/sted?stedsnummer='+str(row['stedsnummer']),'attribution':'© Kartverket — https://www.kartverket.no'}
+        r={'namespace':'KARTVERKET_SSR_STED','external_id':str(row['stedsnummer']),'version':timezone.localdate().isoformat(),'name':names[0],'aliases':list(dict.fromkeys(names)), 'kind':'TERRITORY' if row['stedsnummer']==586988 else {'Fylke':'REGION','Kommune':'MUNICIPALITY','By':'CITY'}.get(row.get('navneobjekttype'),'LOCALITY'),'country_code':'NO','region':', '.join(x.get('fylkesnavn','') for x in row.get('fylker',[])),'municipality':', '.join(x.get('kommunenavn','') for x in row.get('kommuner',[])),'region_code':'','municipality_code':'','municipality_codes':municipalities,'valid_from':None,'valid_to':None,'source_status':'aktiv','source_url':'https://ws.geonorge.no/stedsnavn/v1/sted?stedsnummer='+str(row['stedsnummer']),'attribution':'© Kartverket — https://www.kartverket.no'}
         if not municipalities:continue
         result.append({**r,'key':record_key(r),'current':True,'confirmation_token':signing.dumps(r,salt='place-ssr-v1',compress=True)})
     return result

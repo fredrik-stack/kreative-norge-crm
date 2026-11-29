@@ -22,7 +22,7 @@ class PlaceView(APIView):
     def handle_exception(self,error):
         if isinstance(error,(places.PlaceError,place_sources.SourceError,canonical_writer.CanonicalWriteError,shared_editorial_tags.SharedTagError)):
             code=str(error)
-            status=403 if code in ('INVALID_MEMBERSHIP','AGREEMENT_REQUIRED','CAPABILITY_DENIED','ACCESS_DENIED','INVALID_SCOPE','INVALID_ASSIGNMENT') else 503 if code in ('WRITE_OUTCOME_REQUIRES_READBACK','PLACE_READ_FAILED','PROVIDER_UNAVAILABLE') else 409 if code in ('STALE_REVISION','OPERATION_ALREADY_COMMITTED','SIMILAR_PLACES_REQUIRE_SELECTION','PLACE_SOURCE_CONFLICT','PLACE_REDIRECT_CONFLICT') else 400 if code.startswith(('INVALID_','EXPLICIT_','MANUAL_','HISTORICAL_','SOURCE_','STALE_SOURCE_','GLOBAL_CONFIRMATION')) else 403
+            status=403 if code in ('INVALID_MEMBERSHIP','AGREEMENT_REQUIRED','CAPABILITY_DENIED','ACCESS_DENIED','INVALID_SCOPE','INVALID_ASSIGNMENT') else 503 if code in ('WRITE_OUTCOME_REQUIRES_READBACK','PLACE_READ_FAILED','PROVIDER_UNAVAILABLE') else 409 if code in ('STALE_REVISION','OPERATION_ALREADY_COMMITTED','SIMILAR_PLACES_REQUIRE_SELECTION','PLACE_SOURCE_CONFLICT','PLACE_REDIRECT_CONFLICT','PLACE_HISTORY_CONFLICT','PLACE_INACTIVE') else 400 if code.startswith(('INVALID_','EXPLICIT_','MANUAL_','HISTORICAL_','SOURCE_','STALE_SOURCE_','GLOBAL_CONFIRMATION')) else 403
             return Response({'code':code,'detail':'Stedshandlingen kunne ikke bekreftes. Behold utkastet og kontroller valget.'},status=status)
         if isinstance(error,places.Place.DoesNotExist):return super().handle_exception(NotFound())
         return super().handle_exception(error)

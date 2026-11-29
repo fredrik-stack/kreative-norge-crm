@@ -7,6 +7,8 @@ from django.db import migrations, models
 
 def require_unused(apps,schema_editor):
     with schema_editor.connection.cursor() as c:
+        c.execute('SHOW transaction_isolation')
+        if c.fetchone()[0]!='read committed':raise RuntimeError('Place reverse requires READ COMMITTED.')
         c.execute("SET LOCAL lock_timeout='2s'")
         for table in ['crm_place','crm_placesourceidentity','crm_placechange','crm_globalplacegrant','crm_globalplacegrantrevocation']:
             c.execute('LOCK TABLE '+table+' IN ACCESS EXCLUSIVE MODE')
@@ -106,7 +108,7 @@ class Migration(migrations.Migration):
                 ('namespace', models.CharField(max_length=64)),
                 ('external_id', models.CharField(max_length=64)),
                 ('version', models.CharField(max_length=80)),
-                ('valid_from', models.DateField()),
+                ('valid_from', models.DateField(blank=True, null=True)),
                 ('valid_to', models.DateField(blank=True, null=True)),
                 ('source_url', models.URLField(max_length=1500)),
                 ('attribution', models.CharField(max_length=255)),
