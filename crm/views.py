@@ -842,7 +842,7 @@ class ImportJobViewSet(
 
     def get_queryset(self):
         return (
-            ImportJob.objects.filter(tenant_id=self.kwargs["tenant_id"])
+            ImportJob.objects.filter(tenant_id=self.kwargs["tenant_id"], workflow_version=1)
             .select_related("tenant", "created_by")
             .annotate(rows_count=Count("rows"))
             .order_by("-created_at")
