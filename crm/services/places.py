@@ -67,7 +67,8 @@ def search(query='',country_code=None,kind=None,**ctx):
         if country_code:rows=rows.filter(country_code=country_code)
         if kind:rows=rows.filter(kind=kind)
         if q:rows=rows.filter(Q(normalized_name__contains=q)|Q(aliases__icontains=q))
-        return {'places':[serialize(p) for p in rows[:40]],'sources':sources.search_sources(query,country_code=country_code,kind=kind) if len(q)>=2 else [],'countries':sources.countries(),'attributions':sources.SOURCE_ATTRIBUTIONS}
+        history=Place.objects.exclude(status='ACTIVE').filter(Q(normalized_name__contains=q)|Q(aliases__icontains=q)).order_by('pk')[:20] if len(q)>=2 else []
+        return {'places':[serialize(p) for p in rows[:40]],'history':[serialize(p) for p in history],'sources':sources.search_sources(query,country_code=country_code,kind=kind) if len(q)>=2 else [],'countries':sources.countries(),'attributions':sources.SOURCE_ATTRIBUTIONS}
 
 def operation(value):
     try:v=UUID(str(value))
@@ -79,6 +80,12 @@ def _receipt(ctx,decision,place,op,action,before,*,before_token='',grant=None,ex
     after=snapshot(place);token=revision(place)
     receipt=PlaceChange.objects.create(operation_id=op,transaction_id=_txid(),place=place,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,grant=grant,action=action,before_token=before_token,after_token=token,payload={'before':before,'after':after,'source_ids':list(place.sources.values_list('pk',flat=True)),**(extra or {})},occurred_at=timezone.now())
     return {'place':serialize(place),'operation_id':str(op),'created':action=='CREATE','committed':True,'revision':token}
+
+def _registry_lock():
+    # Rare reference-register mutations serialize globally across domains.
+    # Exact-key locks alone cannot protect fuzzy/similarity predicates.
+    with connection.cursor() as c:c.execute('SELECT pg_advisory_xact_lock(73621,1)')
+
 
 def _txid():
     with connection.cursor() as c:c.execute('SELECT txid_current()');return c.fetchone()[0]
@@ -108,6 +115,7 @@ def create(*,operation_id,manual=None,source_key=None,confirmation_token=None,**
     key=_identity(values) if source is None else _hash({k:source[k] for k in ('namespace','external_id','version')})
     with boundary(True):
         decision=authorize(ctx,access.Capability.CREATE_PLACE)
+        _registry_lock()
         if PlaceChange.objects.filter(operation_id=op).exists():raise PlaceError('OPERATION_ALREADY_COMMITTED')
         # Global identity lock serializes reuse across domains; it conveys no CRM access.
         with connection.cursor() as c:c.execute('SELECT pg_advisory_xact_lock(%s)',[int(key[:15],16)])
@@ -121,8 +129,10 @@ def create(*,operation_id,manual=None,source_key=None,confirmation_token=None,**
             if place.status!='ACTIVE':raise PlaceError('PLACE_INACTIVE')
             return _receipt(ctx,decision,place,op,'REUSE',snapshot(place),before_token=revision(place))
         candidates=Place.objects.filter(country_code=values['country_code'],kind=values['kind']).order_by('pk')
-        similar=[p.pk for p in candidates if p.status!='INACTIVE' and (sources.normalize(p.region)==sources.normalize(values['region']) and sources.normalize(p.municipality)==sources.normalize(values['municipality']) or source and set((c['namespace'],c['code']) for c in p.administrative_codes)&set((c['namespace'],c['code']) for c in sources.administrative_codes(source))) and max(SequenceMatcher(None,sources.normalize(values['name']),sources.normalize(n)).ratio() for n in [p.name,*p.aliases])>=.88]
-        if similar:raise PlaceError('SIMILAR_PLACES_REQUIRE_SELECTION')
+        similar=[p.pk for p in candidates if (sources.normalize(p.region)==sources.normalize(values['region']) and sources.normalize(p.municipality)==sources.normalize(values['municipality']) or source and set((c['namespace'],c['code']) for c in p.administrative_codes)&set((c['namespace'],c['code']) for c in sources.administrative_codes(source))) and max(SequenceMatcher(None,sources.normalize(values['name']),sources.normalize(n)).ratio() for n in [p.name,*p.aliases])>=.88]
+        if similar:
+            if Place.objects.filter(pk__in=similar,status='INACTIVE').exists():raise PlaceError('PLACE_HISTORY_CONFLICT')
+            raise PlaceError('SIMILAR_PLACES_REQUIRE_SELECTION')
         place=Place.objects.create(**values,normalized_name=sources.normalize(values['name']),identity_key=key,verification='SOURCE' if source else 'USER',aliases=source['aliases'] if source else [values['name']],administrative_codes=sources.administrative_codes(source) if source else [])
         if source:
             PlaceSourceIdentity.objects.create(place=place,namespace=source['namespace'],external_id=source['external_id'],version=source['version'],valid_from=source['valid_from'],valid_to=source.get('valid_to'),source_url=source['source_url'],attribution=source['attribution'],checked_at=timezone.now(),record_digest=sources.record_digest(source))
@@ -161,6 +171,7 @@ def govern(*,place_id,expected_revision,operation_id,action,confirmed_global=Fal
     if action not in ('RENAME','DEACTIVATE','REACTIVATE','REDIRECT','SOURCE_REFRESH') or confirmed_global is not True:raise PlaceError('GLOBAL_CONFIRMATION_REQUIRED')
     with boundary(True):
         decision=authorize(ctx,access.Capability.MANAGE_GLOBAL_PLACE)
+        _registry_lock()
         grant=GlobalPlaceGrant.objects.select_for_update(of=('self',)).filter(user_id=ctx['user_id'],revocation__isnull=True).filter(Q(expires_at__isnull=True)|Q(expires_at__gt=timezone.now())).order_by('pk').first()
         if not grant:raise PlaceError('GLOBAL_PLACE_CAPABILITY_REQUIRED')
         ids=sorted({place_id,*([target_id] if target_id is not None else [])});locked={p.pk:p for p in Place.objects.select_for_update().filter(pk__in=ids).order_by('pk')}

@@ -140,7 +140,7 @@ class PlaceTests(TransactionTestCase):
         import io,json
         class Reply(io.BytesIO):
             def geturl(self):return 'https://ws.geonorge.no/stedsnavn/v1/sted'
-        body={'navn':[{'stedsnummer':586988,'navneobjekttype':'Øygruppe i sjø','stedsnavn':[{'skrivemåte':'Svalbard','skrivemåtestatus':'internasjonal og prioritert'}],'kommuner':[{'kommunenummer':'2100','kommunenavn':'Svalbard'}],'fylker':[{'fylkesnummer':'21','fylkesnavn':'Svalbard'}],'representasjonspunkt':{'nord':123,'ost':456},'person_name':'forbidden'}]}
+        body={'navn':[{'stedsnummer':586988,'stedstatus':'aktiv','navneobjekttype':'Øygruppe i sjø','stedsnavn':[{'skrivemåte':'Svalbard','skrivemåtestatus':'internasjonal og prioritert'}],'kommuner':[{'kommunenummer':'2100','kommunenavn':'Svalbard'}],'fylker':[{'fylkesnummer':'21','fylkesnavn':'Svalbard'}],'representasjonspunkt':{'nord':123,'ost':456},'person_name':'forbidden'}]}
         with override_settings(PLACE_PROVIDER_LOOKUP_ENABLED=True),patch('crm.services.place_sources.build_opener') as opener:
             opener.return_value.open.return_value=Reply(json.dumps(body).encode())
             result=sources.lookup_ssr('Svalbard')[0]
@@ -158,3 +158,53 @@ class PlaceTests(TransactionTestCase):
         migration=importlib.import_module('crm.migrations.0052_place_core')
         self.create()
         with transaction.atomic(),self.assertRaisesMessage(RuntimeError,'code-only rollback'):migration.require_unused(None,SimpleNamespace(connection=connection))
+
+    def test_global_similarity_mutex_covers_different_domains_and_users(self):
+        second_domain=SharingDomain.objects.create(name='Other',slug='other-place-domain')
+        tenant=fixture_bound(Tenant,name='Other',slug='other-place-tenant',sharing_domain=second_domain)
+        user=get_user_model().objects.create_user(username='other-place-user')
+        TenantMembership.objects.create(user=user,tenant=tenant,role='redigerer')
+        agreement=SharingAgreement.objects.create(sharing_domain=second_domain,version=1,text='SYNTHETIC',effective_at=timezone.now()-timedelta(days=1),created_by=user)
+        SharingAgreementAcceptance.objects.create(user=user,tenant=tenant,agreement=agreement)
+        contexts=[self.ctx,dict(user_id=user.pk,tenant_id=tenant.pk,sharing_domain_id=second_domain.pk)]
+        barrier=threading.Barrier(2);results=[]
+        def worker(i):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=5)
+                value=places.create(operation_id=str(uuid.uuid4()),manual=self.manual(['Synthetic locality','Synthetic localit'][i]),**contexts[i])
+                results.append(value['place']['id'])
+            except Exception as e:results.append(str(e))
+            finally:close_old_connections()
+        threads=[threading.Thread(target=worker,args=(i,))for i in (0,1)]
+        for t in threads:t.start()
+        for t in threads:t.join(timeout=10)
+        self.assertEqual(len(results),2);self.assertEqual(sum(type(x)is int for x in results),1,results)
+        self.assertIn('SIMILAR_PLACES_REQUIRE_SELECTION',results);self.assertEqual(Place.objects.count(),1)
+
+    def test_reverse_refuses_repeatable_read_even_before_any_semantic_rows(self):
+        import importlib
+        from types import SimpleNamespace
+        migration=importlib.import_module('crm.migrations.0052_place_core')
+        with transaction.atomic():
+            with connection.cursor()as c:c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            with self.assertRaisesMessage(RuntimeError,'READ COMMITTED'):migration.require_unused(None,SimpleNamespace(connection=connection))
+
+    def test_historical_planned_or_missing_ssr_status_is_not_confirmable(self):
+        import io,json
+        class Reply(io.BytesIO):
+            def geturl(self):return 'https://ws.geonorge.no/stedsnavn/v1/sted'
+        for status in ('relikt','planlagt',None):
+            row={'stedsnummer':586988,'stedstatus':status,'stedsnavn':[{'skrivemåte':'Svalbard','skrivemåtestatus':'godkjent og prioritert'}],'kommuner':[{'kommunenummer':'2100','kommunenavn':'Svalbard'}]}
+            with override_settings(PLACE_PROVIDER_LOOKUP_ENABLED=True),patch('crm.services.place_sources.build_opener')as opener:
+                opener.return_value.open.return_value=Reply(json.dumps({'navn':[row]}).encode())
+                self.assertEqual(sources.lookup_ssr('Svalbard'),[])
+
+    def test_deactivated_history_cannot_be_recreated_by_a_similar_spelling(self):
+        p=self.create()['place']
+        GlobalPlaceGrant.objects.create(user=self.user,granted_by=self.user,approval_reference='SYNTHETIC')
+        places.govern(place_id=p['id'],expected_revision=p['revision_token'],operation_id=str(uuid.uuid4()),action='DEACTIVATE',confirmed_global=True,**self.ctx)
+        with self.assertRaisesMessage(places.PlaceError,'PLACE_HISTORY_CONFLICT'):
+            places.create(operation_id=str(uuid.uuid4()),manual=self.manual('Synthetic localit'),**self.ctx)
+        result=places.search(query='Synthetic',**self.ctx)
+        self.assertEqual(result['places'],[]);self.assertEqual(result['history'][0]['id'],p['id'])
