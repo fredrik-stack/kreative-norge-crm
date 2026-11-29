@@ -81,7 +81,9 @@ def inspect(content,format):
       if cell.find('m:f',NS) is not None:raise SourceError('XLSX_FORMULA_REQUIRES_VALUES')
       if cell.attrib.get('t')=='s':value=strings[int(raw)]
       elif cell.attrib.get('t')=='inlineStr':value=''.join(n.text or '' for n in cell.findall('.//m:t',NS))
-      elif cell.attrib.get('t')=='b':value='true' if raw=='1' else 'false'
+      elif cell.attrib.get('t')=='b':
+       if raw not in ('','0','1'):raise SourceError('XLSX_INVALID_BOOLEAN')
+       value='true' if raw=='1' else 'false' if raw=='0' else ''
       else:value=raw
       values[index-1]=value
      rows.append(values)

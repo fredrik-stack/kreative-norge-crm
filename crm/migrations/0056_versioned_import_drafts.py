@@ -66,7 +66,18 @@ BEGIN
  RETURN NEW;
 END $$;
 CREATE TRIGGER crm_import_draft_state_guard BEFORE UPDATE OR DELETE ON crm_importdraftstate FOR EACH ROW EXECUTE FUNCTION crm_import_draft_state_guard();
+CREATE FUNCTION crm_import_draft_chain_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE current_revision integer; source_identity uuid;
+BEGIN
+ SELECT revision,source_id INTO current_revision,source_identity FROM crm_importdraftstate WHERE job_id=NEW.job_id;
+ IF current_revision<1 OR NOT EXISTS(SELECT 1 FROM crm_importdraftrevision WHERE job_id=NEW.job_id AND revision=current_revision AND source_id=source_identity) OR (SELECT count(*) FROM crm_importdraftrevision WHERE job_id=NEW.job_id)<>current_revision THEN RAISE EXCEPTION 'import draft revision chain incomplete'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER crm_import_draft_chain_guard AFTER INSERT OR UPDATE ON crm_importdraftstate DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_import_draft_chain_guard();
+
 """,reverse_sql="""
+DROP TRIGGER crm_import_draft_chain_guard ON crm_importdraftstate;
+DROP FUNCTION crm_import_draft_chain_guard();
 DROP TRIGGER crm_import_draft_guard ON crm_importdraftrevision;
 DROP FUNCTION crm_import_draft_guard();
 DROP TRIGGER crm_import_draft_state_guard ON crm_importdraftstate;

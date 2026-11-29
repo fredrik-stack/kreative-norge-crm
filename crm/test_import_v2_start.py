@@ -124,3 +124,55 @@ class ImportStartTests(TransactionTestCase):
   revision=ImportDraftRevision.objects.get()
   with self.assertRaises(DatabaseError),transaction.atomic():ImportDraftRevision.objects.filter(pk=revision.pk).update(payload={})
   self.assertEqual(Organization.objects.count(),0);self.assertEqual(Person.objects.count(),0)
+ def test_link_keeps_multiple_channel_choices_without_false_conflict(self):
+  state=self.create({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic'}],'PERSONER':[{'person_source_id':'p','full_name':'Synthetic','contact_source_id':f'c{i}','contact_type':'PHONE','contact_value':'12345'}for i in range(2)],'KOBLINGER':[{'link_source_id':'l','actor_source_id':'a','person_source_id':'p','contact_source_id':'c0','publish_contact':'true'},{'link_source_id':'l','actor_source_id':'a','person_source_id':'p','contact_source_id':'c1','publish_contact':'false'}]})
+  link=next(c for c in state['payload']['candidates']if c['type']=='link')
+  self.assertEqual([(c['contact_source_id'],c['publish_contact'])for c in link['contact_choices']],[('c0',True),('c1',False)])
+  self.assertEqual(link['conflicts'],{});self.assertEqual(link['problems'],[])
+ def test_new_filter_target_set_never_replaces_previous_set_rule(self):
+  state=self.create();state=self.command(state,{'kind':'SELECT','selection':{'scope':'FILTERED','type':'actor','filter':'MISSING_CATEGORY'}})
+  first=state['payload']['selection']['selection_key'];state=self.command(state,{'kind':'RULE','field':'category','mode':'REPLACE','value':'musikk'})
+  state=self.command(state,{'kind':'SELECT','selection':{'scope':'ALL'}})
+  state=self.command(state,{'kind':'SELECT','selection':{'scope':'FILTERED','type':'actor','filter':'MISSING_CATEGORY'}})
+  self.assertEqual(state['summary']['selection_count'],0);self.assertNotEqual(state['payload']['selection']['selection_key'],first)
+  state=self.command(state,{'kind':'RULE','field':'category','mode':'REPLACE','value':'film'})
+  self.assertEqual(rules.effective(state['payload'])[0]['fields']['category'],'musikk')
+ def test_every_rule_can_be_withdrawn_without_removing_source_values(self):
+  state=self.create({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic','category':'Film','editorial_tags':'Source tag'}]})
+  for field,value in [('category','musikk'),('subcategory','Musikere'),('editorial_tags',['Jazz']),('internal_tags',['Internal']),('phone_country','NO'),('enrichment','TARGETED'),('place_mode','GROUP_EQUAL')]:
+   state=self.command(state,{'kind':'RULE','field':field,'mode':'REPLACE','value':value})
+  for field in schema.RULE_FIELDS:state=self.command(state,{'kind':'RULE','field':field,'mode':'KEEP','value':''})
+  self.assertEqual(state['payload']['rules'],[]);self.assertEqual(rules.effective(state['payload'])[0]['fields']['category'],'Film')
+  self.assertEqual(jobs.read(job_id=state['id'],**self.ctx)['payload']['rules'],[])
+ def test_duplicate_contact_blanks_preserve_country_and_explicit_false(self):
+  rows=[{'person_source_id':'p','full_name':'Synthetic','contact_source_id':'c','contact_type':'PHONE','contact_value':'12345','contact_country':'NO','contact_primary':'false'},{'person_source_id':'p','full_name':'Synthetic','contact_source_id':'c','contact_type':'PHONE','contact_value':'12345','contact_country':'','contact_primary':''}]
+  candidate=self.create({'PERSONER':rows})['payload']['candidates'][0]
+  self.assertEqual(candidate['problems'],[]);self.assertEqual(candidate['contacts'][0]['contact_country'],'NO');self.assertIs(candidate['contacts'][0]['contact_primary'],False)
+ def test_malformed_xlsx_boolean_is_not_a_false_publication_choice(self):
+  for raw in ('','0','1','invalid'):
+   data=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic','is_published':'VALUE'}]});out=io.BytesIO()
+   with zipfile.ZipFile(io.BytesIO(data))as old,zipfile.ZipFile(out,'w')as new:
+    for name in old.namelist():
+     content=old.read(name)
+     if name=='xl/worksheets/sheet1.xml':content=content.replace(b'<c r="M2" t="inlineStr"><is><t>VALUE</t></is></c>',('<c r="M2" t="b"><v>'+raw+'</v></c>').encode())
+     new.writestr(name,content)
+   if raw=='invalid':
+    with self.assertRaisesMessage(sources.SourceError,'INVALID_BOOLEAN'):sources.inspect(out.getvalue(),'XLSX')
+   else:
+    parsed=sources.inspect(out.getvalue(),'XLSX');value=parsed['sheets']['AKTØRER']['rows'][0]['values']['is_published'];self.assertEqual(value,{'':'','0':'false','1':'true'}[raw])
+ def test_sql_cannot_commit_revision_pointer_without_history(self):
+  state=self.create()
+  from crm.models import ImportDraftState
+  with self.assertRaises(DatabaseError),transaction.atomic():ImportDraftState.objects.filter(job_id=state['id']).update(revision=2)
+  self.assertEqual(jobs.read(job_id=state['id'],**self.ctx)['revision'],1)
+ def test_concurrent_tabs_allow_exactly_one_revision_and_rollback_other(self):
+  state=self.create();barrier=threading.Barrier(2);results=[]
+  def write(value):
+   close_old_connections();barrier.wait()
+   try:results.append(self.command(state,{'kind':'RULE','field':'enrichment','mode':'REPLACE','value':value})['revision'])
+   except jobs.DraftError as error:results.append(str(error))
+   finally:close_old_connections()
+  threads=[threading.Thread(target=write,args=(value,))for value in ('TARGETED','EXTENDED')]
+  for t in threads:t.start()
+  for t in threads:t.join(10)
+  self.assertCountEqual(results,[2,'STALE_REVISION']);self.assertEqual(ImportDraftRevision.objects.count(),2)

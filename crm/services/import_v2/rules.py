@@ -74,11 +74,15 @@ def select(payload,selection):
    if filter=='PHONE_COUNTRY':match=any(number and not number.startswith('+') and not country for number,country in profile_phones(c))
   if match:targets.append(c['key'])
  canonical={'scope':scope,'type':kind if scope in ('TYPE','FILTERED') else None,'filter':filter if scope=='FILTERED' else None,'keys':sorted(keys) if scope=='MANUAL' else []}
- key=hashlib.sha256(json.dumps(canonical,sort_keys=True).encode()).hexdigest()
+ key=hashlib.sha256(json.dumps(canonical|{'target_keys':sorted(targets)},sort_keys=True).encode()).hexdigest()
  return canonical|{'selection_key':key,'target_keys':targets}
 
 def set_rule(payload,*,field,mode,value):
  if field not in schema.RULE_FIELDS or mode not in ('ADD','REPLACE','REMOVE','KEEP'):raise SourceError('INVALID_RULE_FIELD_OR_MODE')
+ if mode=='KEEP':
+  selection=payload['selection']
+  payload['rules']=[r for r in payload['rules'] if not (r['selection_key']==selection['selection_key'] and r['field']==field)]
+  return payload
  if field in ('category','subcategory','editorial_tags','internal_tags'):
   if field=='category' and mode!='KEEP' and value not in schema.CATEGORY_NAMES:raise SourceError('ESTABLISHED_CATEGORY_REQUIRED')
   if field=='subcategory' and mode not in ('KEEP','REMOVE'):

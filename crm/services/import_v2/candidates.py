@@ -63,26 +63,51 @@ def build(source,branch,mapping):
    issues.append(dict(code='SOURCE_ID_REQUIRED',refs=[ref],field=schema.IDENTITIES[sheet]));continue
   if not isinstance(identity,str) or len(identity)>160:raise SourceError('INVALID_SOURCE_ID')
   key=kind+':'+identity
-  candidate=candidates.setdefault(key,dict(key=key,type=kind,source_id=identity,fields={},conflicts={},contacts=[],refs=[],problems=[]))
+  candidate=candidates.setdefault(key,dict(key=key,type=kind,source_id=identity,fields={},conflicts={},contacts=[],contact_choices=[],refs=[],problems=[]))
   candidate['refs'].append(ref)
   if kind=='link':
    pair=(values.get('actor_source_id',''),values.get('person_source_id',''))
    if identity in link_pairs and link_pairs[identity]!=pair:candidate['problems'].append(dict(code='LINK_ID_PAIR_CONFLICT',refs=[ref]))
    link_pairs.setdefault(identity,pair)
-  if kind=='person' and values.get('contact_value'):
+   contact_id=values.get('contact_source_id','')
+   if contact_id:
+    choice=next((v for v in candidate['contact_choices'] if v['contact_source_id']==contact_id),None)
+    if choice is None:
+     choice=dict(contact_source_id=contact_id,refs=[],conflicts=[]);candidate['contact_choices'].append(choice)
+    choice['refs'].append(ref)
+    if values.get('publish_contact','')!='':
+     value=values['publish_contact']
+     if choice['conflicts']:
+      if value not in choice['conflicts']:choice['conflicts'].append(value)
+     elif 'publish_contact' in choice and choice['publish_contact']!=value:
+      choice['conflicts']=[choice.pop('publish_contact'),value]
+      candidate['problems'].append(dict(code='CONFLICTING_CONTACT_PUBLICATION',refs=choice['refs']))
+     else:choice['publish_contact']=value
+   elif values.get('publish_contact','')!='':candidate['problems'].append(dict(code='CONTACT_REFERENCE_REQUIRED',refs=[ref]))
+  if kind=='person' and (values.get('contact_value') or values.get('contact_source_id')):
    contact_id=values.get('contact_source_id') or f'{identity}:{ref["sheet"]}:{ref["row"]}'
    if contact_id in contact_owners and contact_owners[contact_id]!=identity:
     candidate['problems'].append(dict(code='CONTACT_ID_OWNER_CONFLICT',refs=[ref]))
+    prior_owner=candidates.get('person:'+contact_owners[contact_id])
+    if prior_owner:prior_owner['problems'].append(dict(code='CONTACT_ID_OWNER_CONFLICT',refs=prior_owner['refs']+[ref]))
+    continue
    contact_owners.setdefault(contact_id,identity)
-   contact={k:v for k,v in values.items() if k.startswith('contact_')}
-   contact['contact_source_id']=contact_id;contact['refs']=[ref]
+   contact={k:v for k,v in values.items() if k.startswith('contact_') and v!=''}
+   contact['contact_source_id']=contact_id
    prior=contact_values.get(contact_id)
-   if prior and {k:v for k,v in prior.items() if k!='refs'}!={k:v for k,v in contact.items() if k!='refs'}:
-    candidate['problems'].append(dict(code='CONTACT_VALUE_CONFLICT',refs=prior['refs']+[ref]))
-   elif not prior:
-    candidate['contacts'].append(contact);contact_values[contact_id]=contact
+   if prior:
+    prior['refs'].append(ref)
+    for field,value in contact.items():
+     if field in prior.get('conflicts',{}):
+      if value not in prior['conflicts'][field]:prior['conflicts'][field].append(value)
+     elif field in prior and prior[field]!=value:
+      prior.setdefault('conflicts',{})[field]=[prior.pop(field),value]
+      candidate['problems'].append(dict(code='CONTACT_VALUE_CONFLICT',field=field,refs=prior['refs']))
+     else:prior[field]=value
+   else:
+    contact['refs']=[ref];candidate['contacts'].append(contact);contact_values[contact_id]=contact
   for field,value in values.items():
-   if field==schema.IDENTITIES[sheet] or (kind=='person' and field.startswith('contact_')) or value=='':continue
+   if field==schema.IDENTITIES[sheet] or (kind=='person' and field.startswith('contact_')) or (kind=='link' and field in ('contact_source_id','publish_contact')) or value=='':continue
    old=candidate['fields'].get(field,'')
    if field in candidate['conflicts']:
     if value not in candidate['conflicts'][field]:candidate['conflicts'][field].append(value)
@@ -96,7 +121,8 @@ def build(source,branch,mapping):
   if kind=='link':
    for field,prefix in (('actor_source_id','actor'),('person_source_id','person')):
     if prefix+':'+str(fields.get(field,'')) not in candidates:candidate['problems'].append(dict(code='INVALID_REFERENCE',field=field,refs=candidate['refs']))
-   if fields.get('contact_source_id') and contact_owners.get(fields['contact_source_id'])!=fields.get('person_source_id'):candidate['problems'].append(dict(code='CONTACT_REFERENCE_WRONG_PERSON',refs=candidate['refs']))
+   for choice in candidate['contact_choices']:
+    if contact_owners.get(choice['contact_source_id'])!=fields.get('person_source_id'):candidate['problems'].append(dict(code='CONTACT_REFERENCE_WRONG_PERSON',refs=choice['refs']))
   if kind=='place':
    entity_type=fields.get('entity_type');source_id=fields.get('entity_source_id')
    if entity_type not in ('actor','person') or str(entity_type)+':'+str(source_id) not in candidates:candidate['problems'].append(dict(code='INVALID_PLACE_ENTITY_REFERENCE',refs=candidate['refs']))
