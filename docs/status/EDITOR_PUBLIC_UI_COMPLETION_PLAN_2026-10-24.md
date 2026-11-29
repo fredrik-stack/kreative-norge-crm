@@ -1,9 +1,17 @@
 # Editor og PUBLIC – samlet UI/UX-ferdigstilling
 
+## Bindende typografikontinuitet for senere importetapper – 2026-11-29
+
+Eierkravet gjelder også 7B–7E: behold IBM Plex Sans, Space Grotesk, eksisterende
+fontstørrelser, vekter, fallbacks og godkjent UI-6-skala. UX v6 revisjon4/O-24
+består. Ingen separat importfontskala eller nytt designsystem er godkjent.
+
+
 ## Fase7A – syntetisk kode-/UI-leveranse,2026-11-29
 
-Privat storage og start/mapping/jobbregler/O24 er implementert/testet på
-separate draftPR#150/#152. Ingen merge/deploy/reellupload eller gateaktivering.
+Privat storage og start/mapping/jobbregler/O24 er ordinært merget og teknisk
+stagingverifisert på82e98419/schema 0056. Alle 16 gater OFF, ingen reell upload
+eller funksjonsaktivering. [Samlet driftsbevis](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
 Godkjent UXv6rev4 og Editor-typografi består; ingen ny prototyperunde.
 [Levert kontrakt, actualChromium/PG16/restore og gjenstående porter](../operations/IMPORT_V2_START.md).
 Analyse/review/fullføring og senere produktetapper er fortsatt planlagt.
@@ -184,7 +192,7 @@ utført her. ID-ene kobler statusmatrisen til leveranse-/akseptmatrisen i §2.
 | U4 Kontakter, relasjoner, publisering og preview | K, D, 5E/6B: én kontaktseksjon, kanalvalg per kobling, felles offentlig projeksjon | Direkte personfelt + PersonContact og global is_public/publish_person er aktiv mellommodell. Relasjonsspesifikk kanalpublisering og samlet kontaktopplevelse er implementert og teknisk stagingverifisert i 6B, fortsatt inaktiv. |
 | U5 Private arbeidsdata, visning/søk/lagring | D: eksakt tenantprivat scope, tydelig felles/privat | Legacy note/tags brukes i UI/søk/import. PR #85–86 ga bare tomme overlaytabeller og gate av; tekniske API/admin-lesebevis er ikke privat overlay-UI eller visuell godkjenning. |
 | U6 Stedsvalg/-redigering og tekstlig offentlig sted | S, 5E/6C: søk/velg/gjenbruk/kontrollert opprett Place; PersonPlace uten kart | Fritekst municipality/municipalities er implementert. Typed Places/relasjoner, create/reuse og nytt steds-UI er målarkitektur, ikke aktiv funksjon. |
-| U7 Importstart, kilde/mapping/regler | I §§3–6/O-24 og 5E/7A | Legacy ImportExportPage/motor finnes. Godkjent v6-prototype/krav er ikke ny runtime; 7A er ikke implementert. |
+| U7 Importstart, kilde/mapping/regler | I §§3–6/O-24 og 5E/7A | Legacy ImportExportPage/motor består. 7A er implementert og teknisk stagingverifisert bak gate OFF; reell upload og 7B–7E er ikke aktivert/levert. |
 | U8 Analyse og dashboard | I §7 og 5E/7B | Legacy preview-/jobbflate finnes; nytt vedvarende analyse-/dashboardløp med sanne statusantall er ikke implementert. |
 | U9 Importgjennomgang | I §8/O-20–22 og 5E/7C | Godkjent desktopreise/prototype; ny trekolonners backendkoblet gjennomgang er ikke implementert. |
 | U10 Sluttkontroll og resultat | I §§9–10/O-23 og 5E/7D | Legacy commit finnes; ny komplett offentlig før/etter-plan, kvitterings-/etterarbeidsreise og resultat er ikke implementert. |

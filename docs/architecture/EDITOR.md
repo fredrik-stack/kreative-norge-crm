@@ -1,5 +1,14 @@
 # Editor
 
+## 7A – aktiverings- og retensjonsgrense, 2026-11-29
+
+Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
+forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
+superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
+er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
+ikke levert eller startet av dette mandatet.
+
+
 ## Import 7A – eksisterende Editor-typografi, kodeleveranse 2026-11-29
 
 Start/mapping/jobbregler gjenbruker UI-6-fontfamilier,14pxbrødtekst/12pxstøtte og mobil14/16px. Faktiske API-/Chromiumreiser1366×768,1440×900 og390×844 er verifisert med100/500profiler. Ingen generell redesign eller analyse/review/fullføring. [Detaljer](../operations/IMPORT_V2_START.md).

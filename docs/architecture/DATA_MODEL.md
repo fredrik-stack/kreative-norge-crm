@@ -1,8 +1,17 @@
 # Data Model
 
-## Privat import v2 – additive0055–0056, kodeleveranse 2026-11-29
+## 7A – aktiverings- og retensjonsgrense, 2026-11-29
 
-ImportJob.workflow_version(default1), ImportFileSnapshot, ImportDraftState og append-only ImportDraftRevision gir kilde-/fil-/revisjonskjede uten datakonvertering. SQLconstraints/immutabletriggere og deferred commitkontroll bevarer kilde og sammenhengende revisjonshistorikk. Ingen stagingmigrasjon er utført. [Modell, rollback og faktisk isolertrestore](../operations/IMPORT_V2_START.md).
+Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
+forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
+superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
+er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
+ikke levert eller startet av dette mandatet.
+
+
+## Privat import v2 – additive 0055–0056, teknisk stagingverifisert 2026-11-29
+
+ImportJob.workflow_version(default1), ImportFileSnapshot, ImportDraftState og append-only ImportDraftRevision gir kilde-/fil-/revisjonskjede uten datakonvertering. SQLconstraints/immutabletriggere og deferred commitkontroll bevarer kilde og sammenhengende revisjonshistorikk. 0055–0056 er anvendt i staging: 87 tabeller og tom migrasjonsplan; alle tre nye tabeller er tomme og gamle jobber forblir v1. [Modell, rollback og faktisk isolertrestore](../operations/IMPORT_V2_START.md).
 
 ## 6C – global Place og typed stedsrelasjoner – 2026-11-29
 

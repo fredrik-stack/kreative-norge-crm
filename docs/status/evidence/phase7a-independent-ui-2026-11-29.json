@@ -1,0 +1,237 @@
+{
+  "deployed_head": "82e98419bd2e38ce3b6446b5478abb6a46a1e48d",
+  "anonymous_only": true,
+  "independent_review_source_sha256": "06c11b8e66a4486f044cd6698cfcbb77725cd639d001041b57cf0ac34f349ab6",
+  "results": [
+    {
+      "status": 200,
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "bundles": [
+        {
+          "path": "assets/index-Hhz6UA4y.css",
+          "expected": "05517a3d20bc7db7e5c5264e0f898b9b5527188686832a01a06dfe822606a4de",
+          "actual": "05517a3d20bc7db7e5c5264e0f898b9b5527188686832a01a06dfe822606a4de",
+          "match": true
+        },
+        {
+          "path": "assets/index-dNDo0AfJ.js",
+          "expected": "213851afb66caa4635105cfb663f3c23b01e98c7dce17a797f7b79c721d8d8b6",
+          "actual": "213851afb66caa4635105cfb663f3c23b01e98c7dce17a797f7b79c721d8d8b6",
+          "match": true
+        }
+      ],
+      "runtimeErrors": [],
+      "consoleErrors": [],
+      "httpErrors": [],
+      "platformFonts": {
+        "h1": [
+          {
+            "familyName": "Avenir Next",
+            "postScriptName": "AvenirNext-Bold",
+            "isCustomFont": false,
+            "glyphCount": 8
+          }
+        ],
+        "label": [
+          {
+            "familyName": "Avenir Next Demi Bold",
+            "postScriptName": "AvenirNext-DemiBold",
+            "isCustomFont": false,
+            "glyphCount": 10
+          }
+        ],
+        "button": [
+          {
+            "familyName": "Avenir Next",
+            "postScriptName": "AvenirNext-Regular",
+            "isCustomFont": false,
+            "glyphCount": 8
+          }
+        ]
+      },
+      "documentWidth": 1366,
+      "bodyWidth": 1366,
+      "overflow": false,
+      "loginForm": true,
+      "fontFaces": [],
+      "computed_fonts": [
+        {
+          "tag": "H1",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "32px",
+          "fontWeight": "700",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "BUTTON",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "LABEL",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "LABEL",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "INPUT",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "INPUT",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "P",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "11.52px",
+          "fontWeight": "600",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "P",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "status": 200,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "bundles": [
+        {
+          "path": "assets/index-Hhz6UA4y.css",
+          "expected": "05517a3d20bc7db7e5c5264e0f898b9b5527188686832a01a06dfe822606a4de",
+          "actual": "05517a3d20bc7db7e5c5264e0f898b9b5527188686832a01a06dfe822606a4de",
+          "match": true
+        },
+        {
+          "path": "assets/index-dNDo0AfJ.js",
+          "expected": "213851afb66caa4635105cfb663f3c23b01e98c7dce17a797f7b79c721d8d8b6",
+          "actual": "213851afb66caa4635105cfb663f3c23b01e98c7dce17a797f7b79c721d8d8b6",
+          "match": true
+        }
+      ],
+      "runtimeErrors": [],
+      "consoleErrors": [],
+      "httpErrors": [],
+      "platformFonts": {
+        "h1": [
+          {
+            "familyName": "Avenir Next",
+            "postScriptName": "AvenirNext-Bold",
+            "isCustomFont": false,
+            "glyphCount": 8
+          }
+        ],
+        "label": [
+          {
+            "familyName": "Avenir Next Demi Bold",
+            "postScriptName": "AvenirNext-DemiBold",
+            "isCustomFont": false,
+            "glyphCount": 10
+          }
+        ],
+        "button": [
+          {
+            "familyName": "Avenir Next",
+            "postScriptName": "AvenirNext-Regular",
+            "isCustomFont": false,
+            "glyphCount": 8
+          }
+        ]
+      },
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "overflow": false,
+      "loginForm": true,
+      "fontFaces": [],
+      "computed_fonts": [
+        {
+          "tag": "H1",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "32px",
+          "fontWeight": "700",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "BUTTON",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "LABEL",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "LABEL",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "INPUT",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "INPUT",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "P",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "11.52px",
+          "fontWeight": "600",
+          "lineHeight": "normal"
+        },
+        {
+          "tag": "P",
+          "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "normal"
+        }
+      ]
+    }
+  ],
+  "authenticated_import_v2_live_tested": false,
+  "space_grotesk_rendered_live_verified": false,
+  "font_download_verified": false,
+  "screenshots_visually_reviewed": true
+}

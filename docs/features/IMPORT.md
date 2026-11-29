@@ -3,11 +3,11 @@
 ## Import 2.0 – syntetisk7A kodeleveranse, 2026-11-29
 
 Privat storage/filmanifest, KN_IMPORT/1 med fire ark, flerkontakt/kanalvalg,
-CSV/XLSX/Checkin-Excel-mapping, varige utkast og O-24-startreise er implementert/
-testet på draftPR#150/#152. Ingen merge/deploy, reell upload eller stagingaktivering.
-Legacyfunksjonen nedenfor består.20målrettede7A-PG16tester, fire faktiske API/
-Chromiumreiser og isolert87-tabellers/4-fil-restore er verifisert. Analyse/review/
-fullføring og direkte Checkin-API er ikke levert. [Kontrakt og bevisgrenser](../operations/IMPORT_V2_START.md).
+CSV/XLSX/Checkin-Excel-mapping, varige utkast og O-24-startreise er ordinært
+merget og teknisk stagingverifisert på82e98419/schema 0056. Alle 16 gater OFF;
+ingen reell upload eller funksjonsaktivering. Legacyfunksjonen nedenfor består.
+[Samlet kode-/driftsbevis og porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
+Analyse/reviewgodkjenning/fullføring og direkte Checkin-API er ikke levert.
 
 **Status:** implementert og under kvalitetssikring; fase 4F-telefonkontrakten er teknisk stagingverifisert gjennom samlet fase 4H-gate
 

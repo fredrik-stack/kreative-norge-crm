@@ -1,22 +1,37 @@
 # Changelog
 
+## 2026-11-29 – 7A teknisk staging, privat persistens og bildediagnose
+
+- PR #150/#152/#151 ordinært merget; samlet API/frontend `82e98419`, schema 0056,
+  87 tabeller/tomplan, alle gamle data og53 legacyjobber fortsatt v1 bevart.
+- Privat API-only root0700, faktisk recreate, koordinert Borg, pre/postfullverify
+  og isolertePG16restorer verifisert. Alle 16 gater OFF; ingen reell upload/aktivering.
+- Retensjonens90-/30-dagersretning godkjent; samlet gjennomføring og enkelte
+  produktvalg gjenstår. Reell upload HOLD; ingen eksisterende data/backuphistorikk slettet.
+- Reell isolert Borg/SSH/Chromiumdiagnose:174,5 msapproval/18,898 setterarbeid /
+  19,594 sklikk→idle, reserve+activate95–96 %. Ingen større optimalisering;
+  instrumentering stoppet. Editor-typografi/UI-6/v6rev4/O-24 består også senere.
+- [Samlet staging-/test-/bevisgrense](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
+  Dokumentasjonsmerge deployes ikke;7B er ikke startet.
+
+
 ## 2026-11-29 – fase7 privat storage og syntetisk7A, kodeleveranse
 
-- DraftPR#150/#152: additive0055–0056, private immutable original-/rapportmanifest,
+- DraftPR #150/#152: additive0055–0056, private immutable original-/rapportmanifest,
   reviderteutkast, KN_IMPORT/1-mal/prompt/parser, eksplisittmapping og O-24-regler.
 - Editor bruker eksisterende fontfamilier/UI-6-skala; fire faktiske API/PG16/
   Chromiumreiser på1366/1440/390,100/500profiler.20målrettede7A-tester grønne.
-- Isolert network-none PG16-restore:87tabeller radlike,3jobber/35revisjoner/
+- Isolert network-none PG16-restore:87 tabeller radlike,3jobber/35revisjoner/
   4verifisertefiler inklusive rapport; korruptfil avvises. Ekte off-serverBorg og
   operativ hostmount/retensjon gjenstår før reellupload.
-- Bildeytelsesdiagnose/instrumentering følger separat draftPR#151. Ingen
+- Bildeytelsesdiagnose/instrumentering følger separat draftPR #151. Ingen
   bildeflyt/safetyoptimalisering er gjennomført.
 - Ingen merge, deploy, reell upload, stagingdataendring eller eksisterende
   gateaktivering er godkjent/utført. [Faktisk status](../operations/IMPORT_V2_START.md).
 
 ## 2026-11-29 – 6C-stedskjernen teknisk stagingverifisert, fortsatt inaktiv
 
-- PR#145–148 / API+frontend `48adc0db1005`, bare additive0052–0054.
+- PR #145–148 / API+frontend `48adc0db1005`, bare additive0052–0054.
 - Global Place/kildeidentitet, typed aktør-/personsteder, kontrollert opprettelse/
   gjenbruk, private legacykandidater,16 geografiregler, Editor og tekstlig PUBLIC.
 - 1003 backendtester, frontend93/bygg,78 øvrige Chromium-regresjoner og3 faktiske
