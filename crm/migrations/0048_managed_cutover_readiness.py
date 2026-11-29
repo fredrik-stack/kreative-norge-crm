@@ -64,8 +64,16 @@ FORWARD = READY_SQL + prefix + new_body + '$$;'
 REVERSE = prefix + old_body + '$$; DROP FUNCTION crm_profile_cutover_ready(bigint);'
 
 def reverse_empty(apps,schema_editor):
-    if apps.get_model('crm','SharingDomainAuthority').objects.exists():
-        raise RuntimeError('Cannot reverse managed cutover readiness after authority transition.')
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute('SHOW transaction_isolation')
+        if cursor.fetchone()[0]!='read committed':
+            raise RuntimeError('Cutover reverse requires READ COMMITTED.')
+        cursor.execute("SET LOCAL lock_timeout='2s'")
+        cursor.execute("SET LOCAL statement_timeout='30s'")
+        cursor.execute('LOCK TABLE crm_sharingdomainauthority IN ACCESS EXCLUSIVE MODE')
+        cursor.execute('SELECT EXISTS(SELECT 1 FROM crm_sharingdomainauthority)')
+        if cursor.fetchone()[0]:
+            raise RuntimeError('Cannot reverse managed cutover readiness after authority transition.')
 
 class Migration(migrations.Migration):
     dependencies = [('crm','0047_managed_image_home_bridge')]

@@ -94,3 +94,32 @@ class ManagedCutoverTests(TransactionTestCase):
             with self.assertRaises(profiles.ManagedProfileError):profiles.read_profile(**ctx)
             with self.assertRaises(DatabaseError),transaction.atomic():Organization.objects.filter(pk=org.pk).update(note='Resurrect')
         self.assertEqual(profiles.read_profile(**ctx)['note']['state'],'deleted')
+
+    def test_reverse_guard_rejects_old_repeatable_read_snapshot(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        guard=import_module('crm.migrations.0048_managed_cutover_readiness').reverse_empty
+        with transaction.atomic():
+            with connection.cursor() as c:c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            self.assertEqual(SharingDomainAuthority.objects.count(),0)
+            worker,errors=threads.LegacyBackfillTests.thread(self,self.mark);worker.join(5)
+            self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
+            self.assertEqual(SharingDomainAuthority.objects.count(),0)
+            with self.assertRaisesMessage(RuntimeError,'requires READ COMMITTED'):guard(None,SimpleNamespace(connection=connection))
+        self.assertEqual(SharingDomainAuthority.objects.count(),1)
+
+    def test_reverse_guard_waits_and_sees_concurrent_authority_commit(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        guard=import_module('crm.migrations.0048_managed_cutover_readiness').reverse_empty
+        def reverse_check():
+            with transaction.atomic():
+                with connection.cursor() as c:c.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
+                guard(None,SimpleNamespace(connection=connection))
+        with transaction.atomic():
+            SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC ONLY',code_baseline='e'*40)
+            worker,errors=threads.LegacyBackfillTests.thread(self,reverse_check)
+            threads.LegacyBackfillTests._wait_for_lock_waiter(self)
+        worker.join(5);self.assertFalse(worker.is_alive());self.assertEqual(len(errors),1)
+        self.assertIsInstance(errors[0],RuntimeError);self.assertIn('after authority transition',str(errors[0]))
+        self.assertEqual(SharingDomainAuthority.objects.count(),1)

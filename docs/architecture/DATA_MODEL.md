@@ -860,7 +860,9 @@ endres. SQL-readiness er read-only og krever eksakte egne assignments, initial
 auditert legacyhome, tapsfrie egne ikke-NULL-overlays med varig kopibatchproveniens,
 fravær av NULL-/foreign-/endrede overlays og riktig private-tag-scope.
 Authority-insert er fortsatt en eksplisitt operatørhandling; ingen HTTP/Admin/
-startup-kall er lagt til. Reverse etter autoritet avvises.
+startup-kall er lagt til. Reverse krever READ COMMITTED, korte timeouts og
+ACCESS EXCLUSIVE-lås på authorityregisteret før fersk kontroll; etter autoritet
+avvises reverse også ved samtidighet.
 
 Den faktiske note-copy-kontrakten gjenbrukes i syntetiske testfixtures, før
 senere ekstra assignments. Testhjelperen er ingen runtime-/operatorimplementasjon.
