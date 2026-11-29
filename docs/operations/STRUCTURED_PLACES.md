@@ -93,3 +93,33 @@ koordinater/kart i ADR-012 er ikke lukket av6C.
 A-review fant fire konkrete hull: global similarity-concurrency, SSR-stedstatus, inaktiv historikk og reverseisolasjon. De er rettet med global registerlås, aktiv-status-whitelist, historikkonflikt og READ COMMITTED-guard, med egne negative tester. Ingen reell data-/schemaendring i staging.
 
 Avtaleaksept følger vedtatt ADR-011 §8 og eksisterende6A-policy per bruker/domain-avtale. Aktivt medlemskap/capability må fortsatt gjelde eksakt handlingstenant, og objektwrites krever eksakt assignment. Akseptens opprinnelige tenant er proveniens, ikke et krav om dobbelt aksept. En multi-tenant-test kontrollerer både positivt samme-domain-utfall og negative manglende medlemskap/fremmed domain.
+
+## B – canonical typed stedsrelasjoner og atomisk lagring
+
+0053 legger til tom OrganizationPlace, PersonPlace, PlaceRelationCommit og
+PlaceDomainAuthority. Relasjoner har bare canonical objekt/domain, ikke tenantkopi.
+Flere steder og BASE/ACTIVITY_LOCATION/OTHER, maks én aktiv primær, unik aktiv
+objekt/Place/rolle og private standardvalg. PersonPlace har ingen koordinat-/kartfelt.
+Originaltekst og serverstyrt proveniens bevares; REMOVE deaktiverer uten å slette
+historikk. Place-/objekt-/domain-identitet kan ikke reassosieres.
+
+`place-profiles/<organization|person>/<id>/` leser og lagrer et eksplisitt samlet
+utkast under autorisert assignment. Domene/user/tenant låses som i6A; database-
+receipt gjenbruker eksisterende `crm_profile_write_authorized` uendret. UUID/read-back,
+stale-token, global Place-revisjon, personpubliseringskanter, expected revision,
+KEEP/SET/REMOVE og primærbytte er atomiske. Token binder også handlingstenant og
+assignment. Private svar er no-store. Gamle tekstfelt skrives aldri av ny tjeneste.
+
+Alle berørte publiserte aktører krever egen assignment og separat PUBLISH;
+personstedspublisering kontrollerer hver aktiv publisert aktørkobling. Eksplisitt
+publiseringsbekreftelse og SQL-dekning av hele aggregatet/aktørsettet kreves.
+SQL beskytter også direkte ORM/SQL, scope, immutable kvitteringer og gammel
+publisering ved fjerning. Globale referanser/redirectmål låses i stabil rekkefølge.
+
+Enveis PlaceDomainAuthority har ingen apply-/aktiveringsrute. Den krever separat
+fersk godkjent mapping, canonical6A-authority og dekning av alle ikke-tomme gamle
+stedsfelt med aktive gyldige stedskoblinger. Deretter er gamle tekstfelt read-only;
+kode-rollback beholder additivt schema og senere targetrollback må feile lukket.
+Ingen marker, rettighet, kobling eller publication opprettes i migrering/staging.
+
+B-review rettet atomisk rollebytte ved å frigjøre aktive uniqueslots før sluttverdier, og styrket enveis cutoverinnsetting med READ COMMITTED, domain/user/medlemskaps-/referanselås og gyldig eksplisitt operatør med gjeldende avtale. Ingen apply-rute er lagt til.
