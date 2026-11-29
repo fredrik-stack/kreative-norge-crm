@@ -1,4 +1,6 @@
 import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
+import {PlaceProfilePage} from "./pages/PlaceProfilePage";
+import {getPlaceContext,type PlaceContext} from "./api";
 import {ContactProfilePage} from "./pages/ContactProfilePage";
 import { AccessManagementPage } from "./pages/AccessManagementPage";
 import { getManagementContext } from "./api";
@@ -46,6 +48,13 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   }, []);
   const location = useLocation();
   const navigate = useNavigate();
+  const [placeState,setPlaceState]=useState<{tenant:number;context:PlaceContext}|null>(null);
+  useEffect(()=>{let active=true;setPlaceState(null);if(editor.tenantId)void getPlaceContext(editor.tenantId).then(context=>{if(active&&editor.tenantId)setPlaceState({tenant:editor.tenantId,context});}).catch(()=>{});return()=>{active=false;};},[editor.tenantId]);
+  const placeEnabled=placeState?.tenant===editor.tenantId&&placeState?.context.enabled===true;
+  const placeRoute=/^\/(organizations|people)\/\d+\/places$/.test(location.pathname);
+  const formManaged=managed||placeRoute;
+  const profilePath=/^\/(organizations|people)\/\d+$/.test(location.pathname)?location.pathname:null;
+
   const isOrganizationsOverview = location.pathname === "/organizations" || location.pathname === "/";
   const isPeopleOverview = location.pathname === "/people";
   const onOverviewPage = isOrganizationsOverview || isPeopleOverview;
@@ -76,16 +85,16 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
     onPeoplePage,
   ]);
   const unsavedGuard = useUnsavedChangesGuard({
-    hasUnsavedChanges: managed ? Boolean(managedForm?.dirty) : onPeoplePage
+    hasUnsavedChanges: formManaged ? Boolean(managedForm?.dirty) : onPeoplePage
       ? editor.peopleHasUnsavedChanges
       : onOrganizationsPage
         ? editor.organizationHasUnsavedChanges
         : editor.hasUnsavedChanges,
     tenants: editor.tenants,
-    dirtySummary:managed?["Profilskjema"]:dirtySummary,
+    dirtySummary:formManaged?["Profilskjema"]:dirtySummary,
     applyTenantSelection: editor.applyTenantSelection,
-    saveAllPendingChanges: managed ? managedForm?.save??(async()=>false) : editor.saveAllPendingChanges,
-    discardAllPendingChanges: managed ? managedForm?.discard??(()=>{}) : editor.discardAllPendingChanges,
+    saveAllPendingChanges: formManaged ? managedForm?.save??(async()=>false) : editor.saveAllPendingChanges,
+    discardAllPendingChanges: formManaged ? managedForm?.discard??(()=>{}) : editor.discardAllPendingChanges,
     isSaving: Boolean(managedForm?.saving)||editor.editorialTagsSaving || editor.saveState === "saving" || editor.personSaveState === "saving" || editor.organizationDeleting,
   });
 
@@ -272,8 +281,11 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
 
       {editor.error ? <div className="banner error">{editor.error}</div> : null}
 
+      {placeEnabled&&profilePath?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
       <EditorProvider value={editor}>
         <Routes>
+          <Route path="/organizations/:orgId/places" element={placeEnabled&&editor.tenantId?<PlaceProfilePage key={`place-org:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm}/>:<p role="status">Stedshåndtering er ikke aktivert eller tilgangen er uavklart.</p>}/>
+          <Route path="/people/:personId/places" element={placeEnabled&&editor.tenantId?<PlaceProfilePage key={`place-person:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} entity="person" register={setManagedForm}/>:<p role="status">Stedshåndtering er ikke aktivert eller tilgangen er uavklart.</p>}/>
           <Route path="/access" element={<AccessManagementPage username={username} />} />
           <Route path="/" element={<Navigate to="/organizations" replace />} />
           <Route path="/organizations" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`org:${editor.tenantId}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm} contactJourney={editor.contactJourney}/>:<OrganizationsPage />} />

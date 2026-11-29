@@ -17,7 +17,7 @@ class ContactProfileView(PrivateTagsView):
     def handle_exception(self, error):
         if isinstance(error, (contacts.ContactWriteError, core.CanonicalWriteError)):
             code = str(error)
-            status = 503 if code == 'WRITE_OUTCOME_REQUIRES_READBACK' else 409 if code in ('STALE_REVISION', 'OPERATION_ALREADY_COMMITTED', 'NO_CHANGES', 'CONTACT_IN_USE') else 400 if code.startswith('INVALID_') or code.startswith('EXPLICIT_') or code in ('DUPLICATE_CONTACT','MULTIPLE_PRIMARY_CONTACTS','KEEP_MUST_PRESERVE_CONTACT','GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED') else 403
+            status = 503 if code in ('WRITE_OUTCOME_REQUIRES_READBACK','PLACE_PUBLIC_UNAVAILABLE') else 409 if code in ('STALE_REVISION', 'OPERATION_ALREADY_COMMITTED', 'NO_CHANGES', 'CONTACT_IN_USE') else 400 if code.startswith('INVALID_') or code.startswith('EXPLICIT_') or code in ('DUPLICATE_CONTACT','MULTIPLE_PRIMARY_CONTACTS','KEEP_MUST_PRESERVE_CONTACT','GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED') else 403
             return Response({'code': code, 'detail': 'Endringen kunne ikke bekreftes. Utkastet er beholdt; les gjeldende status før ny handling.'}, status=status)
         return super().handle_exception(error)
 

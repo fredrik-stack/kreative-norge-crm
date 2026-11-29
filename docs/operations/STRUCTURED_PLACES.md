@@ -176,3 +176,69 @@ faktisk mistet commit-ack/read-back, rollback, negative rettigheter, direkte SQL
 PII-avvisning og private kandidatgrenser. Full regresjon og uavhengig review følger.
 
 C-review bevarer nå et eksplisitt reviewkrav ved uløst historisk kommunesplitt, selv om samme navn finnes i gjeldende versjon (Haram/Ålesund). Ugyldig fylkeskvalifikasjon kan ikke skjule et andre sted i en kommaseparert liste (Bergen, Oslo). Egne regresjoner dekker begge.
+
+
+## D – Editor og felles tekstlig PUBLIC
+
+Egen stedsside fra eksisterende aktør-/personprofil, med selvstendig serverkontrollert
+Place-context (uavhengig av tagg-UI). Katalog/søk, tydelig offentlig kode/versjon,
+valgt kildebekreftelse, eksplisitt Kartverket-oppslag når separat gate tillater det,
+brukerbekreftet manuelt sted med land/type/kontekst, gjenbruk og similarity-feedback.
+Flere koblinger, rolle, maks én primær, opprinnelig tekst, eksplisitt offentlig valg,
+fjerning som historikk, lagre/gjenåpne og eksisterende navigasjonsvern.
+
+Stale og ukjent utfallet beholder utkastet. UUID/read-back avklarer faktisk commit
+uten automatisk replay, både ved global opprettelse/gjenbruk og relasjonslagring.
+Geografiforslag viser kodematch og regel-/kildeversjon. Redaktøren kan bekrefte at
+aktivt Musikkontor beholdes uavhengig av rådet; dette er en lokal vurdering,
+ikke lagring av assignment, medlemskap eller persondata hos provider.
+
+Privat profil-API har additive `structured_places` når Place-read er aktiv.
+Den egne `place-profiles`-ruten leser/lagrer komplett typed aggregat. Ingen ny
+superuser-/legacytilgang er laget. Read-only UI reflekterer også write-gatene.
+
+`place_public` er felles tekstresolver for actor-API, lister og HTML, samt personens
+aktørspesifikke API-/HTML-visning. Bare active+is_public og eksakt canonical domain
+projiseres; redirect løses til aktiv identitet. PUBLIC får et minimert feltsett med
+navn/land/type/kontekst/rolle/primær/tekstlabel, aldri råtekst, proveniens, kontakter,
+koordinater eller provider-cache. Personsted krever også publisert aktør og aktiv
+publish_person-kobling i samme domain. Ingen personkart-/kartmarkørrute finnes.
+
+STRUCTURED_PLACE_PUBLIC_ENABLED krever canonical PUBLIC-snapshotgrensen. Før
+PlaceDomainAuthority bevares reelle legacy-stedsfelt og visning, også når target
+forespørres med tomme strukturerte relasjoner. De nye `structured_places`-listene
+inneholder likevel bare eksplisitt offentlige relasjoner. Etter separat godkjent
+cutover kommer stedsteksten bare fra offentlige relasjoner; tom tekst er da en
+reell privatstatus. Flag-rollback etter marker feiler lukket. Stedssøk etter
+cutover bruker samme offentlige stedsvalg og kan ikke finne privat gammel tekst.
+Ingen marker opprettes i denne leveransen.
+
+Verifisert lokalt: 6 nye PUBLIC-/API-tester +8 eksisterende kontakt-PUBLIC-tester
+på PG16, 93 frontendtester og production build. Tre faktiske Chromium/API/PG16-
+reiser på1280/390px dekker kilde/manual/reuse, similarity-avvisning, primær/rolle,
+public/private, georåd/overstyringsbekreftelse, lagre/gjenåpne, navigasjonsvern,
+person uten kart, reell commit med mistet HTTP-svar og stale-utkast. Alle grønne.
+Full backend-/Chromium-regresjon og separate kode-/UI-reviews følger før merge.
+
+
+D-review rettet seks konkrete funn: rådgivningssvar bindes til et låst stedsutvalg,
+semantisk tilbakeføring gjør skjemaet rent, og angre fjerning gjenoppretter hele
+primær-/offentlig-/rolletilstanden. Kontaktpreview bruker samme stedskontrakt også
+ved draft-endret personpublisering. Aktør/personstedsdata og kildeidentiteter
+batchhentes, med requestbundet cache og bounded redirect-kjede; positiv test gir
+høyst én authorityspørring under samlet projeksjon, uten vekst per aktør/person.
+PUBLIC metadata og HTML viser relevant fast SSB-/© Kartverket-kreditering og
+CC BY4.0-lenke. Ingen rå providerpayload er lagt til. Additiv privat profilvisning
+låser de samme globale referansene som den egne stedsruten.
+
+Etter retting: 9 nye PUBLIC/API-regresjoner +8 kontakt-PUBLIC grønne på PG16.
+Første fullmatrise999 grønn (1 etablert skip); siste-head-fullmatrise følger etter
+rettingene. 74 øvrige Chromium-reiser besto; de fire PUBLIC-bildereisene ble
+kjørt separat med etablert dedikert bildefixture og besto4/4. Den første
+samkjøringen manglet denne fixturen og regnes ikke som grønn for de fire.
+
+Siste D re-reviewsekvenser er også dekket: forkast/statusinnlasting låses under
+georåd, og undo av gammel primær demoterer eventuelt nytt primærvalg atomisk i
+utkastet. Preview med Place-marker og avslått steds-PUBLIC gir kontrollert503,
+aldri gammel stedstekst. Målrettet PG16-matrise er nå18 (10 nye+8 kontakt);
+alle3 faktiske browserreiser er grønne med de nye sekvensene.
