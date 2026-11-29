@@ -5,6 +5,15 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def require_unused(apps,schema_editor):
+    with schema_editor.connection.cursor() as c:
+        c.execute('SHOW transaction_isolation')
+        if c.fetchone()[0]!='read committed':raise RuntimeError('import reverse requires READ COMMITTED')
+        c.execute('LOCK TABLE crm_importdraftstate,crm_importdraftrevision IN ACCESS EXCLUSIVE MODE')
+        c.execute('SELECT EXISTS(SELECT 1 FROM crm_importdraftstate) OR EXISTS(SELECT 1 FROM crm_importdraftrevision)')
+        if c.fetchone()[0]:raise RuntimeError('preserve import drafts; forward fix required')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -42,4 +51,26 @@ class Migration(migrations.Migration):
                 'constraints': [models.UniqueConstraint(fields=('job', 'revision'), name='import_draft_revision_unique'), models.UniqueConstraint(fields=('job', 'operation_id'), name='import_draft_operation_unique'), models.CheckConstraint(condition=models.Q(('revision__gte', 1)), name='import_draft_positive_revision')],
             },
         ),
+        migrations.RunSQL("""
+CREATE FUNCTION crm_import_draft_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP IN ('DELETE','UPDATE') THEN RAISE EXCEPTION 'import revision is immutable'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM crm_importdraftstate s JOIN crm_importjob j ON j.id=s.job_id JOIN crm_importfilesnapshot f ON f.id=s.source_id WHERE s.job_id=NEW.job_id AND s.source_id=NEW.source_id AND s.revision=NEW.revision AND j.workflow_version=2 AND j.id=f.job_id AND s.sharing_domain_id=(SELECT sharing_domain_id FROM crm_tenant WHERE id=j.tenant_id)) THEN RAISE EXCEPTION 'import revision source scope'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER crm_import_draft_guard BEFORE INSERT OR UPDATE OR DELETE ON crm_importdraftrevision FOR EACH ROW EXECUTE FUNCTION crm_import_draft_guard();
+CREATE FUNCTION crm_import_draft_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'import draft history cannot be deleted'; END IF;
+ IF TG_OP='UPDATE' AND ((NEW.job_id,NEW.sharing_domain_id,NEW.source_id,NEW.create_operation,NEW.create_digest) IS DISTINCT FROM (OLD.job_id,OLD.sharing_domain_id,OLD.source_id,OLD.create_operation,OLD.create_digest) OR NEW.revision<>OLD.revision+1) THEN RAISE EXCEPTION 'import draft state is immutable except revision increment'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER crm_import_draft_state_guard BEFORE UPDATE OR DELETE ON crm_importdraftstate FOR EACH ROW EXECUTE FUNCTION crm_import_draft_state_guard();
+""",reverse_sql="""
+DROP TRIGGER crm_import_draft_guard ON crm_importdraftrevision;
+DROP FUNCTION crm_import_draft_guard();
+DROP TRIGGER crm_import_draft_state_guard ON crm_importdraftstate;
+DROP FUNCTION crm_import_draft_state_guard();
+"""),
+        migrations.RunPython(migrations.RunPython.noop,require_unused),
     ]

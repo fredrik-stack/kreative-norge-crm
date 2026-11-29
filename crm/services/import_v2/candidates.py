@@ -24,20 +24,24 @@ def build(source,branch,mapping):
  elif branch in ('CUSTOM','CHECKIN'):
   if not isinstance(mapping,dict) or not mapping:raise SourceError('MAPPING_REQUIRED')
   for sheet,selection in mapping.items():
-   if sheet not in source['sheets'] or not isinstance(selection,dict) or set(selection)-set(schema.SHEETS):raise SourceError('INVALID_MAPPING_SHEET')
+   if sheet not in source['sheets'] or not isinstance(selection,dict) or set(selection)-{'entities','ignored','deferred'}:raise SourceError('INVALID_MAPPING_SHEET')
    table=source['sheets'][sheet]
    mapped_columns=set()
-   for target,fields in selection.items():
+   entities=selection.get('entities',{})
+   ignored=selection.get('ignored',[])
+   deferred=selection.get('deferred',[])
+   if not isinstance(entities,dict) or set(entities)-set(schema.SHEETS) or not isinstance(ignored,list) or not isinstance(deferred,list):raise SourceError('INVALID_MAPPING')
+   for target,fields in entities.items():
     if not isinstance(fields,dict) or set(fields)-set(schema.SHEETS[target]):raise SourceError('INVALID_MAPPING_FIELD')
     for field,column in fields.items():
      if not isinstance(column,str) or column not in table['headers']:raise SourceError('INVALID_MAPPING_COLUMN')
      mapped_columns.add(column)
-   # Every source column requires an explicit target or IGNORE in the UI/API.
-   # Empty selected mappings are allowed only through an explicit ignored sheet.
+   if mapped_columns|set(ignored)|set(deferred)!=set(table['headers']) or set(ignored)&mapped_columns or set(deferred)&mapped_columns:raise SourceError('MAPPING_REQUIRES_EXPLICIT_COLUMN_CHOICE')
    for row in table['rows']:
+    for column in deferred:issues.append(dict(code='DEFERRED_COLUMN_REQUIRES_REVIEW',field=column,refs=[dict(sheet=sheet,row=row['row'],column=column)]))
     actor_id=person_id=None
     for target in ('AKTØRER','PERSONER','KOBLINGER','STEDER'):
-     fields=selection.get(target,{})
+     fields=entities.get(target,{})
      if not fields:continue
      values={field:_value(field,row['values'].get(column,''),issues,dict(sheet=sheet,row=row['row'],column=column)) for field,column in fields.items()}
      if not any(v!='' for v in values.values()):continue
@@ -48,6 +52,8 @@ def build(source,branch,mapping):
      if target=='KOBLINGER':
       if actor_id:values.setdefault('actor_source_id',actor_id)
       if person_id:values.setdefault('person_source_id',person_id)
+     if target=='STEDER' and bool(actor_id)!=bool(person_id):
+      values.setdefault('entity_type','actor' if actor_id else 'person');values.setdefault('entity_source_id',actor_id or person_id)
      entries.append((target,values,dict(sheet=sheet,row=row['row'],mapping=fields)))
  else:raise SourceError('INVALID_SOURCE_BRANCH')
  candidates={};contact_owners={};contact_values={};link_pairs={}

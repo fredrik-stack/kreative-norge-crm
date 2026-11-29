@@ -40,7 +40,7 @@ def inspect(content,format):
    text=content.decode('utf-8-sig')
    try:dialect=csv.Sniffer().sniff(text[:8192],delimiters=',;\t')
    except csv.Error:dialect=csv.excel
-   return {'format':'CSV','contract':None,'sheets':{'CSV':_table(list(csv.reader(io.StringIO(text),dialect)))}}
+   return {'format':'CSV','contract':None,'sheets':{'CSV':_table(list(__import__('itertools').islice(csv.reader(io.StringIO(text),dialect),MAX_ROWS+3)))}}
   except (UnicodeError,csv.Error):raise SourceError('INVALID_CSV') from None
  if format!='XLSX':raise SourceError('UNSUPPORTED_SOURCE_FORMAT')
  try:

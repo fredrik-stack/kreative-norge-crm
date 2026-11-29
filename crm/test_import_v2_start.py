@@ -1,0 +1,126 @@
+import io,json,threading,uuid,zipfile,copy
+from pathlib import Path
+import tempfile
+from xml.sax.saxutils import escape
+from unittest.mock import patch
+from django.test import TransactionTestCase,override_settings
+from django.db import connection,InterfaceError,transaction,DatabaseError,close_old_connections
+from rest_framework.test import APIClient
+from django.core.files.uploadedfile import SimpleUploadedFile
+from crm import test_places as place_fixtures
+from crm.test_phase6a1_foundation import fixture_bound
+from crm.models import ImportJob,ImportDraftRevision,ImportFileSnapshot,Tenant,Organization,Person,TenantMembership,SharingAgreementAcceptance
+from crm.services.import_v2 import jobs,sources,schema,rules,candidates
+
+FLAGS=dict(IMPORT_V2_ENABLED=True,STRICT_TENANT_ACCESS_ENABLED=True,SHARING_ACCESS_ENABLED=True,SECURE_SSL_REDIRECT=False)
+
+def package(rows):
+ data=sources.template();out=io.BytesIO()
+ with zipfile.ZipFile(io.BytesIO(data)) as old,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as new:
+  for name in old.namelist():
+   content=old.read(name)
+   if name.startswith('xl/worksheets/'):
+    index=int(name.rsplit('sheet',1)[1].split('.')[0])-1;sheet=list(schema.SHEETS)[index];fields=schema.SHEETS[sheet]
+    xml=content.decode();extra=''
+    for number,row in enumerate(rows.get(sheet,[]),2):
+     extra+='<row r="%d">'%number+''.join('<c r="'+chr(65+i)+str(number)+'" t="inlineStr"><is><t>'+escape(str(row.get(field,'')))+'</t></is></c>' for i,field in enumerate(fields))+'</row>'
+    content=xml.replace('</sheetData>',extra+'</sheetData>').encode()
+   new.writestr(name,content)
+ return out.getvalue()
+
+@override_settings(**FLAGS)
+class ImportStartTests(TransactionTestCase):
+ def setUp(self):
+  place_fixtures.PlaceTests.setUp(self);self.user.is_superuser=False;self.user.is_staff=False;self.user.save()
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+  self.options=override_settings(IMPORT_PRIVATE_ROOT=str(Path(self.tmp.name).resolve()));self.options.enable();self.addCleanup(self.options.disable)
+  self.ctx={'user_id':self.user.pk,'tenant_id':self.tenant.pk}
+  self.choices={'name':'Synthetic import','reviewer_id':self.user.pk,'phone_country':'','enrichment':'NONE'}
+ def create(self,rows=None,**kw):
+  return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices)|kw))
+ def command(self,state,action,**kw):return jobs.update(job_id=state['id'],**self.ctx,**(dict(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),action=action)|kw))
+ def test_package_template_prompt_contract_multi_contact_blank_false_and_reopen(self):
+  rows={'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor','is_published':'false'}],
+  'PERSONER':[{'person_source_id':'p','full_name':'Synthetic person','contact_source_id':f'c{i}','contact_type':'PHONE','contact_value':f'12345{i}','contact_primary':'false'}for i in range(5)]+[{'person_source_id':'empty','full_name':'No contact'}],
+  'KOBLINGER':[{'link_source_id':'l','actor_source_id':'a','person_source_id':'p','contact_source_id':'c0','publish_person':'false','publish_contact':''}],
+  'STEDER':[{'place_assignment_source_id':'s','entity_type':'actor','entity_source_id':'a','original_place_value':'Bodø','country_code':'NO'}]}
+  state=self.create(rows);again=jobs.read(job_id=state['id'],**self.ctx)
+  self.assertEqual(again,state);self.assertEqual(state['summary']['counts'],{'actor':1,'person':2,'link':1,'place':1})
+  people=[c for c in state['payload']['candidates'] if c['type']=='person'];self.assertEqual(len(people[0]['contacts']),5);self.assertEqual(people[1]['contacts'],[])
+  link=next(c for c in state['payload']['candidates']if c['type']=='link');self.assertIs(link['fields']['publish_person'],False);self.assertNotIn('publish_contact',link['fields'])
+  self.assertIn(schema.VERSION,schema.ai_prompt());self.assertEqual(sources.inspect(sources.template(),'XLSX')['contract'],schema.VERSION)
+  self.assertEqual(Organization.objects.count(),0);self.assertEqual(Person.objects.count(),0)
+ def test_conflicts_and_reference_errors_are_retained_for_review(self):
+  state=self.create({'PERSONER':[{'person_source_id':'p','full_name':'One','contact_source_id':'c','contact_type':'PHONE','contact_value':'123'},{'person_source_id':'p','full_name':'Other'},{'person_source_id':'q','full_name':'Q','contact_source_id':'c','contact_type':'PHONE','contact_value':'234'}], 'KOBLINGER':[{'link_source_id':'l','actor_source_id':'missing','person_source_id':'q','contact_source_id':'c'},{'link_source_id':'l','actor_source_id':'other','person_source_id':'p'}]})
+  person=state['payload']['candidates'][0];self.assertEqual(person['conflicts']['full_name'],['One','Other']);self.assertNotIn('full_name',person['fields'])
+  codes={p['code']for c in state['payload']['candidates']for p in c['problems']};self.assertTrue({'CONFLICTING_SOURCE_VALUES','CONTACT_ID_OWNER_CONFLICT','LINK_ID_PAIR_CONFLICT','INVALID_REFERENCE'}<=codes)
+ def test_explicit_csv_mapping_and_checkin_xlsx_share_contract(self):
+  state=self.create(content='Navn;Region;Mobil / kontor\nSynthetic;Bodø;12345678\n'.encode(),format='CSV',branch='CUSTOM')
+  self.assertFalse(state['payload']['mapping_complete'])
+  detail=jobs.source_details(job_id=state['id'],**self.ctx);self.assertIsNone(detail['suggestions']['CSV'][1]['target'])
+  mapping={'CSV':{'entities':{'AKTØRER':{'name':'Navn'},'STEDER':{'original_place_value':'Region'}},'ignored':[],'deferred':['Mobil / kontor']}}
+  state=self.command(state,{'kind':'MAPPING','mapping':mapping});self.assertTrue(state['payload']['mapping_complete']);self.assertEqual(state['summary']['counts']['actor'],1)
+  self.assertEqual(next(c for c in state['payload']['candidates']if c['type']=='place')['fields']['entity_type'],'actor')
+  self.assertIn('DEFERRED_COLUMN_REQUIRES_REVIEW',{p['code']for c in state['payload']['candidates']for p in c['problems']})
+  with self.assertRaises(sources.SourceError):self.command(state,{'kind':'MAPPING','mapping':{'CSV':{'entities':{'AKTØRER':{'name':'Navn'}}}}})
+ def test_all_three_filters_actor_person_zero_and_nonzero_all_four_groups(self):
+  for kind in ('actor','person'):
+   sheet='AKTØRER'if kind=='actor'else'PERSONER';identity='actor_source_id'if kind=='actor'else'person_source_id';name='name'if kind=='actor'else'full_name'
+   rows=[{identity:str(i),name:'Synthetic', 'phone':'12345','contact_source_id':'c'+str(i),'contact_type':'PHONE','contact_value':'12345'}for i in range(3)]
+   # Strip fields not in this sheet's contract.
+   rows=[{k:v for k,v in r.items()if k in schema.SHEETS[sheet]}for r in rows]
+   state=self.create({sheet:rows,'STEDER':[{'place_assignment_source_id':str(i),'entity_type':kind,'entity_source_id':str(i),'original_place_value':'Bodø'}for i in range(3)]})
+   for filter in schema.FILTERS:
+    state=self.command(state,{'kind':'SELECT','selection':{'scope':'FILTERED','type':kind,'filter':filter}})
+    original=list(state['payload']['selection']['target_keys'])
+    for field,value in [('category','musikk'),('phone_country','NO'),('enrichment','TARGETED'),('place_mode','GROUP_EQUAL')]:
+     state=self.command(state,{'kind':'RULE','field':field,'mode':'REPLACE','value':value});self.assertEqual(state['payload']['selection']['target_keys'],original)
+    # New selection explicitly recalculates against earlier saved choices.
+    state=self.command(state,{'kind':'SELECT','selection':{'scope':'FILTERED','type':kind,'filter':'MISSING_CATEGORY'}})
+    self.assertEqual(state['summary']['selection_count'],0)
+    state=self.command(state,{'kind':'RULE','field':'enrichment','mode':'REPLACE','value':'EXTENDED'})
+    self.assertEqual(state['summary']['selection_count'],0)
+    self.assertTrue(any(e['count']==0 for e in state['summary']['effects']))
+ def test_fixed_selection_all_500_not_page_and_place_is_profile_local(self):
+  state=self.create({'AKTØRER':[{'actor_source_id':str(i),'name':'Synthetic','category':''if i<450 else'Unknown category'}for i in range(500)],'STEDER':[{'place_assignment_source_id':str(i),'entity_type':'actor','entity_source_id':str(i),'original_place_value':'Bodø'}for i in range(500)]})
+  state=self.command(state,{'kind':'SELECT','selection':{'scope':'FILTERED','type':'actor','filter':'MISSING_CATEGORY'}});self.assertEqual(state['summary']['selection_count'],450)
+  state=self.command(state,{'kind':'RULE','field':'category','mode':'REPLACE','value':'musikk'})
+  state=self.command(state,{'kind':'RULE','field':'place_mode','mode':'REPLACE','value':'GROUP_EQUAL'})
+  effective=rules.effective(state['payload']);self.assertEqual(sum(c['fields'].get('place_mode')=='GROUP_EQUAL'for c in effective),450)
+  self.assertEqual(sum('place_mode'in c['fields']for c in effective if c['type']=='place'),0)
+  self.assertEqual(next(e for e in state['summary']['effects']if e['field']=='place_mode')['place_values'],1)
+ def test_cas_idempotence_lost_ack_readback_and_no_repeat_job(self):
+  op=str(uuid.uuid4());content=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic'}]})
+  first=self.create(content=content,operation_id=op);self.assertEqual(self.create(content=content,operation_id=op)['id'],first['id']);self.assertEqual(ImportJob.objects.count(),1)
+  before=first;op=str(uuid.uuid4());commit=connection._commit
+  def lost():commit();raise InterfaceError('synthetic lost ack')
+  action={'kind':'RULE','field':'enrichment','mode':'REPLACE','value':'TARGETED'}
+  with patch.object(connection,'_commit',side_effect=lost):
+   with self.assertRaisesMessage(jobs.DraftError,'READBACK'):self.command(first,action,operation_id=op)
+  result=jobs.read_back(job_id=first['id'],operation_id=op,**self.ctx);self.assertTrue(result['committed']);self.assertEqual(result['ack_revision'],2)
+  self.assertEqual(self.command(before,action,operation_id=op)['ack_revision'],2)
+  with self.assertRaisesMessage(jobs.DraftError,'STALE_REVISION'):self.command(before,action)
+  self.assertEqual(ImportDraftRevision.objects.count(),2)
+ def test_explicit_scope_authority_gates_and_no_superuser_fallback(self):
+  state=self.create();self.membership.is_active=False;self.membership.save()
+  self.user.is_superuser=True;self.user.save()
+  with self.assertRaisesMessage(jobs.DraftError,'ACCESS_DENIED'):jobs.read(job_id=state['id'],**self.ctx)
+  self.membership.is_active=True;self.membership.role='leser';self.membership.save()
+  with self.assertRaises(jobs.DraftError):self.create()
+  self.membership.role='redigerer';self.membership.save()
+  from crm.models import SharingAgreementRevocation
+  SharingAgreementRevocation.objects.create(acceptance=SharingAgreementAcceptance.objects.get(),actor=self.user)
+  with self.assertRaises(jobs.DraftError):self.create()
+ def test_api_private_routes_and_gate_off(self):
+  client=APIClient();client.force_authenticate(self.user);url=f'/api/tenants/{self.tenant.pk}/import-v2/'
+  response=client.get(url+'context/');self.assertEqual(response.status_code,200,response.content);self.assertIn('no-store',response['Cache-Control'])
+  upload=SimpleUploadedFile('synthetic.xlsx',package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic'}]}))
+  response=client.post(url+'jobs/',{'operation_id':str(uuid.uuid4()),'file':upload,'format':'XLSX','branch':'PACKAGE','settings':json.dumps(self.choices)},format='multipart');self.assertEqual(response.status_code,201,response.content)
+  state=response.json();self.assertEqual(client.get(url+f'jobs/{state["id"]}/').status_code,200)
+  with override_settings(IMPORT_V2_ENABLED=False):self.assertEqual(client.get(url+f'jobs/{state["id"]}/').status_code,404)
+  self.assertEqual(client.get(f'/api/tenants/{self.tenant.pk+999}/import-v2/jobs/{state["id"]}/').status_code,403)
+ def test_no_provider_or_profile_writer_used_and_revision_is_immutable(self):
+  with patch('urllib.request.urlopen',side_effect=AssertionError('provider forbidden')):state=self.create()
+  revision=ImportDraftRevision.objects.get()
+  with self.assertRaises(DatabaseError),transaction.atomic():ImportDraftRevision.objects.filter(pk=revision.pk).update(payload={})
+  self.assertEqual(Organization.objects.count(),0);self.assertEqual(Person.objects.count(),0)

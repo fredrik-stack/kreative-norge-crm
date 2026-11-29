@@ -8,6 +8,9 @@ from .sources import SourceError
 
 
 def category_slug(value):
+ if isinstance(value,list):
+  slugs={category_slug(v) for v in value}
+  return next(iter(slugs)) if len(slugs)==1 else None
  for slug,name in schema.CATEGORY_NAMES.items():
   if value in (slug,name):return slug
  return None
@@ -36,7 +39,12 @@ def effective(payload):
      existing=candidate['fields'].get(field,[])
      if isinstance(existing,str):existing=[v.strip() for v in existing.split(';') if v.strip()]
      candidate['fields'][field]=value if rule['mode']=='REPLACE' else sorted(set(existing+value)) if rule['mode']=='ADD' else [v for v in existing if v not in value]
-    elif rule['mode']=='REMOVE':candidate['fields'][field]=''
+    elif field in ('category','subcategory'):
+     old=candidate['fields'].get(field,[])
+     old=old if isinstance(old,list) else [v.strip() for v in str(old).split(';') if v.strip()]
+     if rule['mode']=='REPLACE':candidate['fields'][field]=value
+     elif rule['mode']=='ADD':candidate['fields'][field]=list(dict.fromkeys(old+[value]))
+     else:candidate['fields'][field]=[v for v in old if (category_slug(v) if field=='category' else v)!=value]
     else:candidate['fields'][field]=value
  return result
 
@@ -72,7 +80,7 @@ def select(payload,selection):
 def set_rule(payload,*,field,mode,value):
  if field not in schema.RULE_FIELDS or mode not in ('ADD','REPLACE','REMOVE','KEEP'):raise SourceError('INVALID_RULE_FIELD_OR_MODE')
  if field in ('category','subcategory','editorial_tags','internal_tags'):
-  if field=='category' and mode!='KEEP' and mode!='REMOVE' and value not in schema.CATEGORY_NAMES:raise SourceError('ESTABLISHED_CATEGORY_REQUIRED')
+  if field=='category' and mode!='KEEP' and value not in schema.CATEGORY_NAMES:raise SourceError('ESTABLISHED_CATEGORY_REQUIRED')
   if field=='subcategory' and mode not in ('KEEP','REMOVE'):
    selected=payload['selection']['target_keys'];effective_by_key={c['key']:c for c in effective(payload)}
    # Parent is an explicit rule for THIS set or common established effective parent.

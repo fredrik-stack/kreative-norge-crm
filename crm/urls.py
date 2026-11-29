@@ -100,3 +100,14 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/places/geography/read-back/',GeographicReadBackView.as_view(),name='place-geographic-read-back'),
     path('tenants/<int:tenant_id>/places/geography/suggestions/',GeographicSuggestionsView.as_view(),name='place-geographic-suggestions'),
 ]
+
+from .import_v2_views import DraftContextView,DraftListView,DraftDetailView,DraftSourceView,DraftReadBackView,DraftCreateReadBackView,DraftDownloadView
+urlpatterns += [
+ path('tenants/<int:tenant_id>/import-v2/context/',DraftContextView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/',DraftListView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/create-read-back/',DraftCreateReadBackView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/download/<str:artifact>/',DraftDownloadView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/',DraftDetailView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/source/',DraftSourceView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/read-back/',DraftReadBackView.as_view()),
+]
