@@ -102,3 +102,24 @@ PUBLIC-variantene i enkelprofilprojeksjonen, som i eksisterende katalogløp.
 Før en slik retting må regresjon bevise samme tenant/release/variant-scope,
 deny/fallback og ukjent brostatus. Dette er et forslag; ingen kall er fjernet
 eller samlet i denne PR-en. Synkron safetyankring består.
+
+### Faktisk Chromium – lokal API/PG16
+
+Én faktisk Chromiumreise med tre syntetiske, ferdigprosessert bildevalg er bestått.
+UserTiming måler approve/complete/state. En MutationObserver starter ved det
+faktiske DOM-klikket og stopper når Editor har frigitt busy; Playwrights forberedelse
+av klikk inngår ikke. Ingen mock av HTTP/API, renderer eller database; bare
+safetytransport/anker er den eksplisitte in-processfixture.
+
+Median fra3prøver: serverbekreftet approval viaHTTP **65,1ms**, etterarbeid viaHTTP
+**100,8ms**, statuslesing **33,4ms**, faktisk klikk→Editoridle **201,5ms**.
+Ingen p95 med3prøver. [Sanitert råmåling](../status/evidence/phase7-image-browser-timings-2026-11-29.json).
+Dette er lokal måling, ikke stagingens15–16sekunder. PUBLIC-originthumbnailbytes/
+decode er **ikke målt**: lokalDjango har ikke nginxensX-Accel-delivery. Backendens
+bekreftede readiness/materialisertefiler er kontrollert, men det er ikke et løfte
+om faktisk ekstern thumbnailtilgjengelighet eller painttid.
+
+Reproduksjon krever eksplisittnavngitt tom lokalimagebrowserDB og
+`scripts/serve_image_confirmation_benchmark.py`, lokalVite4174 med opt-inflagget
+og `IMAGE_CONFIRMATION_LIVE_E2E=synthetic-only` for den særskiltePlaywrighttesten.
+Ingen reelle bildevalg eller stagingdata inngår.
