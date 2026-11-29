@@ -175,3 +175,14 @@ committe og dropper bare HTTP-svaret:én write/én receiptkontroll. Samtidig API
 endring gir stale med beholdt utkast. Siste isolerte livekjøring:3/3. Skjermbilder
 er visuelt kontrollert og viser bare syntetiske data. READ ONLY-shadow og samlet
 staging er ikke utført ennå; hele6B er ikke ferdigmeldt.
+
+
+## Stagingfunn – legacy API-format før kontaktaktivering
+
+Første kodepromotering etter0049–0051 ble kontrollert tilbakeført fordi optional
+`role` med allow_null ga `role:null` også i gamle PUBLIC-personsvar. Ingen
+kontaktverdi/publiseringsdata ble endret. Additivt schema ble beholdt og skal
+ikke gjentas. Target har nå egen personserializer; legacyformatet er eksakt
+bevart. En endepunktregresjon sammenligner hele people-payloaden for liste og
+canonical detalj, inklusive at privat kanal er utelatt. Ny kode krever separat
+review, grønn PR/main-CI og nytt kodevindu med schema0051 som fersk baseline.
