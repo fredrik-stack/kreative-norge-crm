@@ -186,3 +186,10 @@ class ImportStartTests(TransactionTestCase):
      content=re.sub(rb'([A-M])2"',rb'\g<1>7"',content).replace(b'<row r="2">',b'<row r="7">')
     new.writestr(name,content)
   state=self.create(content=out.getvalue());self.assertEqual(state['payload']['candidates'][0]['refs'][0]['row'],7)
+  broken=io.BytesIO()
+  with zipfile.ZipFile(io.BytesIO(out.getvalue()))as old,zipfile.ZipFile(broken,'w')as new:
+   for name in old.namelist():
+    content=old.read(name)
+    if name=='xl/worksheets/sheet1.xml':content=content.replace(b'<c r="B7"',b'<c r="A7"')
+    new.writestr(name,content)
+  with self.assertRaisesMessage(sources.SourceError,'INVALID_CELL_REFERENCE'):sources.inspect(broken.getvalue(),'XLSX')

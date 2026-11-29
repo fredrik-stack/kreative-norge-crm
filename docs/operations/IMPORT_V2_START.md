@@ -95,9 +95,11 @@ Første actualAPI/PG16/Chromium: tre reiser på1366×768/100profiler,
 1440×900/500profiler og390×844/100profiler består, med opplasting/mapping/O24,
 gjenåpning, ekte tapt create-svar etter commit/read-back, stale og kontrollert
 nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
-16målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
+17målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
 multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
-Sistehead/re-review/CI og flere browserfeilreiser føres i PR før endeligrapport.
+Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
+manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-
+og UI-re-review er uten blokkerende funn på9cf9e0a; sistehead-CI følger PR#152.
 
 ## Videre til7B
 
@@ -106,3 +108,23 @@ Krever godkjent merge av avhengigeA/7A,operativstorage/retensjon/restore og eget
 staleresultat,målrettet matching/berikelse og bildekandidater etter ADR-013.
 7A har ingen worker/analyse,reviewgodkjenning,fullføringsplan/kvittering eller
 etterarbeidskø. Bildekrav/diagnose følger egen leveranse; ingen nyytelsesgaranti.
+
+
+## Faktisk isolert restore – 2026-11-29
+
+[Sanitert resultat](../status/evidence/phase7-import-restore-2026-11-29.json):
+nytt network-none PostgreSQL16 fra eksisterende lokalimage, eksakt radlikhet for
+alle87tabeller fra den ferske syntetiske E2E-databasen.3jobber/3draftstates/
+35revisjoner,3originaler og1rapportsnapshot er gjenopprettet; alle4filer har riktig
+manifestversjon/størrelse/checksum/READY og0brutte kjeder. Bevisst filkorrupsjon
+avvises. Kildedatabasen er bevart; lokal testtrafikk var stanset under kontrollen.
+Dette verifiserer faktisk levert jobb→kilde→draft/kandidatgrunnlag→rapportkjede.
+Reviewbeslutninger og7D-fullføringskvitteringer finnes ikke og er ikke påstått
+restaurert. Ekte off-serverBorg/fullverify/hostmount/staging er fortsatt en egen
+ikkeutført aktiveringsport. Ingen reelle data var del av testen.
+
+Sanitert faktisk Editor-evidens fra syntetiske APIreiser:
+[1366×768](../status/evidence/phase7-import-1366.png),
+[1440×900](../status/evidence/phase7-import-1440.png),
+[390×844](../status/evidence/phase7-import-390.png).
+Fullsidebilder dokumenterer runtime, ikke ny manuell eieraksept.

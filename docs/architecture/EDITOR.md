@@ -1,5 +1,9 @@
 # Editor
 
+## Import 7A – eksisterende Editor-typografi, kodeleveranse 2026-11-29
+
+Start/mapping/jobbregler gjenbruker UI-6-fontfamilier,14pxbrødtekst/12pxstøtte og mobil14/16px. Faktiske API-/Chromiumreiser1366×768,1440×900 og390×844 er verifisert med100/500profiler. Ingen generell redesign eller analyse/review/fullføring. [Detaljer](../operations/IMPORT_V2_START.md).
+
 ## 6C – implementert stedsreise bak egne gater – 2026-11-29
 
 Fra aktør-/personprofil åpnes en egen stedsside i samme Editor-design. Den bruker

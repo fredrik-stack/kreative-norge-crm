@@ -1,5 +1,9 @@
 # Roadmap
 
+## Fase7A – teknisk kodeleveranse, ikke aktivert – 2026-11-29
+
+Privat storage og syntetisk kilde/mapping/reviderteutkast/O24 er implementert/testet i draftPR#150/#152. Ingen merge/deploy/reellupload; operativ storage/Borg/retensjon/tilgang gjenstår ved relevant aktivering.7Bworker/analyse/bildekandidater er neste produktetappe og ikke startet. [Faktisk leveranse](../operations/IMPORT_V2_START.md).
+
 ## 6C-stedskjerne teknisk stagingverifisert – 2026-11-29
 
 A–D / PR#145–148 er separat reviewet, ordinært merget og grønn PR/main-CI6/6.

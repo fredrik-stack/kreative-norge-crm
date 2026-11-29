@@ -1,5 +1,9 @@
 # Project Status Current
 
+## Fase7 – kodeleveranse, ikke stagingaktivert – 2026-11-29
+
+Privat storage og syntetisk7A er levert på separate draftPR#150/#152; bildeinstrumentering/diagnose på PR#151. Bare lokale syntetiske writes/tester; ingen merge/deploy/stagingendring eller gateaktivering. 17målrettede7A-PG16tester, fire faktiskeChromiumreiser på1366/1440/390 og isolert87-tabellers/4-fil-restore består. [Presise bevisgrenser og porter](../operations/IMPORT_V2_START.md). CI/review-head følger PR-ene, ikke en stagingpåstand.
+
 ## 6C – teknisk stagingverifisert, stedskjernen fortsatt inaktiv – 2026-11-29
 
 PR#145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste

@@ -1,5 +1,9 @@
 # Security and Roles
 
+## Privat importutkast – kodeleveranse 2026-11-29
+
+MANAGE_IMPORT_DRAFT krever eksplisitt aktivt editormedlemskap, nøyaktig SharingDomain og gjeldende avtale/aksept. Oppretter/nåværende reviewer avgrenser private jobber. Import v2 er defaultOFF og krever eksisterende strict/sharingporter; ingen superuser-/legacyfallback. Ingen gateaktivering inngår. [Kontrakt](../operations/IMPORT_V2_START.md).
+
 ## 6C – stedssikkerhet og aktiveringsgrenser – 2026-11-29
 
 Nye READ_PLACES/CREATE_PLACE/PROPOSE_PLACE_CORRECTION/MANAGE_GLOBAL_PLACE bygger

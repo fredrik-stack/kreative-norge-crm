@@ -1,5 +1,9 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 7A-implementeringsnote – 2026-11-29
+
+Privat lagring/manifest og syntetisk kilde/mapping/O24/reviderteutkast er implementert/testet på draftPR#150/#152. Detaljert kode-/review-/test-/restorestatus og aktiveringsporter finnes i [7A-kontrakten](../operations/IMPORT_V2_START.md). Ingen merge/deploy, reell upload, worker/analyse, reviewgodkjenning eller fullføringsplan/kvittering er levert. Målarkitekturen under består; eldre «ikke implementert»-status er den historiske plangodkjenningen.
+
 ## 6C-implementeringsnote – 2026-11-29
 
 Stedskjernen gir testede Place-/OrganizationPlace-/PersonPlace-kontrakter,
