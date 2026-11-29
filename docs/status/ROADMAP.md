@@ -41,7 +41,8 @@ publication-writer med Editor-reise, PR #132/kun0045, review/PR/main-CI grønne.
 Gamle data og drift består, sju gater av. D2s home-/assignment-metadata og
 operasjoner er teknisk stagingverifisert på PR #134/kun0046, tre tomme tabeller.
 D3 privat image-bridge er teknisk stagingverifisert på PR #136/kun0047, ny audit
-tom og alle gater av. Samlet D4-cutoververn og reell autoritetsovergang gjenstår.
+tom og alle gater av. D4-cutoververn er også teknisk stagingverifisert på PR #137/kun 0048. Reell
+autoritetsovergang og de konkrete juridiske-/data-/restoreportene gjenstår.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 
@@ -1027,10 +1028,13 @@ er plassert i KART-V1; de er ikke ubestemte senere muligheter.
 - eksterne integrasjoner
 - nettdugnad og samtykkebasert redigering
 
-### D4 – avgrenset initial cutoverkontroll under levering 2026-11-29
+### Samlet teknisk A–D-leveranse avsluttet, aktivering fortsatt åpen – 2026-11-29
 
-Eksisterende engangsautoritet styrkes med komplette egne assignments, initial
-legacyhome, eksakt egen notatkopi med commitproveniens og riktig InternalTag-scope.
-Ingen ny gate eller reell aktivering. Implementering/test/review/CI og staging
-følger samlet A–D-mandat. Reelle juridiske avtaler, memberships, homes, separat
-notatmapping/apply og restore-sikker notatavstemming forblir egne aktiveringsporter.
+D4 / PR #137 / API-only 0048 er teknisk stagingverifisert etter separat review
+og grønn PR/main-CI. A-kopien er utført, B/C/D1–D4 er testet/staged med sju gater
+av og initial cutover-readiness False. Ingen reell notatkopi, home eller ny
+rettighet. Reell trinn7-dataflytting/autoritet/tilgangsaktivering er ikke lukket.
+[Sluttbevis og konkrete porter](../architecture/DATA_MODEL.md#d4--teknisk-stagingverifisert-og-samlet-6a-leveranse-2026-11-29).
+Neste naturlige kodeetappe er avgrenset 6B-kontakt-/relasjonsgrunnlag etter
+ADR-011, separat bestilling og fortsatt uten automatisk aktivering. Ingen 6B,
+6C eller import7-arbeid er startet i dette mandatet.

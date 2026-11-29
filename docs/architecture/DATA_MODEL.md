@@ -937,3 +937,99 @@ avvises reverse også ved samtidighet.
 Den faktiske note-copy-kontrakten gjenbrukes i syntetiske testfixtures, før
 senere ekstra assignments. Testhjelperen er ingen runtime-/operatorimplementasjon.
 [Operativ rekkefølge, rollback og eksterne porter](../operations/TENANT_NOTE_OVERLAYS.md#d4--samlet-initial-autoritetsovergang-fortsatt-inaktiv-2026-11-29).
+
+## D4 – teknisk stagingverifisert og samlet 6A-leveranse 2026-11-29
+
+[PR #137](https://github.com/fredrik-stack/kreative-norge-crm/pull/137) er ordinært
+merget til `d010cc6549593ef0e2b2f5b9a12769e536c930e4`. Faktisk base er
+`d208a2239935d8eee3ad8c57a7d8369edfed8658`, siste separat reviewede head er
+`e6f13843eedb52fcb97f3cb877bc7b4e266d2ab3`; merge har identisk tre.
+[PR-CI 46215593871](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46215593871)
+og [main-CI 46216326483](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46216326483)
+er SUCCESS, 6/6. Siste PR-CI: 907 backendtester OK, ett forventet opt-in-skip.
+14 målrettede lokale PG16-tester dekker tapsfri tekst/NULL, manglende/foreign
+assignment/overlay/home, private tags, commitproveniens, queued legacy-write,
+tombstone/flagrollback og reverse ved stale RR/samtidig authority-commit.
+Eksisterende regresjoner og faktisk canonical PUBLIC Chromium desktop/mobil
+består. Kode-/test-/dokumentasjonsreview og relevante re-reviews er uten blokkere.
+
+API-image `sha256:b1140d5d63383f4413e197701f59c35a4a4f039aeda442ca23c5c1648225fe68` er kildeverifisert fra samme merge.
+Frontend er fortsatt PR #136 / `0eb7675f9fbfb90396f081f1904a69d0b1865233`, samme
+container-ID, StartedAt, image, bundle og historiske assets. Bare nødvendig
+Nginx-konfigurasjonsreload følger API-promoteringen. Samme DB-container, miljø,
+dependencies, Docker/Compose, Caddy, media/static og driftsfiler består.
+Direkte Gunicorn, ingen automatisk migrate/collectstatic/seed/installasjon.
+
+Kun `0048_managed_cutover_readiness` er anvendt én gang med eksplisitt
+MigrationExecutor, READ COMMITTED, 2s lock_timeout og 30s statement_timeout.
+Ingen nye tabeller/kolonner/constraints/indekser/triggere. Én ny funksjon og
+ny body i eksisterende authority insert-guard er kildebundet kontrollert.
+Alle 69 tidligere tabellers rader, private verdier, relasjoner, tidsstempler,
+canonical stamps, migrasjonshistorikk og øvrig målt schema er bevart; bare én
+migrasjonsrad er ny. 0047s nullable metadata er fortsatt NULL på alle gamle
+bilder, og ny bildeaudit/home-/assignmenthistorikk er tom. Ingen data-apply.
+
+Initial readiness er eksplisitt lest som False i READ ONLY-transaksjonen, uten
+kandidatmanifest eller nytt notatinventar. Authority, reelle memberships,
+avtaler/aksepter/fullmakter, canonical-/tagg-/notat-/imageaudits, commitbevis,
+private overlays og notatkopibatcher er fortsatt 0. Alle sju gater er effektivt
+og varig False. Ingen senere aktivering eller reell tilgang utledes av teknisk
+schema-/kodeverifisering.
+
+Første schema-vindu anvendte 0048 én gang, men etterkontrollen avbrøt
+API-promoteringen fordi kort container-ID ble sammenlignet med full ID.
+Automatisk kode-only rollback beholdt 0048. Uavhengig read-back bekreftet
+normal gammel API, faktisk identisk frontend/StartedAt/bundle, alle gamle data
+og ledger bevart og normale timere. Ingen schema-reverse eller datareparasjon.
+Første pre-arkiv `kreative-norge-staging-20261129T024750Z` er
+fullverify-/isolertrestore-verifisert før schemaendringen.
+
+ID-kontrollen ble rettet til full inspect-ID og separat re-reviewet. Endelig
+vindu var kode-only med allerede anvendt 0048 og tom plan: ny 69-tabellbaseline,
+alle rader inklusive migrasjonshistorikk og hele målte schema uendret, ingen
+migrasjonskjøring eller gjentakelse. Samme kildeverifiserte image ble gjenbrukt.
+Reviewet operatørmanifest for den endelige kode-only-etappen er
+`338ecbe1b119833c8382b8e28c380dcb5104ac66476258b9b0e52d43ded22eca`.
+Fersk baseline og pre-arkiv `kreative-norge-staging-20261129T025432Z` /
+post-arkiv `kreative-norge-staging-20261129T025549Z` har arkiv-ID-/
+dumpchecksum-bundet fullverify og isolert PostgreSQL16-restore. Egne
+restorevolumer er fjernet. Ingen live restore, prune, compact, schema-reverse
+eller historisk cleanup. Uavhengig HTTPS/runtime/read-back bekrefter normal
+drift, tre aktive/enablede timere og inaktive backup-/verify-services.
+
+128 aktører, 157 personer, 62 legacy Tags, 8 InternalTags med 104 aktør- og
+131 personkoblinger, notater/kontaktrelasjoner og alle bildeidentiteter består.
+Taggkopien 58/77/26/62/1 er bevart. 122 publiserte Editor-previews matcher PUBLIC
+(28 asset/94 fallback); canonical-ID/alias/HTML og seks representative
+bildevarianter er uendret. Legacy Editor/API/session/Admin, membership-Admin
+skrivebeskyttet også for superuser, Brave kun for eier og 0 providerkall består.
+Hele ledgerbytes, READY75, releases/keys/deny og media/static er bevart.
+
+[Sanitert maskinevidens](../status/evidence/phase6a-cutover-0048-2026-11-29/checks.json).
+Beviset publiserer aggregater/porter, ikke private verdier, URL-er, individuelle
+fingeravtrykk eller manifestdetaljer. Målt schema dekker kolonner/constraints/
+indekser/triggere/CRM-funksjoner, ikke alle sequences/owners/grants/views.
+Restore følger etablert kontrakt og ekstra checks, ikke full rowfingerprint
+av hver gjenopprettet rad. Dokumentasjonsmerge utløser ingen deploy.
+
+### Samlet sluttstatus og neste avgrensning
+
+A er faktisk eiergodkjent datakopi. B/C/D1–D4 er teknisk implementert og
+stagingverifisert, med inaktiv typed-tag-/profil-/PUBLIC-/privatnotat-/image-home-
+grunnmur. Nye corefelter er bevisst avgrenset; øvrige eksisterende profilverdier
+bevares og redigeres fortsatt gjennom den autoritative legacyreisen. Ingen
+ny kontakt-/relasjons-/steds-/importetappe er startet.
+
+Før reell overgang gjenstår godkjent juridisk avtale, særskilt sporbar utpeking
+av forvaltere og faktiske eksplisitte memberships/aksepter, verifiserte entydige
+legacyhomes og separat fersk eiergodkjent notatmapping/plan/apply/read-back.
+Nyere private slettinger må ha restore-sikkert avstemmingsgrunnlag før privat
+lagring åpnes. Fersk tagg-/profilkonsistens, drenerte legacywrites og samlet
+autoritetsovergang kreves; historiske planer/shadows er ikke senere applygrunnlag.
+Eksisterende notekopi og image-home-tjenester gjenbrukes, uten blind retry eller
+overskriving. Ingen av disse reelle operasjonene inngår i denne leveransen.
+
+Teknisk 6A-grunnmur gir grunnlag for en separat, avgrenset 6B-implementering
+etter ADR-011. Det er ikke full 6A-aktivering eller flerbrukerdeling. Eksisterende
+Editor kan brukes til levende redaksjonelt vedlikehold etter sluttvarselet;
+senere dataoperasjoner må baseres på fersk tilstand og varslet kort skrivepause.
