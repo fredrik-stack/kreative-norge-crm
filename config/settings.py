@@ -541,3 +541,4 @@ STRUCTURED_PLACE_PUBLIC_ENABLED = os.getenv('STRUCTURED_PLACE_PUBLIC_ENABLED', '
 # ADR-013: private host mount, never MEDIA_URL or public image storage.
 IMPORT_PRIVATE_ROOT = os.getenv("IMPORT_PRIVATE_ROOT", "").strip() or None
 IMPORT_V2_ENABLED = _read_fail_closed_bool("IMPORT_V2_ENABLED")
+IMPORT_V2_ANALYSIS_ENABLED = _read_fail_closed_bool("IMPORT_V2_ANALYSIS_ENABLED")

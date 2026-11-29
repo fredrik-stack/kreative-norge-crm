@@ -1,5 +1,10 @@
 # Project Status Current
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+7B-A er implementert bak default-OFF-port og verifisert isolert med PostgreSQL 16, separat worker, Chromium og restore. Den daterte 7A-rapporten nedenfor beskriver siste verifiserte stagingbaseline.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## Fase 7A – teknisk stagingverifisert, reell import fortsatt stengt – 2026-11-29
 
 PR #150, #152 og #151 er separat reviewet, ordinært merget og har grønn siste

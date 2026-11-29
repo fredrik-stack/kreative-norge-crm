@@ -101,6 +101,7 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/places/geography/suggestions/',GeographicSuggestionsView.as_view(),name='place-geographic-suggestions'),
 ]
 
+from crm.import_analysis_views import AnalysisReadBackView, AnalysisView
 from .import_v2_views import DraftContextView,DraftListView,DraftDetailView,DraftSourceView,DraftReadBackView,DraftCreateReadBackView,DraftDownloadView
 urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/context/',DraftContextView.as_view()),
@@ -110,4 +111,6 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/',DraftDetailView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/source/',DraftSourceView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/read-back/',DraftReadBackView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/', AnalysisView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/read-back/', AnalysisReadBackView.as_view()),
 ]

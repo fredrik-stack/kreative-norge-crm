@@ -1,5 +1,10 @@
 # Data Model
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+0057 legger til ImportAnalysisRun, ImportAnalysisTask og ImportAnalysisAttempt. Analysegrunnlaget peker til en immutable utkastrevisjon med kildemanifest.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7A – aktiverings- og retensjonsgrense, 2026-11-29
 
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15

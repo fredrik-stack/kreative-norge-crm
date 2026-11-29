@@ -10,7 +10,7 @@ import uuid
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection,transaction,DatabaseError,InterfaceError
-from django.db.models import Q
+from django.db.models import F, Q
 from crm.models import ImportJob,ImportFileSnapshot,ImportDraftState,ImportDraftRevision,Tenant,SharingDomain,TenantMembership
 from crm.services import sharing_access as access
 from . import schema,sources,candidates,rules,storage
@@ -36,14 +36,24 @@ def boundary():
    yield
  except (DatabaseError,InterfaceError):raise DraftError('WRITE_OUTCOME_REQUIRES_READBACK') from None
 
-def authorize(*,user_id,tenant_id):
+def authorize(*,user_id,tenant_id,reviewer_for_job=None):
  tenant=Tenant.objects.filter(pk=tenant_id).only('sharing_domain_id').first()
  if not tenant or not tenant.sharing_domain_id:raise DraftError('ACCESS_DENIED')
  domain=SharingDomain.objects.select_for_update().filter(pk=tenant.sharing_domain_id).first()
  if not domain:raise DraftError('ACCESS_DENIED')
- if not get_user_model().objects.select_for_update().filter(pk=user_id).exists():raise DraftError('ACCESS_DENIED')
+ # The domain lock stabilizes the current revision before either user's row is locked.
+ user_ids = {user_id}
+ if reviewer_for_job is not None:
+  reviewer_id = ImportDraftRevision.objects.filter(
+   job_id=reviewer_for_job, job__tenant_id=tenant_id, job__workflow_version=2,
+   job__v2_draft__sharing_domain=domain, revision=F('job__v2_draft__revision'),
+  ).values_list('payload__settings__reviewer_id', flat=True).first()
+  if type(reviewer_id) is int:
+   user_ids.add(reviewer_id)
+ locked_users = list(get_user_model().objects.select_for_update().filter(pk__in=user_ids).order_by('pk').values_list('pk', flat=True))
+ if user_id not in locked_users:raise DraftError('ACCESS_DENIED')
  with connection.cursor() as cursor:cursor.execute('SELECT id FROM crm_tenant WHERE id=%s FOR SHARE',[tenant_id])
- TenantMembership.objects.select_for_update().filter(user_id=user_id,tenant_id=tenant_id).first()
+ list(TenantMembership.objects.select_for_update().filter(user_id__in=user_ids,tenant_id=tenant_id).order_by('user_id').values_list('pk',flat=True))
  decision=access.assess_access(user_id=user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=access.Capability.MANAGE_IMPORT_DRAFT)
  if not decision.allowed:raise DraftError('ACCESS_DENIED')
  return domain,decision

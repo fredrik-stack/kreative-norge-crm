@@ -1,5 +1,10 @@
 # Changelog
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+7B-A legger til en versjonsbundet, vedvarende grunnlagskontroll med restart, retry og vern mot sene resultater. Positive tester bruker isolert syntetisk grunnlag.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 2026-11-29 – 7A teknisk staging, privat persistens og bildediagnose
 
 - PR #150/#152/#151 ordinært merget; samlet API/frontend `82e98419`, schema 0056,

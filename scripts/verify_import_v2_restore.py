@@ -12,7 +12,7 @@ from crm.services.import_v2 import storage
 from ops.backup.import_files import verify_chain
 
 name=connection.settings_dict['NAME']
-if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
+if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3','kn_7b_live_final'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
 SOURCE_CONTAINER='kn-6b-pg16'
 
 def run(args,**kw):
@@ -34,11 +34,38 @@ query="""SELECT json_build_object(
  'legacy_receipts',(SELECT count(*) FROM crm_importcommitlog),
  'reports',(SELECT count(*) FROM crm_importfilesnapshot WHERE kind='REPORT'))"""
 
+analysis_query = """
+SELECT json_build_object(
+ 'runs', (SELECT count(*) FROM crm_importanalysisrun),
+ 'tasks', (SELECT count(*) FROM crm_importanalysistask),
+ 'attempts', (SELECT count(*) FROM crm_importanalysisattempt),
+ 'successful', (SELECT count(*) FROM crm_importanalysisattempt WHERE outcome = 'SUCCEEDED'),
+ 'active', (SELECT count(*) FROM crm_importanalysisattempt WHERE outcome = 'LEASED'),
+ 'broken_chains', (SELECT count(*)
+    FROM crm_importanalysisrun r
+    JOIN crm_importdraftrevision d ON d.id = r.draft_id
+    JOIN crm_importfilesnapshot f ON f.id = d.source_id
+    WHERE d.job_id <> f.job_id) +
+ (SELECT count(*) FROM crm_importanalysistask t
+    WHERE t.attempt_count <> (SELECT count(*) FROM crm_importanalysisattempt a WHERE a.task_id = t.id)
+       OR (t.status = 'LEASED') <> EXISTS (
+            SELECT 1 FROM crm_importanalysisattempt a WHERE a.task_id = t.id
+            AND a.outcome = 'LEASED' AND a.number = t.attempt_count AND a.lease_until = t.due_at)
+       OR (t.status = 'SUCCEEDED') <> EXISTS (
+            SELECT 1 FROM crm_importanalysisattempt a WHERE a.task_id = t.id AND a.outcome = 'SUCCEEDED'))
+)
+"""
+restore_analysis = name == 'kn_7b_live_final'
+
 with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tmp')as directory:
  folder=Path(directory);bundle=folder/'private-import';bundle.mkdir(mode=0o700)
  with storage.storage_lock(shared=True):
   before=json.loads(sql(SOURCE_CONTAINER,name,query))
   if not before['jobs'] or before['broken_chains']:raise RuntimeError('Synthetic draft chain required')
+  if restore_analysis:
+   analysis_before = json.loads(sql(SOURCE_CONTAINER, name, analysis_query))
+   if not analysis_before['active'] or not analysis_before['successful'] or analysis_before['broken_chains']:
+    raise RuntimeError('Requires a coherent analysis fixture with an active lease and a committed result.')
   dump=run(['docker','exec',SOURCE_CONTAINER,'pg_dump','-U','crm','-d',name,'-Fc','--no-owner','--no-acl'])
   for item in before['files']:
    if item['availability']=='DELETED':continue
@@ -58,6 +85,19 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
   after=json.loads(sql(container,'restore_import',query))
   if before!=after:raise RuntimeError('Restored import chain differs')
   verified=verify_chain(bundle,after['files'])
+  analysis_evidence = {}
+  if restore_analysis:
+   analysis_after = json.loads(sql(container, 'restore_import', analysis_query))
+   if analysis_before != analysis_after:
+    raise RuntimeError('Restored analysis chain differs')
+   foreign_leases = int(sql(container, 'restore_import', '''
+    SELECT count(*) FROM crm_importanalysisattempt
+    WHERE outcome = 'LEASED' AND database_identity <>
+      (SELECT 'postgresql:' || system_identifier || ':' || current_database() FROM pg_control_system())
+   '''))
+   if foreign_leases != analysis_after['active']:
+    raise RuntimeError('A restored lease is bound to the restore database.')
+   analysis_evidence = {'analysis':analysis_after, 'foreign_active_leases':foreign_leases, 'worker_started_in_restore':False}
   # Every restored DB table/column row is compared, not only selected counts.
   tables=sql(SOURCE_CONTAINER,name,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
   for table in tables:
@@ -68,5 +108,5 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
   try:verify_chain(bundle,after['files'])
   except ValueError:corruption_denied=True
   else:raise RuntimeError('Corrupt file was accepted')
-  print(json.dumps({'synthetic_only':True,'postgres':16,'network':'none','tables_equal':len(tables),'jobs':before['jobs'],'drafts':before['drafts'],'revisions':before['revisions'],'reports':before['reports'],'files':verified,'broken_chains':0,'corruption_denied':corruption_denied,'future_review_commit_receipts':'not implemented in7A; not claimed verified','borg_offserver':'not executed; separate activation gate'}))
- finally:run(['docker','rm','-f',container])
+  print(json.dumps({'synthetic_only':True,'postgres':16,'network':'none','tables_equal':len(tables),'jobs':before['jobs'],'drafts':before['drafts'],'revisions':before['revisions'],'reports':before['reports'],'files':verified,'broken_chains':0,'corruption_denied':corruption_denied,'future_review_commit_receipts':'not implemented in7A; not claimed verified','borg_offserver':'not executed; separate activation gate'} | analysis_evidence))
+ finally:run(['docker','rm','-fv',container])

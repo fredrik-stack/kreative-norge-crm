@@ -1,5 +1,10 @@
 # Editor
 
+## 7B-A – vedvarende arbeidsgrunnlag
+
+Den avgrensede 7B-A-flaten viser grunnlagskontroll og faktisk fremdrift bak en egen port. UI-6, typografi og O-24 gjelder som før.
+[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7A – aktiverings- og retensjonsgrense, 2026-11-29
 
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15

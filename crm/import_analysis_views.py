@@ -1,0 +1,27 @@
+from rest_framework.response import Response
+
+from crm.import_v2_views import DraftView
+from crm.services.import_v2 import analysis
+
+
+class AnalysisView(DraftView):
+    def get(self, request, tenant_id, job_id):
+        return Response(analysis.status(job_id=job_id, **self.ctx(request, tenant_id)))
+
+    def post(self, request, tenant_id, job_id):
+        command = self.data(request, ("operation_id", "expected_revision"))
+        return Response(
+            analysis.start(job_id=job_id, **self.ctx(request, tenant_id), **command),
+            status=202,
+        )
+
+    def handle_exception(self, error):
+        if isinstance(error, analysis.AnalysisError) and str(error) == "ANALYSIS_ALREADY_STARTED":
+            return Response({"code": str(error)}, status=409)
+        return super().handle_exception(error)
+
+
+class AnalysisReadBackView(DraftView):
+    def post(self, request, tenant_id, job_id):
+        command = self.data(request, ("operation_id",))
+        return Response(analysis.status(job_id=job_id, **self.ctx(request, tenant_id), **command))
