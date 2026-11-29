@@ -611,3 +611,8 @@ nye inventartestene bestod deretter sammen med de 14. `makemigrations --check
 --dry-run` fant ingen manglende migrasjoner. Eksisterende reverse-test i 6A.2 er
 isolert i en ytre transaksjon, slik at dens forventede 0034-avvisning ikke
 etterlater nyere tomme tabeller reversert. Ingen backfillruntime er endret.
+
+D3 API/frontend/kun0047 er teknisk stagingverifisert med tom bildeaudit og
+alle sju gater av. Ingen private notater er kopiert; noteoverlays/batcher og
+reelle tilgangsregistreringer er fortsatt0. Samlet cutoververn følger som D4;
+[driftsbevis](../architecture/DATA_MODEL.md#d3--teknisk-stagingverifisert-privat-bildebro-2026-11-29).
