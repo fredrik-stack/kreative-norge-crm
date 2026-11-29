@@ -36,3 +36,31 @@ class ImportFileSnapshot(models.Model):
             models.CheckConstraint(condition=models.Q(availability__in=['READY','MISSING','CORRUPT','DELETED']), name='import_file_availability'),
             models.CheckConstraint(condition=(models.Q(availability='DELETED',deleted_at__isnull=False)&~models.Q(deletion_receipt={}))|( ~models.Q(availability='DELETED')&models.Q(deleted_at__isnull=True,deletion_receipt={})), name='import_file_deletion_receipt'),
         ]
+
+
+class ImportDraftState(models.Model):
+    job = models.OneToOneField('ImportJob', primary_key=True, on_delete=models.PROTECT, related_name='v2_draft')
+    sharing_domain = models.ForeignKey('SharingDomain', on_delete=models.PROTECT)
+    source = models.ForeignKey(ImportFileSnapshot, on_delete=models.PROTECT)
+    create_operation = models.UUIDField(unique=True)
+    create_digest = models.CharField(max_length=64)
+    revision = models.PositiveIntegerField(default=0)
+
+
+class ImportDraftRevision(models.Model):
+    job = models.ForeignKey('ImportJob', on_delete=models.PROTECT, related_name='draft_revisions')
+    source = models.ForeignKey(ImportFileSnapshot, on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    agreement = models.ForeignKey('SharingAgreement', on_delete=models.PROTECT)
+    payload = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['job','revision'],name='import_draft_revision_unique'),
+            models.UniqueConstraint(fields=['job','operation_id'],name='import_draft_operation_unique'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1),name='import_draft_positive_revision'),
+        ]

@@ -1,0 +1,108 @@
+"""O-24: server-selected stable target sets; field changes never reselect them."""
+import copy
+import hashlib
+import json
+from phonenumbers import SUPPORTED_REGIONS
+from . import schema
+from .sources import SourceError
+
+
+def category_slug(value):
+ for slug,name in schema.CATEGORY_NAMES.items():
+  if value in (slug,name):return slug
+ return None
+
+def effective(payload):
+ result=copy.deepcopy(payload['candidates']);by_key={c['key']:c for c in result}
+ for candidate in result:
+  if candidate['type'] in schema.PROFILES:
+   candidate['fields'].setdefault('enrichment',payload['settings']['enrichment'])
+   candidate['fields'].setdefault('phone_country',payload['settings']['phone_country'])
+ for rule in payload['rules']:
+  for key in rule['target_keys']:
+   candidate=by_key[key];field=rule['field'];value=copy.deepcopy(rule['value'])
+   if field=='place_mode':
+    # Profile-specific choice only, never write a common Place candidate.
+    if candidate['type'] in schema.PROFILES and profile_places(candidate,payload):candidate['fields']['place_mode']=value
+    elif candidate['type']=='place':candidate['fields']['place_mode']=value
+   elif candidate['type'] in schema.PROFILES:
+    if field=='phone_country':
+     phones=profile_phones(candidate)
+     if any(number and not number.startswith('+') for number,country in phones):
+      candidate['fields'][field]=value
+      for contact in candidate['contacts']:
+       if contact.get('contact_type')=='PHONE' and not str(contact.get('contact_value','')).startswith('+'):contact['contact_country']=value
+    elif field in ('editorial_tags','internal_tags'):
+     existing=candidate['fields'].get(field,[])
+     if isinstance(existing,str):existing=[v.strip() for v in existing.split(';') if v.strip()]
+     candidate['fields'][field]=value if rule['mode']=='REPLACE' else sorted(set(existing+value)) if rule['mode']=='ADD' else [v for v in existing if v not in value]
+    elif rule['mode']=='REMOVE':candidate['fields'][field]=''
+    else:candidate['fields'][field]=value
+ return result
+
+def profile_phones(candidate):
+ fields=candidate['fields']
+ if candidate['type']=='actor':return [(str(fields.get('phone','')),str(fields.get('phone_country','')))]
+ return [(str(c.get('contact_value','')),str(c.get('contact_country') or fields.get('phone_country',''))) for c in candidate['contacts'] if c.get('contact_type')=='PHONE']
+
+def profile_places(candidate,payload):
+ return [c['fields'].get('original_place_value','') for c in payload['candidates'] if c['type']=='place' and c['fields'].get('entity_type')==candidate['type'] and c['fields'].get('entity_source_id')==candidate['source_id']]
+
+def select(payload,selection):
+ if not isinstance(selection,dict) or set(selection)-{'scope','type','filter','keys'}:raise SourceError('INVALID_RULE_SELECTION')
+ scope=selection.get('scope');kind=selection.get('type');filter=selection.get('filter');keys=selection.get('keys',[])
+ if scope not in ('ALL','TYPE','FILTERED','MANUAL'):raise SourceError('INVALID_RULE_SCOPE')
+ candidates=effective(payload)
+ if scope in ('TYPE','FILTERED') and kind not in ('actor','person','link','place'):raise SourceError('INVALID_RULE_TYPE')
+ if scope=='FILTERED' and (kind not in schema.PROFILES or filter not in schema.FILTERS):raise SourceError('INVALID_PREANALYSIS_FILTER')
+ if scope=='MANUAL' and (not isinstance(keys,list) or len(keys)!=len(set(keys)) or set(keys)-{c['key'] for c in candidates}):raise SourceError('INVALID_MANUAL_SELECTION')
+ targets=[]
+ for c in candidates:
+  match=scope=='ALL' or scope=='TYPE' and c['type']==kind or scope=='MANUAL' and c['key'] in keys
+  if scope=='FILTERED' and c['type']==kind:
+   fields=c['fields'];slug=category_slug(fields.get('category',''))
+   if filter=='MISSING_CATEGORY':match=not fields.get('category') and 'category' not in c['conflicts']
+   if filter=='MISSING_SUBCATEGORY':match=bool(slug and schema.SUBCATEGORIES[slug] and not fields.get('subcategory') and 'subcategory' not in c['conflicts'])
+   if filter=='PHONE_COUNTRY':match=any(number and not number.startswith('+') and not country for number,country in profile_phones(c))
+  if match:targets.append(c['key'])
+ canonical={'scope':scope,'type':kind if scope in ('TYPE','FILTERED') else None,'filter':filter if scope=='FILTERED' else None,'keys':sorted(keys) if scope=='MANUAL' else []}
+ key=hashlib.sha256(json.dumps(canonical,sort_keys=True).encode()).hexdigest()
+ return canonical|{'selection_key':key,'target_keys':targets}
+
+def set_rule(payload,*,field,mode,value):
+ if field not in schema.RULE_FIELDS or mode not in ('ADD','REPLACE','REMOVE','KEEP'):raise SourceError('INVALID_RULE_FIELD_OR_MODE')
+ if field in ('category','subcategory','editorial_tags','internal_tags'):
+  if field=='category' and mode!='KEEP' and mode!='REMOVE' and value not in schema.CATEGORY_NAMES:raise SourceError('ESTABLISHED_CATEGORY_REQUIRED')
+  if field=='subcategory' and mode not in ('KEEP','REMOVE'):
+   selected=payload['selection']['target_keys'];effective_by_key={c['key']:c for c in effective(payload)}
+   # Parent is an explicit rule for THIS set or common established effective parent.
+   parent_rule=next((r for r in reversed(payload['rules']) if r['selection_key']==payload['selection']['selection_key'] and r['field']=='category'),None)
+   parents={category_slug(effective_by_key[k]['fields'].get('category','')) for k in selected if effective_by_key[k]['type'] in schema.PROFILES}
+   parent=parent_rule['value'] if parent_rule and parent_rule['mode']!='REMOVE' else next(iter(parents)) if len(parents)==1 else None
+   if not parent or value not in schema.SUBCATEGORIES[parent]:raise SourceError('SUBCATEGORY_PARENT_REQUIRED')
+  if field.endswith('tags') and (not isinstance(value,list) or len(value)>30 or any(not isinstance(v,str) or not 1<=len(v)<=80 for v in value)):raise SourceError('INVALID_TAG_RULE')
+ else:
+  if mode not in ('REPLACE','KEEP'):raise SourceError('INVALID_RULE_MODE')
+  if field=='phone_country' and value not in SUPPORTED_REGIONS:raise SourceError('EXPLICIT_PHONE_COUNTRY_REQUIRED')
+  if field=='enrichment' and value not in schema.ENRICHMENT:raise SourceError('INVALID_ENRICHMENT')
+  if field=='place_mode' and value not in ('INDIVIDUAL','GROUP_EQUAL'):raise SourceError('INVALID_PLACE_MODE')
+ selection=payload['selection']
+ rules=[r for r in payload['rules'] if not (r['selection_key']==selection['selection_key'] and r['field']==field)]
+ if mode!='KEEP':rules.append(dict(selection_key=selection['selection_key'],target_keys=selection['target_keys'],field=field,mode=mode,value=value))
+ payload['rules']=rules
+ return payload
+
+def summary(payload):
+ candidates=effective(payload);counts={kind:sum(c['type']==kind for c in candidates) for kind in ('actor','person','link','place')}
+ effects=[]
+ for rule in payload['rules']:
+  affected=[];places=set()
+  for c in candidates:
+   if c['key'] not in rule['target_keys']:continue
+   if rule['field']=='place_mode':
+    values=profile_places(c,payload) if c['type'] in schema.PROFILES else [c['fields'].get('original_place_value','')] if c['type']=='place' else []
+    if any(values):affected.append(c['key']);places.update(v for v in values if v)
+   elif c['type'] in schema.PROFILES:
+    if rule['field']!='phone_country' or any(n and not n.startswith('+') for n,country in profile_phones(c)):affected.append(c['key'])
+  effects.append(dict(field=rule['field'],selection_key=rule['selection_key'],count=len(affected),place_values=len(places)))
+ return {'counts':counts,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}
