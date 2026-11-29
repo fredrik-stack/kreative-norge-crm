@@ -1,0 +1,216 @@
+{
+  "backup": {
+    "post": {
+      "archive_id": "9d8fa2b8e8bf05ee0a4ad113f764ffa0f1f61101ce11476a9d59e015704e3577",
+      "dump_sha256": "33b5541a70c3e8b157d4c556b19c3e6caa4cb59f7b54c4475a318ebc8885e7a2",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "pre": {
+      "archive_id": "1e58641ce83df855a3f1ff75173c8060fa73ea061dc3d2033f2b5f6dca0042b7",
+      "dump_sha256": "6aa6a3c522832934e075ad53e258d4c87de48b9f1004745631db84bb1625b900",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    }
+  },
+  "code": {
+    "ci_success_jobs": 6,
+    "prs": [
+      {
+        "main_ci": 46281295097,
+        "merge": "d38f499bf977b20e82b6e1e4a55eb17bb1b42c73",
+        "part": "A",
+        "pr": 145,
+        "pr_ci": 46280266977,
+        "reviewed_head": "148b5382ff0166cc6cfa03e39b99cf84fc92f6d0"
+      },
+      {
+        "main_ci": 46282575392,
+        "merge": "5870705dd353519f248850ae675b98045e8240cf",
+        "part": "B",
+        "pr": 146,
+        "pr_ci": 46281248873,
+        "reviewed_head": "c1bcd7210c2ff97012ff486c7ba04d25e6aabaee"
+      },
+      {
+        "main_ci": 46283867150,
+        "merge": "f228bf4e656ab331d2dcf39652f61a9622a8c8f5",
+        "part": "C",
+        "pr": 147,
+        "pr_ci": 46282401491,
+        "reviewed_head": "2140d3bdc61ea22946ba9a7c5992740f2179fadf"
+      },
+      {
+        "main_ci": 46285725699,
+        "merge": "48adc0db1005079e8522187c63ecafc3f0bbd50c",
+        "part": "D",
+        "pr": 148,
+        "pr_ci": 46284466227,
+        "reviewed_head": "fe71795a95f9225ef38587d9345b54f6610bee66",
+        "ui_reviewed_head": "5e45c9c8d91f1a70c9a4e883360c56bdd97203b1"
+      }
+    ],
+    "separate_code_ui_and_ops_reviews": true
+  },
+  "date_local": "2026-11-29",
+  "limits": {
+    "all_9_existing_and_6_new_gates_off": true,
+    "dated_shadow_is_not_future_mapping_approval": true,
+    "docs_merge_triggers_deploy": false,
+    "functional_6c_active": false,
+    "mapping_approved": false,
+    "measured_schema": "columns/constraints/indexes/noninternal triggers/crm function bodies; not every sequence/owner/grant/view",
+    "new_real_users_memberships_agreements_grants_assignments_or_publication": false,
+    "no_google_coordinates_maps_import_export_or_production": true,
+    "no_live_restore": true,
+    "private_values_plans_or_individual_fingerprints_published": false,
+    "public_html_comparison": "intertag whitespace; list tag shuffle fixed only inside private operator process",
+    "real_backfill_applied": false,
+    "restore_comparison": "all captured row hashes and measured schema; narrowly normalized CHECK literal varchar-array casts"
+  },
+  "operator": {
+    "appledouble_files": 0,
+    "helper_manifest_sha256": "11bbd92abff732a7a0d856725992db5e156f68d3328eae3aaab24fe1f5e0a27a",
+    "source_tree_equals_reviewed_head": true
+  },
+  "runtime": {
+    "all_old_rows_stamps_and_relations_preserved": true,
+    "api_commit": "48adc0db1005079e8522187c63ecafc3f0bbd50c",
+    "api_image": "sha256:d12001e34e16601351acc741056297369574bea85aa725650abaab663c0bf769",
+    "baseline_captured_after_write_freeze": true,
+    "bundle_files": {
+      "assets/index-D4o5JpKd.css": "fd543b9d3241ead9642e0fe4b70d47fe0067d208a088163e0ec4a9f6d2722dca",
+      "assets/index-DapVFA_0.js": "1efdce44620c2ae09b978f4f9ea3e0a979504c6e605816ccaa09f0dfc70bac3e",
+      "index.html": "4c09756513ecca538e546f82d76694b43094a082b9126456a99765845e97cd09"
+    },
+    "fifteen_gates_off": true,
+    "frontend_commit": "48adc0db1005079e8522187c63ecafc3f0bbd50c",
+    "frontend_tree": "0cf283ce7451aafb5531d65bb41191519715b72d",
+    "independent_read_only_review": "PASS",
+    "media_static_ledger_db_container_env_dependencies_preserved": true,
+    "migration_count": 3,
+    "old_tables": 72,
+    "pre_post_backup_fullverify_isolated_exact_restore": true,
+    "public_editor_images_brave_preserved": true,
+    "published_actors": 122,
+    "remaining_migrations": 0,
+    "safety_cursor": 75,
+    "safety_ready": true,
+    "schema": "0054_geographic_rules",
+    "shadow": {
+      "actor_values": {
+        "profiles": {
+          "CURRENT_CANDIDATE": 88,
+          "EMPTY": 3,
+          "REVIEW_REQUIRED": 37
+        },
+        "values": {
+          "CURRENT_CANDIDATE": 33,
+          "EMPTY": 1,
+          "REVIEW_REQUIRED": 23
+        }
+      },
+      "mapping_approved": false,
+      "person_values": {
+        "profiles": {
+          "CURRENT_CANDIDATE": 113,
+          "EMPTY": 14,
+          "REVIEW_REQUIRED": 30
+        },
+        "values": {
+          "CURRENT_CANDIDATE": 28,
+          "EMPTY": 1,
+          "REVIEW_REQUIRED": 17
+        }
+      },
+      "profile_identifiers_exported": 0,
+      "state": "READ_ONLY_UNAPPROVED_CANDIDATES",
+      "structured": {
+        "actor_links": 0,
+        "cutover_domains": 0,
+        "person_links": 0
+      },
+      "writes": 0
+    },
+    "status": "STAGING_VERIFIED",
+    "tables": 84,
+    "timers_restored": true,
+    "twelve_new_tables_empty": true,
+    "web_image": "sha256:7ac7c8808a5be928265c9ecf3486302631bc94a42b009757fb2ac5557b5a8f40"
+  },
+  "shadow": {
+    "actor_values": {
+      "profiles": {
+        "CURRENT_CANDIDATE": 88,
+        "EMPTY": 3,
+        "REVIEW_REQUIRED": 37
+      },
+      "values": {
+        "CURRENT_CANDIDATE": 33,
+        "EMPTY": 1,
+        "REVIEW_REQUIRED": 23
+      }
+    },
+    "mapping_approved": false,
+    "person_values": {
+      "profiles": {
+        "CURRENT_CANDIDATE": 113,
+        "EMPTY": 14,
+        "REVIEW_REQUIRED": 30
+      },
+      "values": {
+        "CURRENT_CANDIDATE": 28,
+        "EMPTY": 1,
+        "REVIEW_REQUIRED": 17
+      }
+    },
+    "profile_identifiers_exported": 0,
+    "state": "READ_ONLY_UNAPPROVED_CANDIDATES",
+    "structured": {
+      "actor_links": 0,
+      "cutover_domains": 0,
+      "person_links": 0
+    },
+    "writes": 0
+  },
+  "sources": {
+    "checked_at": "2026-11-29",
+    "classification_namespaces": [
+      "SSB_KLASS_104",
+      "SSB_KLASS_131",
+      "SSB_KLASS_100",
+      "KARTVERKET_SSR_STED",
+      "KARTVERKET_SSR_TERRITORY"
+    ],
+    "correspondence_maps": 531,
+    "correspondence_tables": 11,
+    "records": 3388,
+    "source_basis": "CC BY 4.0; SSB Klass / \u00a9 Kartverket",
+    "versions": 15
+  },
+  "validation": {
+    "all_16_named_geographies_and_foreign_unresolved": true,
+    "backend_established_skips": 1,
+    "backend_latest_pr": 1003,
+    "existing_chromium_regressions": 78,
+    "frontend_production_build": true,
+    "frontend_tests": 93,
+    "live_place_pg16_chromium_journeys": 3,
+    "live_place_viewports": [
+      1280,
+      390
+    ],
+    "preview_cutover_rollback_privacy_and_constant_query_regressions": true,
+    "public_text_attribution_viewports": [
+      1280,
+      390
+    ],
+    "real_commit_lost_reply_and_readback": true,
+    "source_duplicate_similarity_namespace_tests": true,
+    "stale_idempotency_rollback_and_concurrency": true
+  }
+}

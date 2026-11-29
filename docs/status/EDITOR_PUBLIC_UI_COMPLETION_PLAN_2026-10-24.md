@@ -1,5 +1,18 @@
 # Editor og PUBLIC – samlet UI/UX-ferdigstilling
 
+## 6C-STEDER – teknisk implementering, aktivering separat – 2026-11-29
+
+Stedskjernen leverer nødvendig responsiv Editor-reise og felles tekstlig
+API/HTML/preview-projeksjon etter ADR-012§28. Tre faktiske stedsreiser mot API/PG16
+på desktop/mobil dekker kilder/manual/reuse/primær/public/feil/stale/read-back.
+Separat syntetisk PUBLIC-reise kontrollerer SSR/SSB-tekst/kreditering og privat-
+stedsfravær på begge bredder. Ingen generell redesign eller ny visuell eieraksept.
+
+Alle seks nye gater er defaultOFF; reell mapping/tilgang/PUBLIC-cutover er egne
+porter. PUBLIC-V1-listedesign/detaljdesign og KART-V1 gjenstår.6C innebærer ingen
+Google Maps, koordinater, personkart, Import2.0 eller eksport. Eldre inventarrader
+nedenfor beskriver sine daterte baseliner. [Presis 6C-status](../operations/STRUCTURED_PLACES.md).
+
 ## 6B-KONTAKT – teknisk leveranse, fortsatt inaktiv – 2026-11-29
 
 PR #140–143 leverer U4s samlede kontaktform, flerkontakt/primær, to aktørers

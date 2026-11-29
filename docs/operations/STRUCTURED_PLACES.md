@@ -83,12 +83,19 @@ create/reuse, `context/`, `read-back/`, `source-lookup/`, `<id>/correction/` og
 `<id>/govern/`. Klienten velger sted og eksplisitt geografisk kontekst; autentisert
 bruker og tenant/domain bindes server-side og autoriseres i transaksjonen.
 
-## Leveransestatus
+## Kode- og teststatus
 
-A har13 grønne opprinnelige målrettede PG16-tester, inklusive faktisk mistet commit-ack/read-back, concurrency/reuse, negative scopes, globalgrant, kildewhitelist, rollback og direkte SQL-vern. Full regresjonsmatrise og separat review pågår. B-relasjoner, C-parser/shadow/regler
-og D-Editor/API/PUBLIC følger i samme mandat. Ingen staging- eller aktiveringspåstand
-følger av denne foreløpige kode-/dokumentasjonsstatusen. Full målarkitektur med
-koordinater/kart i ADR-012 er ikke lukket av6C.
+A–D er implementert og ordinært merget gjennom PR#145–148 etter uavhengige
+reviews/re-reviews og grønn siste-head-CI.58 nye målrettede tester inngår i
+siste1003-matrise (ett etablert skip).18 kombinerte PUBLIC-/kontakt-tester
+(10 av de58 nye og8 eksisterende) er også kjørt separat og grønne. Frontend93/TypeScript/production build består.78 ordinære
+Chromium-regresjoner og tre separate faktiske stedsreiser mot API/PG16 er grønne.
+De tre faktiske reisene omfatter desktop1280/mobil390, commitsvartap, stale og
+alle rettede recoverysekvenser. Syntetisk tekstlig PUBLIC er i tillegg kontrollert
+på begge bredder med faktisk SSR/SSB-kreditering og fravær av privat sted.
+
+Kode-/testbevis er ikke en aktivering. Staging- og driftsbevis føres separat
+nedenfor etter kontrollert deploy. Koordinater/kart/full ADR-012 er ikke lukket.
 
 A-review fant fire konkrete hull: global similarity-concurrency, SSR-stedstatus, inaktiv historikk og reverseisolasjon. De er rettet med global registerlås, aktiv-status-whitelist, historikkonflikt og READ COMMITTED-guard, med egne negative tester. Ingen reell data-/schemaendring i staging.
 
@@ -170,10 +177,10 @@ kildegrunnlag er bevart for review, uten profilidentifikatorer. Endelig parser- 
 staging-shadowutfall rapporteres etter teknisk deploy. Reell mapping krever ferskt
 per-entity-grunnlag og godkjenning; dette er ikke gjennomført her.
 
-C har 11 grønne målrettede PG16-/parser-tester: alle16 territorieutfall,
+C har11 grønne målrettede PG16-/parser-tester: alle16 territorieutfall,
 utenlandsk/uavklart, overlapp/flere steder, versjonering, stale/concurrency,
 faktisk mistet commit-ack/read-back, rollback, negative rettigheter, direkte SQL,
-PII-avvisning og private kandidatgrenser. Full regresjon og uavhengig review følger.
+PII-avvisning og private kandidatgrenser. Full regresjon og uavhengig re-review er grønne.
 
 C-review bevarer nå et eksplisitt reviewkrav ved uløst historisk kommunesplitt, selv om samme navn finnes i gjeldende versjon (Haram/Ålesund). Ugyldig fylkeskvalifikasjon kan ikke skjule et andre sted i en kommaseparert liste (Bergen, Oslo). Egne regresjoner dekker begge.
 
@@ -213,12 +220,12 @@ reell privatstatus. Flag-rollback etter marker feiler lukket. Stedssøk etter
 cutover bruker samme offentlige stedsvalg og kan ikke finne privat gammel tekst.
 Ingen marker opprettes i denne leveransen.
 
-Verifisert lokalt: 6 nye PUBLIC-/API-tester +8 eksisterende kontakt-PUBLIC-tester
+Verifisert lokalt:10 nye PUBLIC-/API-tester +8 eksisterende kontakt-PUBLIC-tester
 på PG16, 93 frontendtester og production build. Tre faktiske Chromium/API/PG16-
 reiser på1280/390px dekker kilde/manual/reuse, similarity-avvisning, primær/rolle,
 public/private, georåd/overstyringsbekreftelse, lagre/gjenåpne, navigasjonsvern,
 person uten kart, reell commit med mistet HTTP-svar og stale-utkast. Alle grønne.
-Full backend-/Chromium-regresjon og separate kode-/UI-reviews følger før merge.
+Full backend-/Chromium-regresjon og separate kode-/UI-reviews er gjennomført før merge.
 
 
 D-review rettet seks konkrete funn: rådgivningssvar bindes til et låst stedsutvalg,
@@ -231,9 +238,8 @@ PUBLIC metadata og HTML viser relevant fast SSB-/© Kartverket-kreditering og
 CC BY4.0-lenke. Ingen rå providerpayload er lagt til. Additiv privat profilvisning
 låser de samme globale referansene som den egne stedsruten.
 
-Etter retting: 9 nye PUBLIC/API-regresjoner +8 kontakt-PUBLIC grønne på PG16.
-Første fullmatrise999 grønn (1 etablert skip); siste-head-fullmatrise følger etter
-rettingene. 74 øvrige Chromium-reiser besto; de fire PUBLIC-bildereisene ble
+Etter retting er18 PUBLIC-/kontakt-regresjoner og siste1003 backendtester grønne
+(ett etablert skip).74 øvrige Chromium-reiser besto; fire PUBLIC-bildereiser ble
 kjørt separat med etablert dedikert bildefixture og besto4/4. Den første
 samkjøringen manglet denne fixturen og regnes ikke som grønn for de fire.
 
@@ -242,3 +248,92 @@ georåd, og undo av gammel primær demoterer eventuelt nytt primærvalg atomisk 
 utkastet. Preview med Place-marker og avslått steds-PUBLIC gir kontrollert503,
 aldri gammel stedstekst. Målrettet PG16-matrise er nå18 (10 nye+8 kontakt);
 alle3 faktiske browserreiser er grønne med de nye sekvensene.
+
+
+## Samlet teknisk stagingverifisering – 2026-11-29
+
+PR#145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste
+PR-/main-CI6/6. API/frontend er `48adc0db1005079e8522187c63ecafc3f0bbd50c`. Bare additive0052–0054 er
+anvendt én gang:84 tabeller, tom restplan og12 nye semantiske tabeller tomme.
+Alle72 gamle tabellers registrerte verdier, relasjoner, timestamps og stamps,
+gamle migreringsrader og målt gammelt schema er bevart.
+
+Global Place/kildeidentitet, OrganizationPlace/PersonPlace, kontrollert søk/
+create/reuse, legacykandidater,16 geografiske regler og utenlandsk/uavklart utfall,
+responsiv Editor og additiv API/felles tekstlig PUBLIC er implementert/testet.
+Siste PR-CI:1003 backendtester (ett etablert skip), frontend93/TS/build,
+78 eksisterende Chromium-regresjoner og3 separate faktiske API/PG16-stedsreiser
+på1280/390px. Faktisk syntetisk PUBLIC viser SSR/SSB-tekst/kreditering uten privat
+sted eller overflow på begge bredder. Dette er ikke ny visuell eieraksept.
+
+**Alle ni eksisterende og seks nye gater er effektivt/varig OFF.** Ingen reell
+Place-/relasjonsbackfill, mapping, cutover, publisering, assignment, bruker,
+medlemskap, avtale eller grant er opprettet. Aktiv legacy Editor/PUBLIC og gamle
+stedsfelt består. Privat fresh shadow: 128 aktører/157 personer; aktørkandidater
+88, review 37, tomme 3;
+personkandidater 113, review 30, tomme 14.
+Alle er mapping_approved=false/writes0, ingen profil-ID-er eksportert.
+
+Fersk baseline etter varslet skrivefrys, pre/post-backup/fullverify, isolert PG16-
+restore, HTTPS/PUBLIC/bilder/tags/Brave og uavhengig runtimekontroll består.
+Media/static, DB-container, miljø/dependencies og ledger READY75 er bevart.
+Normal drift/timere er gjenopprettet og skrivepausen er over. Dokumentasjonsmerge
+deployes ikke. Stedskjernen er teknisk klar som grunnlag for senere STEDER/
+Import2.0 og separat KART-V1; ingen av disse er startet. Reell autorisasjon,
+godkjent fersk mapping og offentlig cutover er fortsatt egne porter.
+
+### PR, review, merge og CI
+
+| Del | PR | Reviewet head | Ordinær merge | PR-CI | Main-CI |
+| --- | --- | --- | --- | --- | --- |
+| A | [#145](https://github.com/fredrik-stack/kreative-norge-crm/pull/145) | `148b5382ff01` | `d38f499bf977` | [46280266977](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46280266977) | [46281295097](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46281295097) |
+| B | [#146](https://github.com/fredrik-stack/kreative-norge-crm/pull/146) | `c1bcd7210c2f` | `5870705dd353` | [46281248873](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46281248873) | [46282575392](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46282575392) |
+| C | [#147](https://github.com/fredrik-stack/kreative-norge-crm/pull/147) | `2140d3bdc61e` | `f228bf4e656a` | [46282401491](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46282401491) | [46283867150](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46283867150) |
+| D | [#148](https://github.com/fredrik-stack/kreative-norge-crm/pull/148) | `fe71795a95f9` | `48adc0db1005` | [46284466227](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46284466227) | [46285725699](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46285725699) |
+
+Backend-review dekker D-headfe71795; UI-review dekker5e45c9c med identisk
+frontendtre påfe71795. De to siste template-linjene er separat backend-reviewet.
+Driftsreview er bundet til manifest `11bbd92abff732a7a0d856725992db5e156f68d3328eae3aaab24fe1f5e0a27a`
+og samme source-tree. Faktisk mainmerge er kontrollert identisk med reviewet tre.
+
+### Drift, shadow og grenser
+
+API-image `sha256:d12001e34e16601351acc741056297369574bea85aa725650abaab663c0bf769`, web-image `sha256:7ac7c8808a5be928265c9ecf3486302631bc94a42b009757fb2ac5557b5a8f40`.
+Byggene bruker eksisterende images/dependencies, eksakt3filers frontendmanifest,
+alle gamle assets og ingen AppleDouble. Direkte Gunicorn, ingen oppstarts-
+migrate/collectstatic/install. Caddy/Docker/Compose, DB-container/mounts og alle
+installerte driftsfiler er uendret. Bare de godkjente additive migrasjonene er
+kjørt i én ytre atomisk transaksjon, uten seed/post_migrate-rettigheter.
+
+Pre/post-Borg-fullverify og separate network-none PG16-restorer kontrollerer alle
+registrerte radfingeravtrykk inklusive nye migreringsrader/timestamps, samt kolonner,
+constraints, indekser, ikke-interne triggere og CRM-funksjonskropper. Ikke alle
+sekvenser/eiere/grants/views er målt. Bare semantisk identiske CHECK-varchar-array-
+til-text-casts normaliseres som i etablert6B. Ingen live restore/prune/opprydding.
+Kode-only rollback bevarer additivt schema og semantisk historikk.
+
+HTTPS kontrollerer 122 publiserte aktører, to aktive bundleassets, seks
+representative bildevarianter og alias/ID-/HTML-konsistens. PUBLIC API er likt;
+HTML er likt med etablert intertag-whitespace-normalisering og deterministisk
+taggerekkefølge bare i privat kontrollprosess. Bilder, private tags og Brave-
+eiergrense er kontrollert gjennom autoriserte GET-er, uten profiltestwrites.
+
+Shadow bruker bare per-process `PLACE_SHADOW_ENABLED=True`; alle15 persistente/
+effektive API-gater er fortsatt OFF. Ingen source-/Place-/relasjonsrad, regelsett
+eller marker er opprettet i staging. Kandidatlisten er privat; virkelig mapping
+krever ferskt per-entity-grunnlag og eiergodkjenning. Dette materialet godkjenner
+ikke backfill, juridiske avtaler eller framtidig data-apply.
+
+[Sanitert maskinlesbar evidens](../status/evidence/phase6c-places-2026-11-29.json).
+Syntetiske bilder: [Editor desktop](../status/evidence/phase6c-editor-1280.png),
+[Editor mobil](../status/evidence/phase6c-editor-390.png),
+[PUBLIC desktop](../status/evidence/phase6c-public-1280.png),
+[PUBLIC mobil](../status/evidence/phase6c-public-390.png).
+Ingen reelle stedsverdier, profiler, private planer eller individuelle fingerprints
+publiseres i evidensen.
+
+**Anbefaling:** teknisk stedskjerne er klar for STEDER-/Import2.0-arbeid under eget
+mandat og ADR-013. KART-V1 kan bygges separat på Place/OrganizationPlace etter
+sine koordinat-/provider-/juridiske porter. Reell shared-tilgang, godkjent mapping
+og offentlig overgang er ikke aktivert. Personer får aldri kart. Ingen ny
+produktetappe eller produksjonsutrulling startes av dokumentasjonsleveransen.

@@ -1,5 +1,19 @@
 # Roadmap
 
+## 6C-stedskjerne teknisk stagingverifisert – 2026-11-29
+
+A–D / PR#145–148 er separat reviewet, ordinært merget og grønn PR/main-CI6/6.
+API/frontend `48adc0db1005`, schema0054/84 tabeller/tom plan;12 nye
+semantiske tabeller tomme. Alle ni gamle +seks nye gater OFF. Ingen faktisk
+mapping/cutover/autorisasjonsaktivering eller backfill; gamle data/drift består.
+
+Place/typed relasjoner, kontrollert kilde/manual/reuse, privat legacy-shadow,
+16 forklarbare geografiregler +utenlandsk/uavklart, Editor og tekstlig API/PUBLIC
+er teknisk klare. STEDER/Import2.0 og separat KART-V1 er videre arbeid under
+nytt mandat; ingen er startet. Full ADR-012, PUBLIC-V1-design og reell aktivering
+står fortsatt åpne. [Presise bevis/porter](../operations/STRUCTURED_PLACES.md#samlet-teknisk-stagingverifisering--2026-11-29).
+Dokumentasjonsmerge skal ikke deployes.
+
 ## Samlet eiermandat for teknisk 6A-fullføring – 2026-11-28
 
 Én samlet bestilling autoriserer separate, avgrensede leveranser med automatisk
@@ -1038,13 +1052,13 @@ er plassert i KART-V1; de er ikke ubestemte senere muligheter.
 - eksterne integrasjoner
 - nettdugnad og samtykkebasert redigering
 
-### Samlet teknisk A–D-leveranse avsluttet, aktivering fortsatt åpen – 2026-11-29
+### Historisk 6A A–D-sluttpunkt, aktivering fortsatt åpen – 2026-11-29
 
 D4 / PR #137 / API-only 0048 er teknisk stagingverifisert etter separat review
 og grønn PR/main-CI. A-kopien er utført, B/C/D1–D4 er testet/staged med sju gater
 av og initial cutover-readiness False. Ingen reell notatkopi, home eller ny
 rettighet. Reell trinn7-dataflytting/autoritet/tilgangsaktivering er ikke lukket.
 [Sluttbevis og konkrete porter](../architecture/DATA_MODEL.md#d4--teknisk-stagingverifisert-og-samlet-6a-leveranse-2026-11-29).
-Neste naturlige kodeetappe er avgrenset 6B-kontakt-/relasjonsgrunnlag etter
+Ved dette 6A-sluttpunktet var neste kodeetappe avgrenset 6B-kontakt-/relasjonsgrunnlag etter
 ADR-011, separat bestilling og fortsatt uten automatisk aktivering. Ingen 6B,
 6C eller import7-arbeid er startet i dette mandatet.

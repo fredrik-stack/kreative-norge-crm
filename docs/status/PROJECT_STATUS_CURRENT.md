@@ -1,6 +1,39 @@
 # Project Status Current
 
-## 6B – teknisk stagingverifisert, kontaktomlegging fortsatt av – 2026-11-29
+## 6C – teknisk stagingverifisert, stedskjernen fortsatt inaktiv – 2026-11-29
+
+PR#145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste
+PR-/main-CI6/6. API/frontend er `48adc0db1005079e8522187c63ecafc3f0bbd50c`. Bare additive0052–0054 er
+anvendt én gang:84 tabeller, tom restplan og12 nye semantiske tabeller tomme.
+Alle72 gamle tabellers registrerte verdier, relasjoner, timestamps og stamps,
+gamle migreringsrader og målt gammelt schema er bevart.
+
+Global Place/kildeidentitet, OrganizationPlace/PersonPlace, kontrollert søk/
+create/reuse, legacykandidater,16 geografiske regler og utenlandsk/uavklart utfall,
+responsiv Editor og additiv API/felles tekstlig PUBLIC er implementert/testet.
+Siste PR-CI:1003 backendtester (ett etablert skip), frontend93/TS/build,
+78 eksisterende Chromium-regresjoner og3 separate faktiske API/PG16-stedsreiser
+på1280/390px. Faktisk syntetisk PUBLIC viser SSR/SSB-tekst/kreditering uten privat
+sted eller overflow på begge bredder. Dette er ikke ny visuell eieraksept.
+
+**Alle ni eksisterende og seks nye gater er effektivt/varig OFF.** Ingen reell
+Place-/relasjonsbackfill, mapping, cutover, publisering, assignment, bruker,
+medlemskap, avtale eller grant er opprettet. Aktiv legacy Editor/PUBLIC og gamle
+stedsfelt består. Privat fresh shadow: 128 aktører/157 personer; aktørkandidater
+88, review 37, tomme 3;
+personkandidater 113, review 30, tomme 14.
+Alle er mapping_approved=false/writes0, ingen profil-ID-er eksportert.
+
+Fersk baseline etter varslet skrivefrys, pre/post-backup/fullverify, isolert PG16-
+restore, HTTPS/PUBLIC/bilder/tags/Brave og uavhengig runtimekontroll består.
+Media/static, DB-container, miljø/dependencies og ledger READY75 er bevart.
+Normal drift/timere er gjenopprettet og skrivepausen er over. Dokumentasjonsmerge
+deployes ikke. Stedskjernen er teknisk klar som grunnlag for senere STEDER/
+Import2.0 og separat KART-V1; ingen av disse er startet. Reell autorisasjon,
+godkjent fersk mapping og offentlig cutover er fortsatt egne porter.
+[Kontrakt, sanitert evidens og gjenværende porter](../operations/STRUCTURED_PLACES.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+## Historisk 6B-sluttpunkt før 6C – 2026-11-29
 
 PR #140–143 er separat reviewet, ordinært merget og har grønn PR-/main-CI 6/6.
 API og frontend er `efba394f7107ce80001cb02feeb8158b3ee33a2e`. Kun additive

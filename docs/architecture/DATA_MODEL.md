@@ -1,5 +1,26 @@
 # Data Model
 
+## 6C – global Place og typed stedsrelasjoner – 2026-11-29
+
+0052–0054 er additive:12 tomme tabeller, ingen seed/backfill eller gammel
+stedsfeltendring. Global Place har stabil intern ID, land/type/kontekst,
+SOURCE/USER-verifisering, status/revisjon/redirect og separate immutable
+PlaceSourceIdentity-rader med namespace, ekstern ID, versjon, gyldighet og
+proveniens. Place har verken tenant-/domain-eier eller koordinater. Global
+forvaltning krever egen grant; immutable PlaceChange binder faktisk write og audit.
+
+OrganizationPlace/PersonPlace følger canonical objektets eksakte SharingDomain,
+uavhengig av tenantassignments. Flere steder, BASE/ACTIVITY_LOCATION/OTHER,
+maks ett aktivt primærsted, eksplisitt privat/offentlig status, råtekst/proveniens,
+revisjon og historikk. PlaceRelationCommit dekker hele atomiske aggregatet.
+PlaceDomainAuthority er enveis godkjent mappinggrense, uten apply-rute eller
+seed. Gamle `Organization.municipalities`/`Person.municipality` bevares frem til
+separat godkjent cutover.
+
+GeographicTenantRuleSet, immutable GeographicTenantRule og GeographicRuleChange
+gir domainbundet versjon/gyldighet/audit med16 standardregler. De gir kun råd,
+aldri assignment/tilgang. [Presise modeller, SQL-vern og status](../operations/STRUCTURED_PLACES.md).
+
 0050 legger til tom ContactDomainAuthority og ContactWriteCommit, med enveis
 cutoververn, atomisk audit/read-back og SQL-dekning av offentlig aktøreffekt.
 0051 tillater ny Person/egen assignment bare med receipt i samme transaksjon.

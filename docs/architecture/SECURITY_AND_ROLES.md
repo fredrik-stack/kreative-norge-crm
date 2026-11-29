@@ -1,5 +1,34 @@
 # Security and Roles
 
+## 6C – stedssikkerhet og aktiveringsgrenser – 2026-11-29
+
+Nye READ_PLACES/CREATE_PLACE/PROPOSE_PLACE_CORRECTION/MANAGE_GLOBAL_PLACE bygger
+på eksplisitt aktivt medlemskap/capability og gjeldende bruker/domain-avtale.
+Akseptens opprinnelige tenant er proveniens, jf.ADR-011§8. Handlingstenant må
+fortsatt være gyldig; objektwrites krever eksakt egen assignment og canonical
+domain. Verken Django-superuser, gammel gruppefallback eller tenant-SUPERADMIN
+er en global registerfullmakt. Global mutasjon trenger også uttrykkelig gyldig
+GlobalPlaceGrant; normale entydige create/reuse trenger ingen slik grant.
+
+MANAGE_GEOGRAPHIC_RULES krever eksplisitt gruppeadmin-/superadmin-medlemskap i
+handlingstenanten og samme avtalegrunnlag. Standardregler opprettes ikke i staging.
+Offentlig stedsendring krever eksplisitt bekreftelse; berørte publiserte aktører
+krever egen assignment og PUBLISH. Personsted følger faktisk publish_person-kant.
+Global revisjon, stale, atomisk receipt/audit og immutable historikk har SQL-vern.
+
+PLACE_READ_ENABLED, PLACE_WRITE_ENABLED, PLACE_PROVIDER_LOOKUP_ENABLED,
+PLACE_SHADOW_ENABLED, GEOGRAPHIC_SUGGESTIONS_ENABLED og
+STRUCTURED_PLACE_PUBLIC_ENABLED er separate defaultOFF-gater. De ni gamle
+6A/6B-gatene gir ingen ny bypass. Ingen reell rettighet, avtale, grant eller
+stedsrelasjon opprettes ved schema-/kodedelivering. Aktivert legacybruk er ikke
+grunnlag for å åpne ny shared funksjonalitet.
+
+Eksplisitt SSR-oppslag sender bare sted/kontrollert kommune; ingen personidentitet,
+kontakter, CRM-relasjoner eller Google-koordinater. Manuelle USER-steder får ingen
+administrativ sannhet/geografisk regelmatch. PUBLIC utelater privat sted, råtekst
+og proveniens; etter marker gir flaggrollback kontrollert utilgjengelighet også
+i kontaktpreview. [Kontrakt, personvern og faktiske kontroller](../operations/STRUCTURED_PLACES.md).
+
 ## 6B – kontaktvern, fortsatt ingen reell aktivering
 
 Kontaktwriter krever eksplisitt aktivt medlemskap, gjeldende domeneavtale/

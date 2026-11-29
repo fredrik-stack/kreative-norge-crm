@@ -1,5 +1,10 @@
 # Fase 6B – kontakter, relasjoner og Editor
 
+**Videreføring 6C – 2026-11-29:** Stedskjerne og tekstlig stedsprojeksjon er nå
+implementert separat. Kontaktpreview følger også den godkjente stedskontrakten,
+inkludert marker-/flagrollback. Denne runbookens6B-baseline er historisk;
+[gjeldende stedskontrakt og faktisk status](STRUCTURED_PLACES.md) gjelder6C.
+
 **Gjeldende status:** Teknisk stagingverifisert, alle ni gater av. Reell mapping/cutover er ikke utført. Se [samlet sluttbevis](#samlet-teknisk-stagingverifisering--2026-11-29); de daterte delstatusene nedenfor viser leveranseforløpet.
 
 

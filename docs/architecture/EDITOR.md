@@ -1,5 +1,24 @@
 # Editor
 
+## 6C – implementert stedsreise bak egne gater – 2026-11-29
+
+Fra aktør-/personprofil åpnes en egen stedsside i samme Editor-design. Den bruker
+selvstendig serverkontrollert Place-context, eksisterende felt-/knapp-/navigasjons-
+komponenter og responsive flater. Redaktøren kan søke/velge, bekrefte offentlig
+kilde, opprette manuelt med geografisk kontekst, gjenbruke og lagre flere steder.
+Primær, rolle, originaltekst, privat/offentlig valg og historikk er eksplisitte.
+
+Stale og ukjent commit bevarer utkast; UUID/read-back hindrer replay. Semantisk
+tilbakeførte felt blir rene. Angre fjerning gjenoppretter hele raden og håndterer
+nytt primærvalg. Tregt georåd låser hele stedsutvalgsreisen; forkast/status kan
+ikke bytte grunnlaget mens svaret hentes. Rådene forklarer kode/regelversjon,
+og lokal bekreftelse av aktivt Musikkontor oppretter ingen assignment.
+
+Faktiske syntetiske Chromium/API/PG16-reiser på1280/390px dekker oppretting,
+gjenbruk, similarity, primær/rolle/public/private, gjenåpning, navigasjonsvern,
+reelt mistet HTTP-svar etter commit og stale-utkast. Dette er teknisk testing,
+ingen ny visuell eieraksept eller reell shared-aktivering. [Bevis og status](../operations/STRUCTURED_PLACES.md).
+
 ## 6B – implementert, inaktiv kontaktreise
 
 Kontaktreisen fra PR #140–143 samler personnavn, flere e-poster/telefoner,

@@ -1,5 +1,36 @@
 # API
 
+## 6C – additive, inaktive stedskontrakter – 2026-11-29
+
+Under `/api/tenants/<tenant_id>/`:
+
+| Rute | Metode og kontrakt |
+| --- | --- |
+| `places/context/` | GET: egen Place-lese-/opprettings-/provider-/geografistatus |
+| `places/?q=&country_code=&kind=` | GET: eksisterende steder, kilder, historikk og land |
+| `places/` | POST: operation_id + enten bekreftet manual, source_key eller signert confirmation_token |
+| `places/read-back/` | POST: egen scopebundet opprettings-/gjenbrukskvittering |
+| `places/source-lookup/` | POST: eksplisitt stedsstreng og valgfri kontrollert kommune; egen providergate |
+| `places/<id>/correction/` | POST: revisjonsbundet rettelsesforslag uten global mutasjon |
+| `places/<id>/govern/` | POST: separat global capability/grant, revisjon og eksplisitt global bekreftelse |
+| `place-profiles/<organization|person>/<id>/` | GET/PUT: ett canonical typed stedsaggregat under eksakt assignment |
+| `place-profiles/<organization|person>/<id>/read-back/` | POST: operation_id + before_revision |
+| `places/geography/rules/` | GET/PUT: domainbundet versjonert regelsett med egen capability |
+| `places/geography/read-back/` | POST: egen regelsettkvittering |
+| `places/geography/suggestions/` | POST: Place-ID-er, valgfri aktiv tenant; alltid advisory_only/writes0 |
+
+Klienten kan ikke binde bruker/domain/assignment gjennom body. Stedsaggregat har
+revisjon, UUID, eksplisitt alle gamle rader med KEEP/SET/REMOVE og
+confirmed_public; nye rader er private som standard. Private svar er no-store.
+Stale/ukjent commit bevarer utkast og bruker scoped read-back, aldri blind replay.
+Relasjonens id/Place/domain kan ikke flyttes; REMOVE bevarer historikken.
+
+Privat managed-profil får additivt `structured_places` når Place-read er aktiv.
+PUBLIC får særskilt gated, minimert `structured_places`, tekst og kildekreditering;
+personfelt følger den aktive publiserte aktørkanten. Legacytekst består før
+separat godkjent mapping/cutover. Ingen personkart- eller kartmarkørrute finnes.
+Alle seks nye gater er defaultOFF. [Felt, autorisasjon og faktisk status](../operations/STRUCTURED_PLACES.md).
+
 ## 6B – inaktive kontaktkontrakter
 
 Legacykontakt-API-et nedenfor er fortsatt aktivt før faktisk cutover. Den nye

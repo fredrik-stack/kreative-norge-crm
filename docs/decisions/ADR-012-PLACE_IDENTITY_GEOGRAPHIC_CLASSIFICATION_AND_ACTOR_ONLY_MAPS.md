@@ -2,7 +2,7 @@
 
 ## 1. Status
 
-Godkjent målarkitektur – ikke implementert
+Godkjent målarkitektur – 6C-stedskjerne implementert; koordinat-/kartmål gjenstår
 
 **Beslutningsdato:** 2026-08-31
 
@@ -11,15 +11,16 @@ Godkjent målarkitektur – ikke implementert
 **Dokumentasjonsbaseline:** `main` på
 `98a20c5aa6e8e7743db8b4310d4093cb17b51d3a`
 
-ADR-et formaliserer fase 5C. Leveransen oppretter ingen modeller, migrasjoner,
-data, API-ruter, frontend, Google Cloud-prosjekt, nøkler, runtimefeatureflagg
-eller stagingendringer.
+ADR-et formaliserer fase5C. Den historiske dokumentasjonsleveransen opprettet
+ingen runtime. Senere implementeringsstatus skiller seg fra den baselinen:
 
-Dagens implementerte stedskontrakt er fortsatt fritekstfeltene
-`Organization.municipalities` og `Person.municipality`. Det finnes ingen
-`Place`, `PlaceProviderReference`, `PlaceCoordinate`, `OrganizationPlace`,
-`PersonPlace`, `GeographicTenantRuleSet`, Google Maps-integrasjon eller
-kartprojeksjon i aktiv kode.
+**6C – 2026-11-29:** Place, PlaceSourceIdentity, OrganizationPlace, PersonPlace og
+GeographicTenantRuleSet med kontrollert opprettelse, legacykandidater, georåd,
+Editor og tekstlig API/PUBLIC er implementert bak seks defaultOFF-gater. Aktiv
+legacy beholder `Organization.municipalities`/`Person.municipality` til godkjent
+mapping/cutover. Ingen koordinater, PlaceCoordinate, Google-providerreferanse,
+Google Maps, kartmarkør, personkart eller full ADR-lukking følger av6C.
+[Implementeringskontrakt, kildeverifisering og faktisk status](../operations/STRUCTURED_PLACES.md).
 
 ## 2. Relasjon til tidligere ADR-er
 
@@ -1341,3 +1342,22 @@ uttrykkelig Google-krav om Borg, Storage Box eller Cloud Backup.
 - [SSB Notater 2025/7: Standarder for fylkes- og kommuneinndeling](https://www.ssb.no/befolkning/regioner/artikler/standarder-for-fylkes-og-kommuneinndeling/_/attachment/inline/23ab1eb4-8370-4e6c-b0a6-d8f6d3be6d9c%3A2be49847a056e45f5cd250bef99e07c4ce96306c/NOT2025-07.pdf):
   gyldighetsperioder, historikk, korrespondanser og risiko ved å bruke kode eller
   versjons-ID alene som varig identitet.
+
+
+### Reverifisering for 6C – 2026-11-29
+
+Kun SSR/SSB-adapterne inngår i6C. Kartverkets gjeldende veiledning peker på
+`https://ws.geonorge.no/stedsnavn/v1/openapi.json`, ikke den eldre baselineadressen
+ovenfor. Vilkårssiden var oppdatert23.11.26: CC BY4.0 og relevant ©Kartverket/
+SSR-kreditering. Kildeidentitet er SSR-stedsnummer, adskilt fra navne-/skrivemåte-ID.
+Bare aktivt sted og godkjent prioritert skrivemåte kan bekreftes; koordinater
+filtreres bort. Ukjent gyldighetsstart er NULL, ikke oppfunnet innhentingsdato.
+
+SSB Klass104/131/100 gir versjonerte fylker/kommuner og SSB-tilpassede alfa-2-land/
+territorier. Minimerte daterte snapshots har3388 poster/15versjoner og11 offentlige
+endringstabeller/531 korrespondanser, uten ansatt-/CRM-kontakter. Svalbard bruker
+separat SSR-territorium2100/sted586988; SJ alene gir ingen Nord-regel. Historiske
+splitter og like navn krever review, ingen automatisk global merge/mapping.
+[Primærlenker, datakontrakt og attribusjon](../operations/STRUCTURED_PLACES.md#verifisert-kildekontrakt).
+Google-kildene ovenfor er fortsatt historisk faggrunnlag for senere separate
+leveranser; de er ikke aktivert eller brukt som nytt geografisk beslutningsgrunnlag.

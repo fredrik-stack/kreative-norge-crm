@@ -1,5 +1,18 @@
 # Fase 5E – godkjent implementerings- og testplan
 
+## Implementeringsnote 6C – 2026-11-29
+
+ADR-012§28s stedskjerne før koordinater/kart er implementert gjennom A–D:
+provider-nøytral Place/kildeidentitet, typed aktør-/personrelasjoner, kontrollert
+søk/create/reuse, read-only legacykandidater,16 forklarbare geografiregler og
+nødvendig Editor/additiv API/tekstlig PUBLIC. Det er et testet teknisk grunnlag
+for senere STEDER/Import2.0, ikke start eller aktivering av disse etappene.
+
+Reell mapping/autorisasjon og offentlig cutover er ikke implisert av koden.
+Import2.0 trenger sitt eget eksplisitte mandat og ADR-013s fulle commit-/jobbreise.
+Koordinater/provider-/Google Maps og begge KART-V1-aktørkart følger separat;
+personer får aldri kart. [Faktiske bevis og gjenstående porter](../operations/STRUCTURED_PLACES.md).
+
 **Datert kryssreferanse 2026-10-24 – UI/UX-ferdigstilling:**
 [Samlet Editor-/PUBLIC-plan](EDITOR_PUBLIC_UI_COMPLETION_PLAN_2026-10-24.md)
 plasserer de resterende brukerflatene i eksisterende fasefølge og navngitte
