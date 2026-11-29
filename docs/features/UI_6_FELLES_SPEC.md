@@ -741,3 +741,17 @@ SUCCESS, 6/6 og frontend-only stagingverifisert. Fem originale viewportbilder, s
 responsive kontroller/Tab/nonstaff og eksakt bundlekontroll er grønne. API/DB er
 uendret; én fersk backup/fullverify/isolertrestore og aktive timere er verifisert.
 [Datert evidens](../status/EDITOR_ADMIN_DESKTOP_ONLY_2026-11-07.md#faktisk-staging-og-publisert-bevis).
+
+
+## D2 – inaktiv kontroll for bildeansvar 2026-11-29
+
+Managed aktørdetalj gjenbruker Field/knapper og viser ansvarlig Musikkontor.
+Redaktøren velger bare blant aktørens eksisterende assignments og bekrefter
+eksplisitt framtidig bildeansvar før separat transfer. Teksten sier at private
+originaler og godkjenningshistorikk ikke deles. Ingen lagring ved valg alene.
+Ulagret profil eller pending save sperrer kontrollen; pending transfer sperrer
+profilsave/taggkontroller og navigasjon gjennom eksisterende formregister.
+Tapt svar leser UUID-kvittering og gjeldende home; uavklart/stale tilstand krever
+ny read-back, ingen automatisk retry. Desktop1280/mobil390 har samme kompakte
+kontroll. Den aktive legacy-Editor-/bilderuten endres ikke uten authority.
+Ingen reell transfer, aktivering eller ny bilde-/PUBLIC-resolver inngår.

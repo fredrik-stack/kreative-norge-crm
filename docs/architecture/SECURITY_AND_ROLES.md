@@ -2082,3 +2082,20 @@ Reproduser med lokal, isolert testdatabase og `python manage.py test crm` samt
 image-safety-tester kjøres med `python3 -m unittest discover -s ops/image_safety/tests`.
 Dette er teknisk lokal/CI-validering, ingen ny Editor-/Import-UX-runde,
 eieraksept, stagingevidens eller bevis for en ferdig shared writer.
+
+
+## D2 – eksplisitte editorcapabilities for image-home 2026-11-29
+
+CREATE_SHARED_ORGANIZATION og TRANSFER_IMAGE_HOME følger eksplisitte aktive
+editorroller, aktiv bruker, riktig SharingDomain og gjeldende aksept. WRITE_IMAGE_HOME
+krever i tillegg at eget eksakte assignment er gjeldende home. Ingen grupper,
+legacyfallback, staff eller superuser gir rett alene. Ekstra operatørstatus for
+multiassignment-opprettelse og særskilt initialbackfill er bare innskrenkninger
+utover eksplisitt tilgang. Brukeren kan overføre fra eget assignment til et
+annet gyldig assignment i samme domain, uten medlemskap i målkontoret.
+
+Ny home/transfer flytter ingen private originaler, credentials eller historiske
+godkjenninger. Matching er begrenset canonical metadata, uten privat notat/tagg.
+Ruter er fortsatt inaktive bak eksisterende managed gater/authority; ingen
+reelle rettigheter opprettes. Full image-bridge og samlet cutoverkontroll følger
+innen D. [Modell- og transaksjonskontrakt](DATA_MODEL.md#leveranse-d2--inaktiv-assignment--og-image-home-metadata-2026-11-29).

@@ -17,6 +17,16 @@ class ManagedProfileTests(TransactionTestCase):
         fixtures.EditorialTagTests.setUp(self)
         with override_settings(STRICT_TENANT_ACCESS_ENABLED=False):self.apply()
         self.auth();self.ctx=self.context
+        # Prepare synthetic assignments before authority; later raw inserts are
+        # correctly forbidden by the D2 atomic assignment decision boundary.
+        if self._testMethodName=='test_list_and_search_never_use_foreign_notes_or_legacy_private_data':
+            from crm.models import OrganizationTenantAssignment
+            from crm.test_phase6a1_foundation import fixture_assignment
+            fixture_assignment(OrganizationTenantAssignment,organization=self.org,tenant=self.tenants[1])
+        if self._testMethodName=='test_managed_person_uses_own_assignment_and_same_atomic_writer':
+            from crm.models import PersonTenantAssignment
+            from crm.test_phase6a1_foundation import fixture_assignment
+            fixture_assignment(PersonTenantAssignment,person=self.people[0],tenant=self.tenants[0])
         if self._testMethodName not in ("test_unbound_legacy_scope_is_closed","test_stale_repeatable_read_guards_close_global_taxonomy_and_audit","test_taxonomy_boundary_fences_new_domains_until_commit"):self.mark()
     def read(self,**changes):return profiles.read_profile(**(self.ctx|changes))
     def save(self,*,values=None,note=None,tags_patch=None,revision=None,op=None,confirmed=False,**changes):
@@ -71,7 +81,7 @@ class ManagedProfileTests(TransactionTestCase):
         self.assertEqual(profiles.list_profiles(entity_type='organization',query='PRIVATE NOTE',**domain_ctx),[])
         from crm.test_phase6a1_foundation import fixture_assignment
         from crm.models import OrganizationTenantAssignment, TenantMembership
-        other=fixture_assignment(OrganizationTenantAssignment,organization=self.org,tenant=self.tenants[1])
+        other=OrganizationTenantAssignment.objects.get(organization=self.org,tenant=self.tenants[1])
         TenantMembership.objects.create(user=self.user,tenant=self.tenants[1],role='redigerer')
         other_ctx=self.ctx|{'tenant_id':self.tenants[1].pk,'assignment_id':other.pk}
         profiles.write_profile(expected_revision=profiles.read_profile(**other_ctx)['revision'],operation_id=str(uuid.uuid4()),values={},note_patch={'action':'set','value':'FOREIGN SECRET ONLY'},**other_ctx)
@@ -170,7 +180,7 @@ class ManagedProfileTests(TransactionTestCase):
     def test_managed_person_uses_own_assignment_and_same_atomic_writer(self):
         from crm.models import PersonTenantAssignment, PersonNoteOverlay
         from crm.test_phase6a1_foundation import fixture_assignment
-        person=self.people[0];assignment=fixture_assignment(PersonTenantAssignment,person=person,tenant=self.tenants[0])
+        person=self.people[0];assignment=PersonTenantAssignment.objects.get(person=person,tenant=self.tenants[0])
         ctx=self.ctx|{'entity_type':'person','entity_id':person.pk,'assignment_id':assignment.pk}
         before=profiles.read_profile(**ctx)
         profiles.write_profile(expected_revision=before['revision'],operation_id=str(uuid.uuid4()),values={'full_name':'Canonical person exact '},note_patch={'action':'set','value':''},**ctx)
