@@ -215,3 +215,20 @@ class ImportStartTests(TransactionTestCase):
    with self.assertRaisesMessage(jobs.DraftError,'EXPLICIT_JOB_TENANT_REQUIRED'):self.create(target_tenant_id=target)
   self.assertEqual(ImportJob.objects.count(),0)
   self.assertEqual(self.create(target_tenant_id=self.tenant.pk)['id'],ImportJob.objects.get().pk)
+
+ def test_shared_string_text_budget_prevents_logical_xlsx_amplification(self):
+  # Real XLSX shared strings: one stored string can be referenced many times.
+  data=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic repeated value','description':'Synthetic repeated value','website':'Synthetic repeated value'}]});out=io.BytesIO()
+  with zipfile.ZipFile(io.BytesIO(data))as old,zipfile.ZipFile(out,'w')as new:
+   for name in old.namelist():
+    content=old.read(name)
+    if name=='xl/worksheets/sheet1.xml':
+     import re
+     content=re.sub(rb'<c r="([A-Z]+2)" t="inlineStr"><is><t>Synthetic repeated value</t></is></c>',rb'<c r="\1" t="s"><v>0</v></c>',content)
+    new.writestr(name,content)
+   new.writestr('xl/sharedStrings.xml','<sst xmlns="'+sources.NS['m']+'"><si><t>Synthetic repeated value</t></si></sst>')
+  parsed=sources.inspect(out.getvalue(),'XLSX')
+  self.assertEqual(parsed['sheets']['AKTØRER']['rows'][0]['values']['name'],'Synthetic repeated value')
+  logical_bytes=sum(len(v.encode('utf-8')) for table in parsed['sheets'].values() for v in table['headers'])+sum(len(str(v).encode('utf-8')) for table in parsed['sheets'].values() for row in table['rows'] for v in row['values'].values())
+  with patch.object(sources,'MAX_TEXT_BYTES',logical_bytes-1):
+   with self.assertRaisesMessage(sources.SourceError,'SOURCE_TEXT_LIMIT'):sources.inspect(out.getvalue(),'XLSX')

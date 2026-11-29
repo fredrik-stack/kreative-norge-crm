@@ -48,6 +48,8 @@ KOBLINGER,STEDER med feltene i schema.py. Pakke-ID-er er lokale, aldri CRM-ID-er
 CSV er UTF8(inklBOM),separator komma/semikolon/tab; XLSX leser valgte ark, inline/
 sharedstrings og bool med blank/false bevart. Ingen formulevaluering/nettverk.
 ZIP/XML, filstørrelse, antallark/rader/kolonner/cellestørrelse er avgrenset.
+20MiB samlet logisk XLSX-tekst og160tegn perkolonnenavn begrenser også
+shared-string-/JSON-amplifikasjon, selv når ZIP/XML-filen er liten.
 Feil versjon/struktur vises som konkret kode. Kildeidentiteter/proveniens spores
 til ark, originalrad og kolonne/mapping. Råverdier overskrives ikke.
 
@@ -98,7 +100,7 @@ Første actualAPI/PG16/Chromium: tre reiser på1366×768/100profiler,
 1440×900/500profiler og390×844/100profiler består, med opplasting/mapping/O24,
 gjenåpning, ekte tapt create-svar etter commit/read-back, stale og kontrollert
 nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
-19målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
+20målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
 multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
 Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
 manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-

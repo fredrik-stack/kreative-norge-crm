@@ -12,6 +12,7 @@ MAX_ROWS=5000
 MAX_COLUMNS=80
 MAX_CELL=8000
 MAX_EXPANDED=50*1024*1024
+MAX_TEXT_BYTES=20*1024*1024
 NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
 
 class SourceError(Exception):pass
@@ -24,6 +25,7 @@ def _xml(data):
 def _table(rows,physical_rows=None):
  if not rows:return {'headers':[],'rows':[]}
  headers=[str(v).strip() for v in rows[0]]
+ if any(len(v)>160 for v in headers):raise SourceError('SOURCE_HEADER_LIMIT')
  if len(headers)>MAX_COLUMNS or len(headers)!=len(set(headers)) or any(not v for v in headers):raise SourceError('SOURCE_HEADERS_REQUIRED_UNIQUE')
  result=[]
  for index,row in enumerate(rows[1:],1):
@@ -61,7 +63,7 @@ def inspect(content,format):
     identifiers=[n.text for n in _xml(archive.read('docProps/core.xml')).iter() if n.tag=='{http://purl.org/dc/elements/1.1/}identifier']
     if len(identifiers)>1:raise SourceError('AMBIGUOUS_PACKAGE_VERSION')
     contract=identifiers[0] if identifiers else None
-   result={}
+   result={};text_bytes=0
    sheets=workbook.findall('m:sheets/m:sheet',NS)
    if len(sheets)>20:raise SourceError('SOURCE_SHEET_LIMIT')
    for sheet in sheets:
@@ -93,6 +95,10 @@ def inspect(content,format):
        if raw not in ('','0','1'):raise SourceError('XLSX_INVALID_BOOLEAN')
        value='true' if raw=='1' else 'false' if raw=='0' else ''
       else:value=raw
+      # Shared-string references can expand far beyond ZIP/XML size. Bound
+      # logical source text too, before revision JSON can amplify it.
+      text_bytes+=len(value.encode('utf-8'))
+      if text_bytes>MAX_TEXT_BYTES:raise SourceError('SOURCE_TEXT_LIMIT')
       values[index-1]=value
      rows.append(values);physical_rows.append(number)
     result[name]=_table(rows,physical_rows)
