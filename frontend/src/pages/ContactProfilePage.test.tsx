@@ -14,14 +14,14 @@ describe('contact stale read journeys',()=>{
     let resolveOld!:(p:api.ContactProfile)=>void;const old=new Promise<api.ContactProfile>(resolve=>{resolveOld=resolve;});
     vi.mocked(api.getContactProfile).mockResolvedValueOnce(profile('Person A')).mockImplementationOnce(()=>old).mockResolvedValue(profile('Person B',2));
     vi.mocked(api.saveContactProfile).mockRejectedValue(new api.ApiError(409,'stale',{code:'STALE_REVISION'}));
-    renderContact();const name=await screen.findByRole('textbox',{name:'Navn',exact:true});
-    fireEvent.change(name,{target:{value:'A draft'}});fireEvent.click(screen.getByRole('button',{name:'Lagre person og kontakter',exact:true}));
+    renderContact();const name=await screen.findByRole('textbox',{name:'Navn'});
+    fireEvent.change(name,{target:{value:'A draft'}});fireEvent.click(screen.getByRole('button',{name:'Lagre person og kontakter'}));
     await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Last inn gjeldende status'}));
     await waitFor(()=>expect(name).toBeDisabled());
     fireEvent.click(screen.getByRole('link',{name:'Force other scope'}));
-    await waitFor(()=>expect(screen.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Person B'));
+    await waitFor(()=>expect(screen.getByRole('textbox',{name:'Navn'})).toHaveValue('Person B'));
     await act(async()=>resolveOld(profile('Old A response')));
-    expect(screen.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Person B');
+    expect(screen.getByRole('textbox',{name:'Navn'})).toHaveValue('Person B');
   });
   it('clears actor links and selection until the next actor response arrives',async()=>{
     let resolveNext!:(v:Awaited<ReturnType<typeof api.getActorContacts>>)=>void;
