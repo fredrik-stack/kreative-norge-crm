@@ -1,5 +1,8 @@
 # Kreative Norge CRM – dokumentasjon
 
+D4 samlet cutoverkontroll er lokal kode under levering, ikke aktivert.
+[Operativ kontrakt og gjenværende porter](operations/TENANT_NOTE_OVERLAYS.md#d4--samlet-initial-autoritetsovergang-fortsatt-inaktiv-2026-11-29).
+
 ## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #136 / API og frontend `0eb7675f9fbfb90396f081f1904a69d0b1865233` og kun0047

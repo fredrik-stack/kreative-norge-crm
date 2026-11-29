@@ -1026,3 +1026,11 @@ er plassert i KART-V1; de er ikke ubestemte senere muligheter.
 - skjemaer og automatisk opprettelse av kontakter
 - eksterne integrasjoner
 - nettdugnad og samtykkebasert redigering
+
+### D4 – avgrenset initial cutoverkontroll under levering 2026-11-29
+
+Eksisterende engangsautoritet styrkes med komplette egne assignments, initial
+legacyhome, eksakt egen notatkopi med commitproveniens og riktig InternalTag-scope.
+Ingen ny gate eller reell aktivering. Implementering/test/review/CI og staging
+følger samlet A–D-mandat. Reelle juridiske avtaler, memberships, homes, separat
+notatmapping/apply og restore-sikker notatavstemming forblir egne aktiveringsporter.

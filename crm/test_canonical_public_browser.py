@@ -32,9 +32,12 @@ class CanonicalPublicBrowserTests(StaticLiveServerTestCase):
         super().setUp()
         fixtures.EditorialTagTests.setUp(self)
         self.apply();self.auth()
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         self.actor = self.orgs[1]  # Legacy Tag PK differs from the merged shared concept PK.
         Organization.objects.filter(pk=self.actor.pk).update(name="Canonical browser actor", is_published=True)
-        fixture_assignment(OrganizationTenantAssignment, organization=self.actor, tenant=self.actor.tenant)
+        if not OrganizationTenantAssignment.objects.filter(organization=self.actor,tenant=self.actor.tenant).exists():
+            fixture_assignment(OrganizationTenantAssignment, organization=self.actor, tenant=self.actor.tenant)
         fixture_assignment(OrganizationTenantAssignment, organization=self.actor, tenant=self.tenants[0])
         secret = InternalTag.objects.create(tenant=self.actor.tenant, name="PRIVATE BROWSER TAG")
         self.actor.internal_tags.add(secret)

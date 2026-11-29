@@ -616,3 +616,53 @@ D3 API/frontend/kun0047 er teknisk stagingverifisert med tom bildeaudit og
 alle sju gater av. Ingen private notater er kopiert; noteoverlays/batcher og
 reelle tilgangsregistreringer er fortsatt0. Samlet cutoververn følger som D4;
 [driftsbevis](../architecture/DATA_MODEL.md#d3--teknisk-stagingverifisert-privat-bildebro-2026-11-29).
+
+## D4 – samlet initial autoritetsovergang, fortsatt inaktiv 2026-11-29
+
+0048 styrker den eksisterende engangsmarkøren `SharingDomainAuthority`; den
+oppretter ingen ny gate, administratorflate eller automatisk cutover. Samme
+READ COMMITTED-, operatør-, avtale-, domain-epoch- og taggfreshnesskontrakt består.
+En ny read-only SQL-predikat krever i tillegg følgende i samme transaksjon:
+
+- Alle legacyprofiler i domainets tenants er eksplisitt bundet til riktig domain
+  og har sitt eget legacyassignment. Alle øvrige assignments har samme domain.
+- Hver Organization har opprinnelig home på eget legacyassignment, revisjon1,
+  med uendret, auditert `establish`-proveniens. Ingen tvetydig backfill/transfer.
+- `note=NULL` har ingen overlay. Hver ikke-NULL-verdi har nøyaktig lik tekst på
+  eget assignment, revision0 og ikke slettet. Tom streng og whitespace beholdes
+  eksakt. Ingen overlay på en annen tenants assignment tillates ved overgangen.
+- Hver kopiert rad har eksakt modell-/rad-/assignment-/profilidentitet i en
+  varig `COMMITTED_VERIFIED` TenantNoteCopyBatch for samme domain/tenants. Bare
+  like verdier eller en privat planfil er ikke tilstrekkelig commitbevis.
+- Ingen managed note/core/image/profile-handlingsaudit finnes før den første
+  overgangen. Private InternalTag-koblinger har riktig opprinnelig tenantscope.
+
+Kontrollen kjøres etter domainets eksisterende epoch-/låsegrense i en egen
+SPI-lesing. En ventende overgang ser legacy-notatendringen som faktisk ble
+committet, og avviser stale kopier uten reparasjon. Etter markøren består
+SQL-/API-/Admin-/import-/provider-fencene uavhengig av flaggrollback.
+
+Rekkefølgen før en senere separat godkjent aktivering er: godkjenn juridisk
+avtale og reelle eksplisitte roller/aksepter; avstem backup/restore og nyere
+private slettinger; kontroller/drener alle legacywrites og bakgrunnsjobber;
+ta fersk kilde-/databasebaseline og nødvendig backup/restore; etabler bare
+entydige legacyhomes under eget mandat; bruk eksisterende notatkommando med
+egen fersk eiergodkjent mapping/plan/apply/read-back; kontroller tagg- og
+profilfreshness; utfør engangsautoritet under samme kontrollerte skrivefrys;
+verifiser nye ruter før aktivering. Notatkommandoens nåværende plan krever kun
+eget legacyassignment; senere syntetiske multiassignments etableres etter
+kopieringen og før overgang. Uventede eksisterende assignments er en blocker,
+ikke grunnlag for automatisk endret kopiscope.
+
+Dette samlede A–D-mandatet autoriserer **ingen reell notatkopiering, hjemetablering,
+rolletildeling, avtale eller aktivering**. 0048 er bare schema/funksjonsgrunnlag.
+Ingen ny stagingnotatplan/inventar er nødvendig i denne kodeleveransen.
+
+Rollback beholder additivt schema og engangsmarkør. Kode under minste
+autoritetsbevisste versjon er ikke en sikker rollback etter cutover. Et slettet
+overlay forblir en varig tombstone; flaggrollback gir aldri legacyfallback.
+Full database-restore kan også gjenopprette eldre audit/tombstones. Derfor
+forblir privat tilgang av etter restore til nyere private endringer/slettinger
+er avstemt med et separat verifisert bevaringsgrunnlag. Image safety-ledger
+dekker bilder, ikke notater; denne leveransen lover ingen falsk null-RPO for
+notatsletting. Ingen live restore eller schema-reverse inngår.

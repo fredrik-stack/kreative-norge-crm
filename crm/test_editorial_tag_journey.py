@@ -22,6 +22,8 @@ class EditorialTagJourneyTests(TransactionTestCase):
     def setUp(self):
         fixtures.EditorialTagTests.setUp(self)
         self.apply();self.auth()
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         self.other_assignment=fixture_assignment(OrganizationTenantAssignment,tenant=self.tenants[0],organization=self.orgs[1])
         self.foreign_private=InternalTag.objects.create(tenant=self.tenants[1],name='PRIVATE FOREIGN')
         self.orgs[1].internal_tags.add(self.foreign_private)
@@ -29,6 +31,8 @@ class EditorialTagJourneyTests(TransactionTestCase):
         self.path=f'/api/tenants/{self.tenants[0].pk}/editorial-tags/organization/{self.org.pk}/'
         self.catalog=f'/api/tenants/{self.tenants[0].pk}/editorial-tags/'
     def activate(self):
+        from crm.test_cutover_helpers import prepare_synthetic_cutover
+        prepare_synthetic_cutover(self.domain)
         with transaction.atomic():
             with connection.cursor() as c:c.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
             return SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC VERIFIED CUTOVER',code_baseline='a'*40)

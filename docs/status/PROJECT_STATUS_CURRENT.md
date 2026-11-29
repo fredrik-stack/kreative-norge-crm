@@ -1,5 +1,14 @@
 # Project Status Current
 
+## D4 – lokal samlet cutoverkontroll under leveranse 2026-11-29
+
+0048 styrker eksisterende engangsautoritet med verifisert initial home-/
+assignment-/privatnotatgrense, uten nye gater eller data-apply. D3 PR #136 /0047
+er teknisk stagingverifisert med sju gater av. D4-kode testes med faktisk
+syntetisk notatkopikvittering; den er ikke stagingverifisert eller aktivert.
+Reelle memberships, avtaler, homes, notatkopi og samlet autoritetsovergang er
+fortsatt ikke utført. Samlet A–D-mandat fortsetter; ingen 6B/6C-utvidelse.
+
 ## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #136 / API og frontend `0eb7675f9fbfb90396f081f1904a69d0b1865233` og kun0047
