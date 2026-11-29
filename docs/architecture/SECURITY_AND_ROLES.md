@@ -1,5 +1,16 @@
 # Security and Roles
 
+## Samlet 6A-grunnmur stagingverifisert, tilgang fortsatt av – 2026-11-29
+
+PR #137 / kun 0048 er API-only stagingverifisert. Alle sju gater er effektivt
+og varig av; initial cutover-readiness er READ ONLY-verifisert som False.
+Ingen reelle memberships, avtaler/aksepter/fullmakter, homes, authority eller
+notatkopi er opprettet. Dagens legacyrollefallback gjelder fortsatt bare dagens
+Editor-reise; den gir ingen rett til de nye shared-/forvaltningshandlingene.
+Juridisk godkjenning, eksplisitte reelle tilganger, entydige legacyhomes, fersk
+godkjent notatkopi og restore-sikker avstemming består som aktiveringsporter.
+[Sluttbevis og presise grenser](DATA_MODEL.md#d4--teknisk-stagingverifisert-og-samlet-6a-leveranse-2026-11-29).
+
 ## D3 – teknisk stagingverifisert, fortsatt fail-closed 2026-11-29
 
 PR #136 / kun0047 er stagingverifisert; ny bildeaudit og alle homes/tilganger er

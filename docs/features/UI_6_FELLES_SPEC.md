@@ -775,3 +775,8 @@ Dette er inaktiv kode bak eksisterende managed-porter, ikke en stagingaktivering
 D3 er nå teknisk API/frontend/kun0047 stagingverifisert på PR #136-merge. Samme
 aktive legacy bildebrukerreise består; managed panelet og private home-tilganger
 er fortsatt inaktive. Ingen reelle bildevalg eller nye brukerrettigheter.
+
+Samlet 6A-grunnmur er teknisk stagingverifisert gjennom 0048, men de nye
+managed brukerreisene er fortsatt inaktive. Eksisterende frontend/bildepanel
+fra PR #136 er bevart uten ny redeploy i D4. Dagens Editor-redigering/PUBLIC
+fortsetter; ingen reell avtaleaksept, delt skriving eller notatlagring er åpnet.

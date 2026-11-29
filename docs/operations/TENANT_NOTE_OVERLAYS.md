@@ -666,3 +666,9 @@ forblir privat tilgang av etter restore til nyere private endringer/slettinger
 er avstemt med et separat verifisert bevaringsgrunnlag. Image safety-ledger
 dekker bilder, ikke notater; denne leveransen lover ingen falsk null-RPO for
 notatsletting. Ingen live restore eller schema-reverse inngår.
+
+D4 / PR #137 / API-only 0048 er nå teknisk stagingverifisert. Readiness er
+READ ONLY-verifisert som False; alle sju gater av, overlays/kopibatcher 0.
+Ingen ny reell notatplan/apply eller home-etablering. Fersk eiergodkjent mapping
+og restore-sikker avstemming kreves fortsatt før faktisk privat overgang.
+[Samlet sluttbevis](../architecture/DATA_MODEL.md#d4--teknisk-stagingverifisert-og-samlet-6a-leveranse-2026-11-29).

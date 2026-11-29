@@ -1,7 +1,32 @@
 # Kreative Norge CRM – dokumentasjon
 
-D4 samlet cutoverkontroll er lokal kode under levering, ikke aktivert.
-[Operativ kontrakt og gjenværende porter](operations/TENANT_NOTE_OVERLAYS.md#d4--samlet-initial-autoritetsovergang-fortsatt-inaktiv-2026-11-29).
+## Samlet teknisk 6A-leveranse A–D stagingverifisert – 2026-11-29
+
+Den autoriserte taggmappingen er utført: 62 kilder → 58 begreper, 77 aktør- og
+26 personkoblinger, 62 proveniensrader og én COMMITTED_VERIFIED-batch. Legacy og
+InternalTag er bevart. B/C/D1–D4 er implementert, separat reviewet, merget og
+teknisk stagingverifisert med nødvendige PostgreSQL-/frontend-/nettlesertester.
+
+Siste API er PR #137-merge `d010cc6549593ef0e2b2f5b9a12769e536c930e4`.
+Frontend/container/bundle er uendret fra PR #136-merge
+`0eb7675f9fbfb90396f081f1904a69d0b1865233`. Schema er gjennom 0048, 69 tabeller
+og tom restplan. Siste kode-PR/main-CI er grønne, 6/6; 907 backendtester OK,
+ett forventet opt-in-skip. Bare de to tilsiktede SQL-funksjonene endret i 0048;
+alle gamle data, relasjoner, tidsstempler, stamps og øvrig målt schema består.
+
+**Alle sju tilgangs-/writer-/notat-/tagg-/PUBLIC-targetgater er fortsatt av.**
+Ny initial cutoverkontroll er READ ONLY-verifisert som False. Memberships,
+avtaler/aksepter/fullmakter, authority, homes, nye audits, overlays og
+notatkopibatcher er fortsatt tomme. Legacy Editor/API/Admin/import og dagens
+PUBLIC er fortsatt autoritative og fungerer videre. Brave er bare for eier.
+Dette er teknisk grunnmur, ikke aktivert delt CRM eller lukket reell notatflytting.
+
+Normal stagingdrift og timere er gjenopprettet etter ferske pre/post-backups,
+fullverify, isolert PG16-restore og uavhengig HTTPS/runtime/read-back. Ingen
+reelle testwrites, notatkopi, home-transfer, nye rettigheter eller aktivering.
+Dokumentasjonsmerge skal ikke deployes. Kontakt-/relasjonsarbeid i 6B kan
+planlegges/implementeres avgrenset etter ADR-011; det er ikke startet automatisk.
+[Detaljert sluttbevis og gjenstående porter](architecture/DATA_MODEL.md#d4--teknisk-stagingverifisert-og-samlet-6a-leveranse-2026-11-29).
 
 ## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
