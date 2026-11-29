@@ -1,0 +1,165 @@
+"""7A private drafts only: explicit membership/agreement, durable CAS + read-back.
+
+No CRM/profile/assignment/publication/provider writes. No legacy/superuser fallback.
+"""
+from contextlib import contextmanager
+import copy
+import hashlib
+import json
+import uuid
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import connection,transaction,DatabaseError,InterfaceError
+from django.db.models import Q
+from crm.models import ImportJob,ImportFileSnapshot,ImportDraftState,ImportDraftRevision,Tenant,SharingDomain,TenantMembership
+from crm.services import sharing_access as access
+from . import schema,sources,candidates,rules,storage
+
+class DraftError(Exception):pass
+
+def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
+def operation(value):
+ try:return uuid.UUID(str(value))
+ except (ValueError,TypeError,AttributeError):raise DraftError('INVALID_OPERATION_ID') from None
+
+def enabled():
+ if not all(getattr(settings,name) is True for name in ('IMPORT_V2_ENABLED','STRICT_TENANT_ACCESS_ENABLED','SHARING_ACCESS_ENABLED')):raise DraftError('IMPORT_V2_DISABLED')
+
+@contextmanager
+def boundary():
+ enabled()
+ if connection.vendor!='postgresql' or connection.in_atomic_block or not connection.get_autocommit():raise DraftError('OUTER_TRANSACTION_UNSUPPORTED')
+ try:
+  with transaction.atomic(durable=True):
+   with connection.cursor() as cursor:
+    cursor.execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');cursor.execute("SET LOCAL lock_timeout='2s'");cursor.execute("SET LOCAL statement_timeout='30s'")
+   yield
+ except (DatabaseError,InterfaceError):raise DraftError('WRITE_OUTCOME_REQUIRES_READBACK') from None
+
+def authorize(*,user_id,tenant_id):
+ tenant=Tenant.objects.filter(pk=tenant_id).only('sharing_domain_id').first()
+ if not tenant or not tenant.sharing_domain_id:raise DraftError('ACCESS_DENIED')
+ domain=SharingDomain.objects.select_for_update().filter(pk=tenant.sharing_domain_id).first()
+ if not domain:raise DraftError('ACCESS_DENIED')
+ if not get_user_model().objects.select_for_update().filter(pk=user_id).exists():raise DraftError('ACCESS_DENIED')
+ with connection.cursor() as cursor:cursor.execute('SELECT id FROM crm_tenant WHERE id=%s FOR SHARE',[tenant_id])
+ TenantMembership.objects.select_for_update().filter(user_id=user_id,tenant_id=tenant_id).first()
+ decision=access.assess_access(user_id=user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=access.Capability.MANAGE_IMPORT_DRAFT)
+ if not decision.allowed:raise DraftError('ACCESS_DENIED')
+ return domain,decision
+
+def validate_settings(value,*,tenant_id,domain):
+ # Pass exact server tenant explicitly, never infer from reviewer or a global role.
+ if not isinstance(value,dict) or set(value)!={'name','reviewer_id','phone_country','enrichment'}:raise DraftError('EXPLICIT_JOB_SETTINGS_REQUIRED')
+ if not isinstance(value['name'],str) or not 1<=len(value['name'].strip())<=160:raise DraftError('JOB_NAME_REQUIRED')
+ if type(value['reviewer_id']) is not int:raise DraftError('EXPLICIT_REVIEWER_REQUIRED')
+ if value['enrichment'] not in schema.ENRICHMENT:raise DraftError('INVALID_ENRICHMENT')
+ if not isinstance(value['phone_country'],str) or (value['phone_country'] and value['phone_country'] not in rules.SUPPORTED_REGIONS):raise DraftError('EXPLICIT_PHONE_COUNTRY_REQUIRED')
+ if not access.assess_access(user_id=value['reviewer_id'],tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=access.Capability.MANAGE_IMPORT_DRAFT).allowed:raise DraftError('REVIEWER_ACCESS_DENIED')
+ return dict(value,name=value['name'].strip())
+
+def _state(job_id,user_id,tenant_id):
+ state=ImportDraftState.objects.select_for_update().select_related('job','source').filter(job_id=job_id,job__tenant_id=tenant_id,job__workflow_version=2).first()
+ if not state:raise DraftError('JOB_NOT_FOUND')
+ # Private working material: only creator or currently designated reviewer.
+ last=ImportDraftRevision.objects.filter(job_id=job_id,revision=state.revision).first()
+ if not last or user_id not in (state.job.created_by_id,last.payload['settings']['reviewer_id']):raise DraftError('JOB_NOT_FOUND')
+ return state,last
+
+def serialize(state,last):
+ payload=copy.deepcopy(last.payload)
+ return {'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
+  'source_availability':storage.verify(state.source),'source_version':state.source.version,'source_format':state.source.source['format'],
+  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':'DRAFT'}
+
+def _append(state,*,payload,operation_id,request_digest,user_id,agreement_id):
+ state.revision+=1;state.save(update_fields=['revision'])
+ return ImportDraftRevision.objects.create(job=state.job,source=state.source,revision=state.revision,operation_id=operation_id,request_digest=request_digest,actor_id=user_id,agreement_id=agreement_id,payload=payload)
+
+def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value,target_tenant_id=None):
+ enabled();op=operation(operation_id)
+ if type(target_tenant_id) is not int or target_tenant_id!=tenant_id:raise DraftError("EXPLICIT_JOB_TENANT_REQUIRED")
+ if not isinstance(content,bytes) or not content or len(content)>storage.MAX_FILE_BYTES:raise DraftError('IMPORT_FILE_SIZE')
+ if branch not in ('PACKAGE','CUSTOM','CHECKIN'):raise DraftError('INVALID_SOURCE_BRANCH')
+ source=sources.inspect(content,format)
+ if branch=='PACKAGE':base=candidates.build(source,branch,{})
+ else:base={'candidates':[],'source_problems':[],'mapping_complete':False}
+ request_digest=digest(dict(content_sha256=hashlib.sha256(content).hexdigest(),format=format,branch=branch,settings=settings_value,target_tenant_id=target_tenant_id))
+ with storage.storage_lock():
+  with boundary():
+   domain,decision=authorize(user_id=user_id,tenant_id=tenant_id)
+   choices=validate_settings(settings_value,tenant_id=tenant_id,domain=domain)
+   old=ImportDraftState.objects.filter(create_operation=op).first()
+   if old:
+    state,last=_state(old.job_id,user_id,tenant_id)
+    if state.create_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
+    return serialize(state,last)
+   metadata={'format':format,'contract':source['contract'],'sheets':list(source['sheets']),'origin':'USER_UPLOAD'}
+   storage._validate_snapshot('ORIGINAL',content,metadata)
+   job=ImportJob.objects.create(tenant_id=tenant_id,created_by_id=user_id,workflow_version=2,source_type=format,import_mode='COMBINED')
+   key,checksum,size=storage._publish(content)
+   file=ImportFileSnapshot.objects.create(job=job,created_by_id=user_id,kind='ORIGINAL',version=1,storage_key=key,sha256=checksum,size=size,source=metadata)
+   state=ImportDraftState.objects.create(job=job,sharing_domain=domain,source=file,create_operation=op,create_digest=request_digest)
+   payload=dict(settings=choices,branch=branch,mapping={},rules=[],**base)
+   payload['selection']=rules.select(payload,{'scope':'ALL'})
+   last=_append(state,payload=payload,operation_id=op,request_digest=request_digest,user_id=user_id,agreement_id=decision.agreement_id)
+   return serialize(state,last)
+
+def read(*,job_id,user_id,tenant_id):
+ with storage.storage_lock(shared=True):
+  with boundary():
+   authorize(user_id=user_id,tenant_id=tenant_id);state,last=_state(job_id,user_id,tenant_id)
+   return serialize(state,last)
+
+def source_details(*,job_id,user_id,tenant_id):
+ with storage.storage_lock(shared=True):
+  with boundary():
+   authorize(user_id=user_id,tenant_id=tenant_id);state,last=_state(job_id,user_id,tenant_id)
+   if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
+   data=storage.file_path(state.source.storage_key).read_bytes();source=sources.inspect(data,state.source.source['format'])
+   return {'contract':schema.contract(),'suggestions':candidates.mapping_suggestions(source),'sheets':{k:{'headers':v['headers'],'rows_count':len(v['rows'])} for k,v in source['sheets'].items()}}
+
+def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
+ op=operation(operation_id)
+ if type(expected_revision) is not int or expected_revision<1 or not isinstance(action,dict):raise DraftError('INVALID_DRAFT_COMMAND')
+ request_digest=digest(dict(expected_revision=expected_revision,action=action))
+ with storage.storage_lock(shared=True):
+  with boundary():
+   domain,decision=authorize(user_id=user_id,tenant_id=tenant_id);state,last=_state(job_id,user_id,tenant_id)
+   old=ImportDraftRevision.objects.filter(job_id=job_id,operation_id=op).first()
+   if old:
+    if old.actor_id!=user_id or old.request_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
+    return serialize(state,last)|{'ack_revision':old.revision}
+   if state.revision!=expected_revision:raise DraftError('STALE_REVISION')
+   if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
+   payload=copy.deepcopy(last.payload);kind=action.get('kind')
+   if kind=='SETTINGS' and set(action)=={'kind','settings'}:payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
+   elif kind=='MAPPING' and set(action)=={'kind','mapping'}:
+    if payload['branch']=='PACKAGE':raise DraftError('PACKAGE_MAPPING_NOT_REQUIRED')
+    source=sources.inspect(storage.file_path(state.source.storage_key).read_bytes(),state.source.source['format'])
+    base=candidates.build(source,payload['branch'],action['mapping'])
+    payload.update(base,mapping=action['mapping'],rules=[])
+    payload['selection']=rules.select(payload,{'scope':'ALL'})
+   elif kind=='SELECT' and set(action)=={'kind','selection'}:payload['selection']=rules.select(payload,action['selection'])
+   elif kind=='RULE' and set(action)=={'kind','field','mode','value'}:rules.set_rule(payload,**{k:action[k] for k in ('field','mode','value')})
+   else:raise DraftError('UNSUPPORTED_DRAFT_ACTION')
+   last=_append(state,payload=payload,operation_id=op,request_digest=request_digest,user_id=user_id,agreement_id=decision.agreement_id)
+   return serialize(state,last)
+
+def read_back(*,job_id,user_id,tenant_id,operation_id):
+ op=operation(operation_id)
+ with storage.storage_lock(shared=True):
+  with boundary():
+   authorize(user_id=user_id,tenant_id=tenant_id);state,last=_state(job_id,user_id,tenant_id)
+   receipt=ImportDraftRevision.objects.filter(job_id=job_id,operation_id=op,actor_id=user_id).first()
+   return {'committed':bool(receipt),'operation_id':str(op),'ack_revision':receipt.revision if receipt else None,'current_revision':state.revision,'current':bool(receipt and receipt.revision==state.revision)}
+
+def list_jobs(*,user_id,tenant_id):
+ with boundary():
+  authorize(user_id=user_id,tenant_id=tenant_id)
+  # Latest revisions only; compact listing without source cells/contact data.
+  result=[]
+  for state in ImportDraftState.objects.filter(job__tenant_id=tenant_id).select_related('job').order_by('-job_id')[:200]:
+   last=ImportDraftRevision.objects.filter(job_id=state.job_id,revision=state.revision).first()
+   if last and user_id in (state.job.created_by_id,last.payload['settings']['reviewer_id']):result.append(dict(id=state.job_id,name=last.payload['settings']['name'],revision=state.revision,status='DRAFT'))
+  return result

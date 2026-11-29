@@ -46,6 +46,7 @@ if [ "$mode" = "preflight" ]; then
 fi
 
 backup_acquire_lock
+backup_import_storage_lock
 backup_status --event start --timestamp "$(backup_now)"
 status_started=1
 
@@ -83,6 +84,10 @@ BACKUP_FAILURE_STAGE="media"
 included_paths=""
 excluded_paths=""
 borg_sources=("$job_dir")
+if [ -n "${IMPORT_PRIVATE_ROOT:-}" ]; then
+  borg_sources+=("$IMPORT_PRIVATE_ROOT")
+  included_paths="${included_paths}${IMPORT_PRIVATE_ROOT}\n"
+fi
 
 while IFS= read -r path; do
   if [ -d "$path" ]; then
@@ -155,6 +160,7 @@ done < <(backup_split_paths "$HOST_MEDIA_PATHS")
 
 {
   echo "format_version=1"
+  echo "import_private_root=${IMPORT_PRIVATE_ROOT:-}"
   echo "utc_timestamp=$(backup_now)"
   echo "environment=$BACKUP_ENVIRONMENT"
   echo "server_hostname=$(hostname)"

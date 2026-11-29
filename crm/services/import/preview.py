@@ -117,6 +117,8 @@ def _row_outcome(normalized_payload: dict, errors: list[str], warnings: list[str
 
 
 def run_import_preview(import_job: ImportJob) -> ImportJob:
+    if import_job.workflow_version != 1:
+        raise ValueError("Legacy import cannot mutate a version 2 job")
     from crm.tenant_access import require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(import_job.tenant_id, WRITE_ROLES)
@@ -167,6 +169,8 @@ def run_import_preview(import_job: ImportJob) -> ImportJob:
 
 
 def generate_import_job_ai(import_job: ImportJob, *, retry_failed: bool = False, batch_size: int = AI_BATCH_SIZE) -> ImportJob:
+    if import_job.workflow_version != 1:
+        raise ValueError("Legacy import cannot mutate a version 2 job")
     from crm.tenant_access import require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(import_job.tenant_id, WRITE_ROLES)

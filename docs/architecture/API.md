@@ -1,5 +1,9 @@
 # API
 
+## Import v2 – privat 7A API, kodeleveranse 2026-11-29
+
+Egne gatebeskyttede tenantinnganger gir immutable kildesnapshot, revidert utkast, settings/mapping/frosset regelutvalg og scoped UUID-read-back. Ingenanalyse-/reviewgodkjenning/PUBLIC-/commit-rute. Legacyjobber forblir v1. [Kontrakt, autorisasjon og API-innganger](../operations/IMPORT_V2_START.md).
+
 ## 6C – additive, inaktive stedskontrakter – 2026-11-29
 
 Under `/api/tenants/<tenant_id>/`:

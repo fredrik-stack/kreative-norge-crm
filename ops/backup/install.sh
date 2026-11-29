@@ -112,7 +112,7 @@ prepare() {
   install -m 0755 -o root -g root \
     "$SOURCE_DIR/backup.sh" "$SOURCE_DIR/verify.sh" "$SOURCE_DIR/restore-smoke.sh" \
     "$SOURCE_DIR/install.sh" "$INSTALL_DIR/"
-  install -m 0644 -o root -g root "$SOURCE_DIR/lib.sh" "$SOURCE_DIR/status.py" "$INSTALL_DIR/"
+  install -m 0644 -o root -g root "$SOURCE_DIR/lib.sh" "$SOURCE_DIR/status.py" "$SOURCE_DIR/import_files.py" "$INSTALL_DIR/"
   if [ ! -e "$ENV_FILE" ]; then
     install -m 0600 -o root -g root "$SOURCE_DIR/backup.env.example" "$ENV_FILE"
   fi

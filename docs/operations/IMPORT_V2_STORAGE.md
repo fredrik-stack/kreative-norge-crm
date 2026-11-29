@@ -1,0 +1,84 @@
+# Import 2.0 – privat lagringsgrunnmur
+
+## Mandat og leveransegrense – 2026-11-29
+
+Eierbestilt fase7: privat storage og syntetisk7A etter ADR-013/5E. Implementering,
+tester, separate reviews og draftPR-er; **ingen merge, deploy, reell upload eller
+stagingdataendring uten uttrykkelig godkjenning**. Ingen eksisterende gate aktiveres.
+
+Dette er kodeforberedelse, ikke stagingverifisert eller aktivert lagring.
+Legacyimporten beholdes. Alle gamle ImportJob får workflow_version1; ingen
+konvertering, filflytting, kildeinventar eller rekonstruksjon av historisk tapte filer.
+Legacy Admin kan ikke opprette/lese/endre v2-jobber; workflowversjonen er ikke et skjemafelt.
+V2 bruker samme jobbidentitet med workflow_version2, beskyttet mot legacy-endepunkt
+og preview/commit. Kilde-ID-er er aldri CRM-ID-er eller fullmakt.
+
+## Privat persistens
+
+`IMPORT_PRIVATE_ROOT` er et separat absolutt mode0700 hostområde uten symlinks,
+utenfor repo, static, imageoriginaler, renditions og delivery. Staging Compose
+forbereder `/srv/kreative-norge/imports-private` bare i API, aldri web. Operatør må
+opprette og kontrollere hostområdet før godkjent deploy; ingen runtime er opprettet
+av denne kodeleveransen. En recreate skal bruke samme hostmount. Ingen offentlig
+URL/FileField/mediafallback. `IMPORT_V2_ENABLED` er fail-closed/defaultOFF.
+
+ImportFileSnapshot har UUID, jobbreferanse, oppretter, manifestversjon1,
+ORIGINAL/REPORT, monoton filversjon, tilfeldig storagekey, SHA256, størrelse,
+avgrenset kildebeskrivelse og tilgjengelighet. Ingen providertransport lagres her.
+Original/rapport publiseres create-only med fsync av fil og katalog før READY-raden
+committes. 20MiB er en teknisk innlesingsgrense, ikke en kapasitetspåstand.
+Identitetsfelt og tombstones er SQL-beskyttet. Jobb/bruker har PROTECT-referanser.
+Fil- og DB-commit er forskjellige grenser: DB-feil kan etterlate en privat orphan;
+ingen bakgrunnsrydding eller overskriving skjuler dette. Ukjent commitutfall må leses
+tilbake. Manglende/korrupt fil kan ikke presenteres som tilgjengelig.
+
+## Backup, retensjon og gjenoppretting
+
+Eksisterende Borg brukes. Valgfri `IMPORT_PRIVATE_ROOT` i backupkonfigurasjonen
+krever separat validert privat root og samme `.maintenance.lock` som Django.
+Backup tar sharedflock før pg_dump og holder den gjennom arkivering. Ingestion og
+sletting tar exclusiveflock før DB-låser; ingen fil kan forsvinne mellom dump og
+arkiv. Installer kopierer også `import_files.py`. Root arkiveres eksplisitt og
+registreres i backupmanifestet. Ingen installert drift/timer er endret.
+
+Isolert PG16-restoresmoke leser ALLE manifestelementer fra den restaurerte DB-en,
+henter det private filområdet og verifiserer versjon, key, SHA256, størrelse og
+availability. Referanser uten arkivert root, missing/corrupt og gjenoppståtte slettede
+filer avviser restoregaten. Eksisterende FK-er bevarer jobb→fil-kjeden. Senere
+kandidater/beslutninger/kvitteringer må inngå i samme kjedekontroll når de finnes;
+7D-kjeden er ikke implementert eller bevist av lagringsgrunnmuren alene.
+
+**Retensjon nå: HOLD, ingen automatisk sletting eller fastsatte retensjonsdager.**
+Reelle originalfiler, DB-rådata, rapporter, ferdige utilknyttede bilder og backupkopier
+krever en konkret eiergodkjent retensjonsplan før første reelleupload. Det er en
+operativ aktiveringsport, ikke en ny arkitekturrunde.
+
+Operatorfunksjonen `delete_snapshot` har ingen HTTP-rute eller scheduler. Den
+krever eksplisitte policy-, godkjennings- og backupreferanser, committer en
+permanent tombstone før unlink/fsync, og kan fortsette samme sletting etter crash.
+Den sletter ikke DB-rådata, avledet utkast eller gamle backupkopier. Operatør må
+samordne hele jobbens retensjon og backupens expiry/purge; liveunlink lover ingen
+rett til gjenoppretting av utløpt materiale. Gjenoppretting skal kontrollere senere
+slettinger før reell adgang. Automatisk garbage collection er ikke innført.
+
+## Migrering og rollback
+
+0055 er additiv: workflow_version(default1), tom manifesttabell og SQL-vern.
+Ingen datamigrering/seed. Før semantiske v2-writes kan reversering prøves isolert;
+reversering avvises når v2-jobber finnes. Etter lagring: gateOFF, bevar DB/filer/
+manifest/tombstones og rett fremover. Kode-only rollback må beholde schema og
+filområde. Ingen live restore eller schema-reverse inngår i dagens mandat.
+
+## Før første reelle upload
+
+Krever godkjent merge/deploy, fersk baseline og skrivepause etter driftskontrakten,
+privat hostmount/permissions, installert samordnet Borgkonfigurasjon, pre/postbackup,
+fullverify, isolert PG16-restore av samme arkiv, retensjonsplan inklusive DB-rådata/
+bilder/backup og eksplisitt tilgang/avtalegrunnlag. Syntetiske lokale tester erstatter
+ikke dette. Ikke slå på shared/writer/kontakt/sted/PUBLIC-gater for å åpne importen.
+
+## Lokal verifikasjon
+
+Målrettet PG16-kjøring:11/11 lagringstester grønne etter reviewrettinger; Borggrunnmurens eksisterende
+68 tester grønne. Videre kontroller og separat review føres i leveransePR på eksakt
+head. Ingen av disse resultatene er et stagingbevis.

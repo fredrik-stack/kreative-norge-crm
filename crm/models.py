@@ -1921,6 +1921,7 @@ class ContactWriteCommit(SharingRecord):
 
 
 class ImportJob(models.Model):
+    workflow_version = models.PositiveSmallIntegerField(default=1, editable=False)
     class SourceType(models.TextChoices):
         CSV = "CSV", "CSV"
         XLSX = "XLSX", "XLSX"
@@ -2633,3 +2634,7 @@ class ManagedImageWriteAudit(SharingRecord):
 from .place_models import Place, PlaceSourceIdentity, GlobalPlaceGrant, GlobalPlaceGrantRevocation, PlaceChange
 from .place_models import OrganizationPlace, PersonPlace, PlaceRelationCommit, PlaceDomainAuthority
 from .place_models import GeographicTenantRuleSet, GeographicTenantRule, GeographicRuleChange
+
+# ADR-013 private persistent import history; legacy jobs remain workflow version 1.
+from .import_v2_models import ImportFileSnapshot
+from .import_v2_models import ImportDraftState, ImportDraftRevision

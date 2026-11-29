@@ -1,5 +1,9 @@
 # Data Model
 
+## Privat import v2 – additive0055–0056, kodeleveranse 2026-11-29
+
+ImportJob.workflow_version(default1), ImportFileSnapshot, ImportDraftState og append-only ImportDraftRevision gir kilde-/fil-/revisjonskjede uten datakonvertering. SQLconstraints/immutabletriggere og deferred commitkontroll bevarer kilde og sammenhengende revisjonshistorikk. Ingen stagingmigrasjon er utført. [Modell, rollback og faktisk isolertrestore](../operations/IMPORT_V2_START.md).
+
 ## 6C – global Place og typed stedsrelasjoner – 2026-11-29
 
 0052–0054 er additive:12 tomme tabeller, ingen seed/backfill eller gammel

@@ -1,5 +1,9 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import 2.0 – privat lagring og syntetisk 7A – kodeleveranse 2026-11-29
+
+[PR#150](https://github.com/fredrik-stack/kreative-norge-crm/pull/150) og [PR#152](https://github.com/fredrik-stack/kreative-norge-crm/pull/152) forbereder privat persistent storage og den syntetiske startreisen etter ADR-013. Ingen merge/deploy eller reell upload er godkjent. Legacy, staging og alle eksisterende gater består. [Faktisk kode-/test-/restoregrense](operations/IMPORT_V2_START.md).
+
 ## 6C – teknisk stagingverifisert, stedskjernen fortsatt inaktiv – 2026-11-29
 
 PR#145–148 er separat reviewet/re-reviewet, ordinært merget og har grønn siste

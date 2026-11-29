@@ -537,3 +537,7 @@ PLACE_PROVIDER_LOOKUP_ENABLED = os.getenv('PLACE_PROVIDER_LOOKUP_ENABLED', 'Fals
 PLACE_SHADOW_ENABLED = os.getenv('PLACE_SHADOW_ENABLED', 'False').lower() == 'true'
 GEOGRAPHIC_SUGGESTIONS_ENABLED = os.getenv('GEOGRAPHIC_SUGGESTIONS_ENABLED', 'False').lower() == 'true'
 STRUCTURED_PLACE_PUBLIC_ENABLED = os.getenv('STRUCTURED_PLACE_PUBLIC_ENABLED', 'False').lower() == 'true'
+
+# ADR-013: private host mount, never MEDIA_URL or public image storage.
+IMPORT_PRIVATE_ROOT = os.getenv("IMPORT_PRIVATE_ROOT", "").strip() or None
+IMPORT_V2_ENABLED = _read_fail_closed_bool("IMPORT_V2_ENABLED")

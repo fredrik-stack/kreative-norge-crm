@@ -563,3 +563,21 @@ backup_sha256_value() {
 backup_safe_archive_name() {
   printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 }
+
+# Same flock inode as Django storage_lock. Held from before pg_dump through Borg.
+# Lock order: backup lock -> import lock -> database; ingestion never takes backup lock.
+backup_import_storage_lock() {
+  [ -n "${IMPORT_PRIVATE_ROOT:-}" ] || return 0
+  backup_require_host_path IMPORT_PRIVATE_ROOT "$IMPORT_PRIVATE_ROOT" || return 1
+  [ -d "$IMPORT_PRIVATE_ROOT" ] || { backup_die "private import root is missing"; return 1; }
+  local protected
+  for protected in "$APP_ROOT" "$HOST_MEDIA_ROOT" "$BACKUP_STATE_ROOT"; do
+    backup_require_no_path_overlap IMPORT_PRIVATE_ROOT "$IMPORT_PRIVATE_ROOT" "$protected" || return 1
+  done
+  [ "$(stat -c '%a' "$IMPORT_PRIVATE_ROOT")" = "700" ] || { backup_die "private import root requires mode0700"; return 1; }
+  [ ! -L "$IMPORT_PRIVATE_ROOT/.maintenance.lock" ] || { backup_die "import lock is a symlink"; return 1; }
+  backup_require_command flock || return 1
+  exec 8>"$IMPORT_PRIVATE_ROOT/.maintenance.lock"
+  chmod 600 "$IMPORT_PRIVATE_ROOT/.maintenance.lock"
+  flock --shared --timeout 60 8 || { backup_die "private import backup lock timed out"; return 1; }
+}

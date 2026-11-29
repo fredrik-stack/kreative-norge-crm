@@ -2590,3 +2590,31 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 @media (max-width: 640px) { .place-profile-page { padding: .75rem; } .place-picker, .place-link-row, .place-advice { padding: .8rem; } .place-profile-page .contact-save-actions { flex-wrap: wrap; } .place-profile-page .contact-save-actions button { flex: 1 1 100%; } }
 
 .place-profile-page input[type=checkbox], .place-profile-page input[type=radio] { accent-color: #08745a; }
+
+/* Import 7A uses the approved Editor UI-6 scale and font inheritance. */
+.import-v2 { display: grid; gap: 12px; min-width: 0; font-size: 14px; }
+.import-v2 h1 { font-family: "Space Grotesk", "IBM Plex Sans", sans-serif; font-size: 24px; margin: 0; }
+.import-v2 h2 { font-size: 16px; margin: 0 0 12px; }
+.import-v2 .panel { padding: 16px; min-width: 0; }
+.import-v2 .meta { font-size: 12px; overflow-wrap: anywhere; }
+.import-v2-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+.import-v2 :is(input,select) { width: 100%; min-width: 0; }
+.import-v2 input[type=checkbox] { width: auto; }
+.import-v2 :is(fieldset,details) { min-width: 0; }
+.import-v2 fieldset { border: 0; padding: 0; margin: 12px 0; }
+.import-v2 summary { cursor: pointer; padding: 12px 0; overflow-wrap: anywhere; }
+.import-rule-group,.import-mapping-row { border-top: 1px solid var(--line); }
+.import-rule-group summary { font-weight: 600; }
+.import-rule-group summary .meta { font-weight: 400; }
+.import-candidate-scroll { overflow: auto; max-height: 340px; border: 1px solid var(--line); border-radius: 10px; }
+.import-candidate-scroll table { width: 100%; border-collapse: collapse; font-size: inherit; }
+.import-candidate-scroll :is(th,td) { padding: 8px 12px; text-align: left; overflow-wrap: anywhere; vertical-align: top; }
+.import-candidate-scroll thead { position: sticky; top: 0; background: var(--bg); }
+.import-candidate-scroll .is-selected { background: #edf5f0; }
+@media(max-width:800px) {
+ .import-v2-fields { grid-template-columns: minmax(0,1fr); }
+ .import-v2 .meta { font-size: 14px; }
+ .import-v2 :is(input,select) { font-size: 16px; min-height: 44px; }
+ .import-v2 .panel { padding: 12px; }
+ .import-candidate-scroll { max-height: 40dvh; }
+}

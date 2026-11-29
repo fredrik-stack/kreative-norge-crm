@@ -163,29 +163,44 @@ class SubcategoryAdmin(admin.ModelAdmin):
     search_fields = ("name", "slug", "category__name")
 
 
+class LegacyImportAdminMixin:
+    import_scope = "workflow_version"
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(**{self.import_scope: 1})
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "import_job":
+            kwargs["queryset"] = ImportJob.objects.filter(workflow_version=1)
+        elif db_field.name == "import_row":
+            kwargs["queryset"] = ImportRow.objects.filter(import_job__workflow_version=1)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
 @admin.register(ImportJob)
-class ImportJobAdmin(admin.ModelAdmin):
+class ImportJobAdmin(LegacyImportAdminMixin, admin.ModelAdmin):
     list_display = ("id", "tenant", "source_type", "import_mode", "status", "filename", "created_by", "created_at")
     list_filter = ("tenant", "source_type", "import_mode", "status")
     search_fields = ("filename", "created_by__username")
 
 
 @admin.register(ImportRow)
-class ImportRowAdmin(admin.ModelAdmin):
+class ImportRowAdmin(LegacyImportAdminMixin, admin.ModelAdmin):
+    import_scope = "import_job__workflow_version"
     list_display = ("id", "import_job", "row_number", "row_status", "proposed_action", "created_at")
     list_filter = ("row_status", "proposed_action", "import_job__tenant")
     search_fields = ("import_job__id",)
 
 
 @admin.register(ImportDecision)
-class ImportDecisionAdmin(admin.ModelAdmin):
+class ImportDecisionAdmin(LegacyImportAdminMixin, admin.ModelAdmin):
+    import_scope = "import_row__import_job__workflow_version"
     list_display = ("id", "import_row", "decision_type", "decided_by", "created_at")
     list_filter = ("decision_type", "import_row__import_job__tenant")
     search_fields = ("decided_by__username", "import_row__import_job__id")
 
 
 @admin.register(ImportCommitLog)
-class ImportCommitLogAdmin(admin.ModelAdmin):
+class ImportCommitLogAdmin(LegacyImportAdminMixin, admin.ModelAdmin):
+    import_scope = "import_job__workflow_version"
     list_display = ("id", "import_job", "import_row", "entity_type", "entity_id", "action", "created_at")
     list_filter = ("entity_type", "action", "import_job__tenant")
     search_fields = ("import_job__id", "entity_id")

@@ -1,0 +1,1 @@
+{"synthetic_only": true, "postgres": 16, "network": "none", "tables_equal": 87, "jobs": 3, "drafts": 3, "revisions": 35, "reports": 1, "files": {"files": 4, "ready": 4, "deleted": 0}, "broken_chains": 0, "corruption_denied": true, "future_review_commit_receipts": "not implemented in7A; not claimed verified", "borg_offserver": "not executed; separate activation gate"}
