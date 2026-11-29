@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-29 – 6B-kontaktkjernen teknisk stagingverifisert, fortsatt inaktiv
+
+- PR #140–143 / API og frontend `efba394f7107`, additive0049–0051 én gang.
+- Flere private kanaler, normalisert sammenligning, intern primær, relasjonens
+  rolle/tittel/kanalpublisering, atomisk lagring/oppretting og UUID-read-back.
+- Responsiv samlet Editor og felles PUBLIC/HTML/preview-resolver; gater defaultOFF.
+- Alle 69 gamle tabellers data/stamps/relasjoner bevart; tre nye tabeller tomme,
+  nye kontaktfelt NULL. Pre/post-backup/fullverify/isolertrestore og HTTPS består.
+- Alle ni gater av. Ingen reell mapping/cutover/ny rettighet eller6C-implementering.
+  [Presise bevis og eierporter](../operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+
 ## 2026-11-28 – inaktiv typed-tag-reise B stagingverifisert
 
 - PR #128, API/frontend `ed6a155`, additiv0043 én gang; tom authority/audit og seks gater av.
@@ -21,7 +33,7 @@
 ## 2026-11-28 – Shared tags/0042 teknisk stagingverifisert
 
 - API PR #125, kun0042 via MigrationExecutor; seks tomme tabeller og seks gater av.
-- Fersk READ ONLY CLI-plan READY/writes0:62→58,77 aktør-/26 personkoblinger.
+- Fersk READ ONLY CLI-plan READY/writes 0:62→58,77 aktør-/26 personkoblinger.
 - Levende CRM-/InternalTag-/image-/ledgerdata bevart i ferskt sluttvindu; ingen
   mapping-apply/aktivering. Pre/post-backup/fullverify/isolert restore, HTTPS og
   normale timere verifisert; pause opphevet. [Evidens og bevisgrenser](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
@@ -75,7 +87,7 @@
   profilverdier supplerer ved feil. Ingen nye rettigheter, writes eller PUBLIC.
 - Frontend 90/TS/bygg og åtte målrettede browserregresjoner grønne, inkludert
   sen navnekollisjon, automatisk/eksplisitt valg og katalog-403/401-/utkastbevaring.
-- PR #121 /`4d27400`, separat re-review og PR-/main-CI6/6. Frontend-only
+- PR #121 /`4d27400`, separat re-review og PR-/main-CI 6/6. Frontend-only
   staging/HTTPS verifisert; API/DB/schema 0041 og data/media/ledger bevart,
   READY71→71. Ingen migrasjon eller reelle testwrites. Pre/post-backup/fullverify/
   isolert restore og normale timere grønne; pausen opphevet. Ingen neste fase
@@ -88,7 +100,7 @@
   med egne etiketter; ikke bare taggfeltet eller gjentatt hjelpetekst.
 - Følger utkastet uten automatisk lagring, med tydelig tommelding.
 - Kun frontend. Verdier, API, database, tilgang og PUBLIC er uendret.
-- PR #119 /`797f69a`, separat review og PR-/main-CI6/6.
+- PR #119 /`797f69a`, separat review og PR-/main-CI 6/6.
   Frontend-only-staging/HTTPS er verifisert; API/DB/schema0041 og alle gamle
   data/media/ledger bevares, READY71→71. Ingen migrasjon eller reelle writes.
 - Pre/post-backup/fullverify/isolert restore og normale timere er grønne;
@@ -123,7 +135,7 @@
   drag-and-drop og filvelger; ny processing/godkjenning krever eksplisitt handling.
 - Kompakt Brave-søk, eksplisitte egne tagger i synlig query, og første nye
   bilderad i synsfeltet. Provider-/rettighets-/eiergrensene består.
-- PR #115 /67a95ad, separat review og grønn PR-/main-CI6/6. Kontrollert API+
+- PR #115 /67a95ad, separat review og grønn PR-/main-CI 6/6. Kontrollert API+
   frontenddeploy uten migrasjon; data/media/ledger og målte schemaobjekter bevares,
   READY37→37, backup/fullverify/isolert restore/HTTPS/timere grønne.
 - Skrivepausen er opphevet. Ingen reelle bildewrites, ny visuell eieraksept eller
@@ -138,7 +150,7 @@
 - Én bekreftelse erstatter separate PUBLIC-/standardbildevalg. Forberedt bilde
   følger senere offentliggjøring, med fortsatt sperret serving før publisering.
 - Kun additiv zoom-constraint0040; gamle data/bytes/historikk bevares.
-- PR #113 /efba875, separat re-review og grønn PR-/main-CI6/6. Kontrollert
+- PR #113 /efba875, separat re-review og grønn PR-/main-CI 6/6. Kontrollert
   API/frontend og bare0040 er levert; gamle data/media/ledger er bevart,
   READY33→33, backup/restore/timere grønne og skrivefrysen opphevet.
 - Varig arbeidsregel for parallelle redaksjonelle stagingdata er lagret i WORKFLOW.
@@ -151,7 +163,7 @@
   med bevarte ulagrede felt og batch/prefetch fremfor N+1.
 - Brave: synlige forslag, nytt sett per søk, count200 og «Vis flere» på12 treff.
 - [Kontrakt, tester og syntetiske skjermbilder](../architecture/SECURITY_AND_ROLES.md#avgrenset-bilderetting--2026-11-08).
-  PR #111 / `2a86bb4` er ordinært merget etter separat review og grønn CI6/6.
+  PR #111 / `2a86bb4` er ordinært merget etter separat review og grønn CI 6/6.
   Koordinert API/frontenddeploy og bare additiv read-only hostbridge er verifisert.
   122 publiserte Editor/PUBLIC-previews er like; alle 56 tabeller og eksisterende filer bevares,
   READY23→23 og pre/post-backup/fullverify/isolert restore/timere er grønne.

@@ -1,5 +1,14 @@
 # Public Architecture
 
+## 6B – inaktiv felles kontaktmålprojeksjon, teknisk stagingverifisert
+
+API/HTML/Editor-preview bruker samme `contact_public.project_people` i target.
+Bare eksplisitt publiserte aktive kanter og deres valgte kanaler/rolle/tittel
+inngår; ingen global tittel-/is_public-fallback. Target er fortsatt av, aktiv
+legacy er bevart. Før/etter/shadow, bevisgrenser og aktiveringsporter finnes i
+[6B-runbooken](../operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+
 ## PUBLIC-V1 og kart – planpresisering 2026-10-24
 
 [Samlet UI/UX-plan](../status/EDITOR_PUBLIC_UI_COMPLETION_PLAN_2026-10-24.md)

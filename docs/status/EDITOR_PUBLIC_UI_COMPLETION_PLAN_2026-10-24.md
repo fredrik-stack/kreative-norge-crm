@@ -1,5 +1,17 @@
 # Editor og PUBLIC – samlet UI/UX-ferdigstilling
 
+## 6B-KONTAKT – teknisk leveranse, fortsatt inaktiv – 2026-11-29
+
+PR #140–143 leverer U4s samlede kontaktform, flerkontakt/primær, to aktørers
+ulike roller/titler/kanalvalg, preview, sticky lagring og vern av ulagret/stale/
+ukjent utfall. Faktisk desktop 1280/mobil 390 mot API/PG16 er verifisert, med
+transportfeil etter servercommit og samtidig endring.93 frontendtester, bygg
+og 28 Chromium-regresjoner består. Teknisk staging er verifisert, alle ni gater
+av; aktiv legacy består. Dette er ingen ny visuell eieraksept eller faktisk
+kontaktcutover. Mapping/aktivering og6C-steder gjenstår. Andre daterte inventarrader nedenfor beskriver sine baseliner; dagens presise status og bevis
+finnes i [6B-runbooken](../operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+
 ## Admin bare på desktop – eierføring 2026-11-07
 
 Prosjekteier har gjennomgått og godkjent øvrige endringer i PR #94–96, med ett
@@ -43,7 +55,7 @@ Prosjekteier har gitt **samlet visuell sluttgodkjenning** av siste grunnlag på
 `4cdff63`. PR #92 er ordinært merget som `d698888ee851bd884e148b0bca8ae0b4f3219704`;
 main-CI40234720716 er SUCCESS, 6/6. Eksakt API+frontend er deployet og teknisk
 stagingverifisert med ekte HTTPS/browser og syntetiske testprofiler. Ti kontroller,
-åtte viewportbilder, manuell kontaktlagring/read-back og90px sentrert thumbnail
+åtte viewportbilder, manuell kontaktlagring/read-back og 90px sentrert thumbnail
 på samme148px kort er grønne. Eksisterende CRM-rader er bevart med eksakte
 fingeravtrykk etter cleanup; media/static/miljø/safety er uendret. Tre ferske
 backup-/restorecheckpoints er grønne og timere aktive. Ingen migrasjon eller ny
@@ -148,7 +160,7 @@ utført her. ID-ene kobler statusmatrisen til leveranse-/akseptmatrisen i §2.
 | U1 Navigasjon og aktivt Musikkontor | F, E, D: gjenbruk godkjent form; tydelig autorisert arbeidskontekst | AppShell har tenantvelger, Aktører/Personer/Import-eksport og URL-ruter. Legacyrolle-/tenantscope er aktiv grunnløsning; shared membership/agreement/capabilities er ikke aktivert. Historisk forsidereferanse, ingen ny samlet visuell verifikasjon. |
 | U2 Aktør-/personoversikt, søk og filtre | F, E: viderefør oversiktene og eksisterende kategori-/underkategori-/taggfiltre innen godkjent retning | OrganizationsPage/PeoplePage og App/useEditorData har lister/kort/modal, søk og filtre. [Fase-4-eiergodkjenning](PHASE_4_OWNER_APPROVAL_2026-08-29.md) dekker konkrete telefon-/knappepunkter; øvrig oversiktsaksept er ikke dermed bevist. |
 | U3 Detalj, oppretting og redigering | F, E, D: konsistente kort/skjemaer/handlinger; forklar felles endring | Eksisterende profilruter og legacy CRUD, ulagrede endringer og bildearbeidsflyt finnes. Bilde-/fase-4-godkjenninger er avgrensede; hele profilreisen er ikke ferdigmeldt. |
-| U4 Kontakter, relasjoner, publisering og preview | K, D, 5E/6B: én kontaktseksjon, kanalvalg per kobling, felles offentlig projeksjon | Direkte personfelt + PersonContact og global is_public/publish_person er aktiv mellommodell. Relasjonsspesifikk kanalpublisering og full samlet kontaktopplevelse er ikke implementert. |
+| U4 Kontakter, relasjoner, publisering og preview | K, D, 5E/6B: én kontaktseksjon, kanalvalg per kobling, felles offentlig projeksjon | Direkte personfelt + PersonContact og global is_public/publish_person er aktiv mellommodell. Relasjonsspesifikk kanalpublisering og samlet kontaktopplevelse er implementert og teknisk stagingverifisert i 6B, fortsatt inaktiv. |
 | U5 Private arbeidsdata, visning/søk/lagring | D: eksakt tenantprivat scope, tydelig felles/privat | Legacy note/tags brukes i UI/søk/import. PR #85–86 ga bare tomme overlaytabeller og gate av; tekniske API/admin-lesebevis er ikke privat overlay-UI eller visuell godkjenning. |
 | U6 Stedsvalg/-redigering og tekstlig offentlig sted | S, 5E/6C: søk/velg/gjenbruk/kontrollert opprett Place; PersonPlace uten kart | Fritekst municipality/municipalities er implementert. Typed Places/relasjoner, create/reuse og nytt steds-UI er målarkitektur, ikke aktiv funksjon. |
 | U7 Importstart, kilde/mapping/regler | I §§3–6/O-24 og 5E/7A | Legacy ImportExportPage/motor finnes. Godkjent v6-prototype/krav er ikke ny runtime; 7A er ikke implementert. |
@@ -158,7 +170,7 @@ utført her. ID-ene kobler statusmatrisen til leveranse-/akseptmatrisen i §2.
 | U11 Google Sheets-kilde | I og 5E/7E | Vedtatt v1-importomfang; ingen implementert adapter. Ingen kontinuerlig synkronisering eller tilbakeskriving er bestilt. |
 | U12 Eksport | Roadmap fase 8, E/P og notatrutematrise | UI for felter/type/format, jobbmetadata og eventuell fillenke finnes. ExportJob/API er teknisk grunnlag; generell CRM CSV/XLSX-generering og ferdig nedlastingsreise er ikke implementert som produkt. |
 | U13 PUBLIC-liste, søk/filtrering | F, P, D: kontrollert publisert utvalg, senere én canonical aktør én gang | HTML-listen har q/tag/category/subcategory og kort. API har egen read-only kontrakt; samme filtermuligheter som HTML er ikke bevist/vedtatt. HTML brukes i staging; bildeprojection er dokumentert aktiv. Endelig helhetsdesign/filtrering er uavklart. |
-| U14 PUBLIC-detalj, kontakt-/stedsvisning | P, K, D, S: canonical identitet og felles offentlig resolver | HTML har ID-detalj og entydig orgnr.-redirect; API bruker fortsatt orgnr.-oppslag. Dagens kontaktmellomregel og bildeprojection er aktive/dokumentert. Framtidig canonical_id, relasjonsspesifikke kontakter og typed steder er ikke ferdig UI. |
+| U14 PUBLIC-detalj, kontakt-/stedsvisning | P, K, D, S: canonical identitet og felles offentlig resolver | HTML/API har canonical ID-detalj, canonical_id og orgnr.-kompatibilitet; HTML har entydig redirect. Legacykontakter/bildeprojection er aktive.6B-target er teknisk stagingverifisert/inaktiv; typed steder og samlet PUBLIC-V1-UI gjenstår. |
 | U15 Google Maps-aktørkart i Editor og PUBLIC | S §§17–23/28 og vedtatt v1-omfang: begge kart, ingen personkart | Ingen implementert kartflate eller provideraktivering. Sted-/provider-/koordinat-/vilkårsporter gjenstår. Valgfri/deaktiverbar Google-adapter betyr ikke at de to avtalte v1-kartene kan utelates. |
 | U16 Administrasjon/forvaltning | Eksisterende Django admin, D og S: sikre gamle innganger og global konfliktforvaltning | Django admin er implementert; notatgrunnmuren er ikke registrert. ADR-roller/modeller gir ikke automatisk omfang for nye selvbetjente adminskjermer. Ingen ny samlet visuell adminaksept. |
 

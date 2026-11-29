@@ -1,5 +1,20 @@
 # Editor
 
+## 6B – implementert, inaktiv kontaktreise
+
+Kontaktreisen fra PR #140–143 samler personnavn, flere e-poster/telefoner,
+intern primær, aktørkoblinger, rolle/tittel og relasjonens offentlige kanalvalg.
+Aktørsiden gjenbruker eksisterende canonical person eller oppretter én ny med
+én eksplisitt egen assignment i samme servertransaksjon. Preview bruker samme
+kontaktprojeksjon som PUBLIC, også før første lagring. Gamle kontaktkilder vises
+ikke som fallback i target. Private notater/tags bruker eksisterende managedprofil.
+
+Sticky lagring, dirty/navigasjonsvern, stale-utkast, scoped UUID-read-back og
+beskyttelse mot treg statuslesing/scopebytte er implementert. Lesere får ingen
+ny aktørkobling som automatisk utkast. Kontaktgaten og alle6A-gater er fortsatt
+av. Dette er teknisk kodeleveranse; faktisk redaksjonell kontaktomlegging er
+ikke aktivert. [Test-/stagingstatus og dataporter](../operations/CONTACT_RELATIONS.md).
+
 ## Admin i responsiv meny – 2026-11-07
 
 [UI-6 §16](../features/UI_6_FELLES_SPEC.md#16-admin-bare-på-desktop--eierføring-2026-11-07)

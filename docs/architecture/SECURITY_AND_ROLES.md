@@ -1,5 +1,20 @@
 # Security and Roles
 
+## 6B – kontaktvern, fortsatt ingen reell aktivering
+
+Kontaktwriter krever eksplisitt aktivt medlemskap, gjeldende domeneavtale/
+aksept, eksakt egen personassignment og capabilities. Aktøreffekt krever egen
+aktørassignment og riktig capability; kanalpublisering krever separat PUBLISH.
+Ny-person-oppretting har egen CREATE_SHARED_PERSON-capability og gir bare én
+uttrykkelig egen assignment. SQL krever samtidige receipts og faktisk aktørdekning;
+gamle API/Admin/Import-skriveruter er fortsatt sperret etter senere authority.
+
+Nye kanaler er private. Globalt is_public og Person.title er legacydata og styrer
+ikke target. Enveis kontaktmarker kan ikke omgås ved flaggrollback. API/HTML/
+preview deler targetresolver; intern primær medfører ikke publisering. Ni gater
+forblir av og nye kontaktmarker/receipts tomme. Ingen reelle medlemskap, aksepter,
+fullmakter eller delingsavtaler er etablert. [Kontrakt/bevis](../operations/CONTACT_RELATIONS.md).
+
 ## Samlet 6A-grunnmur stagingverifisert, tilgang fortsatt av – 2026-11-29
 
 PR #137 / kun 0048 er API-only stagingverifisert. Alle sju gater er effektivt
@@ -57,7 +72,7 @@ rå personkontakt inngår ikke i PUBLIC/søk. Eksisterende kontakt-/imagepolicy 
 Shadow er eksplisitt scopet operatørlesing, aldri et shared grant/applymandat.
 Ingen virkelige medlemskap/avtaler/opprettelser eller aktivering er utført.
 C er nå API-only/kun0044 stagingverifisert med sju gater effektivt/varig av,
-tomme authority-/audit-/tilgangstabeller og privat SHADOW_MATCH/writes0.
+tomme authority-/audit-/tilgangstabeller og privat SHADOW_MATCH/writes 0.
 [Datert driftsevidens](../features/PUBLIC.md#leveranse-c--teknisk-stagingverifisert-target-fortsatt-av-2026-11-29).
 [Presis sikkerhets-, vedlikeholds- og rollbackgrense](../features/PUBLIC.md#leveranse-c--inaktiv-canonical-målprojeksjon-2026-11-29).
 
@@ -97,7 +112,7 @@ autoritative, og senere drift må avklares før shared aktivering.
 [Modeller, felt-/audit-/token-/operatørkontrakt og stoppgrenser](../operations/SHARED_EDITORIAL_TAGS.md).
 Ingen staging-schema/apply eller aktivering inngår i kodeleveransen.
 Separat stagingetappe har nå verifisert kun0042, seks tomme tabeller og
-READY-plan/writes0 med alle seks gater av. Alle gamle data og private tags er
+READY-plan/writes 0 med alle seks gater av. Alle gamle data og private tags er
 bevart; ingen mapping-apply eller autoritetsovergang. [Faktisk stagingevidens](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
 
 ## Canonical PUBLIC-identitet før cutover – 2026-11-15

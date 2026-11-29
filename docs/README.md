@@ -1,6 +1,39 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Samlet teknisk 6A-leveranse A–D stagingverifisert – 2026-11-29
+## 6B – teknisk stagingverifisert, kontaktomlegging fortsatt av – 2026-11-29
+
+PR #140–143 er separat reviewet, ordinært merget og har grønn PR-/main-CI 6/6.
+API og frontend er `efba394f7107ce80001cb02feeb8158b3ee33a2e`. Kun additive
+0049–0051 er anvendt én gang: 72 tabeller, tom restplan, tre nye tabeller tomme
+og alle nye felt på gamle kontakter/koblinger NULL. Alle 69 gamle tabellers
+registrerte felt, relasjoner, tidsstempler og stamps er bevart.
+
+Kontaktkjernen, atomisk eksisterende-/ny-person-lagring, responsiv Editor og
+felles API/HTML/preview-kontaktresolver er implementert og testet. Lokal PG16:
+944 backendtester før formatretting, ett forventet opt-in-skip, og 8 kontakt-
+PUBLIC-tester etter retting; frontend 93/TypeScript/bygg,
+28 Chromium-regresjoner og tre faktiske kontaktreiser mot API/PG16, desktop 1280
+og mobil 390, består. Tap av commitsvar og samtidig endring er prøvd i nettleser.
+
+**Alle ni gater er av, inkludert de sju fra 6A.** Ingen kontaktmapping,
+tittelkopi, reell publiseringsendring, medlemskap, avtale, image-home eller
+notatoverlay er opprettet. Legacy Editor og PUBLIC er fortsatt aktive.
+Fersk privat shadow viser forventet forskjell mot umappet target, ikke cutover:
+169 personkoblinger/187 kanalforekomster/80 titler i legacy, target 0;
+ingen nye offentlige kanalforekomster. Fersk API-før/etter er lik; HTML er lik
+etter normalisering av mellomliggende whitespace mellom tagger.
+
+Pre/post-backup, fullverify, isolert PG16-restore av alle målte rader/schema,
+HTTPS/bundle, bilder/tags/Brave og uavhengig runtimekontroll består. Media/static,
+DB-container, miljø, dependencies og ledger READY75 er bevart. Normal drift og
+timere er gjenopprettet; skrivepausen er over. Dokumentasjonsmerge deployes ikke.
+Kontaktkjernen er teknisk klar som grunnlag for 6C;6C er ikke implementert eller
+startet. Reell kontakt-/PUBLIC-cutover krever konkret godkjent mapping og
+aktiveringsmandat. Full eksport/feltdropp i ADR-005 gjenstår til senere leveranser.
+[Kontrakt, bevis og presise eierporter](operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+
+## Historisk 6A-sluttpunkt før 6B – 2026-11-29
 
 Den autoriserte taggmappingen er utført: 62 kilder → 58 begreper, 77 aktør- og
 26 personkoblinger, 62 proveniensrader og én COMMITTED_VERIFIED-batch. Legacy og
@@ -31,7 +64,7 @@ planlegges/implementeres avgrenset etter ADR-011; det er ikke startet automatisk
 ## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #136 / API og frontend `0eb7675f9fbfb90396f081f1904a69d0b1865233` og kun0047
-er stagingverifisert etter separat review/re-review og grønn PR/main-CI6/6.
+er stagingverifisert etter separat review/re-review og grønn PR/main-CI 6/6.
 893 backendtester i siste PR-CI; frontend91, TS/build,23 relevante Chromium-
 reiser og siste6 med pending/UUID-read-back består.68 gamle tabellers felt,
 relasjoner, timestamps og stamps er bevart;69 tabeller, ny audit tom, tre nye
@@ -48,7 +81,7 @@ Dokumentasjonsmerge skal ikke deployes.
 ## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #134 / API og frontend `0034a64d08499813344c35bb78f494b19d884ecd` og kun0046
-er stagingverifisert etter separat review og grønn PR/main-CI6/6 (882 backend-
+er stagingverifisert etter separat review og grønn PR/main-CI 6/6 (882 backend-
 tester i PR-CI). Tre nye tabeller er tomme;65 gamle tabellers data/stamps/
 relasjoner og øvrig målt schema består.68 tabeller og tom restplan. Sju gater av.
 
@@ -63,7 +96,7 @@ følger videre i D; samlet A–D-mandat fortsetter. Ingen deploy av dokumentasjo
 ## Leveranse D1 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #132 / API og frontend `bca898e04529cfdb1701928ca7a9ac416071a76f` og kun0045
-er stagingverifisert etter separat review og grønn siste PR-/main-CI6/6.
+er stagingverifisert etter separat review og grønn siste PR-/main-CI 6/6.
 Siste PR-CI:869 backendtester; lokalt frontend91 og22 Chromium desktop/mobil.
 63 gamle tabellers data/stamps/relasjoner består;65 tabeller etter0045, begge
 nye historikktabeller tomme. Sju gater av og ingen authority/rettigheter/notatkopi.
@@ -80,12 +113,12 @@ aktiveringsport gjenstår. Samlet A–D-mandat fortsetter; ingen cutover.
 ## Leveranse C – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #130 / API `cfa9bc628e784391b65143deea083d4ea95d2fc2` og kun SQL0044 er
-stagingverifisert etter separat review og grønn PR/main-CI6/6. Frontend PR #128
+stagingverifisert etter separat review og grønn PR/main-CI 6/6. Frontend PR #128
 og samme web-/DB-containere består. Alle63 tabellers gamle data/stamps/relasjoner
 og øvrig målt schema er bevart; bare én migrasjonsrad/to SQL-funksjoner endret.
 Sju gater av, authority/audit/medlemskap/avtaler/notatoverlays0.
 
-Fersk privat READ ONLY-shadow er SHADOW_MATCH/writes0:62→58,77/26 koblinger,
+Fersk privat READ ONLY-shadow er SHADOW_MATCH/writes 0:62→58,77/26 koblinger,
 122 publiserte aktører,0 nye/endrede kilder/blokkere. Ingen aktiveringsfullmakt.
 Editor/PUBLIC/bilder/Brave, media/static og ledger READY75 er bevart. Pre/post-
 backup/fullverify/isolertrestore og uavhengig HTTPS/runtime/timere består.
@@ -150,7 +183,7 @@ verifisert i staging. Seks nye tabeller er tomme, 30 constraints/syv triggere/to
 funksjoner kontrollert og restmigrasjonsplan tom. Frontend PR #121, DB-container,
 miljø/dependencies, bilder/Brave og øvrig infrastruktur er bevart. Seks gater av.
 
-Fersk CLI-plan er READY/writes0: 62 kilder→58 begreper, fire godkjente grupper,
+Fersk CLI-plan er READY/writes 0: 62 kilder→58 begreper, fire godkjente grupper,
 77 aktør-/26 personkoblinger, ingen nye/endrede kilder eller blockers. Digest og
 private plandetaljer er utenfor Git. Alle 62 tabellers eksisterende data/stamps/
 relasjoner/migrasjoner og målte schemaobjekter er bevart i endelig kontrollvindu;
@@ -477,7 +510,7 @@ lesere/skrivere, avtaleaksept, notatkopiering eller staging i dette mandatet.
 
 PR #99 / kode `48ac597` er API-only deployet med bare additiv0036, tom
 migrasjonsplan, tomme batch-/overlaytabeller og gate av. Én read-only-plan ga
-READY/writes0:13 kandidater (7 tekst/6 tomme), 272 NULL utelatt. Eksisterende data,
+READY/writes 0:13 kandidater (7 tekst/6 tomme), 272 NULL utelatt. Eksisterende data,
 miljø, frontend/DB og safety er bevart; pre/post-fullverify/isolert restore og
 timere er grønne. [Faktisk evidens og korrigert driftsforløp](operations/TENANT_NOTE_OVERLAYS.md#stagingverifisering-2026-11-07--schema0036-gate-av).
 Ingen reell kopiering, applygodkjenning, autoritetsovergang eller fullført 6A.
@@ -525,7 +558,7 @@ Prosjekteier har gitt **samlet visuell sluttgodkjenning** av siste grunnlag på
 `4cdff63`. PR #92 er ordinært merget som `d698888ee851bd884e148b0bca8ae0b4f3219704`;
 main-CI40234720716 er SUCCESS, 6/6. Eksakt API+frontend er deployet og teknisk
 stagingverifisert med ekte HTTPS/browser og syntetiske testprofiler. Ti kontroller,
-åtte viewportbilder, manuell kontaktlagring/read-back og90px sentrert thumbnail
+åtte viewportbilder, manuell kontaktlagring/read-back og 90px sentrert thumbnail
 på samme148px kort er grønne. Eksisterende CRM-rader er bevart med eksakte
 fingeravtrykk etter cleanup; media/static/miljø/safety er uendret. Tre ferske
 backup-/restorecheckpoints er grønne og timere aktive. Ingen migrasjon eller ny
@@ -676,4 +709,4 @@ Se også `development/DOCUMENTATION_RULES.md`, `development/WORKFLOW.md` og `dev
 
 For kontinuitet mellom ChatGPT og Codex, se `development/CHATGPT_SESSION_CONTINUITY.md` og `development/CHATGPT_SESSION_SUMMARY_TEMPLATE.md`.
 
-Operativ safety-kontrakt finnes i `operations/PUBLIC_IMAGE_SAFETY_LEDGER.md`. Safety-ledger, dedikert off-server anchor og restore-gate fra 3E.1A er `ACTIVE` i staging. 3E.1B.1–3E.1B.2-materialisering og 3E.1C kontrollert Django/Nginx-serving er også `ACTIVE`. Fase 3E.2 er `CLOSED / SHADOW VERIFIED`, og fase 3E.3 er `CLOSED / ACTIVE`: target-API, PUBLIC, canonical, Open Graph/Twitter og production fallback v1 bruker samme projection i staging. Fase 3E.4 er `CLOSED / ACTIVE` etter ledger-v2-upgrade, permanent syntetisk deny, rollback, mediarestore, sikker republisering, restart og backup/restore. Fase 3F og hele fase 3 er `CLOSED / VERIFIED` etter legacyinventar, typed Import-kontrakt, no-network, restore og orphan-gate; `IMPORT_IMAGE_DECISIONS_ENABLED` er fortsatt av i shared staging. Hele [ADR-010](decisions/ADR-010-INTERNATIONAL_PHONE_IDENTITY_AND_NORMALIZATION.md) fase 4A–4H er implementert og [teknisk stagingverifisert](status/STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md) med additiv telefonidentitet, Editor, Import, kontrollert backfill og full backup/restore. Tre funn fra første owner-smoke er [rettet og teknisk reverifisert i staging](status/STAGING_PHASE_4_OWNER_SMOKE_REMEDIATION_2026-08-29.md). Tre UI-polishpunkter fra andre owner-smoke er [implementert og teknisk stagingreverifisert](status/STAGING_PHASE_4_OWNER_SMOKE_UI_POLISH_2026-08-29.md). Prosjekteier [godkjente siste manuelle kontroll 2026-08-29](status/PHASE_4_OWNER_APPROVAL_2026-08-29.md). `PHASE 4 = CLOSED / VERIFIED`, og ADR-010 er implementert innen avtalt fase-4-scope. Fase 5A er fullført som read-only planleggingsgrunnlag. [ADR-011](decisions/ADR-011-SHARING_DOMAIN_CANONICAL_IDENTITY_AND_TENANT_ASSIGNMENTS.md) og [ADR-012](decisions/ADR-012-PLACE_IDENTITY_GEOGRAPHIC_CLASSIFICATION_AND_ACTOR_ONLY_MAPS.md) er godkjent målarkitektur for henholdsvis canonical sharing og provider-nøytrale steder/actor-only kart. De er **ikke implementert**; dagens direkte tenantmodell og fritekststeder gjelder fortsatt. PersonPlace er strukturert målmodell uten kart. Ingen produksjonssetting er utført. Full ADR-005 er fortsatt ikke implementert: global `PersonContact.is_public` sammen med aktørspesifikk `publish_person` er mellommodellen frem til relasjonsspesifikk kontaktpublisering i en senere fase. Kode- og eksempelstandardene for runtime-/write-gater er fortsatt konservative; de aktive 3E-gatene finnes bare i ignorert stagingkonfigurasjon. Staging har fire release-aggregater og ni delivery-filer; den denied releasen har ingen originfiler. Se [3E.2-evidensen](status/STAGING_PHASE_3E2_SHADOW_2026-08-24.md), [3E.3-cutoverevidensen](status/STAGING_PHASE_3E3_CUTOVER_2026-08-24.md), [3E.4-takedownevidensen](status/STAGING_PHASE_3E4_TAKEDOWN_2026-08-24.md), [3F-evidensen](status/STAGING_PHASE_3F_LEGACY_IMPORT_2026-08-25.md), [4B-evidensen](status/STAGING_PHASE_4B_PHONE_BASELINE_2026-08-25.md), [4C-evidensen](status/STAGING_PHASE_4C_PHONE_NORMALIZATION_2026-08-25.md), [4H-sluttevidensen](status/STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md), [owner-smoke-remediationen](status/STAGING_PHASE_4_OWNER_SMOKE_REMEDIATION_2026-08-29.md), [siste UI-polish](status/STAGING_PHASE_4_OWNER_SMOKE_UI_POLISH_2026-08-29.md), [endelig owner-approval](status/PHASE_4_OWNER_APPROVAL_2026-08-29.md) og [fase 5 impactgrunnlaget](status/PHASE_5_SHARING_DOMAIN_IMPACT_2026-08-30.md).
+Operativ safety-kontrakt finnes i `operations/PUBLIC_IMAGE_SAFETY_LEDGER.md`. Safety-ledger, dedikert off-server anchor og restore-gate fra 3E.1A er `ACTIVE` i staging. 3E.1B.1–3E.1B.2-materialisering og 3E.1C kontrollert Django/Nginx-serving er også `ACTIVE`. Fase 3E.2 er `CLOSED / SHADOW VERIFIED`, og fase 3E.3 er `CLOSED / ACTIVE`: target-API, PUBLIC, canonical, Open Graph/Twitter og production fallback v1 bruker samme projection i staging. Fase 3E.4 er `CLOSED / ACTIVE` etter ledger-v2-upgrade, permanent syntetisk deny, rollback, mediarestore, sikker republisering, restart og backup/restore. Fase 3F og hele fase 3 er `CLOSED / VERIFIED` etter legacyinventar, typed Import-kontrakt, no-network, restore og orphan-gate; `IMPORT_IMAGE_DECISIONS_ENABLED` er fortsatt av i shared staging. Hele [ADR-010](decisions/ADR-010-INTERNATIONAL_PHONE_IDENTITY_AND_NORMALIZATION.md) fase 4A–4H er implementert og [teknisk stagingverifisert](status/STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md) med additiv telefonidentitet, Editor, Import, kontrollert backfill og full backup/restore. Tre funn fra første owner-smoke er [rettet og teknisk reverifisert i staging](status/STAGING_PHASE_4_OWNER_SMOKE_REMEDIATION_2026-08-29.md). Tre UI-polishpunkter fra andre owner-smoke er [implementert og teknisk stagingreverifisert](status/STAGING_PHASE_4_OWNER_SMOKE_UI_POLISH_2026-08-29.md). Prosjekteier [godkjente siste manuelle kontroll 2026-08-29](status/PHASE_4_OWNER_APPROVAL_2026-08-29.md). `PHASE 4 = CLOSED / VERIFIED`, og ADR-010 er implementert innen avtalt fase-4-scope. Fase 5A er fullført som read-only planleggingsgrunnlag. [ADR-011](decisions/ADR-011-SHARING_DOMAIN_CANONICAL_IDENTITY_AND_TENANT_ASSIGNMENTS.md) og [ADR-012](decisions/ADR-012-PLACE_IDENTITY_GEOGRAPHIC_CLASSIFICATION_AND_ACTOR_ONLY_MAPS.md) er godkjent målarkitektur for henholdsvis canonical sharing og provider-nøytrale steder/actor-only kart. ADR-011 er delvis teknisk implementert gjennom6A/6B, med delings-/kontaktgater av; ADR-012 er ikke implementert. Aktiv legacytenantmodell og fritekststeder gjelder fortsatt. PersonPlace er strukturert målmodell uten kart. Ingen produksjonssetting er utført. Full ADR-005 er fortsatt ikke lukket: relasjonsspesifikk kontaktpublisering er teknisk implementert/inaktiv i 6B; global `PersonContact.is_public` med aktørspesifikk `publish_person` er fortsatt aktiv mellommodell frem til godkjent mapping/cutover. Kode- og eksempelstandardene for runtime-/write-gater er fortsatt konservative; de aktive 3E-gatene finnes bare i ignorert stagingkonfigurasjon. Staging har fire release-aggregater og ni delivery-filer; den denied releasen har ingen originfiler. Se [3E.2-evidensen](status/STAGING_PHASE_3E2_SHADOW_2026-08-24.md), [3E.3-cutoverevidensen](status/STAGING_PHASE_3E3_CUTOVER_2026-08-24.md), [3E.4-takedownevidensen](status/STAGING_PHASE_3E4_TAKEDOWN_2026-08-24.md), [3F-evidensen](status/STAGING_PHASE_3F_LEGACY_IMPORT_2026-08-25.md), [4B-evidensen](status/STAGING_PHASE_4B_PHONE_BASELINE_2026-08-25.md), [4C-evidensen](status/STAGING_PHASE_4C_PHONE_NORMALIZATION_2026-08-25.md), [4H-sluttevidensen](status/STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md), [owner-smoke-remediationen](status/STAGING_PHASE_4_OWNER_SMOKE_REMEDIATION_2026-08-29.md), [siste UI-polish](status/STAGING_PHASE_4_OWNER_SMOKE_UI_POLISH_2026-08-29.md), [endelig owner-approval](status/PHASE_4_OWNER_APPROVAL_2026-08-29.md) og [fase 5 impactgrunnlaget](status/PHASE_5_SHARING_DOMAIN_IMPACT_2026-08-30.md).

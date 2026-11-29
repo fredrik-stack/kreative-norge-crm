@@ -1,5 +1,26 @@
 # API
 
+## 6B – inaktive kontaktkontrakter
+
+Legacykontakt-API-et nedenfor er fortsatt aktivt før faktisk cutover. Den nye
+kontrakten er implementert i PR #140–143, defaultOFF, med følgende private ruter
+under `/api/tenants/<tenant_id>/`:
+
+- `contact-profiles/<person_id>/`: GET for autorisert aggregat, PUT for samlet
+  personnavn/kontakter/primær/koblinger/rolle/tittel/publiseringsvalg.
+- `contact-profiles/<person_id>/read-back/`: POST med operation_id og before_revision.
+- `contact-profiles/<person_id>/preview/`: POST med utkast, ingen lagring.
+- `contact-persons/at/<organization_id>/`: POST for atomisk ny person og egen assignment.
+- `contact-persons/at/<organization_id>/preview/`: privat preview før oppretting.
+- `contact-persons/read-back/`: scoped opprettingsreceipt, ingen ny person ved retry.
+- `contact-actors/<organization_id>/`: egne assigned personkoblinger hos aktøren.
+
+Serveren binder autentisert bruker og autoriserer eksakt tenant/domain/assignment; klienten velger aktør-ID eksplisitt. Kontaktpatch er eksplisitt
+KEEP, CLEAR eller EDIT med KEEP/SET/DELETE-rader; utelatte gamle rader avvises.
+Alle private svar er no-store. Feil/stale/ukjent commit gir ingen automatisk
+retry eller fallback. PUBLIC-target er særskilt defaultOFF og bruker samme
+resolver som HTML/preview. [Detaljkontrakt og bevis](../operations/CONTACT_RELATIONS.md).
+
 ## Inaktive shared taggkontrakter – 2026-11-28
 
 0042 oppretter seks tomme, additive tabeller med domain-/FK-/unikhetsvern og
