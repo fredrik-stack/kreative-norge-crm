@@ -63,7 +63,8 @@ bildevarianter; ny JS/CSS-bundle og MIME er verifisert. Hele media-/ledgerbytes
 og denyhistorikk er uendret, safety READY75→75.
 
 D1-vinduet er avsluttet med normal drift. Eiers ingen-redigering-avtale for hele
-samlet A–D-økt består mens D2 fortsetter. Image-home/assignment-bridge og samlet
+samlet A–D-økt består mens D fortsetter. D2s home-/assignment-metadata og
+operasjoner er nå stagingverifisert inaktivt. Privat image-bridge og samlet
 aktiveringsport gjenstår; ingen full6A-aktivering eller flerbrukerdeling påstås.
 Dokumentasjonsmerge deployes ikke.
 
@@ -78,8 +79,9 @@ med ekstra schema-/tagg-/privatnotattellinger, ikke alle restaurerte radfingerav
 **Implementert og nå teknisk stagingverifisert som dokumentert ovenfor; fortsatt inaktiv.**
 Eksisterende legacy Editor/API/Admin/import/PUBLIC er autoritative uten
 SharingDomainAuthority. Ingen reell notatkopi, medlemskap, aksept eller markør
-opprettes. D1 er én avgrenset del av samlet D; image-home/assignment-bridge og
-samlet overgangsport følger i D2. Ingen 6B-kontakt-/relasjons- eller 6C-stedsomlegging.
+opprettes. D1 er én avgrenset del av samlet D. D2s home-/assignment-metadata
+og operasjoner er levert; privat image-bridge og samlet overgangsport følger
+videre i D. Ingen 6B-kontakt-/relasjons- eller 6C-stedsomlegging.
 
 ### Felt og atomisk lagring
 

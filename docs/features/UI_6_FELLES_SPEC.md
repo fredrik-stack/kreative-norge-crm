@@ -755,3 +755,9 @@ Tapt svar leser UUID-kvittering og gjeldende home; uavklart/stale tilstand kreve
 ny read-back, ingen automatisk retry. Desktop1280/mobil390 har samme kompakte
 kontroll. Den aktive legacy-Editor-/bilderuten endres ikke uten authority.
 Ingen reell transfer, aktivering eller ny bilde-/PUBLIC-resolver inngår.
+
+
+D2-bundlen er nå teknisk stagingverifisert fra PR #134 sammen med API/0046;
+gater og authority er av/tomme, så dagens legacy-Editor og bildearbeidsflyt
+forblir uendret. Nye positive reiser er bare syntetisk testet, ikke forsøkt med
+reelle stagingbrukere. [Datert driftsevidens](../architecture/DATA_MODEL.md#d2--teknisk-stagingverifisert-metadata-ingen-reell-image-home-2026-11-29).
