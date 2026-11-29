@@ -1,8 +1,9 @@
 import uuid
+import threading
 from datetime import timedelta
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction, DatabaseError, InterfaceError
+from django.db import connection, transaction, DatabaseError, InterfaceError, close_old_connections
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -151,6 +152,33 @@ class ContactWriteTests(TransactionTestCase):
             self.assertEqual(result.json()['code'],'INVALID_CONTACT_REGION')
         with override_settings(CONTACT_WRITER_ENABLED=False):self.assertEqual(client.get(url).status_code,404)
         self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_two_connections_save_same_revision_once_and_reject_stale_waiter(self):
+        revision=self.read()['revision'];barrier=threading.Barrier(3);results=[];errors=[]
+        def worker(name):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=5)
+                results.append(self.save(name=name,revision=revision))
+            except Exception as error:errors.append(error)
+            finally:close_old_connections()
+        with transaction.atomic():
+            SharingDomain.objects.select_for_update().get(pk=self.domain.pk)
+            threads=[threading.Thread(target=worker,args=('Concurrent '+str(i),)) for i in range(2)]
+            for thread in threads:thread.start()
+            barrier.wait(timeout=5)
+        for thread in threads:thread.join(timeout=10)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(len(results),1);self.assertEqual(len(errors),1)
+        self.assertIsInstance(errors[0],writer.ContactWriteError);self.assertEqual(str(errors[0]),'STALE_REVISION')
+        self.assertEqual(ContactWriteCommit.objects.count(),1)
+
+    def test_old_managed_profile_name_writer_requires_contact_receipt(self):
+        from crm.services import managed_profiles as profiles, shared_editorial_tags as tags
+        before=self.read();state=profiles.read_profile(**self.ctx)
+        with self.assertRaises((core_error(),tags.SharedTagError)):
+            profiles.write_profile(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),values={'full_name':'Parallel old writer'},**self.ctx)
+        self.assertEqual(self.read(),before);self.assertEqual(ContactWriteCommit.objects.count(),0)
 
 
 def core_error():
