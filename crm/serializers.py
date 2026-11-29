@@ -493,6 +493,10 @@ class PersonContactSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PersonContact
+        # DRF's generated validator treats the conditional primary constraint
+        # as unconditional. validate() checks it only for a primary channel;
+        # PostgreSQL remains the concurrent-write authority.
+        validators = []
         fields = [
             "id",
             "tenant",

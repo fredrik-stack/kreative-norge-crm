@@ -1760,6 +1760,8 @@ class PersonContact(models.Model):
 
     type = models.CharField(max_length=16, choices=CONTACT_TYPES)
     value = models.CharField(max_length=255)
+    # NULL on legacy rows until an explicitly approved mapping. Never a public flag.
+    comparison_key = models.CharField(max_length=255, null=True, blank=True, editable=False)
     normalized_value = models.CharField(
         max_length=16,
         null=True,
@@ -1787,6 +1789,14 @@ class PersonContact(models.Model):
             ),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["person", "type"], condition=models.Q(is_primary=True),
+                name="pc_one_primary_per_type",
+            ),
+            models.UniqueConstraint(
+                fields=["person", "type", "comparison_key"],
+                condition=models.Q(comparison_key__isnull=False), name="pc_comparison_unique",
+            ),
             models.CheckConstraint(
                 condition=(
                     models.Q(normalized_value__isnull=True)
@@ -1836,19 +1846,52 @@ class OrganizationPerson(models.Model):
     ]
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="organization_people")
+    sharing_domain = models.ForeignKey(
+        SharingDomain, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="organization_people",
+    )
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="org_people")
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="person_orgs")
 
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="ACTIVE")
     publish_person = models.BooleanField(default=False)
+    role = models.CharField(max_length=255, null=True, blank=True)
+    title = models.CharField(max_length=255, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ("tenant", "organization", "person")
+        constraints = [models.UniqueConstraint(
+            fields=["sharing_domain", "organization", "person"],
+            condition=models.Q(sharing_domain__isnull=False), name="op_canonical_edge_unique",
+        )]
 
     def __str__(self) -> str:
         return f"{self.person} @ {self.organization} ({self.status})"
+
+
+class OrganizationPersonContactPublication(models.Model):
+    """An explicit channel choice on one actor/person edge; absence is private."""
+
+    organization_person = models.ForeignKey(
+        OrganizationPerson, on_delete=models.CASCADE, related_name="contact_publications",
+    )
+    contact = models.ForeignKey(
+        PersonContact, on_delete=models.PROTECT, related_name="relation_publications",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["organization_person", "contact"], name="op_contact_publication_unique",
+        )]
+
+    def clean(self):
+        super().clean()
+        if self.organization_person_id and self.contact_id:
+            if self.organization_person.person_id != self.contact.person_id:
+                raise ValidationError("Contact must belong to the linked person.")
 
 
 class ImportJob(models.Model):

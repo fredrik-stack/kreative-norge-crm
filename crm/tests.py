@@ -2292,7 +2292,7 @@ class RepairPersonContactsCommandTests(TestCase):
         self.assertIn("matching_non_primary_conflicts=1", out.getvalue())
         self.assertIn("changes_applied=0", out.getvalue())
 
-    def test_phone_repair_reports_multiple_primaries_without_change(self):
+    def test_database_blocks_multiple_primaries_and_repair_preserves_channels(self):
         person = Person.objects.create(
             tenant=self.tenant,
             full_name="Multiple Primary",
@@ -2306,12 +2306,17 @@ class RepairPersonContactsCommandTests(TestCase):
             is_primary=True,
             is_public=False,
         )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PersonContact.objects.create(
+                tenant=self.tenant, person=person, type="PHONE",
+                value="+4799990008", is_primary=True, is_public=True,
+            )
         second = PersonContact.objects.create(
             tenant=self.tenant,
             person=person,
             type="PHONE",
             value="+4799990008",
-            is_primary=True,
+            is_primary=False,
             is_public=True,
         )
 
@@ -2328,7 +2333,7 @@ class RepairPersonContactsCommandTests(TestCase):
         second.refresh_from_db()
         self.assertFalse(first.is_public)
         self.assertTrue(second.is_public)
-        self.assertIn("multiple_primary_conflicts=1", out.getvalue())
+        self.assertIn("multiple_primary_conflicts=0", out.getvalue())
         self.assertIn("changes_applied=0", out.getvalue())
 
     def test_phone_repair_does_not_change_email_contacts(self):

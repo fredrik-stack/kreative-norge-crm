@@ -97,6 +97,7 @@ class OrganizationPersonInlineFormSet(BaseInlineFormSet):
 
 
 class OrganizationPersonInline(admin.TabularInline):
+    exclude = ("sharing_domain", "role", "title")
     model = OrganizationPerson
     formset = OrganizationPersonInlineFormSet
     extra = 0
@@ -136,6 +137,7 @@ class PersonAdmin(BoundLegacyTenantAdminMixin, admin.ModelAdmin):
 
 @admin.register(OrganizationPerson)
 class OrganizationPersonAdmin(admin.ModelAdmin):
+    exclude = ("sharing_domain", "role", "title")
     list_display = ("id", "tenant", "organization", "person", "status", "publish_person", "created_at")
     list_filter = ("tenant", "status", "publish_person")
     search_fields = ("organization__name", "person__full_name", "person__email")

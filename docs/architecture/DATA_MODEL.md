@@ -1,5 +1,14 @@
 # Data Model
 
+## 6B – additivt kontakt-/relasjonsgrunnlag under levering
+
+0049 legger til private, nullable sammenligningsnøkler, koblingsspesifikk
+rolle/tittel/domain og eksplisitte OrganizationPersonContactPublication-rader.
+Primær per person/type og canonical kant per domain/aktør/person er unike.
+Eksisterende kontaktverdier, legacytitler og global publisering beholdes uten
+backfill. Gamle API-er/Admin får ingen nye skrivefelt. [Mandat, kartlegging,
+invarianter og leveransestatus](../operations/CONTACT_RELATIONS.md).
+
 ## D2 – teknisk stagingverifisert metadata, ingen reell image-home 2026-11-29
 
 [PR #134](https://github.com/fredrik-stack/kreative-norge-crm/pull/134) er ordinært

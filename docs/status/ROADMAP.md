@@ -848,6 +848,11 @@ kjerneimporten. Ingen kartimplementering inngår i 6A.2; personkart inngår ikke
 
 ### 6B – Kontakter, relasjoner og nødvendig Editor-UX
 
+**Arbeid startet 2026-11-29:** Samlet kode-/stagingmandat og fersk privat
+READ ONLY-kartlegging er dokumentert i [6B-runbooken](../operations/CONTACT_RELATIONS.md).
+Første additive modellleveranse utvikles separat. Ingen reell mapping,
+kontakt-/PUBLIC-cutover eller aktivering er gjennomført.
+
 **6B-KONTAKT** lukker samlet kontakt-/relasjonsreise, offentlig preview,
 lagring/sticky handling og plassutnyttelse; se [UI/UX-kriteriene](EDITOR_PUBLIC_UI_COMPLETION_PLAN_2026-10-24.md#2-leveranse-gjenstående-arbeid-og-ferdigkriterier).
 
