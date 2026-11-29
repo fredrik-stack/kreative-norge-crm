@@ -111,6 +111,11 @@ def _feature_guard() -> None:
 def _validate_actor(actor, tenant_id: int, *, allow_reader: bool = False) -> None:
     from crm.tenant_access import strict_tenant_access, require_tenant_operation
     from django.core.exceptions import PermissionDenied
+    from .home_access import image_scope_required
+    try:
+        if image_scope_required(tenant_id,TenantMembership.Role.values if allow_reader else ALLOWED_SELECTION_ROLES,actor=actor):return
+    except PermissionDenied as error:
+        raise ImageCandidatePermissionDenied() from error
     if strict_tenant_access():
         try:
             require_tenant_operation(tenant_id, TenantMembership.Role.values if allow_reader else ALLOWED_SELECTION_ROLES, actor=actor)
@@ -136,6 +141,9 @@ def _validate_actor(actor, tenant_id: int, *, allow_reader: bool = False) -> Non
 
 
 def _organization(tenant_id: int, organization_id: int) -> Organization:
+    from .home_access import scoped_organization
+    managed=scoped_organization(tenant_id,organization_id)
+    if managed is not None:return managed
     organization = Organization.objects.filter(pk=organization_id, tenant_id=tenant_id).first()
     if organization is None:
         raise ImageCandidateFlowError("not_found", "Organization was not found in the tenant.")
@@ -299,6 +307,9 @@ def get_legacy_image_candidates(
     _feature_guard()
     _validate_actor(actor, tenant_id)
     organization = _organization(tenant_id, organization_id)
+    from .home_access import current
+    if current() is not None and organization.tenant_id!=tenant_id:return ()
+
     if legacy_image_is_blocked(
         tenant_id=tenant_id,
         organization_id=organization_id,
@@ -422,7 +433,12 @@ def get_brave_search_context(
     from .brave import require_brave_user
     require_brave_user(actor)
     organization = _organization(tenant_id, organization_id)
-    context = build_search_context(organization)
+    from .home_access import current
+    context = build_search_context(organization,include_people=current() is None)
+    if current() is not None:
+        from crm.models import SharedEditorialTag
+        tags=list(SharedEditorialTag.objects.filter(sharing_domain_id=current().ctx['sharing_domain_id'],sharedorganizationtag__organization_id=organization.pk).order_by('name','pk').values('id','name'))
+    else:tags=list(organization.tags.filter(tenant_id=tenant_id).order_by('name','pk').values('id','name'))
     from .brave import query_suggestions
     return {
         "suggested_query": context.suggested_query,
@@ -430,8 +446,8 @@ def get_brave_search_context(
         "query_sources": list(context.query_sources),
         "municipalities": list(context.municipalities),
         "categories": list(context.categories),
-        "tags": list(organization.tags.filter(tenant_id=tenant_id).order_by("name", "pk").values("id", "name")),
-        "people": list(context.people),
+        "tags": tags,
+        "people": [] if current() is not None else list(context.people),
     }
 
 
@@ -456,6 +472,9 @@ def discover_brave_image_candidates(
             "invalid_query",
             "query_edited må være true eller false.",
         )
+    from .home_access import current
+    if current() is not None and person_id not in (None,''):
+        raise BraveImageSearchError('invalid_query','Personvalg er ikke tilgjengelig i denne bildeinngangen.')
     prepared_query = prepare_search_query(
         organization,
         query=query,
@@ -944,9 +963,14 @@ def get_organization_image_state(
         organization_id=organization_id,
         status=OrganizationImageSelection.Status.ACTIVE,
     ).first()
+    from .home_access import current
+    scope=current()
     # Derive both representations from this selected revision. State remains
     # advisory; commands always re-lock/re-authorize the expected revision.
-    organization._public_image_projection_selections = [selection] if selection else []
+    if scope is None:organization._public_image_projection_selections = [selection] if selection else []
+    else:
+        from .projection import _active_selections
+        organization._public_image_projection_selections=list(_active_selections(organization))
     common = {
         "image_use": image_use_state(selection),
         "public_image": public_image_state(organization),
@@ -960,11 +984,11 @@ def get_organization_image_state(
             common["editor_preview_image_url"] = projection["square"]["url"]
             common["editor_preview_image_kind"] = projection["kind"]
         else:
-            projection = project_public_image(organization, for_editor=True).projection
+            projection = project_public_image(organization, for_editor=True,managed_editor=scope is not None,private_tenant_id=tenant_id).projection
             common["editor_preview_image_url"] = projection.square.url
             common["editor_preview_image_kind"] = projection.kind
     if selection is None:
-        return {"active_selection": None, "expected_revision": 0, **common}
+        return {"active_selection": None, "expected_revision": scope.previous_selection_revision if scope else 0, **common}
     preview_ref = None
     variants: list[str] = []
     if selection.rendition_set_id:

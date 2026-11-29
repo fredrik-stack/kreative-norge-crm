@@ -13,6 +13,7 @@ from crm.models import (
 from image_safety.release_keys import REQUIRED_RELEASE_VARIANTS
 
 from .bridge_client import ImageSafetyBridgeClient, ImageSafetyBridgeError
+from .home_scope import annotate_history,selection_scope_valid
 from .public_urls import build_public_fallback_url, build_public_media_url
 from .release_validation import (
     PublicReleaseMappingInvalid,
@@ -62,11 +63,13 @@ def prefetch_public_image_projection(queryset: QuerySet) -> QuerySet:
     releases = OrganizationImageRelease.objects.select_related(
         "tenant", "organization", "selection", "rendition_set__asset"
     ).defer("organization__note").prefetch_related("renditions__rendition")
+    releases=annotate_history(releases,release=True)
     selections = OrganizationImageSelection.objects.filter(
         status=OrganizationImageSelection.Status.ACTIVE
     ).select_related("tenant", "organization", "rendition_set").defer("organization__note").prefetch_related(
         Prefetch("public_releases", queryset=releases, to_attr="_projection_releases")
     )
+    selections=annotate_history(selections)
     return queryset.prefetch_related(
         Prefetch(
             "image_selections",
@@ -109,7 +112,8 @@ def _active_selections(
     releases = OrganizationImageRelease.objects.select_related(
         "tenant", "organization", "selection", "rendition_set__asset"
     ).defer("organization__note").prefetch_related("renditions__rendition")
-    return tuple(
+    releases=annotate_history(releases,release=True)
+    return tuple(annotate_history(
         organization.image_selections.filter(
             status=OrganizationImageSelection.Status.ACTIVE
         )
@@ -122,7 +126,7 @@ def _active_selections(
                 to_attr="_projection_releases",
             )
         )
-    )
+    ))
 
 
 def _selection_releases(
@@ -134,7 +138,7 @@ def _selection_releases(
     return tuple(selection.public_releases.all())
 
 
-def _projection_scope(organization: Organization, *, for_editor=False):
+def _projection_scope(organization: Organization, *, for_editor=False,private_tenant_id=None):
     """One shared DB/scope contract for individual and batched projection."""
     if not organization.is_published and not for_editor:
         return _fallback("organization_unpublished")
@@ -146,10 +150,12 @@ def _projection_scope(organization: Organization, *, for_editor=False):
         return _fallback("selection_scope_mismatch")
     selection = selections[0]
     if (
-        selection.tenant_id != organization.tenant_id
+        not selection_scope_valid(selection,organization)
         or selection.organization_id != organization.pk
     ):
         return _fallback("selection_scope_mismatch")
+    if for_editor and not organization.is_published and selection.tenant_id!=(private_tenant_id if private_tenant_id is not None else organization.tenant_id):
+        return _fallback("private_history_unavailable")
     if (
         selection.selection_kind
         == OrganizationImageSelection.SelectionKind.SYSTEM_FALLBACK
@@ -189,13 +195,15 @@ def project_public_image(
     *,
     bridge: ImageSafetyBridgeClient | None = None,
     for_editor: bool = False,
+    managed_editor: bool = False,
+    private_tenant_id: int | None = None,
 ) -> PublicImageProjectionResult:
     """Resolve one fail-closed image without storage or state mutation.
 
     Default is PUBLIC. Only trusted authenticated Editor serialization opts into
     unpublished scope, with URLs to its separately authorized byte endpoint.
     """
-    scope = _projection_scope(organization, for_editor=for_editor)
+    scope = _projection_scope(organization, for_editor=for_editor,private_tenant_id=private_tenant_id)
     if isinstance(scope, PublicImageProjectionResult):
         return scope
     selection, release, mappings = scope
@@ -220,8 +228,8 @@ def project_public_image(
         mapping = mappings[variant]
         rendition = mapping.rendition
         variants[variant] = PublicImageVariant(
-            url=(reverse("tenant-organizations-active-image-preview", kwargs={
-                "tenant_id": organization.tenant_id, "pk": organization.pk,
+            url=(reverse("managed-organization-image-active-preview" if managed_editor else "tenant-organizations-active-image-preview", kwargs={
+                "tenant_id": selection.tenant_id, **({"entity_id":organization.pk} if managed_editor else {"pk":organization.pk}),
                 "revision": selection.revision, "variant": variant,
             }) if for_editor and not organization.is_published else build_public_media_url(mapping.public_storage_key)),
             width=rendition.width,
@@ -243,7 +251,7 @@ def project_public_image(
     )
 
 
-def project_public_image_catalog(organizations, *, bridge=None, for_editor=False):
+def project_public_image_catalog(organizations, *, bridge=None, for_editor=False,managed_editor=False,private_tenant_id=None):
     """Request-local batch transport around the same authoritative projector.
 
     Querysets must use prefetch_public_image_projection. No persisted grant or
@@ -252,7 +260,7 @@ def project_public_image_catalog(organizations, *, bridge=None, for_editor=False
     organizations = tuple(organizations)
     payloads = []
     for organization in organizations:
-        scope = _projection_scope(organization, for_editor=for_editor)
+        scope = _projection_scope(organization, for_editor=for_editor,private_tenant_id=private_tenant_id)
         if not isinstance(scope, PublicImageProjectionResult):
             _, release, mappings = scope
             payloads.extend(_authorization_payload(release, mappings[v], v)
@@ -280,5 +288,5 @@ def project_public_image_catalog(organizations, *, bridge=None, for_editor=False
             return decision
 
     authority = RequestAuthorization()
-    return {organization.pk: project_public_image(organization, bridge=authority, for_editor=for_editor)
+    return {organization.pk: project_public_image(organization, bridge=authority, for_editor=for_editor,managed_editor=managed_editor,private_tenant_id=private_tenant_id)
             for organization in organizations}

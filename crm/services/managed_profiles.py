@@ -148,7 +148,14 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
         if entity_type=='organization' and settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED:queryset=prefetch_public_image_projection(queryset)
         entities=list(queryset)
         overlays={r['assignment_id']:r for r in OVERLAYS[entity_type].objects.filter(assignment_id__in=[r['id'] for r in own_rows]).values('assignment_id','note','revision','is_deleted')}
-        images=project_public_image_catalog(entities) if entity_type=='organization' and settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED else {}
+        images={}
+        if entity_type=='organization' and settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED:
+            from crm.models import OrganizationImageHome
+            home_ids=set()
+            if TenantMembership.objects.filter(user_id=ctx['user_id'],tenant_id=ctx['tenant_id'],is_active=True,role__in=access.CAPABILITY_ROLES[access.Capability.READ_IMAGE_HOME]).exists():
+                home_ids=set(OrganizationImageHome.objects.filter(assignment_id__in=by_entity.values(),assignment__tenant_id=ctx['tenant_id'],organization__sharing_domain_id=ctx['sharing_domain_id']).values_list('organization_id',flat=True))
+            images.update(project_public_image_catalog([e for e in entities if e.pk not in home_ids]))
+            images.update(project_public_image_catalog([e for e in entities if e.pk in home_ids],for_editor=True,managed_editor=True,private_tenant_id=ctx['tenant_id']))
         result=[]
         for entity in entities:
             row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]}

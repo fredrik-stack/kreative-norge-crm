@@ -154,7 +154,7 @@ describe("OrganizationImagePanel", () => {
       expected_revision: 0,
       alt_text: "Offisielt foto",
       public_credit: "Fotograf",
-    }));
+    }, "legacy"));
     expect(await screen.findByText("Godkjent aktørbilde")).toBeInTheDocument();
     expect(screen.getByText("Revisjon 1")).toBeInTheDocument();
   });
@@ -182,7 +182,7 @@ describe("OrganizationImagePanel", () => {
     await waitFor(() => expect(api.processOrganizationImage).toHaveBeenCalledWith(1, 10, {
       candidate_ref: "candidate-ref",
       image_kind: "logo",
-    }));
+    }, "legacy"));
   });
 
   it("keeps late preview responses scoped to the organization that started them", async () => {
@@ -292,7 +292,7 @@ describe("OrganizationImagePanel", () => {
       focus_x: 0.37,
       focus_y: 0.68,
       zoom: 1.75,
-    }));
+    }, "legacy"));
 
     await userEvent.click(screen.getByRole("button", { name: "Tilbakestill utsnitt" }));
     expect(screen.getByLabelText("Horisontal plassering")).toHaveValue("0.5");
@@ -313,8 +313,8 @@ describe("OrganizationImagePanel", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Direkte bilde-URL" }), "https://images.example/photo.jpg");
     await userEvent.click(screen.getByRole("button", { name: "Hent bilde" }));
 
-    expect(api.createDirectUrlCandidate).toHaveBeenCalledWith(1, 10, "https://images.example/photo.jpg");
-    expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "url-candidate-ref", { original: true });
+    expect(api.createDirectUrlCandidate).toHaveBeenCalledWith(1, 10, "https://images.example/photo.jpg", "legacy");
+    expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "url-candidate-ref", { original: true }, "legacy");
     const urlCandidate = await screen.findByRole("button", { name: /Direkte bilde-URL/ });
     expect(screen.queryByRole("button", { name: "Prosesser valgt bilde" })).not.toBeInTheDocument();
     await userEvent.click(urlCandidate);
@@ -333,7 +333,7 @@ describe("OrganizationImagePanel", () => {
       focus_x: 1,
       focus_y: 1,
       zoom: 1,
-    }));
+    }, "legacy"));
     expect(await screen.findByRole("textbox", { name: /Alt-tekst \(valgfritt\)/ })).toHaveValue("");
     await userEvent.click(screen.getByRole("checkbox", {name: /Jeg bekrefter/}));
     await userEvent.click(screen.getByRole("button", { name: "Bekreft og bruk bildet" }));
@@ -343,7 +343,7 @@ describe("OrganizationImagePanel", () => {
       expected_revision: 0,
       alt_text: "",
       public_credit: "",
-    }));
+    }, "legacy"));
   });
 
   it("shows backend search context, explicit refinements, exact manual query, and reset", async () => {
@@ -401,7 +401,7 @@ describe("OrganizationImagePanel", () => {
       category_id: null,
       person_id: null,
       query_edited: true,
-    }));
+    }, "legacy"));
     expect(await screen.findByText("Kreativ Demo på scenen")).toBeInTheDocument();
     expect(screen.getByText("Kontroller at du har lov til å bruke bildet før du godkjenner.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Prosesser valgt bilde" })).not.toBeInTheDocument();
@@ -453,9 +453,9 @@ describe("OrganizationImagePanel", () => {
 
     const candidate = await screen.findByRole("button", { name: /Kreativ Demo på scenen/ });
     expect(screen.getByText("Eksempelavisen · publisher.example")).toBeInTheDocument();
-    await waitFor(() => expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref"));
+    await waitFor(() => expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref", {}, "legacy"));
     await userEvent.click(candidate);
-    expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref", { original: true });
+    expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref", { original: true }, "legacy");
     expect(await screen.findByRole("status")).toHaveTextContent("Henter originalbilde for live crop");
     expect(screen.queryByRole("button", { name: "Prosesser valgt bilde" })).not.toBeInTheDocument();
 
@@ -490,7 +490,7 @@ describe("OrganizationImagePanel", () => {
       focus_x: 0.5,
       focus_y: 0.5,
       zoom: 1,
-    }));
+    }, "legacy"));
   });
 
   it("maps an ingress 413 upload response to the Norwegian size limit", async () => {
@@ -586,7 +586,7 @@ describe("OrganizationImagePanel", () => {
     expect(confirm).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox",{name:/Jeg bekrefter/}));
     await userEvent.click(confirm);
-    await waitFor(()=>expect(api.completeOrganizationImage).toHaveBeenCalledWith(1,10,1));
+    await waitFor(()=>expect(api.completeOrganizationImage).toHaveBeenCalledWith(1,10,1, "legacy"));
     expect(api.approveOrganizationImage.mock.invocationCallOrder[0]).toBeLessThan(api.completeOrganizationImage.mock.invocationCallOrder[0]);
     await waitFor(()=>expect(changed).toHaveBeenLastCalledWith("https://public.example/new.png", "asset"));
     expect(screen.queryByRole("button",{name:"Ta bildet i bruk på PUBLIC"})).not.toBeInTheDocument();
@@ -606,7 +606,7 @@ describe("OrganizationImagePanel", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     await waitFor(()=>expect(api.getOrganizationImageState).toHaveBeenCalledTimes(2));
     expect(api.completeOrganizationImage).toHaveBeenCalledTimes(1);
-    expect(api.completeOrganizationImage).toHaveBeenCalledWith(1,10,7);
+    expect(api.completeOrganizationImage).toHaveBeenCalledWith(1,10,7, "legacy");
     expect(api.approveOrganizationImage).not.toHaveBeenCalled();
   });
 
@@ -638,7 +638,7 @@ describe("OrganizationImagePanel", () => {
     await userEvent.click(await screen.findByRole("button", {name: /Navn med ord:/}));
     expect(api.searchBraveImages).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", {name: "Nytt søk"}));
-    expect(api.searchBraveImages).toHaveBeenCalledWith(1, 10, expect.objectContaining({query: "FORUM FOR TAKT OG TONE", query_edited: true, category_id: null, person_id: null}));
+    expect(api.searchBraveImages).toHaveBeenCalledWith(1, 10, expect.objectContaining({query: "FORUM FOR TAKT OG TONE", query_edited: true, category_id: null, person_id: null}), "legacy");
     await screen.findByText("Viser 12 av 25 treff fra dette søket.");
     expect(document.activeElement).toHaveAttribute("data-brave-result-index", "0");
     expect(scroll).toHaveBeenCalledWith({block: "start", behavior: "auto"});
@@ -690,7 +690,7 @@ describe("OrganizationImagePanel", () => {
     expect(query).toHaveValue("Demo Oslo Konsert scene");
     await userEvent.click(screen.getByRole("button", {name: "Nytt søk"}));
     expect(api.searchBraveImages).toHaveBeenLastCalledWith(1, 10, {
-      query: "Demo Oslo Konsert scene", query_edited: true, municipality: null, category_id: null, person_id: null});
+      query: "Demo Oslo Konsert scene", query_edited: true, municipality: null, category_id: null, person_id: null}, "legacy");
     await userEvent.type(query, " logo");
     expect(screen.getByRole("button", {name: "scene"})).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(screen.getByRole("button", {name: "Tilbakestill til forslag"}));
@@ -718,7 +718,7 @@ describe("OrganizationImagePanel", () => {
     await userEvent.click(screen.getByRole("button", {name: "Prosesser valgt bilde"}));
     fireEvent.drop(zone, {dataTransfer: {files: [new File(["new"], "new.png", {type: "image/png"})]}});
     expect(screen.queryByText("new.png")).not.toBeInTheDocument();
-    expect(api.processUploadedOrganizationImage).toHaveBeenCalledWith(1, 10, expect.objectContaining({file}));
+    expect(api.processUploadedOrganizationImage).toHaveBeenCalledWith(1, 10, expect.objectContaining({file}), "legacy");
     expect(api.approveOrganizationImage).not.toHaveBeenCalled();
   });
 

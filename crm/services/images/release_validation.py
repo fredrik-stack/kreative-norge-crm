@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .home_scope import selection_scope_valid
+
 from crm.models import (
     OrganizationImageRelease,
     OrganizationImageReleaseRendition,
@@ -33,7 +35,7 @@ def validated_release_mappings(
     selection = release.selection
     if (
         release.key_schema_version != OrganizationImageRelease.KEY_SCHEMA_VERSION
-        or release.tenant_id != release.organization.tenant_id
+        or not selection_scope_valid(selection,release.organization,historical_proof=getattr(release,"_image_home_history",None))
         or release.tenant_id != selection.tenant_id
         or release.organization_id != selection.organization_id
         or release.rendition_set_id != selection.rendition_set_id

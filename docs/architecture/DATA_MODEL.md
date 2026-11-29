@@ -802,3 +802,51 @@ Den videre image-home-bridgen skal gjenbruke eksisterende bilde-/PUBLIC-projeksj
 og bevare historisk tenant-scope. Samlet notat/home/assignment-cutoververn og
 reelle eksterne avtale-/medlemskaps-/restoreporter må fortsatt være oppfylt før
 aktivering. Ingen gater, reelle homes/assignments eller transfers er aktivert.
+
+## Leveranse D3 – inaktiv privat image-home-bro 2026-11-29
+
+0047 legger til en tom `ManagedImageWriteAudit`, nullable `creation_operation_id`
+på rendition sets/selections, nullable `creation_transaction_id` på rendition
+sets og én aktiv selection per canonical Organization.
+Eksisterende felt, tenantidentiteter og bildehistorikk omskrives ikke. Nye
+proveniensfelt er NULL for gamle rader. Renditions kan bare legges til når
+settet ble opprettet i samme toptransaksjon; en gammel prosesserings-UUID kan
+ikke utvide et eksisterende sett. Constraints, immutable/deferred SQL-vern
+og operasjons-UUID binder selection/review/release til samme autoriserte audit
+og transaksjon, også gjennom interne savepoints. GUC binder proveniens; den gir
+ingen rettighet. Eksakt aktiv bruker, assignment, medlemskap, avtale, capability
+og home kontrolleres på nytt under domain-/profil-/home-lås i READ COMMITTED.
+
+Den private HTTP-broen gjenbruker eksisterende kandidater, transient Brave,
+opplasting, behandling, godkjenning, release, fallback og image projection.
+Den krever full managed profilautoritet og eksisterende fem write-gater; ingen
+ny runtime-gate eller parallell resolver. Bare current home får private
+kandidater, originals/preview og nye bildevalg. Andre assignments får den samme
+PUBLIC-projeksjonen, aldri gamle private URL-er eller provenance. Historiske
+bilder valideres gjennom én SQL-predikat for legacytenant eller auditert home
+ved opprettelsestid; ingen historisk reassosiering. Listeprojeksjon bruker
+batchede prefetch-/safetyoppslag. Managed Brave utelater personer og private tags/
+notater; eierbegrensning og provideravtale består.
+
+Editor gjenbruker samme kompakte bildepanel og én bekreftelse. For publisert
+aktør følger samme godkjente bilde PUBLIC; upublisert bilde forblir privat til
+aktøren publiseres. Ingen separat publish/restore-HTTP-handling åpnes. Profildata,
+tags og home kan ikke lagres parallelt med pågående bildekommando i formen.
+Muterende beslutninger har klientvalgt UUID; tapt svar leses med eksakt,
+actorbundet read-back uten blind retry. Kvittering inneholder bare egne IDs/
+revisjon og commitstatus, ingen private bildeverdier fra andre tenants.
+
+Formell safety-fjerning beholder historisk tenantmyndighet: eksplisitt aktiv
+SUPERADMIN/GRUPPEADMIN i selectionens egen tenant, assignment og gjeldende
+avtaleaksept. Home-transfer gir ikke mottaker rett til en annen tenants
+checksum-deny/originalsletting. Avgiverens autoriserte administrator kan fortsatt
+fjerne sitt aktive historiske bilde etter transfer. Framtidige bildevalg og
+slik historisk safety-handling auditeres hver for seg. PUBLIC/ledger er fortsatt
+autoritativ for serving og permanent deny; ingen gjenoppliving ved kode-rollback.
+
+Skjema-rollback er ikke operativ strategi: behold additiv 0047 og gamle data ved
+API-rollback. Før eventuell apply kreves fersk baseline, null aktive canonical
+selectionkollisjoner, pre/post-backup, fullverify og isolert PG16-restore.
+Sammenlign gamle felt uten de tre nye metadatafeltene, kontroller disse separat
+som NULL, og verifiser partial unique-index i `pg_index`. Ingen reelle bildevalg,
+homes, overføringer eller providerkall inngår i stagingverifikasjonen.
