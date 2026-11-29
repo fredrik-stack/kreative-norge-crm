@@ -1,5 +1,20 @@
 # Kreative Norge CRM – dokumentasjon
 
+## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
+
+PR #134 / API og frontend `0034a64d08499813344c35bb78f494b19d884ecd` og kun0046
+er stagingverifisert etter separat review og grønn PR/main-CI6/6 (882 backend-
+tester i PR-CI). Tre nye tabeller er tomme;65 gamle tabellers data/stamps/
+relasjoner og øvrig målt schema består.68 tabeller og tom restplan. Sju gater av.
+
+Første preflight stoppet på operatørleserens argumentlengde før PostgreSQL-leseren eller
+API-stans. Samme leser via stdin ble separat reviewet; fersk baseline og pre/post-
+backup/fullverify/isolertrestore består. Editor/PUBLIC/bilder/Brave, media og
+ledger READY75 er bevart, timere normale. Ingen reell home/assignment/transfer,
+rettighet, notatkopi eller aktivering. Privat image-bridge og samlet cutoververn
+følger videre i D; samlet A–D-mandat fortsetter. Ingen deploy av dokumentasjonsmerge.
+[Presis modell-/driftskontrakt og sanitert evidens](architecture/DATA_MODEL.md#d2--teknisk-stagingverifisert-metadata-ingen-reell-image-home-2026-11-29).
+
 ## Leveranse D1 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #132 / API og frontend `bca898e04529cfdb1701928ca7a9ac416071a76f` og kun0045

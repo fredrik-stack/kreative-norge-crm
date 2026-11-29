@@ -2106,3 +2106,12 @@ godkjenninger. Matching er begrenset canonical metadata, uten privat notat/tagg.
 Ruter er fortsatt inaktive bak eksisterende managed gater/authority; ingen
 reelle rettigheter opprettes. Full image-bridge og samlet cutoverkontroll følger
 innen D. [Modell- og transaksjonskontrakt](DATA_MODEL.md#leveranse-d2--inaktiv-assignment--og-image-home-metadata-2026-11-29).
+
+
+### D2 – teknisk stagingevidens 2026-11-29
+
+PR #134 API/frontend/kun0046 er stagingverifisert med tre tomme nye tabeller,
+sju gater av og ingen reelle homes, assignments, transfers eller rettigheter.
+Nye ruter er404/no-store og skriver ingenting. Eksisterende Editor/PUBLIC,
+membership-Admin, bilder/Brave og safety er bevart. Full privat image-bridge
+og samlet cutoververn gjenstår. [Presise bevis og grenser](DATA_MODEL.md#d2--teknisk-stagingverifisert-metadata-ingen-reell-image-home-2026-11-29).

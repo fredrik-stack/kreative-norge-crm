@@ -38,8 +38,9 @@ C er nå teknisk API-only/SQL0044 stagingverifisert etter grønn review/PR/main-
 Fersk SHADOW_MATCH/writes0 beviser62→58/77/26/122, uten nye/endrede kilder.
 Sju gater av; ingen authority eller cutover. D1 er teknisk stagingverifisert som inaktiv samlet core/tagg/notat- og
 publication-writer med Editor-reise, PR #132/kun0045, review/PR/main-CI grønne.
-Gamle data og drift består, sju gater av. D2 image-home/
-assignment og reell autoritetsovergang er fortsatt ikke ferdigmeldt.
+Gamle data og drift består, sju gater av. D2s home-/assignment-metadata og
+operasjoner er teknisk stagingverifisert på PR #134/kun0046, tre tomme tabeller.
+Privat image-bridge, samlet cutoververn og reell autoritetsovergang gjenstår.
 Denne delen er mandat/status, ikke forhåndspåstand om implementert funksjon.
 
 
