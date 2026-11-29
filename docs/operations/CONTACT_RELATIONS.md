@@ -229,7 +229,7 @@ grønne kontakt-PUBLIC-tester, og siste PR/main-CI kjører hele945-testmatrisen.
 Frontend93, TypeScript/produksjonsbygg og 28 Chromium-regresjoner består.
 Frontend er uendret av formatrettingen.
 
-Tre ekstra faktiske nettleserreiser bruker API og isolert PostgreSQL16 uten
+Blant de 28 er tre faktiske nettleserreiser med API og isolert PostgreSQL16 uten
 kontaktdata-mocks: desktop 1280, mobil 390 og transport-/samtidighetsfeil. Samme
 person får flere kanaler og ulike titler/offentlige valg hos to aktører. Ved
 servercommit med droppet HTTP-svar sees én PUT/én receipt; samtidig reell

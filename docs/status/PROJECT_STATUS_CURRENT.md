@@ -12,8 +12,8 @@ Kontaktkjernen, atomisk eksisterende-/ny-person-lagring, responsiv Editor og
 felles API/HTML/preview-kontaktresolver er implementert og testet. Lokal PG16:
 944 backendtester før formatretting, ett forventet opt-in-skip, og 8 kontakt-
 PUBLIC-tester etter retting; frontend 93/TypeScript/bygg,
-28 Chromium-regresjoner og tre faktiske kontaktreiser mot API/PG16, desktop 1280
-og mobil 390, består. Tap av commitsvar og samtidig endring er prøvd i nettleser.
+28 Chromium-regresjoner består, inkludert tre faktiske kontaktreiser mot API/PG16
+på desktop 1280 og mobil 390. Tap av commitsvar og samtidig endring er prøvd i nettleser.
 
 **Alle ni gater er av, inkludert de sju fra 6A.** Ingen kontaktmapping,
 tittelkopi, reell publiseringsendring, medlemskap, avtale, image-home eller

@@ -95,6 +95,7 @@
   },
   "tests": {
     "actual_api_pg16_browser_journeys": 3,
+    "actual_api_pg16_journeys_included_in_28_regressions": true,
     "actual_browser_viewports": [
       1280,
       390
