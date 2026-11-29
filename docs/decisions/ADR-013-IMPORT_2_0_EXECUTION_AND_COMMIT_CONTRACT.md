@@ -1,5 +1,14 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 6C-implementeringsnote – 2026-11-29
+
+Stedskjernen gir testede Place-/OrganizationPlace-/PersonPlace-kontrakter,
+kandidater/kilde-ID/proveniens, explicit create/reuse, geografiske råd og tekstlig
+PUBLIC. Det er grunnlag for senere STEDER og Import2.0. Ingen importjobb/worker,
+ny fullføringsprotokoll, importdata eller provider-write er implementert her.
+Reell import og datamapping krever eget mandat; dette ADR-ets commit-/stale-/
+receipt-/etterarbeidskrav består. [Faktiske bevis og porter](../operations/STRUCTURED_PLACES.md).
+
 ## Status
 
 Godkjent målarkitektur – ikke implementert.
@@ -18,7 +27,7 @@ Den [samlede 5E-planen](../status/PHASE_5E_IMPLEMENTATION_AND_TEST_PLAN_2026-10-
 
 Dagens tenantbundne legacyimport har ImportJob, parsing, normalisering, matching, AI-forslag, radvis review, commit og logger. XLSX leser første ark, preview regenererer og sletter rader/commitlogger, og nettleseren driver AI-batcher. Det finnes ingen ny vedvarende worker eller KN_IMPORT/1-kontrakt. Kildekontrollen i 5E-planens §2 er kodekontroll, ikke nye nettleserreproduksjoner eller stagingmålinger.
 
-Aktivt telefonfundament og typed bildebeslutninger gir gjenbruk. SharingDomain, assignments, relasjonsspesifikk kontaktpublisering og Places er fortsatt målarkitektur. Den [historiske 5A-kartleggingen 2026-08-30](../status/PHASE_5_SHARING_DOMAIN_IMPACT_2026-08-30.md) fant manglende importfiler; et nytt avgrenset inventar kreves før relevant datamigrering, ikke i denne dokumentasjonsleveransen.
+Aktivt telefonfundament og typed bildebeslutninger gir gjenbruk. Ved dokumentasjonsbaselinen var SharingDomain, assignments, relasjonsspesifikk kontaktpublisering og Places fortsatt målarkitektur. Senere6A–6C-target er implementert bak avslåtte gater, jf.implementeringsnoten ovenfor. Den [historiske 5A-kartleggingen 2026-08-30](../status/PHASE_5_SHARING_DOMAIN_IMPACT_2026-08-30.md) fant manglende importfiler; et nytt avgrenset inventar kreves før relevant datamigrering, ikke i denne dokumentasjonsleveransen.
 
 ## Forhold til eksisterende ADR-er
 

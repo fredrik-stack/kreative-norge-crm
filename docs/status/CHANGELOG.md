@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29 – 6C-stedskjernen teknisk stagingverifisert, fortsatt inaktiv
+
+- PR#145–148 / API+frontend `48adc0db1005`, bare additive0052–0054.
+- Global Place/kildeidentitet, typed aktør-/personsteder, kontrollert opprettelse/
+  gjenbruk, private legacykandidater,16 geografiregler, Editor og tekstlig PUBLIC.
+- 1003 backendtester, frontend93/bygg,78 øvrige Chromium-regresjoner og3 faktiske
+  desktop-/mobil-stedsreiser; separate kode-/UI-/driftsreviews uten blokkere.
+- 72 gamle tabeller/felt/data og media/ledger/drift bevart;84 tabeller/tom plan,
+  12 nye tomme. Pre/post-backup/fullverify/isolert restore og HTTPS består.
+- Alle15 gater OFF. Ingen backfill, mapping, rettighet, publication, Import2.0,
+  kart eller produksjon. Dokumentasjonsmerge deployes ikke.
+  [Sanitert evidens og presise grenser](../operations/STRUCTURED_PLACES.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
 ## 2026-11-29 – 6B-kontaktkjernen teknisk stagingverifisert, fortsatt inaktiv
 
 - PR #140–143 / API og frontend `efba394f7107`, additive0049–0051 én gang.

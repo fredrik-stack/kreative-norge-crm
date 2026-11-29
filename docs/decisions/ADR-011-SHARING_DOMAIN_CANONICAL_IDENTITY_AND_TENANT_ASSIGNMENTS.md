@@ -1,5 +1,13 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
 
+## 6C-implementeringsnote – 2026-11-29
+
+Place er global referansedata; typed stedsrelasjoner følger canonical objektets
+SharingDomain og eksakte handlingstenant/assignment.6C gjenbruker bruker/domain-
+avtaleaksept etter§8; akseptens tenant er proveniens. Ingen superuser-/legacybypass
+eller nye reelle rettigheter opprettes. Geografiregler gir kun råd. Normale
+entydige opprettelser krever vanlig eksplisitt editorcapability, global mutasjon
+krever også egen grant. [Presis implementering/status](../operations/STRUCTURED_PLACES.md).
 
 ## Eierbestilt restaurering av historiske interne tags – 2026-11-15
 

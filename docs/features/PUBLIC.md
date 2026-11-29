@@ -1,5 +1,24 @@
 # Feature: Public
 
+## 6C – felles tekstlig stedsprojeksjon, defaultOFF – 2026-11-29
+
+`place_public` brukes av API/liste/HTML og autorisert kontaktpreview. Bare aktive,
+eksplisitt offentlige stedsrelasjoner i eksakt canonical domain projiseres.
+Personsted krever dessuten publisert aktør og aktiv publish_person-kant; ingen
+personkart-/markørrute inngår. Teksten trenger ingen koordinater/providerkart.
+
+Særskilt gated `structured_places` har minimert sted/type/land/kontekst/rolle/
+primær/tekstlabel og relevant fast SSB-/©Kartverket-/CC BY4.0-kreditering. Råtekst,
+proveniens, privat sted og CRM-kontekst inngår aldri. Aktør/personlenker, redirect-
+referanser og kilder batchhentes; requestcache hindrer vekst per offentlig rad.
+
+Reell gammel stedstekst beholdes før godkjent PlaceDomainAuthority, også når nye
+relasjoner mangler. Først etter separat godkjent mapping/cutover erstattes den av
+offentlig stedsvalg. Deretter kan privat legacytekst heller ikke drive søk.
+Flaggrollback etter marker feiler lukket i PUBLIC og preview; ingen skjult
+avpublisering, fallback eller cutover er utført i leveransen.
+[Felt, kilder, tester og faktisk status](../operations/STRUCTURED_PLACES.md).
+
 ## 6B – relasjonsspesifikk kontaktmålprojeksjon, fortsatt inaktiv
 
 `contact_public.project_people` er felles målresolver for API/HTML og privat

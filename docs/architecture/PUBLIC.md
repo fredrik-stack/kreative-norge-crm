@@ -1,5 +1,24 @@
 # Public Architecture
 
+## 6C – felles tekstlig stedsprojeksjon, defaultOFF – 2026-11-29
+
+`place_public` brukes av API/liste/HTML og autorisert kontaktpreview. Bare aktive,
+eksplisitt offentlige stedsrelasjoner i eksakt canonical domain projiseres.
+Personsted krever dessuten publisert aktør og aktiv publish_person-kant; ingen
+personkart-/markørrute inngår. Teksten trenger ingen koordinater/providerkart.
+
+Særskilt gated `structured_places` har minimert sted/type/land/kontekst/rolle/
+primær/tekstlabel og relevant fast SSB-/©Kartverket-/CC BY4.0-kreditering. Råtekst,
+proveniens, privat sted og CRM-kontekst inngår aldri. Aktør/personlenker, redirect-
+referanser og kilder batchhentes; requestcache hindrer vekst per offentlig rad.
+
+Reell gammel stedstekst beholdes før godkjent PlaceDomainAuthority, også når nye
+relasjoner mangler. Først etter separat godkjent mapping/cutover erstattes den av
+offentlig stedsvalg. Deretter kan privat legacytekst heller ikke drive søk.
+Flaggrollback etter marker feiler lukket i PUBLIC og preview; ingen skjult
+avpublisering, fallback eller cutover er utført i leveransen.
+[Felt, kilder, tester og faktisk status](../operations/STRUCTURED_PLACES.md).
+
 ## 6B – inaktiv felles kontaktmålprojeksjon, teknisk stagingverifisert
 
 API/HTML/Editor-preview bruker samme `contact_public.project_people` i target.
@@ -44,26 +63,18 @@ PUBLIC HTML bruker en kanonisk ID-basert detaljrute:
 
 Denne regelen gjør at publiserte aktører uten organisasjonsnummer fortsatt får fungerende PUBLIC-lenke. Kommandoen `check_public_actor_links` kan kjøres skrivebeskyttet for å kontrollere at alle kortlenker fra PUBLIC-listen svarer uten 404.
 
-## Godkjent canonical PUBLIC-mål – ikke implementert
+## Canonical PUBLIC-identitet og gjenværende cutover
 
-[ADR-011](../decisions/ADR-011-SHARING_DOMAIN_CANONICAL_IDENTITY_AND_TENANT_ASSIGNMENTS.md)
-beslutter at én canonical Organization senere skal ha én PUBLIC-identitet, én
-side og én global publication state uavhengig av antall tenantassignments.
-Dagens ID-baserte rute og bevarte Organization-PK er grunnlaget for canonical
-ID. Et eksplisitt `canonical_id` skal legges additivt til i public API før
-cutover; organisasjonsnummer forblir bare en entydig alias-/søkerute.
-Assignments og private overlays skal ikke eksponeres automatisk, og PUBLIC skal
-bare bruke shared editorial tags.
+Én Organization-PK gir én `canonical_id` og ID-basert side. Org.nr. er bare en
+entydig alias-/søkerute; assignments/private overlays eksponeres ikke. Dette er
+implementert additivt. Canonical/shared tagg-/kontakt-/stedstarget er implementert
+i6A–6C bak separate avslåtte gater; faktisk legacy er fortsatt aktiv før reell
+mapping/authority. Offisiell aktøre-post og telefonens publiseringsvalg følger
+sine eksisterende kontrakter. Personkontakt/-sted følger eksplisitt relasjon.
 
-Dette er målarkitektur, ikke dagens runtime. Dagens PUBLIC leser fortsatt
-direkte tenant-eide Organization-rader og dagens tenantbundne tags.
-`Organization.email` er i målmodellen offisiell shared aktøre-post og inngår i
-PUBLIC når aktøren er publisert; det innføres ikke et nytt `publish_email`-flagg.
-Telefon beholder eksplisitt publish-toggle. Personkontakt forblir
-relasjonsspesifikk etter ADR-005. Structured places og actor-only maps følger
-den godkjente
-[ADR-012](../decisions/ADR-012-PLACE_IDENTITY_GEOGRAPHIC_CLASSIFICATION_AND_ACTOR_ONLY_MAPS.md),
-men er ikke implementert; personer skal aldri få PUBLIC-kartpunkter.
+Structured places er beskrevet i6C-noten ovenfor. Actor-only kart etter ADR-012
+er fortsatt planlagt; personer skal aldri få PUBLIC-kartpunkter. Full aktivering
+eller hele ADR-005/011/012 er ikke implisert av den tekniske implementeringen.
 
 ## Godkjent PUBLIC actor-only kartmål – ikke implementert
 
@@ -169,7 +180,7 @@ Målarkitekturen er godkjent i `ADR-005`:
 - HTML, API og Editor-preview bruker én offentlig projeksjon
 - direktefeltfallback fjernes
 
-Full ADR-005-målmodell med relasjonsspesifikk kontaktpublisering er fortsatt planlagt og ikke implementert.
+Relasjonsspesifikk kontaktmålprojeksjon er implementert i6B. Full ADR-005 er ikke lukket: reell mapping/cutover, eksport og fysisk legacyfeltdropp gjenstår.
 
 ## Fase 2: trygg telefonstabilisering
 
