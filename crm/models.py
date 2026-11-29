@@ -1921,7 +1921,7 @@ class ContactWriteCommit(SharingRecord):
 
 
 class ImportJob(models.Model):
-    workflow_version = models.PositiveSmallIntegerField(default=1)
+    workflow_version = models.PositiveSmallIntegerField(default=1, editable=False)
     class SourceType(models.TextChoices):
         CSV = "CSV", "CSV"
         XLSX = "XLSX", "XLSX"

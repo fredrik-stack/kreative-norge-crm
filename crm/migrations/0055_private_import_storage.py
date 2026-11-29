@@ -6,6 +6,15 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def require_unused(apps,schema_editor):
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute('SHOW transaction_isolation')
+        if cursor.fetchone()[0]!='read committed':raise RuntimeError('import reverse requires READ COMMITTED')
+        cursor.execute('LOCK TABLE crm_importjob,crm_importfilesnapshot IN ACCESS EXCLUSIVE MODE')
+        cursor.execute('SELECT EXISTS(SELECT 1 FROM crm_importjob WHERE workflow_version=2) OR EXISTS(SELECT 1 FROM crm_importfilesnapshot)')
+        if cursor.fetchone()[0]:raise RuntimeError('preserve version2 import history; forward fix required')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -17,7 +26,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='importjob',
             name='workflow_version',
-            field=models.PositiveSmallIntegerField(default=1),
+            field=models.PositiveSmallIntegerField(default=1, editable=False),
         ),
         migrations.CreateModel(
             name='ImportFileSnapshot',
@@ -67,4 +76,5 @@ DROP FUNCTION crm_import_version_guard();
 DROP TRIGGER crm_import_file_guard ON crm_importfilesnapshot;
 DROP FUNCTION crm_import_file_guard();
 """),
+        migrations.RunPython(migrations.RunPython.noop,require_unused),
     ]

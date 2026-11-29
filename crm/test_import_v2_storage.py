@@ -43,18 +43,21 @@ class ImportStorageTests(TransactionTestCase):
             with self.assertRaises(OSError):self.write()
         self.assertEqual(ImportFileSnapshot.objects.count(),0)
     def test_safety_paths_bad_source_and_legacy_job_rejected(self):
+        with override_settings(IMPORT_PRIVATE_ROOT='//app/imports'):
+            with self.assertRaises(storage.StorageError):storage.root()
         for key in ('../secret','objects/../secret','/etc/passwd'):
             with self.assertRaises(storage.StorageError):storage.file_path(key)
         with override_settings(IMPORT_PRIVATE_ROOT=str(Path(self.tmp.name).resolve()/'link')):
             (Path(self.tmp.name).resolve()/'link').symlink_to(Path(self.tmp.name),target_is_directory=True)
             with self.assertRaises(storage.StorageError):self.write()
-        for source in ({'origin':'PROVIDER','url':'https://example.test/secret'},{'origin':'SYNTHETIC','raw_provider':{}}):
+        for source in ({'origin':'PROVIDER','url':'https://example.test/secret'},{'origin':'SYNTHETIC','raw_provider':{}},{'origin':'SYNTHETIC','format':{'raw_provider':'secret'}},{'origin':'SYNTHETIC','format':'https://secret.test/?token=x'},{'origin':'SYNTHETIC','format':'CSV','contract':{'token':'secret'}},{'origin':'SYNTHETIC','format':'CSV','sheets':['https://secret.test/?token=x']}):
             with self.assertRaises(storage.StorageError):self.write(source=source)
         with self.assertRaises(DatabaseError),transaction.atomic():ImportJob.objects.filter(pk=self.job.pk).update(workflow_version=1)
     def test_tombstone_precedes_unlink_and_retry_finishes_after_crash(self):
         item=self.write();refs=dict(policy_reference='SYNTHETIC-POLICY',approval_reference='SYNTHETIC-APPROVAL',backup_reference='SYNTHETIC-BACKUP')
         with patch.object(Path,'unlink',side_effect=OSError('synthetic crash')):
             with self.assertRaises(OSError):storage.delete_snapshot(snapshot_id=item.pk,**refs)
+        with self.assertRaises(storage.StorageError):storage.read(item)
         item.refresh_from_db();self.assertEqual(item.availability,'DELETED')
         with self.assertRaises(storage.StorageError):storage.read(item)
         self.assertEqual(storage.delete_snapshot(snapshot_id=item.pk,**refs),'DELETED')
@@ -86,3 +89,28 @@ class ImportStorageTests(TransactionTestCase):
             self.assertTrue(storage.file_path(item.storage_key).exists())
         worker.join(5);self.assertTrue(done.is_set());self.assertEqual(errors,[])
         item.refresh_from_db();self.assertEqual(storage.verify(item),'DELETED')
+
+    @override_settings(SECURE_SSL_REDIRECT=False)
+    def test_legacy_admin_cannot_list_read_create_or_mutate_v2(self):
+        from django.test import Client
+        from django.contrib import admin
+        self.user.is_staff=True;self.user.is_superuser=True;self.user.set_password('synthetic-only');self.user.save()
+        client=Client();client.force_login(self.user)
+        detail=f'/admin/crm/importjob/{self.job.pk}/change/'
+        self.assertEqual(client.get(detail).status_code,302)
+        self.assertEqual(client.post(detail,{'status':'COMPLETED'}).status_code,302)
+        self.job.refresh_from_db();self.assertEqual(self.job.status,'DRAFT')
+        request=type('Request',(),{'user':self.user})()
+        model_admin=admin.site._registry[ImportJob]
+        self.assertNotIn('workflow_version',model_admin.get_form(request).base_fields)
+        self.assertFalse(model_admin.get_queryset(request).filter(pk=self.job.pk).exists())
+
+    def test_reverse_requires_unused_history_and_read_committed(self):
+        import importlib
+        guard=importlib.import_module('crm.migrations.0055_private_import_storage').require_unused
+        from django.apps import apps
+        with self.assertRaisesMessage(RuntimeError,'history'),transaction.atomic():
+            with connection.schema_editor() as editor:guard(apps,editor)
+        with self.assertRaisesMessage(RuntimeError,'READ COMMITTED'),transaction.atomic():
+            with connection.cursor() as cursor:cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            with connection.schema_editor() as editor:guard(apps,editor)

@@ -29,7 +29,7 @@ def root():
     if not value:
         raise StorageError('IMPORT_STORAGE_NOT_CONFIGURED')
     path = Path(value)
-    if not path.is_absolute() or '..' in path.parts or path == Path('/'):
+    if str(value)!=str(path) or str(value).startswith('//') or not path.is_absolute() or '..' in path.parts or path == Path('/'):
         raise StorageError('IMPORT_STORAGE_UNSAFE')
     current = Path(path.anchor)
     for part in path.parts[1:]:
@@ -76,6 +76,40 @@ def _sync_dir(path):
         os.close(fd)
 
 
+def _validate_snapshot(kind,content,source):
+    if kind not in ImportFileSnapshot.Kind.values or not isinstance(source,dict) or set(source)-{'format','contract','sheets','origin'}:
+        raise StorageError('INVALID_IMPORT_SOURCE')
+    if source.get('origin') not in ('USER_UPLOAD','GENERATED_REPORT','SYNTHETIC'):
+        raise StorageError('INVALID_IMPORT_SOURCE')
+    if not isinstance(content,bytes) or not content or len(content)>MAX_FILE_BYTES:
+        raise StorageError('IMPORT_FILE_SIZE')
+    if not isinstance(source.get('format'),str) or source.get('format') not in {'CSV','XLSX','JSON'} or source.get('contract') not in (None,'KN_IMPORT/1'):
+        raise StorageError('INVALID_IMPORT_SOURCE')
+    sheets=source.get('sheets',[])
+    if not isinstance(sheets,list) or len(sheets)>20 or any(not isinstance(v,str) or not 1<=len(v)<=80 or any(c in v for c in '/\\:?#') for v in sheets):
+        raise StorageError('INVALID_IMPORT_SOURCE')
+    if len(str(source))>8192:
+        raise StorageError('INVALID_IMPORT_SOURCE')
+
+
+def _publish(content):
+    """Internal primitive; caller holds storage_lock across publication + DB commit."""
+    key = 'objects/'+uuid.uuid4().hex
+    target = file_path(key)
+    target.parent.mkdir(mode=0o700,exist_ok=True)
+    _sync_dir(target.parent.parent)
+    fd,tmp = tempfile.mkstemp(prefix='.pending-',dir=target.parent)
+    try:
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(content);stream.flush();os.fsync(stream.fileno())
+        # A new unpredictable key, and link() will not overwrite any old file.
+        os.link(tmp,target,follow_symlinks=False)
+        _sync_dir(target.parent)
+    finally:
+        os.unlink(tmp)
+    return key,hashlib.sha256(content).hexdigest(),len(content)
+
+
 def snapshot(*, job_id, user_id, kind, content, source):
     """Trusted orchestrator only. Authorization belongs to the calling job service.
 
@@ -84,34 +118,15 @@ def snapshot(*, job_id, user_id, kind, content, source):
     """
     if connection.vendor != 'postgresql' or connection.in_atomic_block or not connection.get_autocommit():
         raise StorageError('IMPORT_STORAGE_OUTER_TRANSACTION')
-    if kind not in ImportFileSnapshot.Kind.values or not isinstance(source,dict) or set(source)-{'format','contract','sheets','origin'}:
-        raise StorageError('INVALID_IMPORT_SOURCE')
-    if source.get('origin') not in {'USER_UPLOAD','GENERATED_REPORT','SYNTHETIC'}:
-        raise StorageError('INVALID_IMPORT_SOURCE')
-    if not isinstance(content,bytes) or not content or len(content)>MAX_FILE_BYTES:
-        raise StorageError('IMPORT_FILE_SIZE')
-    if len(str(source))>8192:
-        raise StorageError('INVALID_IMPORT_SOURCE')
+    _validate_snapshot(kind,content,source)
     with storage_lock():
-        key = 'objects/'+uuid.uuid4().hex
-        target = file_path(key)
-        target.parent.mkdir(mode=0o700,exist_ok=True)
-        _sync_dir(target.parent.parent)
-        fd,tmp = tempfile.mkstemp(prefix='.pending-',dir=target.parent)
-        try:
-            with os.fdopen(fd,'wb') as stream:
-                stream.write(content);stream.flush();os.fsync(stream.fileno())
-            # A new unpredictable key, and link() will not overwrite any old file.
-            os.link(tmp,target,follow_symlinks=False)
-            _sync_dir(target.parent)
-        finally:
-            os.unlink(tmp)
+        key,checksum,size = _publish(content)
         try:
             with transaction.atomic(durable=True):
                 job=ImportJob.objects.select_for_update().get(pk=job_id,workflow_version=2,created_by_id=user_id)
                 version=(job.file_snapshots.filter(kind=kind).aggregate(n=Max('version'))['n'] or 0)+1
                 return ImportFileSnapshot.objects.create(job=job,created_by_id=user_id,kind=kind,version=version,
-                    storage_key=key,sha256=hashlib.sha256(content).hexdigest(),size=len(content),source=source)
+                    storage_key=key,sha256=checksum,size=size,source=source)
         except (DatabaseError,InterfaceError):
             raise StorageError('IMPORT_FILE_OUTCOME_REQUIRES_READBACK') from None
 
@@ -129,10 +144,14 @@ def verify(item):
 
 
 def read(item):
+    if connection.in_atomic_block or not connection.get_autocommit():
+        raise StorageError('IMPORT_STORAGE_OUTER_TRANSACTION')
     with storage_lock(shared=True):
-        if verify(item)!='READY':
+        # Never trust a stale READY instance after a tombstone commit/crash.
+        current=ImportFileSnapshot.objects.get(pk=item.pk)
+        if current.availability!='READY' or verify(current)!='READY':
             raise StorageError('IMPORT_FILE_UNAVAILABLE')
-        return file_path(item.storage_key).read_bytes()
+        return file_path(current.storage_key).read_bytes()
 
 
 def delete_snapshot(*, snapshot_id, policy_reference, approval_reference, backup_reference):

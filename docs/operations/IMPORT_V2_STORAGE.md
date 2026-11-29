@@ -9,6 +9,7 @@ stagingdataendring uten uttrykkelig godkjenning**. Ingen eksisterende gate aktiv
 Dette er kodeforberedelse, ikke stagingverifisert eller aktivert lagring.
 Legacyimporten beholdes. Alle gamle ImportJob får workflow_version1; ingen
 konvertering, filflytting, kildeinventar eller rekonstruksjon av historisk tapte filer.
+Legacy Admin kan ikke opprette/lese/endre v2-jobber; workflowversjonen er ikke et skjemafelt.
 V2 bruker samme jobbidentitet med workflow_version2, beskyttet mot legacy-endepunkt
 og preview/commit. Kilde-ID-er er aldri CRM-ID-er eller fullmakt.
 
@@ -78,6 +79,6 @@ ikke dette. Ikke slå på shared/writer/kontakt/sted/PUBLIC-gater for å åpne i
 
 ## Lokal verifikasjon
 
-Første målrettede PG16-kjøring:8/8 lagringstester grønne; Borggrunnmurens eksisterende
+Målrettet PG16-kjøring:11/11 lagringstester grønne etter reviewrettinger; Borggrunnmurens eksisterende
 68 tester grønne. Videre kontroller og separat review føres i leveransePR på eksakt
 head. Ingen av disse resultatene er et stagingbevis.
