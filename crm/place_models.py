@@ -146,3 +146,39 @@ class PlaceDomainAuthority(SharingRecord):
     approval_reference=models.CharField(max_length=255)
     actor_id=models.PositiveBigIntegerField()
     created_at=models.DateTimeField(auto_now_add=True)
+
+
+class GeographicTenantRuleSet(models.Model):
+    sharing_domain=models.ForeignKey('crm.SharingDomain',on_delete=models.PROTECT)
+    version=models.PositiveIntegerField()
+    name=models.CharField(max_length=255)
+    status=models.CharField(max_length=16,choices=[('ACTIVE','Aktiv'),('RETIRED','Historisk')])
+    valid_from=models.DateTimeField()
+    valid_to=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['sharing_domain','version'],name='geography_version_unique'),models.UniqueConstraint(fields=['sharing_domain'],condition=models.Q(status='ACTIVE'),name='geography_one_active_ruleset'),models.CheckConstraint(condition=models.Q(version__gt=0),name='geography_version_positive'),models.CheckConstraint(condition=models.Q(status__in=['ACTIVE','RETIRED']),name='geography_status_valid')]
+
+
+class GeographicTenantRule(SharingRecord):
+    ruleset=models.ForeignKey(GeographicTenantRuleSet,on_delete=models.PROTECT,related_name='rules')
+    namespace=models.CharField(max_length=64)
+    code=models.CharField(max_length=64)
+    source_version=models.CharField(max_length=80)
+    label=models.CharField(max_length=255)
+    tenant=models.ForeignKey('crm.Tenant',on_delete=models.PROTECT)
+    class Meta(SharingRecord.Meta):
+        constraints=[models.UniqueConstraint(fields=['ruleset','namespace','code','tenant'],name='geography_rule_unique')]
+
+
+class GeographicRuleChange(SharingRecord):
+    operation_id=models.UUIDField(unique=True)
+    transaction_id=models.PositiveBigIntegerField()
+    ruleset=models.ForeignKey(GeographicTenantRuleSet,on_delete=models.PROTECT)
+    actor_id=models.PositiveBigIntegerField()
+    tenant_id=models.PositiveBigIntegerField()
+    sharing_domain_id=models.PositiveBigIntegerField()
+    agreement_id=models.PositiveBigIntegerField()
+    before_token=models.CharField(max_length=64)
+    after_token=models.CharField(max_length=64)
+    payload=models.JSONField(default=dict)
+    occurred_at=models.DateTimeField()
