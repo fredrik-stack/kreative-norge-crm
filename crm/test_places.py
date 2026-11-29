@@ -208,3 +208,15 @@ class PlaceTests(TransactionTestCase):
             places.create(operation_id=str(uuid.uuid4()),manual=self.manual('Synthetic localit'),**self.ctx)
         result=places.search(query='Synthetic',**self.ctx)
         self.assertEqual(result['places'],[]);self.assertEqual(result['history'][0]['id'],p['id'])
+
+    def test_domain_acceptance_matches_existing_6a_contract_with_exact_membership(self):
+        # Approved ADR-011 §8 and test_sharing_access.test_cross_tenant_domain_and_assignment_denials.
+        other=fixture_bound(Tenant,name='Other member tenant',slug='other-member-tenant',sharing_domain=self.domain)
+        ctx=self.ctx|{'tenant_id':other.pk}
+        with self.assertRaises(Exception):places.create(operation_id=str(uuid.uuid4()),manual=self.manual(),**ctx)
+        TenantMembership.objects.create(user=self.user,tenant=other,role='redigerer')
+        result=places.create(operation_id=str(uuid.uuid4()),manual=self.manual(),**ctx)
+        self.assertTrue(result['created']);self.assertEqual(PlaceChange.objects.get().tenant_id,other.pk)
+        self.assertEqual(SharingAgreementAcceptance.objects.count(),1)
+        foreign=SharingDomain.objects.create(name='Foreign',slug='foreign-agreement-domain')
+        with self.assertRaises(Exception):places.create(operation_id=str(uuid.uuid4()),manual=self.manual(),**(ctx|{'sharing_domain_id':foreign.pk}))
