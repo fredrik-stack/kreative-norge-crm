@@ -45,7 +45,10 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
             )
             if self.action == "list":
                 queryset = filter_public(queryset, self.request.query_params)
-        queryset = prefetch_tags(queryset).prefetch_related(
+        if settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True:
+            queryset = prefetch_tags(queryset).prefetch_related('categories', 'subcategories__category')
+        else:
+            queryset = prefetch_tags(queryset).prefetch_related(
             "categories",
             "subcategories__category",
             Prefetch(
@@ -53,7 +56,7 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
                 queryset=public_people,
                 to_attr="_public_people_links",
             ),
-        )
+            )
         if settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED:
             return prefetch_public_image_projection(queryset)
         return queryset

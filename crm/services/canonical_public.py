@@ -59,6 +59,10 @@ def serve_public(request, get_response):
     is eager inside a single PostgreSQL snapshot, including HTML/template reads.
     """
     enabled = settings.CANONICAL_PUBLIC_PROJECTION_ENABLED is True
+    from crm.models import ContactDomainAuthority
+    contacts_enabled = settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True
+    if (contacts_enabled and not enabled) or (not contacts_enabled and ContactDomainAuthority.objects.exists()):
+        return unavailable()
     if not enabled:
         if SharingDomainAuthority.objects.exists():
             return unavailable()
@@ -76,6 +80,9 @@ def serve_public(request, get_response):
                 cursor.execute("SET LOCAL lock_timeout='2s'")
                 cursor.execute("SET LOCAL statement_timeout='30s'")
             _validate_target()
+            if contacts_enabled:
+                from crm.services.contact_public import validate_target
+                validate_target()
             token = _mode.set(True)
             try:
                 response = get_response(request)
@@ -133,6 +140,8 @@ def target_public_people():
 
 
 def prefetch_site_people(queryset):
+    if settings.CONTACT_PUBLIC_PROJECTION_ENABLED is True:
+        return queryset
     if not target_mode():
         return queryset.prefetch_related("org_people__person__contacts")
     return queryset.prefetch_related(Prefetch("org_people", queryset=target_public_people()))

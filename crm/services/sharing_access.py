@@ -17,6 +17,7 @@ from crm.models import (
 
 
 class Capability(StrEnum):
+    CREATE_SHARED_PERSON = "create_shared_person"
     CREATE_SHARED_ORGANIZATION = "create_shared_organization"
     CREATE_SHARED_TAG = "create_shared_tag"
     SHARED_MATCH = "shared_match"
@@ -36,6 +37,7 @@ READERS = frozenset(TenantMembership.Role.values)
 EDITORS = READERS - {TenantMembership.Role.LESER}
 # Explicit editor membership grants each named action independently; never a Django role fallback.
 CAPABILITY_ROLES = {
+    Capability.CREATE_SHARED_PERSON: EDITORS,
     Capability.CREATE_SHARED_ORGANIZATION: EDITORS,
     Capability.FORMAL_IMAGE_TAKEDOWN: frozenset({TenantMembership.Role.SUPERADMIN,TenantMembership.Role.GRUPPEADMIN}),
     Capability.READ_IMAGE_HOME: READERS,
@@ -100,7 +102,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     if not membership["current_agreement"] or not membership["accepted"]:
         return deny("AGREEMENT_REQUIRED")
     agreement_id = membership["current_agreement"]
-    if capability in {Capability.SHARED_MATCH, Capability.CREATE_SHARED_TAG, Capability.CREATE_SHARED_ORGANIZATION}:
+    if capability in {Capability.SHARED_MATCH, Capability.CREATE_SHARED_TAG, Capability.CREATE_SHARED_ORGANIZATION, Capability.CREATE_SHARED_PERSON}:
         if any(value is not None for value in (entity_type, entity_id, assignment_id)):
             return deny("INVALID_SCOPE")
         return AccessDecision(True, "ALLOWED", agreement_id)

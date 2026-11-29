@@ -162,94 +162,98 @@ def write_contact_profile(*, expected_revision, operation_id, full_name, contact
     if not isinstance(relation_patch,list) or len(relation_patch)>100:
         raise ContactWriteError('INVALID_RELATION_PATCH')
     with boundary(ctx['sharing_domain_id']):
-        person,decision=_person_context(ctx,access.Capability.EDIT_SHARED_CORE)
-        if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():
-            raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
-        before_state=_snapshot(person,ctx);before=_token(before_state)
-        if expected_revision!=before: raise ContactWriteError('STALE_REVISION')
-        try: Person._meta.get_field('full_name').clean(full_name,None)
-        except ValidationError: raise ContactWriteError('INVALID_NAME') from None
-        if not isinstance(full_name,str): raise ContactWriteError('INVALID_NAME')
-        channels=_parse_channels(contact_patch,before_state)
-        old_edges={r['organization_id']:r for r in before_state['relations']}
-        seen=set(); edits=[]
-        for patch in relation_patch:
-            if not isinstance(patch,dict) or patch.get('action') not in ('KEEP','SET','DELETE') or type(patch.get('organization_id')) is not int or patch['organization_id'] in seen:
+        return _write_locked(expected_revision=expected_revision,operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,**ctx)
+
+
+def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, relation_patch, confirmed_public, created_person=False, **ctx):
+    person,decision=_person_context(ctx,access.Capability.EDIT_SHARED_CORE)
+    if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():
+        raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
+    before_state=_snapshot(person,ctx);before=_token(before_state)
+    if expected_revision!=before: raise ContactWriteError('STALE_REVISION')
+    try: Person._meta.get_field('full_name').clean(full_name,None)
+    except ValidationError: raise ContactWriteError('INVALID_NAME') from None
+    if not isinstance(full_name,str): raise ContactWriteError('INVALID_NAME')
+    channels=_parse_channels(contact_patch,before_state)
+    old_edges={r['organization_id']:r for r in before_state['relations']}
+    seen=set(); edits=[]
+    for patch in relation_patch:
+        if not isinstance(patch,dict) or patch.get('action') not in ('KEEP','SET','DELETE') or type(patch.get('organization_id')) is not int or patch['organization_id'] in seen:
+            raise ContactWriteError('INVALID_RELATION_PATCH')
+        actor_id=patch['organization_id'];seen.add(actor_id);old=old_edges.get(actor_id)
+        if patch['action'] in ('KEEP','DELETE'):
+            if set(patch)!={'action','organization_id'} or old is None: raise ContactWriteError('INVALID_RELATION_PATCH')
+            if patch['action']=='KEEP':continue
+        else:
+            if set(patch)!={'action','organization_id','role','title','status','publish_person','public_contact_keys'} or patch['status'] not in ('ACTIVE','INACTIVE') or type(patch['publish_person']) is not bool:
                 raise ContactWriteError('INVALID_RELATION_PATCH')
-            actor_id=patch['organization_id'];seen.add(actor_id);old=old_edges.get(actor_id)
-            if patch['action'] in ('KEEP','DELETE'):
-                if set(patch)!={'action','organization_id'} or old is None: raise ContactWriteError('INVALID_RELATION_PATCH')
-                if patch['action']=='KEEP':continue
+            try:
+                for field in ('role','title'): OrganizationPerson._meta.get_field(field).clean(patch[field],None)
+            except ValidationError:raise ContactWriteError('INVALID_ROLE_OR_TITLE') from None
+            if any(patch[k] is not None and not isinstance(patch[k],str) for k in ('role','title')):raise ContactWriteError('INVALID_ROLE_OR_TITLE')
+            if not isinstance(patch['public_contact_keys'],list) or any(not isinstance(k,str) for k in patch['public_contact_keys']) or len(set(patch['public_contact_keys']))!=len(patch['public_contact_keys']):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+        edits.append(patch)
+    # Contact/name changes can affect every published edge, including edges
+    # not explicitly edited. Each affected actor must be assigned/authorized.
+    affected={p['organization_id'] for p in edits}
+    if channels is not None or full_name!=before_state['person']['full_name']:
+        affected.update(r['organization_id'] for r in before_state['relations'] if r['publish_person'] and r['status']=='ACTIVE')
+    actors={i:_authorize_actor(i,ctx) for i in sorted(affected)}
+    public_effect=any(a.is_published for a in actors.values())
+    for patch in edits:
+        old=old_edges.get(patch['organization_id'])
+        old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
+        if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
+            _authorize_actor(patch['organization_id'],ctx,publication=True)
+    if public_effect and not confirmed_public: raise ContactWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
+    # Release explicit choices first; deletion cannot silently unpublish an
+    # unmentioned relation because PROTECT/CONTACT_IN_USE rejects it below.
+    for patch in edits:
+        old=old_edges.get(patch['organization_id'])
+        if old: Publication.objects.filter(organization_person_id=old['id']).delete()
+    by_key={str(r['id']):r['id'] for r in before_state['contacts']}
+    if channels is not None:
+        retained={r['id'] for r in channels if r['id'] is not None}
+        deleted=set(by_key.values())-retained
+        if Publication.objects.filter(contact_id__in=deleted).exists(): raise ContactWriteError('CONTACT_IN_USE')
+        PersonContact.objects.filter(pk__in=deleted).delete()
+        # Demote first so primary switches are legal under the unique index.
+        PersonContact.objects.filter(person=person,is_primary=True).update(is_primary=False)
+        PersonContact.objects.filter(person=person).update(comparison_key=None, normalized_value=None, normalization_region=None)
+        by_key={}
+        for row in channels:
+            fields={k:row[k] for k in ('type','value','comparison_key','normalized_value','normalization_region','is_primary')}
+            if row['id'] is None:
+                channel=PersonContact.objects.create(person=person,tenant_id=person.tenant_id,is_public=False,**fields)
             else:
-                if set(patch)!={'action','organization_id','role','title','status','publish_person','public_contact_keys'} or patch['status'] not in ('ACTIVE','INACTIVE') or type(patch['publish_person']) is not bool:
-                    raise ContactWriteError('INVALID_RELATION_PATCH')
-                try:
-                    for field in ('role','title'): OrganizationPerson._meta.get_field(field).clean(patch[field],None)
-                except ValidationError:raise ContactWriteError('INVALID_ROLE_OR_TITLE') from None
-                if any(patch[k] is not None and not isinstance(patch[k],str) for k in ('role','title')):raise ContactWriteError('INVALID_ROLE_OR_TITLE')
-                if not isinstance(patch['public_contact_keys'],list) or any(not isinstance(k,str) for k in patch['public_contact_keys']) or len(set(patch['public_contact_keys']))!=len(patch['public_contact_keys']):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
-            edits.append(patch)
-        # Contact/name changes can affect every published edge, including edges
-        # not explicitly edited. Each affected actor must be assigned/authorized.
-        affected={p['organization_id'] for p in edits}
-        if channels is not None or full_name!=before_state['person']['full_name']:
-            affected.update(r['organization_id'] for r in before_state['relations'] if r['publish_person'] and r['status']=='ACTIVE')
-        actors={i:_authorize_actor(i,ctx) for i in sorted(affected)}
-        public_effect=any(a.is_published for a in actors.values())
-        for patch in edits:
-            old=old_edges.get(patch['organization_id'])
-            old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
-            if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
-                _authorize_actor(patch['organization_id'],ctx,publication=True)
-        if public_effect and not confirmed_public: raise ContactWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
-        # Release explicit choices first; deletion cannot silently unpublish an
-        # unmentioned relation because PROTECT/CONTACT_IN_USE rejects it below.
-        for patch in edits:
-            old=old_edges.get(patch['organization_id'])
-            if old: Publication.objects.filter(organization_person_id=old['id']).delete()
-        by_key={str(r['id']):r['id'] for r in before_state['contacts']}
-        if channels is not None:
-            retained={r['id'] for r in channels if r['id'] is not None}
-            deleted=set(by_key.values())-retained
-            if Publication.objects.filter(contact_id__in=deleted).exists(): raise ContactWriteError('CONTACT_IN_USE')
-            PersonContact.objects.filter(pk__in=deleted).delete()
-            # Demote first so primary switches are legal under the unique index.
-            PersonContact.objects.filter(person=person,is_primary=True).update(is_primary=False)
-            PersonContact.objects.filter(person=person).update(comparison_key=None, normalized_value=None, normalization_region=None)
-            by_key={}
-            for row in channels:
-                fields={k:row[k] for k in ('type','value','comparison_key','normalized_value','normalization_region','is_primary')}
-                if row['id'] is None:
-                    channel=PersonContact.objects.create(person=person,tenant_id=person.tenant_id,is_public=False,**fields)
-                else:
-                    PersonContact.objects.filter(pk=row['id']).update(**fields);channel=PersonContact.objects.get(pk=row['id'])
-                by_key[row['key']]=channel.pk
-        for patch in edits:
-            old=old_edges.get(patch['organization_id'])
-            if patch['action']=='DELETE':
-                OrganizationPerson.objects.filter(pk=old['id']).delete();continue
-            if any(key not in by_key for key in patch['public_contact_keys']):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
-            fields={k:patch[k] for k in ('role','title','status','publish_person')}
-            if old:
-                OrganizationPerson.objects.filter(pk=old['id']).update(**fields);edge_id=old['id']
-            else:
-                edge=OrganizationPerson.objects.create(person=person,organization_id=patch['organization_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],**fields);edge_id=edge.pk
-            Publication.objects.bulk_create([Publication(organization_person_id=edge_id,contact_id=by_key[k]) for k in patch['public_contact_keys']])
-        if full_name!=before_state['person']['full_name']:
-            core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=access.Capability.EDIT_SHARED_CORE,expected_revision=core._revision('person',person.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':person.canonical_write_stamp}),values={'full_name':full_name},context=ctx,operation_id=operation_id)
-            person.refresh_from_db(fields=['canonical_write_stamp'])
-        enabled(ctx['sharing_domain_id'])
-        if _token(_snapshot(person,ctx)) == before:
-            raise ContactWriteError('NO_CHANGES')
-        # The receipt's own ID participates in the token: even change-and-undo
-        # invalidates an old draft. Allocate before hashing, insert atomically.
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT nextval(pg_get_serial_sequence('crm_contactwritecommit','id'))")
-            receipt_id=cursor.fetchone()[0]
-        after_state=_snapshot(person,ctx);after_state['commit']=receipt_id;after=_token(after_state)
-        ContactWriteCommit.objects.create(id=receipt_id,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),publication_confirmed=confirmed_public,occurred_at=timezone.now())
-        with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
-        return {'saved':True,'revision':after,'operation_id':str(operation_id)}
+                PersonContact.objects.filter(pk=row['id']).update(**fields);channel=PersonContact.objects.get(pk=row['id'])
+            by_key[row['key']]=channel.pk
+    for patch in edits:
+        old=old_edges.get(patch['organization_id'])
+        if patch['action']=='DELETE':
+            OrganizationPerson.objects.filter(pk=old['id']).delete();continue
+        if any(key not in by_key for key in patch['public_contact_keys']):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+        fields={k:patch[k] for k in ('role','title','status','publish_person')}
+        if old:
+            OrganizationPerson.objects.filter(pk=old['id']).update(**fields);edge_id=old['id']
+        else:
+            edge=OrganizationPerson.objects.create(person=person,organization_id=patch['organization_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],**fields);edge_id=edge.pk
+        Publication.objects.bulk_create([Publication(organization_person_id=edge_id,contact_id=by_key[k]) for k in patch['public_contact_keys']])
+    if full_name!=before_state['person']['full_name']:
+        core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=access.Capability.EDIT_SHARED_CORE,expected_revision=core._revision('person',person.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':person.canonical_write_stamp}),values={'full_name':full_name},context=ctx,operation_id=operation_id)
+        person.refresh_from_db(fields=['canonical_write_stamp'])
+    enabled(ctx['sharing_domain_id'])
+    if _token(_snapshot(person,ctx)) == before:
+        raise ContactWriteError('NO_CHANGES')
+    # The receipt's own ID participates in the token: even change-and-undo
+    # invalidates an old draft. Allocate before hashing, insert atomically.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT nextval(pg_get_serial_sequence('crm_contactwritecommit','id'))")
+        receipt_id=cursor.fetchone()[0]
+    after_state=_snapshot(person,ctx);after_state['commit']=receipt_id;after=_token(after_state)
+    ContactWriteCommit.objects.create(id=receipt_id,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),created_person=created_person,publication_confirmed=confirmed_public,occurred_at=timezone.now())
+    with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 
 
 def read_back(*, operation_id, before_revision, **ctx):
@@ -261,3 +265,96 @@ def read_back(*, operation_id, before_revision, **ctx):
         receipt=ContactWriteCommit.objects.filter(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,before_token=before_revision).first()
         current=_token(_snapshot(person,ctx))
         return {'committed':receipt is not None,'current':receipt is not None and receipt.after_token==current,'revision':current}
+
+
+def preview_contact(*, full_name, contact_patch, relation, **ctx):
+    """Private draft only, using the same pure projection as PUBLIC. No writes."""
+    from crm.services.contact_public import project_people
+    if not isinstance(full_name, str) or not full_name.strip() or len(full_name)>255:
+        raise ContactWriteError('INVALID_NAME')
+    keys={'organization_id','title','role','status','publish_person','public_contact_keys'}
+    if not isinstance(relation,dict) or set(relation)!=keys or type(relation['organization_id']) is not int:
+        raise ContactWriteError('INVALID_RELATION_PATCH')
+    if relation['status'] not in ('ACTIVE','INACTIVE') or type(relation['publish_person']) is not bool:
+        raise ContactWriteError('INVALID_RELATION_PATCH')
+    if any(relation[k] is not None and (not isinstance(relation[k],str) or len(relation[k])>255) for k in ('title','role')):
+        raise ContactWriteError('INVALID_ROLE_OR_TITLE')
+    chosen=relation['public_contact_keys']
+    if not isinstance(chosen,list) or any(not isinstance(k,str) for k in chosen) or len(chosen)!=len(set(chosen)):
+        raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+    with boundary(ctx['sharing_domain_id']):
+        person,_=_person_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        actor_ctx=_actor_context(relation['organization_id'],ctx)
+        actor,_=locks.lock_context(actor_ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        actor=Organization.objects.only('is_published').get(pk=actor.pk)
+        state=_snapshot(person,ctx);rows=_parse_channels(contact_patch,state)
+        channels={r.get('key',str(r['id'])):r for r in (state['contacts'] if rows is None else rows)}
+        if any(key not in channels for key in chosen):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+        row={**relation,'full_name':full_name,'municipality':person.municipality,'selected_contacts':[channels[key] for key in chosen]}
+        return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[row]),'draft':True}
+
+
+def create_contact_person(*, organization_id, operation_id, full_name, contact_patch, relation_patch, confirmed_public, **ctx):
+    """Explicit new person + own assignment + contacts + actor edge, one commit."""
+    from django.db import models
+    from crm.models import PersonTenantAssignment
+    operation_id=_operation_id(operation_id)
+    if not isinstance(full_name,str) or not full_name.strip() or len(full_name)>255:
+        raise ContactWriteError('INVALID_NAME')
+    if type(organization_id) is not int or type(confirmed_public) is not bool:
+        raise ContactWriteError('INVALID_CONTEXT')
+    if not isinstance(relation_patch,list) or not any(isinstance(p,dict) and p.get('organization_id')==organization_id and p.get('action')=='SET' for p in relation_patch):
+        raise ContactWriteError('EXPLICIT_ACTOR_RELATION_REQUIRED')
+    with boundary(ctx['sharing_domain_id']):
+        locks.lock_context(ctx,access.Capability.CREATE_SHARED_PERSON,False)
+        _authorize_actor(organization_id,ctx)
+        if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
+        person=Person(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],full_name=full_name)
+        models.QuerySet(model=Person).bulk_create([person])
+        assignment=PersonTenantAssignment(tenant_id=ctx['tenant_id'],person=person)
+        models.QuerySet(model=PersonTenantAssignment).bulk_create([assignment])
+        person_ctx={**ctx,'entity_type':'person','entity_id':person.pk,'assignment_id':assignment.pk}
+        result=_write_locked(expected_revision=_token(_snapshot(person,person_ctx)),operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,created_person=True,**person_ctx)
+        return {**result,'person_id':person.pk}
+
+
+def read_created_person(*, operation_id, **ctx):
+    operation_id=_operation_id(operation_id)
+    with boundary(ctx['sharing_domain_id']):
+        locks.lock_context(ctx,access.Capability.SHARED_MATCH,False)
+        receipt=ContactWriteCommit.objects.filter(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],created_person=True).first()
+        if receipt is None:return {'committed':False,'current':False,'person_id':None}
+        person_ctx={**ctx,'entity_type':'person','entity_id':receipt.person_id,'assignment_id':receipt.assignment_id}
+        person,_=_person_context(person_ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        current=_token(_snapshot(person,person_ctx))==receipt.after_token
+        return {'committed':True,'current':current,'person_id':person.pk}
+
+
+def preview_new_contact(*, organization_id, full_name, contact_patch, relation, **ctx):
+    from crm.services.contact_public import project_people
+    keys={'organization_id','title','role','status','publish_person','public_contact_keys'}
+    if not isinstance(full_name,str) or not full_name.strip() or len(full_name)>255:
+        raise ContactWriteError('INVALID_NAME')
+    if not isinstance(relation,dict) or set(relation)!=keys or relation['organization_id']!=organization_id or type(relation['publish_person']) is not bool or relation['status'] not in ('ACTIVE','INACTIVE'):
+        raise ContactWriteError('INVALID_RELATION_PATCH')
+    if any(relation[k] is not None and (not isinstance(relation[k],str) or len(relation[k])>255) for k in ('title','role')):
+        raise ContactWriteError('INVALID_ROLE_OR_TITLE')
+    chosen=relation['public_contact_keys']
+    if not isinstance(chosen,list) or any(not isinstance(k,str) for k in chosen) or len(set(chosen))!=len(chosen):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+    with boundary(ctx['sharing_domain_id']):
+        actor_ctx=_actor_context(organization_id,ctx)
+        actor,_=locks.lock_context(actor_ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        actor=Organization.objects.only('is_published').get(pk=actor.pk)
+        rows=_parse_channels(contact_patch,{'contacts':[]}) or []
+        channels={row['key']:row for row in rows}
+        if any(k not in channels for k in chosen):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
+        return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[{**relation,'full_name':full_name,'municipality':'','selected_contacts':[channels[k] for k in chosen]}]),'draft':True}
+
+
+def actor_contacts(*, organization_id, **ctx):
+    from crm.models import PersonTenantAssignment
+    with boundary(ctx['sharing_domain_id']):
+        actor_ctx=_actor_context(organization_id,ctx)
+        locks.lock_context(actor_ctx,access.Capability.READ_PRIVATE_OVERLAY)
+        own=PersonTenantAssignment.objects.filter(tenant_id=ctx['tenant_id'],person__sharing_domain_id=ctx['sharing_domain_id']).values('person_id')
+        return list(OrganizationPerson.objects.filter(organization_id=organization_id,sharing_domain_id=ctx['sharing_domain_id'],person_id__in=own).order_by('person__full_name','person_id').values('person_id','person__full_name','title','role','status','publish_person'))

@@ -41,3 +41,51 @@ class ContactReadBackView(ContactProfileView):
         if not isinstance(request.data, dict) or set(request.data) != {'operation_id','before_revision'}:
             raise ValidationError({'code': 'EXPLICIT_CONTACT_RECEIPT_REQUIRED'})
         return Response(contacts.read_back(**request.data, **ctx))
+
+
+class ContactPreviewView(ContactProfileView):
+    http_method_names = ['post', 'options']
+
+    def post(self, request, tenant_id, person_id):
+        ctx = self.context(request, tenant_id, person_id)
+        if not isinstance(request.data,dict) or set(request.data)!={'full_name','contact_patch','relation'}:
+            raise ValidationError({'code':'EXPLICIT_CONTACT_PREVIEW_REQUIRED'})
+        return Response(contacts.preview_contact(**request.data, **ctx))
+
+
+class ContactCreateView(ContactProfileView):
+    http_method_names = ['post','options']
+
+    def creation_context(self,request,tenant_id):
+        ctx=PrivateTagsView.context(self,request,tenant_id)
+        try:contacts.enabled(ctx['sharing_domain_id'])
+        except contacts.ContactWriteError:raise NotFound()
+        return ctx
+
+    def post(self,request,tenant_id,organization_id):
+        ctx=self.creation_context(request,tenant_id)
+        if not isinstance(request.data,dict) or set(request.data)!={'operation_id','full_name','contact_patch','relation_patch','confirmed_public'}:
+            raise ValidationError({'code':'EXPLICIT_CONTACT_CREATION_REQUIRED'})
+        return Response(contacts.create_contact_person(organization_id=organization_id,**request.data,**ctx),status=201)
+
+
+class ContactCreatedReadBackView(ContactCreateView):
+    def post(self,request,tenant_id):
+        ctx=self.creation_context(request,tenant_id)
+        if not isinstance(request.data,dict) or set(request.data)!={'operation_id'}:
+            raise ValidationError({'code':'EXPLICIT_OPERATION_ID_REQUIRED'})
+        return Response(contacts.read_created_person(**request.data,**ctx))
+
+
+class ContactNewPreviewView(ContactCreateView):
+    def post(self,request,tenant_id,organization_id):
+        ctx=self.creation_context(request,tenant_id)
+        if not isinstance(request.data,dict) or set(request.data)!={'full_name','contact_patch','relation'}:
+            raise ValidationError({'code':'EXPLICIT_CONTACT_PREVIEW_REQUIRED'})
+        return Response(contacts.preview_new_contact(organization_id=organization_id,**request.data,**ctx))
+
+
+class ActorContactsView(ContactCreateView):
+    http_method_names=['get','head','options']
+    def get(self,request,tenant_id,organization_id):
+        return Response(contacts.actor_contacts(organization_id=organization_id,**self.creation_context(request,tenant_id)))

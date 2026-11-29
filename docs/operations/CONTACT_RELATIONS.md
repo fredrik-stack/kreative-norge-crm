@@ -124,3 +124,54 @@ PR-/review-/CI-/stagingbevis og videre B/C-leveranser tilføyes etter faktisk
 utføring. Ingen stagingpåstand følger av lokal schema-/testkjøring.
 Kode-rollback beholder additivt schema og private kildeplaner. Ingen reverse,
 datareset eller live restore inngår. Restoretest skjer isolert.
+
+## B – verifisert kodegrunnlag før samlet staging
+
+[PR#141](https://github.com/fredrik-stack/kreative-norge-crm/pull/141) har separat
+review/re-review tilf5ee82b uten blokkere.14 målrettede og23 kombinerte kontakt-
+/modelltester samt fersk full PG16-matrise930 består, ett forventet opt-in-skip.
+PR-CI46265005061 er grønn6/6. Faktisk merge/main-CI følger GitHub. Reverse-testen
+kontrollerer registrert guard direkte uten å reversere senere migrasjoner.
+
+## C – oppretting, Editor og felles kontaktprojeksjon
+
+0051 gir eksplisitt ny Person, én egen PersonTenantAssignment, kanaler og valgte
+aktørkoblinger i samme transaksjon. CREATE_SHARED_PERSON er separat navngitt
+capability med eksplisitt redaktørmedlemskap/aksept; ingen global rollefallback.
+SQL krever ny person/assignment og contactreceipt i samme transaksjon. Eget
+UUID-read-back hindrer ny person ved tapt commitsvar. Ingen aktiv oppretting før
+kontaktmarker og gater er på. Eksisterende canonical person kan gjenbrukes hos
+flere egne aktører uten personkopi eller automatisk merge.
+
+Editor følger eksisterende designkomponenter og navigasjonsvern: én kontaktform
+med flere kanaler, eksplisitt telefonregion, én intern primær per type, synlig
+intern/offentlig status, rolle/tittel per aktør og separate offentlige kanalvalg.
+Lagring er sticky og samlet. Feil/stale beholder utkast; ukjent utfall låser ny
+skriving og tilbyr scoped receiptkontroll. Private notater/tags består i den
+managedprofilen; navn redigeres via kontaktaggregatet etter kontaktcutover.
+Aktørsiden gir kontaktliste, eksisterende personvalg og eksplisitt ny person.
+
+API, HTML og privat Editor-preview bruker samme rene `project_people` i
+`contact_public.py`. Bare publisert aktør, aktiv/publisert kant og kanalvalg på
+akkurat den kanten inngår. Target bruker koblingens rolle/tittel, aldri
+Person.title eller globalt is_public. Intern primærstatus publiserer ikke.
+Preview, også før første oppretting, skriver ingenting. Target søker ikke
+kontaktverdier eller legacytitler. canonical_id, bilder, tags og PUBLIC-ruter
+bruker eksisterende implementeringer.
+
+CONTACT_PUBLIC_PROJECTION_ENABLED er defaultOFF og krever canonical PUBLIC,
+kontaktmarker og komplett mål-scope. Etter eventuell senere enveis marker gir
+flaggrollback503/no-store; global legacy-publisering åpnes aldri igjen. Før
+marker består dagens PUBLIC. Ingen apply-/aktiveringsrute leveres.
+`shadow_contact_public --private-output /absolutt/privat/diff.json` sammenligner
+kontaktprojeksjonen i én READ ONLY-snapshot. Detaljer forblir private0600;
+bare aggregerte forskjeller kan publiseres. Diff er aldri mappingfullmakt.
+
+Lokal C-status før separat review:22 creation/writer/PUBLIC-tester består før
+siste shadowtest. TypeScript/produksjonsbygg og91 eksisterende frontendtester
+består.27 faktiske Chromium-regresjoner består, inklusive kontaktreise1280/390
+mot faktisk API/PostgreSQL16 uten datamocks. Ekstra transportfeiltest lar serveren
+committe og dropper bare HTTP-svaret:én write/én receiptkontroll. Samtidig API-
+endring gir stale med beholdt utkast. Siste isolerte livekjøring:3/3. Skjermbilder
+er visuelt kontrollert og viser bare syntetiske data. READ ONLY-shadow og samlet
+staging er ikke utført ennå; hele6B er ikke ferdigmeldt.

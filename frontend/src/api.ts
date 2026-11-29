@@ -752,7 +752,7 @@ export const revokeSharingAcceptance = (id: number) =>
   request(`/api/auth/access-management/acceptances/${id}/revoke/`, {method: "POST", body: "{}"});
 
 export type EditorialTag = { id: number; name: string; slug: string; kind: "shared_editorial" | "internal" };
-export type EditorialTagContext = { mode: "legacy" | "unavailable" | "shared"; enabled: boolean; profile_journey?: boolean; shared_catalog?: EditorialTag[]; can_create_shared?: boolean };
+export type EditorialTagContext = { mode: "legacy" | "unavailable" | "shared"; enabled: boolean; profile_journey?: boolean; contact_journey?: boolean; shared_catalog?: EditorialTag[]; can_create_shared?: boolean };
 export type ProfileEditorialTags = {
   shared: EditorialTag[]; internal: EditorialTag[]; internal_catalog: EditorialTag[];
   revision: string; can_write_shared: boolean; can_write_internal: boolean;
@@ -793,3 +793,20 @@ export type ImageHomeContext={revision:ImageHomeRevision;home_tenant_name:string
 export function getImageHome(tenant:number,id:number){return request<ImageHomeContext>(`/api/tenants/${tenant}/image-home/${id}/`,undefined,{forbiddenIsLocal:true});}
 export function transferImageHome(tenant:number,id:number,payload:{expected_revision:ImageHomeRevision;target_assignment_id:number;operation_id:string;confirmed:boolean}){return request<ImageHomeRevision>(`/api/tenants/${tenant}/image-home/${id}/`,{method:"PUT",body:JSON.stringify(payload)});}
 export function readBackImageHome(tenant:number,id:number,operation_id:string){return request<{committed:boolean;current:boolean}>(`/api/tenants/${tenant}/image-home/${id}/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});}
+
+export type ContactChannel = {id:number;type:"EMAIL"|"PHONE";value:string;normalization_region:string|null;is_primary:boolean};
+export type ContactRelation = {id?:number;organization_id:number;organization_name?:string;title:string|null;role:string|null;status:"ACTIVE"|"INACTIVE";publish_person:boolean;public_contact_ids:number[]};
+export type ContactProfile = {full_name:string;contacts:ContactChannel[];relations:ContactRelation[];revision:string;can_write:boolean;actors:{id:number;name:string;is_published:boolean}[]};
+export type ContactDraftRow = {key:string;id:number|null;type:"EMAIL"|"PHONE";value:string;region:string|null;is_primary:boolean;action:"SET"|"KEEP"|"DELETE"};
+export type ContactRelationPatch = {action:"SET"|"DELETE";organization_id:number;role?:string|null;title?:string|null;status?:"ACTIVE"|"INACTIVE";publish_person?:boolean;public_contact_keys?:string[]};
+export type ContactPayload = {revision:string;operation_id:string;full_name:string;contact_patch:{action:"EDIT";rows:ContactDraftRow[]};relation_patch:ContactRelationPatch[];confirmed_public:boolean};
+export type ContactPreview = {actor_published:boolean;draft:true;people:{full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri:string|null}[]}[]};
+const contactPath=(tenant:number,person:number)=>`/api/tenants/${tenant}/contact-profiles/${person}/`;
+export const getContactProfile=(tenant:number,person:number)=>request<ContactProfile>(contactPath(tenant,person),undefined,{forbiddenIsLocal:true});
+export const saveContactProfile=(tenant:number,person:number,payload:ContactPayload)=>request<{saved:true;revision:string}>(contactPath(tenant,person),{method:"PUT",body:JSON.stringify(payload)});
+export const readBackContact=(tenant:number,person:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(contactPath(tenant,person)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})});
+export const previewContact=(tenant:number,person:number,payload:unknown)=>request<ContactPreview>(contactPath(tenant,person)+"preview/",{method:"POST",body:JSON.stringify(payload)});
+export const createContactPerson=(tenant:number,actor:number,payload:Omit<ContactPayload,"revision">)=>request<{person_id:number;saved:true}>(`/api/tenants/${tenant}/contact-persons/at/${actor}/`,{method:"POST",body:JSON.stringify(payload)});
+export const readBackContactCreation=(tenant:number,operation_id:string)=>request<{committed:boolean;current:boolean;person_id:number|null}>(`/api/tenants/${tenant}/contact-persons/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});
+export const previewNewContact=(tenant:number,actor:number,payload:unknown)=>request<ContactPreview>(`/api/tenants/${tenant}/contact-persons/at/${actor}/preview/`,{method:"POST",body:JSON.stringify(payload)});
+export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:number;person__full_name:string;title:string|null;role:string|null;status:string;publish_person:boolean}[]>(`/api/tenants/${tenant}/contact-actors/${actor}/`,undefined,{forbiddenIsLocal:true});
