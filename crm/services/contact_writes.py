@@ -303,7 +303,7 @@ def create_contact_person(*, organization_id, operation_id, full_name, contact_p
         raise ContactWriteError('INVALID_NAME')
     if type(organization_id) is not int or type(confirmed_public) is not bool:
         raise ContactWriteError('INVALID_CONTEXT')
-    if not isinstance(relation_patch,list) or not any(isinstance(p,dict) and p.get('organization_id')==organization_id and p.get('action')=='SET' for p in relation_patch):
+    if not isinstance(relation_patch,list) or len(relation_patch)>100 or not any(isinstance(p,dict) and p.get('organization_id')==organization_id and p.get('action')=='SET' for p in relation_patch):
         raise ContactWriteError('EXPLICIT_ACTOR_RELATION_REQUIRED')
     with boundary(ctx['sharing_domain_id']):
         locks.lock_context(ctx,access.Capability.CREATE_SHARED_PERSON,False)

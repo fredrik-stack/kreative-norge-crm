@@ -57,12 +57,14 @@ class ContactWriteTests(TransactionTestCase):
     def test_atomic_multi_channel_primary_relation_title_and_legacy_preservation(self):
         before=self.read();rows=self.rows();rows[0]['is_primary']=False;rows[1]['is_primary']=True
         rows.append(dict(key='new-phone',id=None,type='PHONE',value='900 12 345',region='NO',is_primary=True,action='SET'))
+        rows.append(dict(key='other-phone',id=None,type='PHONE',value='+4791234567',region=None,is_primary=False,action='SET'))
         result=self.save(contacts={'action':'EDIT','rows':rows},relations=[self.relation(0,title='Director',public_contact_keys=['new-phone']),self.relation(1,title='Adviser')],name='New name')
         after=self.read();self.assertNotEqual(before['revision'],after['revision']);self.assertEqual(result['revision'],after['revision'])
         self.assertEqual([r['title'] for r in after['relations']],['Director','Adviser'])
         self.assertEqual(sum(r['is_primary'] for r in after['contacts']),2)
         self.person.refresh_from_db();self.assertEqual(self.person.title,'LEGACY TITLE');self.assertEqual(self.person.email,'legacy@example.invalid')
-        phone=PersonContact.objects.get(type='PHONE');self.assertFalse(phone.is_public);self.assertEqual(phone.normalized_value,'+4790012345')
+        self.assertEqual(PersonContact.objects.filter(type='PHONE').count(),2)
+        phone=PersonContact.objects.get(type='PHONE',is_primary=True);self.assertFalse(phone.is_public);self.assertEqual(phone.normalized_value,'+4790012345')
         self.assertEqual(Publication.objects.get(organization_person=self.edges[0]).contact_id,phone.pk)
         self.assertNotIn('@example',str(list(ContactWriteCommit.objects.values())))
 
@@ -180,6 +182,22 @@ class ContactWriteTests(TransactionTestCase):
         with self.assertRaises((core_error(),tags.SharedTagError)):
             profiles.write_profile(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),values={'full_name':'Parallel old writer'},**self.ctx)
         self.assertEqual(self.read(),before);self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_reader_and_legacy_http_routes_cannot_bypass_contact_writer(self):
+        client=APIClient();client.force_login(self.user)
+        for url,method,payload in [(f'/api/tenants/{self.tenant.pk}/persons/{self.person.pk}/','patch',{'email':'bypass@example.invalid'}),(f'/api/tenants/{self.tenant.pk}/person-contacts/','post',{'person':self.person.pk,'type':'EMAIL','value':'bypass@example.invalid'}),(f'/api/tenants/{self.tenant.pk}/import-jobs/','post',{}),(f'/admin/crm/person/{self.person.pk}/change/','get',None)]:
+            response=client.get(url) if method=='get' else getattr(client,method)(url,payload,format='json')
+            self.assertEqual(response.status_code,403,response.content)
+        TenantMembership.objects.filter(user=self.user).update(role='leser')
+        self.assertFalse(self.read()['can_write'])
+        from crm.services.shared_editorial_tags import SharedTagError
+        with self.assertRaisesMessage(SharedTagError,'CAPABILITY_DENIED'):self.save(name='Reader bypass')
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_phone_format_variants_are_controlled_duplicates(self):
+        rows=self.rows()+[dict(key='phone-a',id=None,type='PHONE',value='+4790012345',region=None,is_primary=False,action='SET'),dict(key='phone-b',id=None,type='PHONE',value='900 12 345',region='NO',is_primary=False,action='SET')]
+        with self.assertRaisesMessage(writer.ContactWriteError,'DUPLICATE_CONTACT'):self.save(contacts={'action':'EDIT','rows':rows})
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
 
 
 def core_error():

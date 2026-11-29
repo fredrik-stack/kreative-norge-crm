@@ -10,7 +10,7 @@ type Draft={full_name:string;rows:ContactDraftRow[];relations:RelationDraft[]};
 function relationDraft(actor:number):RelationDraft{return {organization_id:actor,role:"",title:"",status:"ACTIVE",publish_person:false,public_contact_keys:[],deleted:false};}
 function draftFrom(profile:ContactProfile,actor:number|null):Draft {
   const relations:RelationDraft[]=profile.relations.map(r=>({organization_id:r.organization_id,role:r.role??"",title:r.title??"",status:r.status,publish_person:r.publish_person,public_contact_keys:r.public_contact_ids.map(String),deleted:false}));
-  if(actor&&!relations.some(r=>r.organization_id===actor))relations.push(relationDraft(actor));
+  if(actor&&profile.can_write&&!relations.some(r=>r.organization_id===actor))relations.push(relationDraft(actor));
   return {full_name:profile.full_name,rows:profile.contacts.map(c=>({key:String(c.id),id:c.id,type:c.type,value:c.value,region:c.normalization_region,is_primary:c.is_primary,action:"SET"})),relations};
 }
 const errorMessage=(error:unknown)=>{
