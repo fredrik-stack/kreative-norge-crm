@@ -1,8 +1,9 @@
+import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
 import {ProfileThumbnail} from "../components/ProfileThumbnail";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Link,useParams} from "react-router-dom";
-import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow} from "../api";
+import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow,type ImageHomeContext} from "../api";
 import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {EditorialTagsField} from "../components/EditorialTagsField";
 import {Field} from "../components/Field";
@@ -11,6 +12,7 @@ export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean
 export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void}) {
   const params=useParams();const selected=Number(entity==="organization"?params.orgId:params.personId)||null;
   const [homeBusy,setHomeBusy]=useState(false);
+  const [imageHome,setImageHome]=useState<ImageHomeContext|null>(null);const [imageBusy,setImageBusy]=useState(false);
   const [rows,setRows]=useState<ManagedProfileRow[]>([]);
   const [loaded,setLoaded]=useState<ManagedProfile|null>(null);
   const [values,setValues]=useState<Record<string,string|boolean|null>>({});
@@ -24,7 +26,7 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
   const path=entity==="organization"?"organizations":"people";
   const reload=useCallback(async()=>setRows(await getManagedProfiles(tenantId,entity)),[tenantId,entity]);
   useEffect(()=>{let active=true;setRows([]);setQuery("");setTagKey("");getManagedProfiles(tenantId,entity).then(data=>{if(active)setRows(data);}).catch(()=>{if(active)setError("Profiler kunne ikke hentes. Ingen gammel datakilde brukes.");});return()=>{active=false;};},[tenantId,entity]);
-  useEffect(()=>{const current=++generation.current;setLoaded(null);setValues({});setNote("");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);
+  useEffect(()=>{const current=++generation.current;setLoaded(null);setImageHome(null);setImageBusy(false);setValues({});setNote("");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);
     if(selected!==null)void getManagedProfile(tenantId,entity,selected).then(data=>{if(current!==generation.current)return;setLoaded(data);setValues(data.core);setNote(data.note.value??"");}).catch(()=>{if(current===generation.current)setError("Profilen kunne ikke hentes. Ingen private legacydata brukes som fallback.");});
     return()=>{generation.current++;};
   },[tenantId,entity,selected]);
@@ -34,7 +36,7 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
   const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty));
   const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);tagForm?.discard();},[loaded,tagForm]);
   const save=useCallback(async()=>{
-    if(homeBusy||writing.current||uncertain||tagForm?.saving||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
+    if(imageBusy||homeBusy||writing.current||uncertain||tagForm?.saving||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
     if(!dirty)return true;
     if(publicEffect&&!confirmed){setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
     writing.current=true;setSaving(true);setError(null);setStatus(null);
@@ -57,15 +59,15 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
       if(!(err instanceof ApiError&&err.status<500))setUncertain(true);
       setError(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse.");return false;
     } finally {writing.current=false;setSaving(false);}
-  },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy]);
-  const handle=useMemo(()=>({dirty,saving:saving||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,homeBusy,tagForm?.saving,save,discard]);
+  },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy,imageBusy]);
+  const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,imageBusy,homeBusy,tagForm?.saving,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
   const visible=rows.filter(row=>{
     if(query&&!JSON.stringify([row.name,row.full_name,row.description,row.email,row.note,row.tags.map(t=>t.name),row.internal_tags.map(t=>t.name)]).toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")))return false;
     if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
   });
-  const disabled=saving||homeBusy||uncertain||Boolean(tagForm?.saving);
+  const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
     {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
@@ -78,7 +80,8 @@ export function ManagedProfilesPage({tenantId,entity,register}:{tenantId:number;
       <h1>{entity==="organization"?"Rediger aktør":"Rediger person"}</h1>
       <Field label="Navn"><input value={String(values[entity==="organization"?"name":"full_name"]??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,[entity==="organization"?"name":"full_name"]:e.target.value}))}/></Field>
       {entity==="organization"?<><Field label="Beskrivelse"><textarea value={String(values.description??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></Field><Field label="Offisiell aktøre-post"><input type="email" value={String(values.email??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,email:e.target.value}))}/></Field><label><input type="checkbox" checked={values.is_published===true} disabled={disabled||!loaded.can_publish} onChange={e=>setValues(v=>({...v,is_published:e.target.checked}))}/>Vis aktøren offentlig</label></>:null}
-      {entity==="organization"?<ImageHomeControl key={`${tenantId}:${selected}`} tenantId={tenantId} organizationId={selected} disabled={dirty||saving||Boolean(tagForm?.saving)} onBusy={setHomeBusy}/>:null}
+      {entity==="organization"?<ImageHomeControl key={`${tenantId}:${selected}`} tenantId={tenantId} organizationId={selected} disabled={dirty||saving||imageBusy||Boolean(tagForm?.saving)} onBusy={setHomeBusy} onContext={setImageHome}/>:null}
+      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={dirty||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
       <h2>Felles og interne tags</h2><EditorialTagsField tenantId={tenantId} entity={entity} entityId={selected} register={registerTags} disabled={disabled}>{null}</EditorialTagsField>
       <Field label="Privat notat"><textarea value={note} disabled={disabled||!loaded.can_write_private||deletingNote} onChange={e=>setNote(e.target.value)} /></Field>
       <small>Notatet tilhører ditt aktive Musikkontor og vises aldri offentlig.</small>

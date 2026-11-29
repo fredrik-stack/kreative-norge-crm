@@ -113,7 +113,8 @@ def _validate_release_scope(
         raise InvalidImageReleaseError("System fallback selections cannot have asset releases.")
     if not selection.rendition_set_id:
         raise InvalidImageReleaseError("Asset selection must reference a rendition set.")
-    if selection.organization.tenant_id != selection.tenant_id:
+    from .home_scope import selection_scope_valid
+    if not selection_scope_valid(selection):
         raise InvalidImageReleaseError(
             "Selection organization must belong to the selection tenant."
         )
@@ -413,7 +414,7 @@ def _materialization_inputs(
 def create_organization_image_release(
     *, selection: OrganizationImageSelection
 ) -> OrganizationImageReleaseResult:
-    from crm.tenant_access import require_tenant_operation
+    from .home_access import require_image_operation as require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(selection.tenant_id, WRITE_ROLES)
     if not (

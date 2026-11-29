@@ -2115,3 +2115,19 @@ sju gater av og ingen reelle homes, assignments, transfers eller rettigheter.
 Nye ruter er404/no-store og skriver ingenting. Eksisterende Editor/PUBLIC,
 membership-Admin, bilder/Brave og safety er bevart. Full privat image-bridge
 og samlet cutoververn gjenstår. [Presise bevis og grenser](DATA_MODEL.md#d2--teknisk-stagingverifisert-metadata-ingen-reell-image-home-2026-11-29).
+
+## D3 – privat bildebro og historisk safety 2026-11-29
+
+`READ_IMAGE_HOME` gis eksisterende eksplisitte leserroller bare for current home;
+`WRITE_IMAGE_HOME` gis editorroller samme sted. `FORMAL_IMAGE_TAKEDOWN` krever
+aktiv SUPERADMIN/GRUPPEADMIN i bildets historiske tenant, egen eksakt assignment,
+riktig domain og gjeldende avtaleaksept. Ingen Django-superuser/staff/gruppe
+omgår disse kravene. En transfer endrer bare framtidig bildeansvar, ikke
+historisk tenants deny-/slettemyndighet. Takedown gir ingen privat lesetilgang.
+
+Alle private bildeoperasjoner reautoriseres under samme låste RC-grense som
+DB-endringen. Auditfeil ruller tilbake selection/review/release. Eksterne
+ledgerdeny er terminale også ved ukjent DB-commit; eksisterende read-back/
+recovery gjelder. Gamle image/API/ORM-skriveinnganger er stengt etter domainets
+engangsautoritet, også ved flagg-rollback. Native legacyreise er uendret før
+autoritet. Defaultgater forblir av, og dette oppretter ingen reell tilgang.

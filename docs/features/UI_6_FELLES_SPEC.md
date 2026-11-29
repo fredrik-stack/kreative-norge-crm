@@ -761,3 +761,13 @@ D2-bundlen er nå teknisk stagingverifisert fra PR #134 sammen med API/0046;
 gater og authority er av/tomme, så dagens legacy-Editor og bildearbeidsflyt
 forblir uendret. Nye positive reiser er bare syntetisk testet, ikke forsøkt med
 reelle stagingbrukere. [Datert driftsevidens](../architecture/DATA_MODEL.md#d2--teknisk-stagingverifisert-metadata-ingen-reell-image-home-2026-11-29).
+
+### D3 – samme bildepanel i managed profiler 2026-11-29
+
+Current home får eksisterende bildepanel med Finn bilder / Brave / URL / upload,
+white zoom-out, serverpreview og én rettighetsbekreftelse. Ingen ekstra PUBLIC-
+beslutning. Andre assignments ser bare PUBLIC-bildet. Bildearbeid, home-transfer
+og profillagring blokkerer hverandre mens en kommando pågår. Thumbnail oppdateres
+fra eksisterende authoritative projection etter bekreftet lagring. Tapt
+lagringssvar leser egen UUID-kvittering; ingen automatisk ny bildebeslutning.
+Dette er inaktiv kode bak eksisterende managed-porter, ikke en stagingaktivering.

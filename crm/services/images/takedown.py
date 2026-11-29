@@ -89,6 +89,11 @@ class _TakedownTarget:
 def _validate_actor(actor, tenant_id: int) -> None:
     from crm.tenant_access import strict_tenant_access, require_tenant_operation
     from django.core.exceptions import PermissionDenied
+    from .home_access import image_scope_required
+    try:
+        if image_scope_required(tenant_id,ALLOWED_TAKEDOWN_ROLES,actor=actor):return
+    except PermissionDenied as error:
+        raise ImageTakedownPermissionDenied() from error
     if strict_tenant_access():
         try:
             require_tenant_operation(tenant_id, ALLOWED_TAKEDOWN_ROLES, actor=actor)
@@ -236,7 +241,8 @@ def formal_takedown_organization_image(
     try:
         with transaction.atomic():
             _validate_actor(actor, tenant_id)
-            organization = (
+            from .home_access import scoped_organization
+            organization = scoped_organization(tenant_id,organization_id) or (
                 Organization.objects.select_for_update()
                 .filter(pk=organization_id, tenant_id=tenant_id)
                 .first()

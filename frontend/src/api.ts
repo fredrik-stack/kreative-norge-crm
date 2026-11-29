@@ -57,12 +57,12 @@ async function request<T>(path: string, init?: RequestInit, options?: { forbidde
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: "same-origin",
+    ...init,
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
 
   if (!response.ok) {
@@ -327,40 +327,40 @@ export async function refreshOrganizationPreview(
   });
 }
 
-function organizationImagePath(tenantId: number, organizationId: number, action: string): string {
-  return `/api/tenants/${tenantId}/organizations/${organizationId}/images/${action}/`;
+export type ImageApiMode = "legacy" | "managed";
+function organizationImagePath(tenantId: number, organizationId: number, action: string, mode: ImageApiMode = "legacy"): string {
+  return mode === "managed" ? `/api/tenants/${tenantId}/managed-images/${organizationId}/${action}/` : `/api/tenants/${tenantId}/organizations/${organizationId}/images/${action}/`;
 }
 
-export async function discoverOfficialImages(
-  tenantId: number,
+export async function discoverOfficialImages(tenantId: number,
   organizationId: number,
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageCandidate[]> {
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
-    organizationImagePath(tenantId, organizationId, "discover"),
+    organizationImagePath(tenantId, organizationId, "discover", mode),
     { method: "POST", body: JSON.stringify({}) },
   );
   return result.candidates;
 }
 
-export async function getLegacyImageCandidates(
-  tenantId: number,
+export async function getLegacyImageCandidates(tenantId: number,
   organizationId: number,
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageCandidate[]> {
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
-    organizationImagePath(tenantId, organizationId, "legacy-candidates"),
+    organizationImagePath(tenantId, organizationId, "legacy-candidates", mode),
   );
   return result.candidates;
 }
 
-export async function getImageSearchContext(
-  tenantId: number,
+export async function getImageSearchContext(tenantId: number,
   organizationId: number,
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageSearchContext> {
-  return request(organizationImagePath(tenantId, organizationId, "search-context"));
+  return request(organizationImagePath(tenantId, organizationId, "search-context", mode));
 }
 
-export async function searchBraveImages(
-  tenantId: number,
+export async function searchBraveImages(tenantId: number,
   organizationId: number,
   payload: {
     query: string;
@@ -369,39 +369,39 @@ export async function searchBraveImages(
     person_id?: number | null;
     query_edited?: boolean;
   },
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageSearchResult> {
-  return request(organizationImagePath(tenantId, organizationId, "brave-search"), {
+  return request(organizationImagePath(tenantId, organizationId, "brave-search", mode), {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export async function createDirectUrlCandidate(
-  tenantId: number,
+export async function createDirectUrlCandidate(tenantId: number,
   organizationId: number,
   imageUrl: string,
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageCandidate> {
   const result = await request<{ candidate: OrganizationImageCandidate }>(
-    organizationImagePath(tenantId, organizationId, "url-candidate"),
+    organizationImagePath(tenantId, organizationId, "url-candidate", mode),
     { method: "POST", body: JSON.stringify({ image_url: imageUrl }) },
   );
   return result.candidate;
 }
 
-export async function getCandidatePreview(
-  tenantId: number,
+export async function getCandidatePreview(tenantId: number,
   organizationId: number,
   candidateRef: string,
   options: { original?: boolean } = {},
+  mode: ImageApiMode = "legacy",
 ): Promise<Blob> {
-  return requestBlob(organizationImagePath(tenantId, organizationId, "candidate-preview"), {
+  return requestBlob(organizationImagePath(tenantId, organizationId, "candidate-preview", mode), {
     candidate_ref: candidateRef,
     ...(options.original ? { original: true } : {}),
   });
 }
 
-export async function processOrganizationImage(
-  tenantId: number,
+export async function processOrganizationImage(tenantId: number,
   organizationId: number,
   payload: {
     candidate_ref: string;
@@ -410,15 +410,15 @@ export async function processOrganizationImage(
     focus_y?: number;
     zoom?: number;
   },
+  mode: ImageApiMode = "legacy",
 ): Promise<ProcessedOrganizationImage> {
-  return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "process"), {
+  return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "process", mode), {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export async function processUploadedOrganizationImage(
-  tenantId: number,
+export async function processUploadedOrganizationImage(tenantId: number,
   organizationId: number,
   payload: {
     file: File;
@@ -427,6 +427,7 @@ export async function processUploadedOrganizationImage(
     focus_y?: number;
     zoom?: number;
   },
+  mode: ImageApiMode = "legacy",
 ): Promise<ProcessedOrganizationImage> {
   const form = new FormData();
   form.append("file", payload.file);
@@ -434,26 +435,42 @@ export async function processUploadedOrganizationImage(
   if (typeof payload.focus_x === "number") form.append("focus_x", String(payload.focus_x));
   if (typeof payload.focus_y === "number") form.append("focus_y", String(payload.focus_y));
   if (typeof payload.zoom === "number") form.append("zoom", String(payload.zoom));
-  return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "upload-process"), {
+  return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "upload-process", mode), {
     method: "POST",
     body: form,
   });
 }
 
-export async function getRenditionPreview(
-  tenantId: number,
+export async function getRenditionPreview(tenantId: number,
   organizationId: number,
   previewRef: string,
   variant: "square" | "landscape" | "share",
+  mode: ImageApiMode = "legacy",
 ): Promise<Blob> {
-  return requestBlob(organizationImagePath(tenantId, organizationId, "rendition-preview"), {
+  return requestBlob(organizationImagePath(tenantId, organizationId, "rendition-preview", mode), {
     preview_ref: previewRef,
     variant,
   });
 }
 
-export async function approveOrganizationImage(
-  tenantId: number,
+async function imageDecision<T>(tenantId: number, organizationId: number, action: string, payload: object, mode: ImageApiMode): Promise<T> {
+  if (mode === "legacy") return request<T>(organizationImagePath(tenantId, organizationId, action), {method:"POST", body:JSON.stringify(payload)});
+  const operationId = crypto.randomUUID();
+  try {
+    return await request<T>(organizationImagePath(tenantId, organizationId, action, mode), {
+      method:"POST", headers:{"X-Image-Operation-ID":operationId}, body:JSON.stringify(payload),
+    });
+  } catch (error) {
+    // Never replay an image decision after an unknown COMMIT outcome.
+    try {
+      const receipt = await request<{committed:boolean; current:boolean; result:T}>(organizationImagePath(tenantId, organizationId, "read-back", mode), {method:"POST",body:JSON.stringify({operation_id:operationId})});
+      if (receipt.committed && receipt.current) return receipt.result;
+    } catch { /* Keep the original failure and let the panel refresh state. */ }
+    throw error;
+  }
+}
+
+export async function approveOrganizationImage(tenantId: number,
   organizationId: number,
   payload: {
     approval_ref: string;
@@ -462,36 +479,36 @@ export async function approveOrganizationImage(
     public_credit: string;
     rights_confirmed: boolean;
   },
+  mode: ImageApiMode = "legacy",
 ): Promise<{ selection_id: number; revision: number; status: string; event_id: number }> {
-  return request(organizationImagePath(tenantId, organizationId, "approve"), {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return imageDecision(tenantId, organizationId, "approve", payload, mode);
 }
 
-export async function getOrganizationImageState(
-  tenantId: number,
+export async function getOrganizationImageState(tenantId: number,
   organizationId: number,
+  mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageState> {
-  return request(organizationImagePath(tenantId, organizationId, "state"));
+  return request(organizationImagePath(tenantId, organizationId, "state", mode));
 }
 
-export async function completeOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number) {
-  return request<{release_id: string; revision: number}>(organizationImagePath(tenantId, organizationId, "complete"), {
+export async function completeOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number,
+  mode: ImageApiMode = "legacy",
+) {
+  return imageDecision<{release_id: string; revision: number}>(tenantId, organizationId, "complete", {expected_revision:expectedRevision,confirmed:true}, mode);
+}
+
+export async function publishOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number,
+  mode: ImageApiMode = "legacy",
+) {
+  return request<{release_id: string; revision: number}>(organizationImagePath(tenantId, organizationId, "publish", mode), {
     method: "POST", body: JSON.stringify({expected_revision: expectedRevision, confirmed: true}),
   });
 }
 
-export async function publishOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number) {
-  return request<{release_id: string; revision: number}>(organizationImagePath(tenantId, organizationId, "publish"), {
-    method: "POST", body: JSON.stringify({expected_revision: expectedRevision, confirmed: true}),
-  });
-}
-
-export async function useOrganizationImageFallback(tenantId: number, organizationId: number, expectedRevision: number) {
-  return request(organizationImagePath(tenantId, organizationId, "fallback"), {
-    method: "POST", body: JSON.stringify({expected_revision: expectedRevision, confirmed: true}),
-  });
+export async function useOrganizationImageFallback(tenantId: number, organizationId: number, expectedRevision: number,
+  mode: ImageApiMode = "legacy",
+) {
+  return imageDecision(tenantId, organizationId, "fallback", {expected_revision:expectedRevision,confirmed:true}, mode);
 }
 
 export async function createOrganization(

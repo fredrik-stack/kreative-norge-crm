@@ -94,6 +94,8 @@ def _authorized_organization(*, actor, tenant_id, organization_id, expected_revi
     if actor is None or not getattr(actor, "is_authenticated", False) or not actor.pk:
         raise ImageSelectionPermissionDenied("En aktiv innlogget bruker kreves.")
     with transaction.atomic():
+        from .home_access import image_scope_required,require_image_operation,scoped_organization
+        image_scope_required(tenant_id,ALLOWED_SELECTION_ROLES,actor=actor)
         # SHARE is compatible with the strict request boundary and fences user/
         # membership changes throughout reservation, materialization and activation.
         with connection.cursor() as cursor:
@@ -108,10 +110,10 @@ def _authorized_organization(*, actor, tenant_id, organization_id, expected_revi
             membership = cursor.fetchone()
         from crm.tenant_access import strict_tenant_access, require_tenant_operation
         if strict_tenant_access():
-            require_tenant_operation(tenant_id, ALLOWED_SELECTION_ROLES, actor=actor)
+            require_image_operation(tenant_id, ALLOWED_SELECTION_ROLES, actor=actor)
         elif not user[1] and (not membership or not membership[1] or membership[0] not in ALLOWED_SELECTION_ROLES):
             raise ImageSelectionPermissionDenied("Du kan ikke publisere bilder i dette kontoret.")
-        organization = Organization.objects.select_for_update().filter(pk=organization_id, tenant_id=tenant_id).first()
+        organization = scoped_organization(tenant_id,organization_id) or Organization.objects.select_for_update().filter(pk=organization_id, tenant_id=tenant_id).first()
         if organization is None:
             raise ImagePublicationError("not_found", "Aktøren finnes ikke i dette kontoret.", 404)
         selection = OrganizationImageSelection.objects.select_for_update().filter(
@@ -134,7 +136,7 @@ def publish_organization_image(**options):
         if state["kind"] != "asset":
             raise ImagePublicationError("publication_unverified", "Offentlig bilde kunne ikke bekreftes. Kontroller status og prøv samme revisjon igjen.", 503)
         logger.info("public_image_ready actor_user_id=%s tenant_id=%s organization_id=%s selection_id=%s revision=%s release_id=%s",
-                    options['actor'].pk, organization.tenant_id, organization.pk, selection.pk, selection.revision, result.release.release_id)
+                    options['actor'].pk, options['tenant_id'], organization.pk, selection.pk, selection.revision, result.release.release_id)
         return {"release_id": str(result.release.release_id), "revision": selection.revision, "public_image": state}
 
 
@@ -153,7 +155,7 @@ def complete_organization_image(**options):
         if not state["ready"]:
             raise ImagePublicationError("publication_unverified", "Bildet er godkjent, men klargjøringen kunne ikke bekreftes. Last inn status før du fullfører på nytt.", 503)
         logger.info("actor_image_ready actor_user_id=%s tenant_id=%s organization_id=%s selection_id=%s revision=%s release_id=%s",
-                    options['actor'].pk, organization.tenant_id, organization.pk, selection.pk, selection.revision, result.release.release_id)
+                    options['actor'].pk, options['tenant_id'], organization.pk, selection.pk, selection.revision, result.release.release_id)
         return {"release_id": str(result.release.release_id), "revision": selection.revision,
                 "image_use": state, "public_image": public_image_state(organization)}
 

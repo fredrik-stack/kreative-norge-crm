@@ -1,5 +1,14 @@
 # Project Status Current
 
+## D3 – lokal image-home-bro under leveranse 2026-11-29
+
+Bildebroen gjenbruker eksisterende Editor-panel og bilde-/PUBLIC-/safetytjenester,
+med additive0047, eksakt home-autorisasjon og atomisk handlingsaudit. Kode og
+syntetiske tester leveres gjennom separat review/CI; ikke stagingverifisert ennå.
+Staging står på PR #134 /0046 og sju avslåtte gater. Ingen reelle homes,
+bildewrites eller autoritetsovergang. Samlet A–D-mandat fortsetter til nødvendig
+cutoverkontroll er levert; ingen 6B/6C-utvidelse.
+
 ## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #134 / API og frontend `0034a64d08499813344c35bb78f494b19d884ecd` og kun0046

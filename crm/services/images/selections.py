@@ -156,6 +156,11 @@ def _validate_identifier(value, field_name: str, *, allow_zero: bool = False) ->
 def _validate_actor_capability(actor, tenant_id: int) -> None:
     from crm.tenant_access import strict_tenant_access, require_tenant_operation
     from django.core.exceptions import PermissionDenied
+    from .home_access import image_scope_required
+    try:
+        if image_scope_required(tenant_id,ALLOWED_SELECTION_ROLES,actor=actor):return
+    except PermissionDenied as error:
+        raise ImageSelectionPermissionDenied() from error
     if strict_tenant_access():
         try:
             require_tenant_operation(tenant_id, ALLOWED_SELECTION_ROLES, actor=actor)
@@ -388,7 +393,8 @@ def _build_event(
 
 
 def _locked_selection_context(*, actor, tenant_id: int, organization_id: int):
-    organization = (
+    from .home_access import scoped_organization,current
+    organization = scoped_organization(tenant_id,organization_id) or (
         Organization.objects.select_for_update()
         .filter(pk=organization_id, tenant_id=tenant_id)
         .first()
@@ -403,7 +409,7 @@ def _locked_selection_context(*, actor, tenant_id: int, organization_id: int):
     active_selection = (
         OrganizationImageSelection.objects.select_for_update()
         .filter(
-            tenant_id=tenant_id,
+            **({} if current() is not None else {"tenant_id":tenant_id}),
             organization_id=organization_id,
             status=OrganizationImageSelection.Status.ACTIVE,
         )
@@ -432,9 +438,10 @@ def _create_selection_revision(
     release_id_snapshot=None,
     import_image_decision=None,
 ) -> OrganizationImageSelectionResult:
+    from .home_access import current
     highest_revision = (
         OrganizationImageSelection.objects.filter(
-            tenant_id=tenant_id,
+            **({} if current() is not None else {"tenant_id":tenant_id}),
             organization_id=organization.pk,
         ).aggregate(max_revision=Max("revision"))["max_revision"]
         or 0

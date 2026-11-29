@@ -1,5 +1,8 @@
 # Kreative Norge CRM – dokumentasjon
 
+D3-bildebro er lokal kode under separat leveranse, ikke stagingaktivert.
+[Modell- og sikkerhetskontrakt](architecture/DATA_MODEL.md#leveranse-d3--inaktiv-privat-image-home-bro-2026-11-29).
+
 ## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #134 / API og frontend `0034a64d08499813344c35bb78f494b19d884ecd` og kun0046

@@ -217,7 +217,7 @@ def query_suggestions(organization: Organization) -> tuple[dict[str, str], ...]:
     return tuple(unique)
 
 
-def build_search_context(organization: Organization) -> BraveSearchContext:
+def build_search_context(organization: Organization,*,include_people: bool = True) -> BraveSearchContext:
     municipalities = parse_municipalities(organization.municipalities)
     suggested_parts = [organization.name]
     query_sources = [QUERY_SOURCE_ORGANIZATION]
@@ -234,7 +234,7 @@ def build_search_context(organization: Organization) -> BraveSearchContext:
         for link in organization.org_people.filter(status="ACTIVE")
         .select_related("person")
         .order_by("person__full_name", "person_id")
-    )
+    ) if include_people else ()
     return BraveSearchContext(
         suggested_query=" ".join(suggested_parts),
         query_sources=tuple(query_sources),

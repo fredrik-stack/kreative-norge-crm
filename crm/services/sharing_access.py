@@ -26,6 +26,8 @@ class Capability(StrEnum):
     PUBLISH = "publish"
     READ_PRIVATE_OVERLAY = "read_private_overlay"
     WRITE_PRIVATE_OVERLAY = "write_private_overlay"
+    FORMAL_IMAGE_TAKEDOWN = "formal_image_takedown"
+    READ_IMAGE_HOME = "read_image_home"
     WRITE_IMAGE_HOME = "write_image_home"
     TRANSFER_IMAGE_HOME = "transfer_image_home"
 
@@ -35,6 +37,8 @@ EDITORS = READERS - {TenantMembership.Role.LESER}
 # Explicit editor membership grants each named action independently; never a Django role fallback.
 CAPABILITY_ROLES = {
     Capability.CREATE_SHARED_ORGANIZATION: EDITORS,
+    Capability.FORMAL_IMAGE_TAKEDOWN: frozenset({TenantMembership.Role.SUPERADMIN,TenantMembership.Role.GRUPPEADMIN}),
+    Capability.READ_IMAGE_HOME: READERS,
     Capability.WRITE_IMAGE_HOME: EDITORS,
     Capability.TRANSFER_IMAGE_HOME: EDITORS,
     Capability.CREATE_SHARED_TAG: EDITORS,
@@ -109,7 +113,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     entity = model.objects.filter(pk=entity_id, sharing_domain_id=sharing_domain_id).values(*fields).first()
     if entity is None:
         return deny("INVALID_SCOPE")
-    if capability in {Capability.PUBLISH, Capability.EDIT_PUBLISHED_CORE, Capability.WRITE_IMAGE_HOME, Capability.TRANSFER_IMAGE_HOME} and model is not Organization:
+    if capability in {Capability.PUBLISH, Capability.EDIT_PUBLISHED_CORE, Capability.FORMAL_IMAGE_TAKEDOWN, Capability.READ_IMAGE_HOME, Capability.WRITE_IMAGE_HOME, Capability.TRANSFER_IMAGE_HOME} and model is not Organization:
         return deny("INVALID_SCOPE")
     if capability == Capability.EDIT_SHARED_CORE and model is Organization and entity["is_published"]:
         return deny("PUBLISHED_CAPABILITY_REQUIRED")
@@ -125,7 +129,7 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
     ).exists()
     if not assigned:
         return deny("INVALID_ASSIGNMENT")
-    if capability == Capability.WRITE_IMAGE_HOME:
+    if capability in (Capability.READ_IMAGE_HOME,Capability.WRITE_IMAGE_HOME):
         from crm.models import OrganizationImageHome
         if not OrganizationImageHome.objects.filter(organization_id=entity_id,assignment_id=assignment_id).exists():
             return deny("INVALID_IMAGE_HOME")

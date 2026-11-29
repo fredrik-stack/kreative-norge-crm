@@ -1,3 +1,4 @@
+import type {ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
@@ -822,12 +823,15 @@ function candidateSourceDetails(candidate: OrganizationImageCandidate): string {
 }
 
 export function OrganizationImagePanel(props: {
+  apiMode?: ImageApiMode;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
   tenantId: number;
   organizationId: number;
   organizationName: string;
   onImageChanged?: (url: string | null, kind?: "asset" | "system_fallback" | "legacy") => void;
 }) {
-  const { tenantId, organizationId, organizationName } = props;
+  const { tenantId, organizationId, organizationName, apiMode = "legacy" } = props;
   const objectUrls = useRef<string[]>([]);
   const scopeGeneration = useRef(0);
   const candidateSetVersion = useRef(0);
@@ -879,6 +883,8 @@ export function OrganizationImagePanel(props: {
   const [busy, setBusy] = useState<
     "state" | "discover" | "search-context" | "brave" | "url" | "process" | "approve" | "publish" | "fallback" | null
   >(null);
+  useEffect(()=>{props.onBusyChange?.(busy !== null);},[busy,props.onBusyChange]);
+  useEffect(()=>()=>props.onBusyChange?.(false),[props.onBusyChange]);
   const [error, setError] = useState<string | null>(null);
 
   function rememberObjectUrl(blob: Blob, generation: number, expectedCandidateSetVersion?: number): string {
@@ -909,7 +915,7 @@ export function OrganizationImagePanel(props: {
     ) {
       const task = candidatePreviewQueue.current.shift()!;
       candidatePreviewWorkers.current += 1;
-      getCandidatePreview(tenantId, organizationId, task.candidateRef)
+      getCandidatePreview(tenantId, organizationId, task.candidateRef, {}, apiMode)
         .then((blob) => {
           const url = rememberObjectUrl(blob, task.generation, task.candidateSetVersion);
           if (!url) return;
@@ -1005,7 +1011,7 @@ export function OrganizationImagePanel(props: {
       IMAGE_VARIANTS.map(async (variant) => [
         variant,
         rememberObjectUrl(
-          await getRenditionPreview(tenantId, organizationId, previewRef, variant),
+          await getRenditionPreview(tenantId, organizationId, previewRef, variant, apiMode),
           generation,
         ),
       ] as const),
@@ -1015,7 +1021,7 @@ export function OrganizationImagePanel(props: {
   }
 
   async function loadState(generation: number) {
-    const state = await getOrganizationImageState(tenantId, organizationId);
+    const state = await getOrganizationImageState(tenantId, organizationId, apiMode);
     if (scopeGeneration.current !== generation) return;
     setImageState(state);
     if (state.public_image?.enabled) props.onImageChanged?.(
@@ -1105,7 +1111,7 @@ export function OrganizationImagePanel(props: {
     setError(null);
     Promise.all([
       loadState(generation),
-      getLegacyImageCandidates(tenantId, organizationId).then((items) => {
+      getLegacyImageCandidates(tenantId, organizationId, apiMode).then((items) => {
         if (scopeGeneration.current !== generation) return;
         setLegacyCandidates(items);
         items.forEach((candidate) => candidateRefs.current.add(candidate.candidate_ref));
@@ -1125,7 +1131,7 @@ export function OrganizationImagePanel(props: {
     };
     // Organization identity is the lifecycle boundary for all transient refs and blobs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, organizationId]);
+  }, [tenantId, organizationId, apiMode]);
 
   useEffect(() => {
     if (!resultScroll) return;
@@ -1142,7 +1148,7 @@ export function OrganizationImagePanel(props: {
     setError(null);
     invalidateProcessing();
     try {
-      const discovered = await discoverOfficialImages(tenantId, organizationId);
+      const discovered = await discoverOfficialImages(tenantId, organizationId, apiMode);
       if (scopeGeneration.current !== generation) return;
       replaceCandidates(discovered, generation);
     } catch (nextError) {
@@ -1170,7 +1176,7 @@ export function OrganizationImagePanel(props: {
     setBusy("search-context");
     setError(null);
     try {
-      const context = await getImageSearchContext(tenantId, organizationId);
+      const context = await getImageSearchContext(tenantId, organizationId, apiMode);
       if (scopeGeneration.current !== generation) return;
       applySearchContext(context);
     } catch (nextError) {
@@ -1237,7 +1243,7 @@ export function OrganizationImagePanel(props: {
         category_id: searchQueryEdited ? null : selectedCategoryId,
         person_id: searchQueryEdited ? null : selectedPersonId,
         query_edited: searchQueryEdited,
-      });
+      }, apiMode);
       if (scopeGeneration.current !== generation) return;
       setLastSearch({ query: result.search_query, sources: result.query_sources });
       replaceBraveCandidates(result.candidates, generation);
@@ -1257,14 +1263,14 @@ export function OrganizationImagePanel(props: {
     setError(null);
     invalidateProcessing();
     try {
-      const candidate = await createDirectUrlCandidate(tenantId, organizationId, directImageUrl.trim());
+      const candidate = await createDirectUrlCandidate(tenantId, organizationId, directImageUrl.trim(), apiMode);
       if (scopeGeneration.current !== generation) return;
       const previewBlob = await getCandidatePreview(
         tenantId,
         organizationId,
         candidate.candidate_ref,
         { original: true },
-      );
+       apiMode);
       const previewUrl = rememberObjectUrl(previewBlob, generation, candidateSetVersion.current);
       if (scopeGeneration.current !== generation || !previewUrl) return;
       if (!candidateRefs.current.has(candidate.candidate_ref)) {
@@ -1324,7 +1330,7 @@ export function OrganizationImagePanel(props: {
     }
     setSelectedOriginalLoading(true);
     try {
-      const blob = await getCandidatePreview(tenantId, organizationId, candidateRef, { original: true });
+      const blob = await getCandidatePreview(tenantId, organizationId, candidateRef, { original: true }, apiMode);
       if (
         scopeGeneration.current !== generation
         || candidateSetVersion.current !== version
@@ -1394,11 +1400,11 @@ export function OrganizationImagePanel(props: {
         ? await processUploadedOrganizationImage(tenantId, organizationId, {
             file: uploadFile,
             ...processingPayload,
-          })
+          }, apiMode)
         : await processOrganizationImage(tenantId, organizationId, {
             candidate_ref: selectedRef!,
             ...processingPayload,
-          });
+          }, apiMode);
       if (scopeGeneration.current !== generation) return;
       const previews = await loadPreviews(result.rendition_preview_ref, generation);
       if (scopeGeneration.current !== generation) return;
@@ -1427,12 +1433,12 @@ export function OrganizationImagePanel(props: {
         alt_text: altText.trim(),
         public_credit: publicCredit.trim(),
         rights_confirmed: true,
-      });
+      }, apiMode);
       if (scopeGeneration.current !== generation) return;
       // Approval is a committed request before external release work begins.
       invalidateProcessing();
       if (imageState.public_image?.enabled) {
-        await completeOrganizationImage(tenantId, organizationId, approval.revision);
+        await completeOrganizationImage(tenantId, organizationId, approval.revision, apiMode);
       }
       if (scopeGeneration.current !== generation) return;
       await loadState(generation);
@@ -1460,7 +1466,7 @@ export function OrganizationImagePanel(props: {
     const generation = scopeGeneration.current;
     setBusy("approve"); setError(null);
     try {
-      await completeOrganizationImage(tenantId, organizationId, imageState.expected_revision);
+      await completeOrganizationImage(tenantId, organizationId, imageState.expected_revision, apiMode);
       if (scopeGeneration.current !== generation) return;
       await loadState(generation);
     } catch (nextError) {
@@ -1491,7 +1497,7 @@ export function OrganizationImagePanel(props: {
     ...(!selectedPersonId ? ["personer"] : []),
   ];
 
-  return (
+  const panel = (
     <section className="organization-image-panel" aria-labelledby="organization-image-heading">
       <div className="sidebar-header">
         <div>
@@ -1972,6 +1978,7 @@ export function OrganizationImagePanel(props: {
 
     </section>
   );
+  return apiMode === "managed" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
 }
 
 function LiveCropPreviewGrid(props: {

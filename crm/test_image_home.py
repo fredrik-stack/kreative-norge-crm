@@ -157,8 +157,11 @@ class ImageHomeTests(TransactionTestCase):
     def test_reverse_requires_empty_home_and_history_state(self):
         from django.db.migrations.executor import MigrationExecutor
         r,_=self.legacy()
-        with self.assertRaisesMessage(RuntimeError,'Cannot reverse image-home'):
-            MigrationExecutor(connection).migrate([('crm','0045_managed_profile_writes')])
+        try:
+            with self.assertRaisesMessage(RuntimeError,'Cannot reverse image-home'):
+                MigrationExecutor(connection).migrate([('crm','0045_managed_profile_writes')])
+        finally:
+            executor=MigrationExecutor(connection);executor.migrate(executor.loader.graph.leaf_nodes())
         self.assertEqual(OrganizationImageHome.objects.get().revision,1)
     def test_matching_does_not_fetch_private_columns_and_wrong_domain_target_is_denied(self):
         from django.test.utils import CaptureQueriesContext

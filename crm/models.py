@@ -397,6 +397,8 @@ class ImageAsset(models.Model):
 
 
 class ImageRenditionSet(models.Model):
+    creation_operation_id = models.UUIDField(null=True,editable=False)
+
     class FitMode(models.TextChoices):
         COVER = "cover", "Cover"
         CONTAIN = "contain", "Contain"
@@ -871,6 +873,8 @@ class Organization(DomainBindingMixin):
 
 
 class OrganizationImageSelection(models.Model):
+    creation_operation_id = models.UUIDField(null=True,editable=False)
+
     class SelectionKind(models.TextChoices):
         ASSET = "asset", "Asset"
         SYSTEM_FALLBACK = "system_fallback", "System fallback"
@@ -920,6 +924,7 @@ class OrganizationImageSelection(models.Model):
                 condition=models.Q(status="active"),
                 name="img_sel_one_active_per_org",
             ),
+            models.UniqueConstraint(fields=["organization"],condition=models.Q(status="active"),name="img_sel_one_active_canonical"),
             models.CheckConstraint(
                 condition=models.Q(revision__gt=0),
                 name="img_sel_revision_gt_0",
@@ -953,7 +958,7 @@ class OrganizationImageSelection(models.Model):
         if (
             self.tenant_id
             and self.organization_id
-            and self.tenant_id != self.organization.tenant_id
+            and not self._historical_image_scope_valid()
         ):
             errors["organization"] = "Organization must belong to the selection tenant."
 
@@ -986,6 +991,14 @@ class OrganizationImageSelection(models.Model):
 
         if errors:
             raise ValidationError(errors)
+
+    def _historical_image_scope_valid(self):
+        from crm.services.images.home_scope import selection_scope_valid
+        if self.pk is None:
+            from crm.services.images.home_access import current
+            scope=current()
+            if scope is not None and scope.entity.pk==self.organization_id and scope.target_tenant_id==self.tenant_id:return True
+        return selection_scope_valid(self)
 
     def __str__(self) -> str:
         return (
@@ -1088,7 +1101,8 @@ class OrganizationImageRelease(models.Model):
                 )
 
         if self.organization_id and self.tenant_id:
-            if self.organization.tenant_id != self.tenant_id:
+            from crm.services.images.home_scope import selection_scope_valid
+            if not self.selection_id or not selection_scope_valid(self.selection,self.organization):
                 errors["organization"] = (
                     "Release organization must belong to the release tenant."
                 )
@@ -2519,4 +2533,28 @@ class CanonicalAssignmentAudit(SharingRecord):
         constraints = [
             models.CheckConstraint(condition=models.Q(entity_type__in=['organization','person']), name='assignment_audit_entity_type'),
             models.CheckConstraint(condition=(models.Q(action='create_organization',entity_type='organization',home_assignment_id__isnull=False,expected_write_stamp__isnull=True) | models.Q(action='add_to_own_tenant',home_assignment_id__isnull=True,expected_write_stamp__isnull=False)), name='assignment_audit_action_scope'),
+        ]
+
+class ManagedImageWriteAudit(SharingRecord):
+    """Current sharing authorization for image commands; no private image payload."""
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    organization_id = models.PositiveBigIntegerField()
+    home_revision = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=16)
+    target_tenant_id = models.PositiveBigIntegerField()
+    previous_selection_id = models.PositiveBigIntegerField(null=True)
+    selection_id = models.PositiveBigIntegerField()
+    selection_revision = models.PositiveBigIntegerField()
+    release_id = models.UUIDField(null=True)
+    occurred_at = models.DateTimeField()
+    class Meta(SharingRecord.Meta):
+        constraints = [
+            models.CheckConstraint(condition=models.Q(action__in=['approve','complete','fallback','restore','takedown']),name='managed_image_audit_action'),
+            models.CheckConstraint(condition=models.Q(home_revision__gt=0,selection_id__gt=0,selection_revision__gt=0),name='managed_image_audit_revision_positive'),
         ]

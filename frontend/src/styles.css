@@ -2548,3 +2548,6 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 .managed-profile-form { display: grid; gap: 12px; max-width: 840px; }
 .managed-profile-form :is(input,textarea,select) { max-width: 100%; }
 .managed-profile-form .profile-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+/* The managed form's general input sizing must not expand its hidden picker. */
+.managed-profile-form .image-source-panel { position: relative; }
+.managed-profile-form input.visually-hidden-input { left: 0; top: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; }

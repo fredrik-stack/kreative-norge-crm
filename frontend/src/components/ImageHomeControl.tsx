@@ -2,11 +2,12 @@ import {useEffect,useState,useRef} from "react";
 import {ApiError,getImageHome,transferImageHome,readBackImageHome,type ImageHomeContext} from "../api";
 import {Field} from "./Field";
 
-export function ImageHomeControl({tenantId,organizationId,disabled,onBusy}:{tenantId:number;organizationId:number;disabled:boolean;onBusy:(busy:boolean)=>void}){
+export function ImageHomeControl({tenantId,organizationId,disabled,onBusy,onContext}:{tenantId:number;organizationId:number;disabled:boolean;onBusy:(busy:boolean)=>void;onContext?:(home:ImageHomeContext|null)=>void}){
   const writing=useRef(false);
   const [home,setHome]=useState<ImageHomeContext|null>(null);const [target,setTarget]=useState(0);
   const [confirmed,setConfirmed]=useState(false);const [busy,setBusy]=useState(false);const [uncertain,setUncertain]=useState(false);
   const [message,setMessage]=useState<string|null>(null);
+  useEffect(()=>{onContext?.(busy||uncertain?null:home);},[home,busy,uncertain,onContext]);
   useEffect(()=>{let active=true;setHome(null);setTarget(0);setConfirmed(false);setUncertain(false);setMessage(null);
     getImageHome(tenantId,organizationId).then(h=>{if(active)setHome(h);}).catch(()=>{if(active)setMessage("Bildeansvar er ikke tilgjengelig for denne profilen og tilgangen.");});
     return()=>{active=false;};
