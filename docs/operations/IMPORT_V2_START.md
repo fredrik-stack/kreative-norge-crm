@@ -26,7 +26,7 @@ gjeldende avtale/aksept og MANAGE_IMPORT_DRAFT-capability. Ingen Django-superuse
 gruppestøtte gir nysharedtilgang. Kun oppretter og nåværende reviewer kan lese/
 endre den private jobben, fortsatt med fersk kontroll. Lesere har ingen draftwrite.
 
-Egne `/api/tenants/{id}/import-v2/`-innganger:context,jobs,job/{id},source,
+Egne `/api/tenants/{id}/import-v2/`-innganger:context,jobs,jobs/{id},source,
 read-back,create-read-back og schemaavledet template/promptdownload. API svarer
 private/no-store. Gate `IMPORT_V2_ENABLED` er defaultOFF og krever eksplisitt
 STRICT_TENANT_ACCESS_ENABLED/SHARING_ACCESS_ENABLED; lokalsyntetisk test kan bruke

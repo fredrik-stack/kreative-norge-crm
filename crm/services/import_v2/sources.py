@@ -21,13 +21,14 @@ def _xml(data):
  try:return ET.fromstring(data)
  except ET.ParseError:raise SourceError('INVALID_XLSX_XML') from None
 
-def _table(rows):
+def _table(rows,physical_rows=None):
  if not rows:return {'headers':[],'rows':[]}
  headers=[str(v).strip() for v in rows[0]]
  if len(headers)>MAX_COLUMNS or len(headers)!=len(set(headers)) or any(not v for v in headers):raise SourceError('SOURCE_HEADERS_REQUIRED_UNIQUE')
  result=[]
- for number,row in enumerate(rows[1:],2):
-  if number>MAX_ROWS+1:raise SourceError('SOURCE_ROW_LIMIT')
+ for index,row in enumerate(rows[1:],1):
+  number=physical_rows[index] if physical_rows else index+1
+  if index>MAX_ROWS:raise SourceError('SOURCE_ROW_LIMIT')
   if len(row)>len(headers) and any(row[len(headers):]):raise SourceError('SOURCE_EXTRA_CELLS')
   if any(len(str(v))>MAX_CELL for v in row):raise SourceError('SOURCE_CELL_LIMIT')
   values=dict(zip(headers,row+['']*max(0,len(headers)-len(row))))
@@ -69,13 +70,20 @@ def inspect(content,format):
     target=targets[sheet.attrib['{'+NS['r']+'}id']]
     path=target.lstrip('/') if target.startswith('/') else 'xl/'+target
     if '..' in PurePosixPath(path).parts or not path.startswith('xl/worksheets/'):raise SourceError('XLSX_INVALID_SHEET_PATH')
-    rows=[]
+    rows=[];physical_rows=[];previous_number=0
     for row in _xml(archive.read(path)).findall('m:sheetData/m:row',NS):
-     values=[]
+     try:number=int(row.attrib.get('r',previous_number+1))
+     except ValueError:raise SourceError('XLSX_INVALID_ROW_NUMBER') from None
+     if not previous_number<number<=1048576:raise SourceError('XLSX_INVALID_ROW_NUMBER')
+     previous_number=number
+     if len(rows)>MAX_ROWS:raise SourceError('SOURCE_ROW_LIMIT')
+     values=[];seen_columns=set()
      for cell in row.findall('m:c',NS):
       ref=cell.attrib.get('r','');letters=''.join(c for c in ref if c.isalpha());index=0
       for char in letters:index=index*26+ord(char.upper())-64
       if not 1<=index<=MAX_COLUMNS:raise SourceError('SOURCE_COLUMN_LIMIT')
+      if index in seen_columns or ''.join(c for c in ref if c.isdigit())!=str(number):raise SourceError('XLSX_INVALID_CELL_REFERENCE')
+      seen_columns.add(index)
       values+=['']*max(0,index-len(values))
       raw=cell.findtext('m:v',default='',namespaces=NS)
       if cell.find('m:f',NS) is not None:raise SourceError('XLSX_FORMULA_REQUIRES_VALUES')
@@ -86,8 +94,8 @@ def inspect(content,format):
        value='true' if raw=='1' else 'false' if raw=='0' else ''
       else:value=raw
       values[index-1]=value
-     rows.append(values)
-    result[name]=_table(rows)
+     rows.append(values);physical_rows.append(number)
+    result[name]=_table(rows,physical_rows)
    return {'format':'XLSX','contract':contract,'sheets':result}
  except (zipfile.BadZipFile,KeyError,ValueError,IndexError,OverflowError):raise SourceError('INVALID_XLSX') from None
 

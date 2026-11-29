@@ -1,0 +1,72 @@
+"""Reproducible isolated PG16 + ALL import files/reference-chain restore.
+
+Synthetic local database only. Uses existing local postgres:16 image, no network,
+no live restore/prune. It verifies a dump+file bundle, not an off-server Borg run.
+"""
+import hashlib,json,os,subprocess,tempfile,uuid
+from pathlib import Path
+os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings')
+import django;django.setup()
+from django.db import connection
+from crm.services.import_v2 import storage
+from ops.backup.import_files import verify_chain
+
+name=connection.settings_dict['NAME']
+if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
+SOURCE_CONTAINER='kn-6b-pg16'
+
+def run(args,**kw):
+ result=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**kw)
+ if result.returncode:
+  diagnostic=Path('/private/tmp/kn7-isolated-restore-command.err');diagnostic.write_bytes(result.stderr);diagnostic.chmod(0o600)
+  raise RuntimeError('Isolated command failed; private diagnostic saved')
+ return result.stdout
+
+def sql(container,dbname,query):return run(['docker','exec',container,'psql','-U','crm' if container==SOURCE_CONTAINER else 'postgres','-d',dbname,'-At','-c',query]).decode().strip()
+
+query="""SELECT json_build_object(
+ 'jobs',(SELECT count(*) FROM crm_importjob WHERE workflow_version=2),
+ 'files',(SELECT coalesce(json_agg(json_build_object('storage_key',storage_key,'manifest_version',manifest_version,'sha256',sha256,'size',size,'availability',availability)), '[]'::json) FROM crm_importfilesnapshot),
+ 'drafts',(SELECT count(*) FROM crm_importdraftstate),
+ 'revisions',(SELECT count(*) FROM crm_importdraftrevision),
+ 'broken_chains',(SELECT count(*) FROM crm_importdraftstate s WHERE s.revision<>(SELECT count(*) FROM crm_importdraftrevision r WHERE r.job_id=s.job_id) OR NOT EXISTS(SELECT 1 FROM crm_importdraftrevision r WHERE r.job_id=s.job_id AND r.source_id=s.source_id AND r.revision=s.revision)),
+ 'legacy_decisions',(SELECT count(*) FROM crm_importdecision),
+ 'legacy_receipts',(SELECT count(*) FROM crm_importcommitlog),
+ 'reports',(SELECT count(*) FROM crm_importfilesnapshot WHERE kind='REPORT'))"""
+
+with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tmp')as directory:
+ folder=Path(directory);bundle=folder/'private-import';bundle.mkdir(mode=0o700)
+ with storage.storage_lock(shared=True):
+  before=json.loads(sql(SOURCE_CONTAINER,name,query))
+  if not before['jobs'] or before['broken_chains']:raise RuntimeError('Synthetic draft chain required')
+  dump=run(['docker','exec',SOURCE_CONTAINER,'pg_dump','-U','crm','-d',name,'-Fc','--no-owner','--no-acl'])
+  for item in before['files']:
+   if item['availability']=='DELETED':continue
+   source=storage.file_path(item['storage_key']);target=bundle/item['storage_key'];target.parent.mkdir(mode=0o700,exist_ok=True);target.write_bytes(source.read_bytes());target.chmod(0o600)
+ # Frozen immutable bundle is independent of future source writes after the lock.
+ verify_chain(bundle,before['files'])
+ container='kn7-import-restore-'+uuid.uuid4().hex[:12]
+ try:
+  run(['docker','run','-d','--pull=never','--network','none','--name',container,'-e','POSTGRES_PASSWORD=synthetic-isolated-only','-e','POSTGRES_DB=restore_import','postgres:16'])
+  import time
+  for attempt in range(60):
+   ready=subprocess.run(['docker','exec',container,'pg_isready','-h','127.0.0.1','-U','postgres','-d','restore_import'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   if ready.returncode==0:break
+   time.sleep(.25)
+  else:raise RuntimeError('Isolated PG16 not ready')
+  run(['docker','exec','-i',container,'pg_restore','-U','postgres','-d','restore_import','--no-owner','--no-acl','--exit-on-error'],input=dump)
+  after=json.loads(sql(container,'restore_import',query))
+  if before!=after:raise RuntimeError('Restored import chain differs')
+  verified=verify_chain(bundle,after['files'])
+  # Every restored DB table/column row is compared, not only selected counts.
+  tables=sql(SOURCE_CONTAINER,name,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
+  for table in tables:
+   q='SELECT coalesce(jsonb_agg(x ORDER BY x::text),\'[]\'::jsonb)::text FROM (SELECT to_jsonb(t) x FROM "'+table+'" t) a'
+   if sql(SOURCE_CONTAINER,name,q)!=sql(container,'restore_import',q):raise RuntimeError('Restored table differs')
+  # Deliberate corruption must close the verifier gate.
+  sample=next(i for i in after['files']if i['availability']=='READY');path=bundle/sample['storage_key'];path.write_bytes(b'synthetic corruption')
+  try:verify_chain(bundle,after['files'])
+  except ValueError:corruption_denied=True
+  else:raise RuntimeError('Corrupt file was accepted')
+  print(json.dumps({'synthetic_only':True,'postgres':16,'network':'none','tables_equal':len(tables),'jobs':before['jobs'],'drafts':before['drafts'],'revisions':before['revisions'],'reports':before['reports'],'files':verified,'broken_chains':0,'corruption_denied':corruption_denied,'future_review_commit_receipts':'not implemented in7A; not claimed verified','borg_offserver':'not executed; separate activation gate'}))
+ finally:run(['docker','rm','-f',container])

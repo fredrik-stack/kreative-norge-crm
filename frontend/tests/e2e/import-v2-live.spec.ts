@@ -22,3 +22,21 @@ test.describe('Import7A actual API / isolatedPG16',()=>{
   const csrf=(await page.context().cookies()).find(c=>c.name==='csrftoken')!.value,current=await(await page.request.get(api+`jobs/${id}/`)).json();const changed=await page.request.put(api+`jobs/${id}/`,{headers:{'X-CSRFToken':csrf},data:{operation_id:crypto.randomUUID(),expected_revision:current.revision,action:{kind:'SELECT',selection:{scope:'ALL'}}}});expect(changed.status()).toBe(200);await zero.getByRole('combobox',{name:'Berikelsesnivå',exact:true}).selectOption('NONE');await expect(page.locator('.import-v2 .save-status')).toContainText('annen fane');await page.getByRole('button',{name:'Hent siste lagrede utkast'}).click();await saved(page);
  });
 });
+
+test('tag autosave, fixed manual scope, mapping nav-save and failed job switch',async({page})=>{
+ test.skip(!live,'Explicit synthetic backend only');await login(page);
+ const list=await(await page.request.get(api+'jobs/')).json();const id=list.jobs[0].id;
+ await page.goto(`/import-v2?job=${id}`);await expect(page.getByRole('heading',{name:'Mapping',exact:true})).toBeVisible();await page.getByRole('button',{name:'Jobbregler',exact:true}).click();
+ await page.getByRole('combobox',{name:'Omfang',exact:true}).selectOption('MANUAL');await saved(page);
+ const boxes=page.locator('.import-candidate-scroll input[type=checkbox]');await boxes.nth(0).check();await saved(page);
+ const cat=await group(page,'Kategorier og tags');await cat.getByRole('textbox',{name:'Redaksjonelle tags',exact:true}).fill('Synthetic Jazz');
+ await expect(page.locator('.import-v2 .save-status')).not.toHaveText('Lagret');await expect(boxes.nth(1)).toBeDisabled();
+ // Another rule before the debounce must not strand the tag or report a false saved result.
+ await cat.getByRole('combobox',{name:'Hovedkategori',exact:true}).selectOption('musikk');await saved(page);
+ await expect.poll(async()=>{const value=await(await page.request.get(api+`jobs/${id}/`)).json();return value.payload.rules.some((r:{field:string;value:unknown})=>r.field==='editorial_tags'&&JSON.stringify(r.value).includes('Synthetic Jazz'));}).toBe(true);
+ await page.getByRole('button',{name:'Mapping',exact:true}).click();const region=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});await region.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('IGNORE');
+ await page.getByRole('link',{name:'Personer',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Lagre og fortsett',exact:true}).click();await expect(page).toHaveURL(/\/people$/);const after=await(await page.request.get(api+`jobs/${id}/`)).json();expect(after.payload.mapping.CSV.ignored).toContain('Region');
+ // Failed B load must never leave A writable under B's URL.
+ await page.goto(`/import-v2?job=${id}`);await expect(page.getByRole('heading',{name:'Mapping',exact:true})).toBeVisible();await page.goto('/import-v2?job=999999');await expect(page.getByRole('alert')).toContainText('Kunne ikke åpne');await expect(page.getByRole('button',{name:'Jobbregler',exact:true})).toHaveCount(0);
+ await page.goto('/import-v2');await expect(page.getByRole('textbox',{name:/^Jobbnavn/})).toBeEnabled();
+});

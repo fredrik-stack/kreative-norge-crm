@@ -176,3 +176,13 @@ class ImportStartTests(TransactionTestCase):
   for t in threads:t.start()
   for t in threads:t.join(10)
   self.assertCountEqual(results,[2,'STALE_REVISION']);self.assertEqual(ImportDraftRevision.objects.count(),2)
+ def test_sparse_xlsx_uses_physical_source_rows_and_rejects_duplicate_cells(self):
+  data=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic'}]});out=io.BytesIO()
+  with zipfile.ZipFile(io.BytesIO(data))as old,zipfile.ZipFile(out,'w')as new:
+   for name in old.namelist():
+    content=old.read(name)
+    if name=='xl/worksheets/sheet1.xml':
+     import re
+     content=re.sub(rb'([A-M])2"',rb'\g<1>7"',content).replace(b'<row r="2">',b'<row r="7">')
+    new.writestr(name,content)
+  state=self.create(content=out.getvalue());self.assertEqual(state['payload']['candidates'][0]['refs'][0]['row'],7)
