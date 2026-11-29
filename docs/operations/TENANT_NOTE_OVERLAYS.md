@@ -79,8 +79,9 @@ med ekstra schema-/tagg-/privatnotattellinger, ikke alle restaurerte radfingerav
 **Implementert og nå teknisk stagingverifisert som dokumentert ovenfor; fortsatt inaktiv.**
 Eksisterende legacy Editor/API/Admin/import/PUBLIC er autoritative uten
 SharingDomainAuthority. Ingen reell notatkopi, medlemskap, aksept eller markør
-opprettes. D1 er én avgrenset del av samlet D; image-home/assignment-bridge og
-D2-metadata/operasjoner er levert; privat image-bridge og samlet overgangsport følger videre i D. Ingen 6B-kontakt-/relasjons- eller 6C-stedsomlegging.
+opprettes. D1 er én avgrenset del av samlet D. D2s home-/assignment-metadata
+og operasjoner er levert; privat image-bridge og samlet overgangsport følger
+videre i D. Ingen 6B-kontakt-/relasjons- eller 6C-stedsomlegging.
 
 ### Felt og atomisk lagring
 
