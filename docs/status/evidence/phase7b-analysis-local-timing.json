@@ -10,28 +10,28 @@
       "durations": {
         "start": {
           "n": 1,
-          "median_ms": 18.208,
-          "max_ms": 18.208
+          "median_ms": 29.435,
+          "max_ms": 29.435
         },
         "claim": {
           "n": 1,
-          "median_ms": 9.285,
-          "max_ms": 9.285
+          "median_ms": 10.967,
+          "max_ms": 10.967
         },
         "begin": {
           "n": 1,
-          "median_ms": 9.355,
-          "max_ms": 9.355
+          "median_ms": 10.735,
+          "max_ms": 10.735
         },
         "finish": {
           "n": 1,
-          "median_ms": 9.992,
-          "max_ms": 9.992
+          "median_ms": 11.3,
+          "max_ms": 11.3
         },
         "status": {
           "n": 2,
-          "median_ms": 6.17,
-          "max_ms": 6.339
+          "median_ms": 6.865,
+          "max_ms": 7.386
         }
       }
     },
@@ -42,92 +42,92 @@
       "durations": {
         "start": {
           "n": 1,
-          "median_ms": 18.085,
-          "max_ms": 18.085
+          "median_ms": 19.928,
+          "max_ms": 19.928
         },
         "claim": {
           "n": 50,
-          "median_ms": 8.773,
-          "max_ms": 10.958
+          "median_ms": 9.367,
+          "max_ms": 12.25
         },
         "begin": {
           "n": 50,
-          "median_ms": 9.213,
-          "max_ms": 10.538
+          "median_ms": 9.873,
+          "max_ms": 11.552
         },
         "finish": {
           "n": 50,
-          "median_ms": 9.804,
-          "max_ms": 19.131
+          "median_ms": 10.517,
+          "max_ms": 19.6
         },
         "status": {
           "n": 2,
-          "median_ms": 5.935,
-          "max_ms": 6.092
+          "median_ms": 5.936,
+          "max_ms": 6.074
         }
       }
     },
     {
       "candidates": 100,
       "status_sql_statements": 15,
-      "status_body_bytes": 194,
+      "status_body_bytes": 195,
       "durations": {
         "start": {
           "n": 1,
-          "median_ms": 19.514,
-          "max_ms": 19.514
+          "median_ms": 21.259,
+          "max_ms": 21.259
         },
         "claim": {
           "n": 100,
-          "median_ms": 8.611,
-          "max_ms": 17.898
+          "median_ms": 9.085,
+          "max_ms": 12.331
         },
         "begin": {
           "n": 100,
-          "median_ms": 9.083,
-          "max_ms": 12.225
+          "median_ms": 9.48,
+          "max_ms": 12.089
         },
         "finish": {
           "n": 100,
-          "median_ms": 9.692,
-          "max_ms": 15.705
+          "median_ms": 9.98,
+          "max_ms": 11.864
         },
         "status": {
           "n": 2,
-          "median_ms": 6.465,
-          "max_ms": 7.123
+          "median_ms": 5.918,
+          "max_ms": 6.116
         }
       }
     },
     {
       "candidates": 500,
       "status_sql_statements": 15,
-      "status_body_bytes": 194,
+      "status_body_bytes": 195,
       "durations": {
         "start": {
           "n": 1,
-          "median_ms": 49.723,
-          "max_ms": 49.723
+          "median_ms": 45.78,
+          "max_ms": 45.78
         },
         "claim": {
           "n": 500,
-          "median_ms": 9.149,
-          "max_ms": 47.388
+          "median_ms": 9.275,
+          "max_ms": 19.849
         },
         "begin": {
           "n": 500,
-          "median_ms": 9.645,
-          "max_ms": 27.271
+          "median_ms": 9.619,
+          "max_ms": 31.054
         },
         "finish": {
           "n": 500,
-          "median_ms": 10.239,
-          "max_ms": 59.073
+          "median_ms": 10.221,
+          "max_ms": 44.234
         },
         "status": {
           "n": 2,
-          "median_ms": 6.327,
-          "max_ms": 6.395
+          "median_ms": 6.399,
+          "max_ms": 6.575
         }
       }
     }

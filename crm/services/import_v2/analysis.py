@@ -52,8 +52,10 @@ def clock():
         return cursor.fetchone()[0]
 
 
-def _scope(job_id, user_id, tenant_id, *, payload=False):
-    domain, decision = jobs.authorize(user_id=user_id, tenant_id=tenant_id)
+def _scope(job_id, user_id, tenant_id, *, payload=False, lock_reviewer=False):
+    domain, decision = jobs.authorize(
+        user_id=user_id, tenant_id=tenant_id, reviewer_for_job=job_id if lock_reviewer else None,
+    )
     state = (
         ImportDraftState.objects.select_for_update()
         .select_related("job", "source")
@@ -130,7 +132,7 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
     request_digest = jobs.digest({"expected_revision": expected_revision})
 
     def validate_start(*, payload):
-        state, draft, decision = _scope(job_id, user_id, tenant_id, payload=payload)
+        state, draft, decision = _scope(job_id, user_id, tenant_id, payload=payload, lock_reviewer=True)
         existing = _existing(job_id, user_id, op)
         if existing:
             if existing.request_digest != request_digest:
@@ -206,7 +208,7 @@ def _reviewer_allowed(state, draft):
 def _worker_scope(run):
     # Decide staleness even if the old reviewer has ceased to be the current reviewer.
     try:
-        state, draft, decision = _scope(run.draft.job_id, run.requested_by_id, run.tenant_id)
+        state, draft, decision = _scope(run.draft.job_id, run.requested_by_id, run.tenant_id, lock_reviewer=True)
         if state.revision != run.draft.revision or draft["id"] != run.draft_id:
             return Run.Stop.STALE
         if decision.agreement_id != run.agreement_id:

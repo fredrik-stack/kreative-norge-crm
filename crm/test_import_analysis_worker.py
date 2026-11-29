@@ -269,3 +269,41 @@ signal.pause()
         outsider = get_user_model().objects.create_user(username="synthetic-admin", is_superuser=True)
         with self.assertRaisesMessage(jobs.DraftError, "ACCESS_DENIED"):
             analysis.status(job_id=state["id"], user_id=outsider.pk, tenant_id=self.tenant.pk)
+
+    def test_reviewer_identity_and_membership_locked_through_start_and_finish(self):
+        from django.contrib.auth import get_user_model
+        from django.db import OperationalError, transaction
+        from crm.models import SharingAgreementAcceptance
+
+        reviewer = get_user_model().objects.create_user(username="concurrent-analysis-reviewer")
+        membership = TenantMembership.objects.create(user=reviewer, tenant=self.tenant, role="redigerer")
+        SharingAgreementAcceptance.objects.create(user=reviewer, tenant=self.tenant, agreement=self.agreement)
+        state = self.create(settings_value=self.choices | {"reviewer_id": reviewer.pk})
+        original = analysis._reviewer_allowed
+        checked = []
+
+        def competing_write(model, pk):
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    model.objects.select_for_update(nowait=True).get(pk=pk)
+            except OperationalError as exc:
+                return exc.__cause__.sqlstate
+            finally:
+                close_old_connections()
+            return None
+
+        def observe(*args):
+            original(*args)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                for model, pk in ((get_user_model(), reviewer.pk), (TenantMembership, membership.pk)):
+                    future = pool.submit(competing_write, model, pk)
+                    self.assertEqual(future.result(timeout=5), "55P03")
+            checked.append(True)
+
+        with patch.object(analysis, "_reviewer_allowed", side_effect=observe):
+            self.start(state)
+            lease = analysis.claim()
+            self.assertIsNotNone(analysis.begin(lease))
+            self.assertTrue(analysis.finish(lease, Attempt.Outcome.SUCCEEDED))
+        self.assertEqual(len(checked), 4)

@@ -48,7 +48,8 @@ tilgang eller kilde stopper aktivt arbeid for denne kjøringen.
 Eksplisitt medlemskap, riktig tenant og SharingDomain, gjeldende avtale,
 capability og privat jobbtilgang valideres ved oppstart, før arbeid og ved
 resultatcommit. Endret reviewer er en ny utkastrevisjon. Arbeideren bruker den
-opprinnelige bestillerens autorisasjon, med separat kontroll av gjeldende reviewer.
+opprinnelige bestillerens autorisasjon, med separat kontroll av gjeldende reviewer. Oppstart og resultatcommit låser
+begge brukere og medlemskap i stabil rekkefølge under domenelåsen.
 
 Eksterne kall i senere etapper kan gjentas etter krasj. Reservasjonsmekanismen
 gir ikke exactly-once for en ekstern leverandør. Fremtidige leverandøradaptere
@@ -85,22 +86,22 @@ styrer senere design av etterarbeidsoppgaver og innfører ingen ny bildemotor he
 
 ## Isolert verifikasjon
 
-31 PostgreSQL 16-tester dekker 7A og 7B-A, med egne prosesser som avbrytes
+32 PostgreSQL 16-tester dekker 7A og 7B-A, med egne prosesser som avbrytes
 før og etter resultatcommit. Faktisk Chromium dekker tapt oppstartssvar,
 lukket Editor, kjøring i separat worker, gjenåpning på mobil og utdatert
 grunnlag etter endring av jobbreglene. 100 av 100 oppgaver ble fullført mens
 Editor var lukket.
 
 Ved 1, 50, 100 og 500 syntetiske kandidater brukte status 15 SQL-utsagn
-(inklusive autorisasjon og transaksjonskommandoer) i hvert tilfelle og 190–194
+(inklusive autorisasjon og transaksjonskommandoer) i hvert tilfelle og 190–195
 bytes for det serialiserte statusobjektet i målingen. Det kom ingen
 SQL-spørring eller responsrad per kandidat i status. Lagring vokser med antall
 kandidater og faktiske forsøk. Start beregner effektivt kandidatgrunnlag én
 gang fra lagret revisjon. Worker verifiserer kildefil før arbeid og resultat,
 slik at øvre filstørrelse og fremtidig samtidighet må måles separat.
 
-Ved 500 kandidater tok oppstart 49,7 ms. Medianer var 9,1 ms for reservasjon,
-9,6 ms for kontroll før arbeid, 10,2 ms for resultatcommit og 6,3 ms for status.
+Ved 500 kandidater tok oppstart 45,8 ms. Medianer var 9,3 ms for reservasjon,
+9,6 ms for kontroll før arbeid, 10,2 ms for resultatcommit og 6,4 ms for status.
 Dette er sekvensielle, lokale målinger med små syntetiske filer.
 
 Nettverksisolert PG16-restore bevarte alle 90 tabeller, seks kildefiler,
