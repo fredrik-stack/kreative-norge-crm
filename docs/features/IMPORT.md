@@ -1,12 +1,21 @@
 # Feature: Import
 
+## Import 2.0 – syntetisk7A kodeleveranse, 2026-11-29
+
+Privat storage/filmanifest, KN_IMPORT/1 med fire ark, flerkontakt/kanalvalg,
+CSV/XLSX/Checkin-Excel-mapping, varige utkast og O-24-startreise er implementert/
+testet på draftPR#150/#152. Ingen merge/deploy, reell upload eller stagingaktivering.
+Legacyfunksjonen nedenfor består.18målrettede7A-PG16tester, fire faktiske API/
+Chromiumreiser og isolert87-tabellers/4-fil-restore er verifisert. Analyse/review/
+fullføring og direkte Checkin-API er ikke levert. [Kontrakt og bevisgrenser](../operations/IMPORT_V2_START.md).
+
 **Status:** implementert og under kvalitetssikring; fase 4F-telefonkontrakten er teknisk stagingverifisert gjennom samlet fase 4H-gate
 
 Brukeren skal kunne laste opp kontaktdata, få radvis preview, se konflikter og forslag, redigere beslutninger og eksplisitt commite godkjente rader.
 
 Dagens løsning omfatter CSV/XLSX-basert flyt, matching, validering, AI-forslag, review, commit og feilrapport. Google Sheets, Checkin og Mailmojo er planlagt senere og er ikke implementerte kilder.
 
-## Godkjent Import 2.0-opplevelse – ennå ikke implementert
+## Godkjent Import 2.0-opplevelse –7A delvis implementert,7B–7E gjenstår
 
 [UX-spesifikasjon v6, revisjon 4](IMPORT_2_0_UX_SPEC_V6.md) er den godkjente
 produktkontrakten. [Fase 5D-rapporten](../status/PHASE_5D_USER_TEST_REPORT_2026-10-11.md)

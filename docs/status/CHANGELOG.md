@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-29 – fase7 privat storage og syntetisk7A, kodeleveranse
+
+- DraftPR#150/#152: additive0055–0056, private immutable original-/rapportmanifest,
+  reviderteutkast, KN_IMPORT/1-mal/prompt/parser, eksplisittmapping og O-24-regler.
+- Editor bruker eksisterende fontfamilier/UI-6-skala; fire faktiske API/PG16/
+  Chromiumreiser på1366/1440/390,100/500profiler.18målrettede7A-tester grønne.
+- Isolert network-none PG16-restore:87tabeller radlike,3jobber/35revisjoner/
+  4verifisertefiler inklusive rapport; korruptfil avvises. Ekte off-serverBorg og
+  operativ hostmount/retensjon gjenstår før reellupload.
+- Bildeytelsesdiagnose/instrumentering følger separat draftPR#151. Ingen
+  bildeflyt/safetyoptimalisering er gjennomført.
+- Ingen merge, deploy, reell upload, stagingdataendring eller eksisterende
+  gateaktivering er godkjent/utført. [Faktisk status](../operations/IMPORT_V2_START.md).
+
 ## 2026-11-29 – 6C-stedskjernen teknisk stagingverifisert, fortsatt inaktiv
 
 - PR#145–148 / API+frontend `48adc0db1005`, bare additive0052–0054.
