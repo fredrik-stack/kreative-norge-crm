@@ -144,6 +144,7 @@ const emptyLinkedPersonDraft: LinkedPersonDraft = {
 export function useEditorData() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [managedMode,setManagedMode]=useState<"checking"|"legacy"|"shared"|"blocked">("checking");
+  const [contactJourney,setContactJourney]=useState(false);
   const [tenantId, setTenantId] = useState<number | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const currentTenantId = useRef(tenantId);
@@ -229,8 +230,10 @@ export function useEditorData() {
 
     let legacyConfirmed=false;
     setManagedMode("checking");
+    setContactJourney(false);
     getEditorialTagContext(tenantId).then(ctx=>{
       if(cancelled)return null;
+      setContactJourney(ctx.contact_journey===true);
       if(ctx.mode==="shared"&&ctx.profile_journey===true) {setManagedMode("shared");setTenantDataLoaded(true);setTenantDataLoading(false);return null;}
       if(ctx.mode!=="legacy") {setManagedMode("blocked");throw new Error("Tilgangen er midlertidig utilgjengelig.");}
       legacyConfirmed=true;setManagedMode("legacy");
@@ -989,6 +992,7 @@ export function useEditorData() {
     organizationLastSavedAt,
     organizationHasUnsavedChanges,
     managedMode,
+    contactJourney,
     editorialTagForms,
     registerEditorialTagForm,
     editorialTagsSaving: Boolean(editorialTagForms.organization?.saving||editorialTagForms.person?.saving),

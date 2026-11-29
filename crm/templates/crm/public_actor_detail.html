@@ -499,6 +499,23 @@
 
         <h3 class="subsection-title">Kontaktpersoner</h3>
         <div class="people-list">
+          {% if contact_projection_active %}
+            {% for person in contact_people %}
+              <article class="person-card">
+                <p class="person-name">{{ person.full_name }}</p>
+                {% if person.title %}<p class="person-title">{{ person.title }}</p>{% endif %}
+                {% if person.role %}<p>{{ person.role }}</p>{% endif %}
+                <div class="person-municipality">{{ person.municipality|default:"Ingen kommune registrert" }}</div>
+                <div class="contacts">
+                  {% for contact in person.public_contacts %}
+                    {% if contact.type == "EMAIL" %}<a class="contact-link email" href="mailto:{{ contact.value }}">{{ contact.value }}</a>
+                    {% elif contact.dial_uri %}<a class="contact-link" href="{{ contact.dial_uri }}">{{ contact.value }}</a>
+                    {% else %}<span class="contact-link">{{ contact.value }}</span>{% endif %}
+                  {% empty %}<p class="empty">Ingen offentlige kontaktmåter er publisert ennå.</p>{% endfor %}
+                </div>
+              </article>
+            {% empty %}<p class="empty">Ingen publiserte kontaktpersoner ennå.</p>{% endfor %}
+          {% else %}
           {% for link in actor.org_people.all %}
             {% if link.status == "ACTIVE" and link.publish_person %}
               <article class="person-card">
@@ -531,6 +548,7 @@
           {% empty %}
             <p class="empty">Ingen publiserte kontaktpersoner ennå.</p>
           {% endfor %}
+          {% endif %}
         </div>
       </div>
     </section>

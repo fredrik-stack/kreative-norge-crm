@@ -24,7 +24,7 @@ from .views import (
     ExportJobViewSet,
 )
 
-from crm.contact_views import ContactProfileView, ContactReadBackView
+from crm.contact_views import ContactProfileView, ContactReadBackView, ContactPreviewView, ContactCreateView, ContactCreatedReadBackView, ContactNewPreviewView, ActorContactsView
 
 router = DefaultRouter()
 router.register(r"tenants", TenantViewSet, basename="tenant")
@@ -42,7 +42,12 @@ tenant_router.register(r"import-jobs", ImportJobViewSet, basename="tenant-import
 tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export-jobs")
 
 urlpatterns = [
+    path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/", ContactCreateView.as_view()),
+    path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/preview/", ContactNewPreviewView.as_view()),
+    path("tenants/<int:tenant_id>/contact-actors/<int:organization_id>/", ActorContactsView.as_view()),
+    path("tenants/<int:tenant_id>/contact-persons/read-back/", ContactCreatedReadBackView.as_view()),
     path("tenants/<int:tenant_id>/contact-profiles/<int:person_id>/", ContactProfileView.as_view()),
+    path("tenants/<int:tenant_id>/contact-profiles/<int:person_id>/preview/", ContactPreviewView.as_view()),
     path("tenants/<int:tenant_id>/contact-profiles/<int:person_id>/read-back/", ContactReadBackView.as_view()),
     path("tenants/<int:tenant_id>/canonical-match/<str:entity_type>/", CanonicalMatchView.as_view()),
     path("tenants/<int:tenant_id>/canonical-create/", CanonicalCreateView.as_view()),

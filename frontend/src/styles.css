@@ -2551,3 +2551,25 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 /* The managed form's general input sizing must not expand its hidden picker. */
 .managed-profile-form .image-source-panel { position: relative; }
 .managed-profile-form input.visually-hidden-input { left: 0; top: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; }
+
+.contact-profile-page { max-width: 1200px; margin: 0 auto; padding: 1.25rem; }
+.contact-profile-page form { display: grid; gap: 1.25rem; }
+.contact-profile-page fieldset { min-width: 0; border: 1px solid var(--border, #c7d1c7); border-radius: 12px; padding: 1rem; display: grid; gap: 1rem; }
+.contact-profile-page legend { font-weight: 700; padding: 0 .4rem; }
+.contact-profile-page label { display: flex; align-items: center; gap: .5rem; }
+.contact-profile-page label:has(input:not([type=radio]):not([type=checkbox])), .contact-profile-page .field { display: grid; }
+.contact-edit-row { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; border-bottom: 1px solid #d8ded5; padding: .8rem 0; }
+.contact-edit-row > .field { flex: 1 1 260px; min-width: 0; }
+.contact-edit-row input[type=email], .contact-edit-row input[type=tel] { width: 100%; min-width: 0; box-sizing: border-box; }
+.contact-relation { border-bottom: 1px solid #d8ded5; padding-bottom: 1rem; display: grid; gap: .75rem; }
+.contact-relation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.contact-public-choice { overflow-wrap: anywhere; }
+.contact-preview { background: #f2f5ed; border: 1px solid #b9cbbb; border-radius: 12px; padding: 1rem; overflow-wrap: anywhere; }
+.contact-save-actions { position: sticky; bottom: 0; background: #fff; border-top: 1px solid #b9cbbb; padding: .85rem; display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; z-index: 2; }
+.contact-save-actions > [role=status] { flex: 1 1 160px; }
+@media (max-width: 640px) { .contact-profile-page { padding: .75rem; } .contact-relation-fields { grid-template-columns: minmax(0,1fr); } .contact-edit-row { align-items: stretch; flex-direction: column; } .contact-edit-row > .field { flex-basis: auto; } .contact-save-actions button { flex: 1 1 160px; } }
+.contact-save-actions { width: 100%; margin: 0; box-sizing: border-box; }
+.contact-profile-page input[type=checkbox], .contact-profile-page input[type=radio] { accent-color: #08745a; }
+.contact-edit-row > select { width: 180px; flex: 0 0 180px; }
+.contact-relation > .ghost-button { justify-self: start; }
+@media (max-width:640px) { .contact-edit-row > select { width: 100%; flex-basis: auto; } .contact-relation > .ghost-button { justify-self: stretch; } }

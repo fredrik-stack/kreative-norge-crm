@@ -39,6 +39,7 @@ class PublicPersonContactSerializer(serializers.ModelSerializer):
 
 
 class PublicPersonSerializer(serializers.Serializer):
+    role = serializers.CharField(allow_blank=True, allow_null=True, required=False)
     full_name = serializers.CharField()
     title = serializers.CharField(allow_blank=True, allow_null=True, required=False)
     municipality = serializers.CharField(allow_blank=True, required=False)
@@ -211,6 +212,9 @@ class PublicActorSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(PublicPersonSerializer(many=True))
     def get_people(self, obj):
+        from crm.services.contact_public import target_mode, target_people
+        if target_mode():
+            return PublicPersonSerializer(target_people(obj), many=True).data
         links = getattr(obj, "_public_people_links", None)
         if links is None:
             links = (

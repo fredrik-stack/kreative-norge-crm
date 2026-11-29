@@ -1,5 +1,11 @@
 # Data Model
 
+0050 legger til tom ContactDomainAuthority og ContactWriteCommit, med enveis
+cutoververn, atomisk audit/read-back og SQL-dekning av offentlig aktøreffekt.
+0051 tillater ny Person/egen assignment bare med receipt i samme transaksjon.
+Ingen backfill, reell marker, medlemskap eller avtale opprettes ved migrering.
+[Samlet6B-kontrakt og faktisk leveransestatus](../operations/CONTACT_RELATIONS.md).
+
 ## 6B – additivt kontakt-/relasjonsgrunnlag under levering
 
 0049 legger til private, nullable sammenligningsnøkler, koblingsspesifikk

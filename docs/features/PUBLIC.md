@@ -1,5 +1,14 @@
 # Feature: Public
 
+## 6B – relasjonsspesifikk kontaktmålprojeksjon, fortsatt inaktiv
+
+`contact_public.project_people` er felles målresolver for API/HTML og privat
+Editor-preview. Bare eksplisitte kanalvalg og rolle/tittel på aktiv publisert
+aktørkobling inngår, uten Person.title/is_public-fallback. To nye kontaktgater
+er defaultOFF. Etter en senere enveis kontaktmarker gir flaggrollback503/no-store.
+Dagens PUBLIC består før marker. Reell mapping, offentlig API-overgang og
+aktivering er ikke utført. [Kontrakt og tester](../operations/CONTACT_RELATIONS.md).
+
 ## Publication writer i inaktiv D1 – 2026-11-29
 
 Managed Org-writer kan endre is_published bare med separat PUBLISH og eksplisitt

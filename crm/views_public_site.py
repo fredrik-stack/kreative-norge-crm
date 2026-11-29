@@ -123,6 +123,10 @@ class PublicActorDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["actor"].public_tags = public_tags(context["actor"])
+        from crm.services.contact_public import target_mode as contacts_target, target_people
+        context['contact_projection_active'] = contacts_target()
+        if context['contact_projection_active']:
+            context['contact_people'] = target_people(context['actor'])
         if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:
             projection = project_public_image(context["actor"]).projection
             context["actor"].public_image_projection = projection
