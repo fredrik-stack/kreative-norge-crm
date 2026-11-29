@@ -139,6 +139,8 @@ def _parse_channels(patch, state):
             result.append({**source, 'key':row['key']}); continue
         if type(row['is_primary']) is not bool or (row_id and row['type']!=old[row_id]['type']):
             raise ContactWriteError('INVALID_CONTACT_TYPE_OR_PRIMARY')
+        if row['region'] is not None and not isinstance(row['region'], str):
+            raise ContactWriteError('INVALID_CONTACT_REGION')
         try: identity=contact_identity(row['type'],row['value'],region=row['region'])
         except (ValidationError, ValueError): raise ContactWriteError('INVALID_CONTACT_VALUE') from None
         result.append({'id':row_id, 'key':row['key'],'type':row['type'],'is_primary':row['is_primary'],**identity})
@@ -252,6 +254,8 @@ def write_contact_profile(*, expected_revision, operation_id, full_name, contact
 
 def read_back(*, operation_id, before_revision, **ctx):
     operation_id=_operation_id(operation_id)
+    if not isinstance(before_revision, str) or len(before_revision) != 64:
+        raise ContactWriteError('INVALID_REVISION')
     with boundary(ctx['sharing_domain_id']):
         person,_=_person_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
         receipt=ContactWriteCommit.objects.filter(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,before_token=before_revision).first()

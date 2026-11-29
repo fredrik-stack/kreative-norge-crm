@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db import connection, transaction, DatabaseError, InterfaceError
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 from crm.models import (Tenant, SharingDomain, Person, Organization, OrganizationPerson,
     PersonContact, OrganizationPersonContactPublication as Publication,
     PersonTenantAssignment, OrganizationTenantAssignment, TenantMembership,
@@ -121,6 +122,34 @@ class ContactWriteTests(TransactionTestCase):
         actions=[lambda:PersonContact.objects.filter(pk=self.contacts[0].pk).update(value='bypass@example.invalid'),lambda:OrganizationPerson.objects.filter(pk=self.edges[0].pk).update(title='Bypass'),lambda:Publication.objects.all().delete()]
         for action in actions:
             with self.assertRaises(DatabaseError),transaction.atomic():action()
+        self.assertEqual(ContactWriteCommit.objects.count(),0)
+
+    def test_unselected_channel_and_edge_cannot_escape_to_unbound_scope(self):
+        other_tenant=Tenant.objects.create(name='Unbound',slug='unbound')
+        other=Person.objects.create(tenant=other_tenant,full_name='Unbound')
+        # Selected-row guards are insufficient: even unselected canonical rows
+        # must retain their domain, person and historical provenance.
+        self.save(relations=[self.relation(0,public_contact_keys=[]),self.relation(1,public_contact_keys=[])])
+        for action in [lambda:PersonContact.objects.filter(pk=self.contacts[0].pk).update(person=other,tenant=other_tenant),lambda:OrganizationPerson.objects.filter(pk=self.edges[0].pk).update(person=other,tenant=other_tenant,sharing_domain=None),lambda:OrganizationPerson.objects.create(tenant=other_tenant,organization=self.actors[0],person=other)]:
+            with self.assertRaises(DatabaseError),transaction.atomic():action()
+
+    def test_raw_receipt_cannot_omit_public_actor_effect(self):
+        with self.assertRaises(DatabaseError),transaction.atomic():
+            PersonContact.objects.filter(pk=self.contacts[0].pk).update(value='bypass@example.invalid')
+            ContactWriteCommit.objects.create(operation_id=uuid.uuid4(),actor_id=self.user.pk,tenant_id=self.tenant.pk,sharing_domain_id=self.domain.pk,assignment_id=self.assignment.pk,person_id=self.person.pk,agreement_id=self.agreement.pk,before_token='c'*64,after_token='d'*64,organization_ids=[],publication_confirmed=False,occurred_at=timezone.now())
+
+    def test_http_contract_binds_scope_and_malformed_region_is_controlled(self):
+        client=APIClient();client.force_login(self.user)
+        url=f'/api/tenants/{self.tenant.pk}/contact-profiles/{self.person.pk}/'
+        response=client.get(url);self.assertEqual(response.status_code,200)
+        self.assertIn('no-store',response['Cache-Control'])
+        for region in ([],{},42):
+            rows=self.rows()+[dict(key='new-phone',id=None,type='PHONE',value='90012345',region=region,is_primary=True,action='SET')]
+            payload=dict(revision=self.read()['revision'],operation_id=str(uuid.uuid4()),full_name='Synthetic person',contact_patch={'action':'EDIT','rows':rows},relation_patch=[],confirmed_public=True)
+            result=client.put(url,payload,format='json')
+            self.assertEqual(result.status_code,400,result.content)
+            self.assertEqual(result.json()['code'],'INVALID_CONTACT_REGION')
+        with override_settings(CONTACT_WRITER_ENABLED=False):self.assertEqual(client.get(url).status_code,404)
         self.assertEqual(ContactWriteCommit.objects.count(),0)
 
 

@@ -9,12 +9,27 @@ import importlib
 previous = importlib.import_module('crm.migrations.0045_managed_profile_writes')
 start = previous.FORWARD_SQL.index('CREATE FUNCTION crm_managed_related_guard()')
 old_related = previous.FORWARD_SQL[start:].split('END $$;', 1)[0] + 'END $$;'
+CONTACT_BRANCH = r"""
+ IF TG_TABLE_NAME IN ('crm_personcontact','crm_organizationperson') AND EXISTS(SELECT 1 FROM crm_contactdomainauthority WHERE sharing_domain_id=ANY(domains)) THEN
+  IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Contact writes require READ COMMITTED' USING ERRCODE='23514'; END IF;
+  IF TG_OP='UPDATE' AND (new_row->'person_id' IS DISTINCT FROM old_row->'person_id' OR new_row->'tenant_id' IS DISTINCT FROM old_row->'tenant_id' OR new_row->'organization_id' IS DISTINCT FROM old_row->'organization_id' OR new_row->'sharing_domain_id' IS DISTINCT FROM old_row->'sharing_domain_id' OR new_row->'type' IS DISTINCT FROM old_row->'type' OR new_row->'is_public' IS DISTINCT FROM old_row->'is_public') THEN
+   RAISE EXCEPTION 'Mapped identities and legacy flags are immutable' USING ERRCODE='23514';
+  END IF;
+  IF TG_TABLE_NAME='crm_personcontact' THEN
+   IF NOT EXISTS(SELECT 1 FROM crm_person p JOIN crm_contactdomainauthority a ON a.sharing_domain_id=p.sharing_domain_id WHERE p.id=(COALESCE(new_row,old_row)->>'person_id')::bigint AND p.tenant_id=(COALESCE(new_row,old_row)->>'tenant_id')::bigint) THEN
+    RAISE EXCEPTION 'Mapped channel requires exact person and provenance' USING ERRCODE='23514';
+   END IF;
+  ELSE
+   IF NOT EXISTS(SELECT 1 FROM crm_person p JOIN crm_organization o ON o.id=(COALESCE(new_row,old_row)->>'organization_id')::bigint JOIN crm_tenant t ON t.id=(COALESCE(new_row,old_row)->>'tenant_id')::bigint JOIN crm_contactdomainauthority a ON a.sharing_domain_id=p.sharing_domain_id WHERE p.id=(COALESCE(new_row,old_row)->>'person_id')::bigint AND p.sharing_domain_id=o.sharing_domain_id AND p.sharing_domain_id=t.sharing_domain_id AND p.sharing_domain_id=(COALESCE(new_row,old_row)->>'sharing_domain_id')::bigint) THEN
+    RAISE EXCEPTION 'Mapped edge requires all canonical endpoints' USING ERRCODE='23514';
+   END IF;
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
+ END IF;
+"""
+AUTHORITY_CHECK = ' IF EXISTS(SELECT 1 FROM crm_sharingdomainauthority WHERE sharing_domain_id=ANY(domains)) THEN'
 new_related = old_related.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION', 1).replace(
-    " IF EXISTS(SELECT 1 FROM crm_sharingdomainauthority WHERE sharing_domain_id=ANY(domains)) THEN",
-    " IF TG_TABLE_NAME IN ('crm_personcontact','crm_organizationperson') AND EXISTS(SELECT 1 FROM crm_contactdomainauthority WHERE sharing_domain_id=ANY(domains)) THEN\n"
-    "  IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Contact writes require READ COMMITTED' USING ERRCODE='23514'; END IF;\n"
-    "  IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;\n END IF;\n"
-    " IF EXISTS(SELECT 1 FROM crm_sharingdomainauthority WHERE sharing_domain_id=ANY(domains)) THEN",
+    AUTHORITY_CHECK, CONTACT_BRANCH + AUTHORITY_CHECK,
 )
 assert new_related != old_related
 
@@ -58,7 +73,10 @@ DECLARE person bigint; domain bigint; edge bigint; actor bigint; previous_person
 BEGIN
  IF TG_OP<>'DELETE' THEN n:=to_jsonb(NEW); END IF;
  IF TG_OP<>'INSERT' THEN o:=to_jsonb(OLD); END IF;
- IF TG_TABLE_NAME='crm_organizationpersoncontactpublication' THEN
+ IF TG_TABLE_NAME='crm_person' THEN
+  IF NEW.full_name IS NOT DISTINCT FROM OLD.full_name THEN RETURN NULL; END IF;
+  person:=NEW.id;
+ ELSIF TG_TABLE_NAME='crm_organizationpersoncontactpublication' THEN
   edge:=COALESCE((n->>'organization_person_id')::bigint,(o->>'organization_person_id')::bigint);
   contact:=COALESCE((n->>'contact_id')::bigint,(o->>'contact_id')::bigint);
   SELECT person_id,organization_id INTO person,actor FROM crm_organizationperson WHERE id=edge;
@@ -69,7 +87,7 @@ BEGIN
  END IF;
  SELECT p.sharing_domain_id INTO domain FROM crm_person p WHERE p.id=person;
  IF NOT EXISTS(SELECT 1 FROM crm_contactdomainauthority WHERE sharing_domain_id=domain) THEN RETURN NULL; END IF;
- IF TG_OP='UPDATE' AND TG_TABLE_NAME<>'crm_organizationpersoncontactpublication' AND
+ IF TG_OP='UPDATE' AND TG_TABLE_NAME IN ('crm_personcontact','crm_organizationperson') AND
   (n->'person_id' IS DISTINCT FROM o->'person_id' OR n->'tenant_id' IS DISTINCT FROM o->'tenant_id' OR n->'organization_id' IS DISTINCT FROM o->'organization_id' OR n->'sharing_domain_id' IS DISTINCT FROM o->'sharing_domain_id' OR n->'is_public' IS DISTINCT FROM o->'is_public') THEN
   RAISE EXCEPTION 'Canonical contact identities and legacy flags are immutable' USING ERRCODE='23514';
  END IF;
@@ -78,16 +96,22 @@ BEGIN
   RAISE EXCEPTION 'Mapped contact requires comparison key and canonical provenance' USING ERRCODE='23514';
  END IF;
  IF TG_TABLE_NAME='crm_personcontact' AND TG_OP='INSERT' AND (n->>'is_public')::boolean THEN RAISE EXCEPTION 'New contact legacy flag must remain private' USING ERRCODE='23514'; END IF;
- IF NOT EXISTS(SELECT 1 FROM crm_contactwritecommit c WHERE c.transaction_id=txid_current() AND c.person_id=person AND c.sharing_domain_id=domain AND (actor IS NULL OR c.organization_ids @> jsonb_build_array(actor))) THEN
+ IF NOT EXISTS(SELECT 1 FROM crm_contactwritecommit c WHERE c.transaction_id=txid_current() AND c.person_id=person AND c.sharing_domain_id=domain AND (actor IS NULL OR c.organization_ids @> jsonb_build_array(actor))
+  AND (TG_TABLE_NAME NOT IN ('crm_personcontact','crm_person') OR NOT EXISTS(
+   SELECT 1 FROM crm_organizationperson r JOIN crm_organization a ON a.id=r.organization_id
+   WHERE r.person_id=person AND r.publish_person AND r.status='ACTIVE' AND a.is_published
+    AND (NOT c.organization_ids @> jsonb_build_array(a.id) OR NOT c.publication_confirmed)))) THEN
   RAISE EXCEPTION 'Contact mutation requires atomic scoped receipt' USING ERRCODE='23514';
  END IF;
  RETURN NULL;
 END $$;
+CREATE CONSTRAINT TRIGGER contact_person_managed AFTER UPDATE ON crm_person DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_managed_guard();
 CREATE CONSTRAINT TRIGGER contact_channel_managed AFTER INSERT OR UPDATE OR DELETE ON crm_personcontact DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_managed_guard();
 CREATE CONSTRAINT TRIGGER contact_edge_managed AFTER INSERT OR UPDATE OR DELETE ON crm_organizationperson DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_managed_guard();
 CREATE CONSTRAINT TRIGGER contact_selection_managed AFTER INSERT OR UPDATE OR DELETE ON crm_organizationpersoncontactpublication DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_contact_managed_guard();
 """ + new_related
 REVERSE = r"""
+DROP TRIGGER contact_person_managed ON crm_person;
 DROP TRIGGER contact_selection_managed ON crm_organizationpersoncontactpublication;
 DROP TRIGGER contact_edge_managed ON crm_organizationperson;
 DROP TRIGGER contact_channel_managed ON crm_personcontact;
