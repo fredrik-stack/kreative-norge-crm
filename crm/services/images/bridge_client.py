@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import dataclass
 import json
@@ -291,6 +292,7 @@ class ImageSafetyBridgeClient:
             )
         return cursor
 
+    @timed('bridge_reserve')
     def reserve(
         self,
         *,
@@ -394,6 +396,7 @@ class ImageSafetyBridgeClient:
             anchor_cursor=self._confirmation(response, sequence),
         )
 
+    @timed('bridge_activate')
     def activate(
         self,
         *,
@@ -452,6 +455,7 @@ class ImageSafetyBridgeClient:
             anchor_cursor=self._confirmation(response, sequence),
         )
 
+    @timed('bridge_authorize')
     def authorize(
         self,
         *,
@@ -530,6 +534,7 @@ class ImageSafetyBridgeClient:
             read_cursor=cursor,
         )
 
+    @timed('bridge_authorize_many')
     def authorize_many(self, items: list[dict]) -> tuple[BridgeAuthorization, ...]:
         if not 1 <= len(items) <= 24:
             raise ImageSafetyBridgeError("invalid_request", "Authorization batch is out of bounds.", retryable=False)
@@ -633,6 +638,7 @@ class ImageSafetyBridgeClient:
             ),
         )
 
+    @timed('bridge_checksum')
     def check_checksum(
         self, *, tenant_id: int, source_checksum_sha256: str
     ) -> BridgeChecksumCheck:

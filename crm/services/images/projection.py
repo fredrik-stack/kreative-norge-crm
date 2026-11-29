@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import asdict, dataclass
 
@@ -190,6 +191,7 @@ def _authorization_payload(release, mapping, variant):
     )
 
 
+@timed('projection')
 def project_public_image(
     organization: Organization,
     *,
@@ -251,6 +253,7 @@ def project_public_image(
     )
 
 
+@timed('projection_catalog')
 def project_public_image_catalog(organizations, *, bridge=None, for_editor=False,managed_editor=False,private_tenant_id=None):
     """Request-local batch transport around the same authoritative projector.
 

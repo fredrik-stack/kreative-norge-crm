@@ -1,4 +1,5 @@
 """Explicit Editor commands over the existing immutable release lifecycle."""
+from image_safety.timing import timed, span
 from contextlib import contextmanager
 import logging
 
@@ -29,6 +30,7 @@ def _has_actor_image_approval(selection):
     ).exists()
 
 
+@timed('readiness')
 def image_use_state(selection):
     """Authenticated advisory state, including unpublished preparation.
 
@@ -140,6 +142,7 @@ def publish_organization_image(**options):
         return {"release_id": str(result.release.release_id), "revision": selection.revision, "public_image": state}
 
 
+@timed('completion')
 def complete_organization_image(**options):
     """Second durable server step of the single image confirmation UI action.
 

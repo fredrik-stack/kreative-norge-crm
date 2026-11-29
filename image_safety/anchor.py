@@ -1,4 +1,5 @@
 from __future__ import annotations
+from image_safety.timing import timed, span
 
 from dataclasses import dataclass
 import hashlib
@@ -49,6 +50,7 @@ def archive_name_for(*, ledger_id: str, cursor: int, event_hash: str) -> str:
     return f"image-safety-{ledger_id}-{cursor:020d}-{event_hash[:16]}"
 
 
+@timed('anchor_total')
 def anchor_current_head(
     ledger: PublicImageSafetyLedger,
     backend: AnchorBackend,
@@ -267,6 +269,7 @@ class BorgAnchorBackend:
                 parents=True, exist_ok=True, mode=0o700
             )
 
+    @timed('anchor_repository')
     def verified_repository_id(self) -> str:
         self._validate_version()
         repository_id = self._repository_id_unchecked()
@@ -274,6 +277,7 @@ class BorgAnchorBackend:
             raise AnchorBackendError("Off-server repository identity mismatch.")
         return repository_id
 
+    @timed('anchor_version')
     def _validate_version(self) -> None:
         try:
             version = self._run(["--version"]).stdout.decode("ascii").strip()
@@ -363,6 +367,7 @@ class BorgAnchorBackend:
             raise AnchorBackendError("Borg repository identity is invalid.")
         return repository_id
 
+    @timed('anchor_read')
     def read(self, archive_name: str) -> bytes | None:
         self._require_archive_name(archive_name)
         listed = self._run(
@@ -387,6 +392,7 @@ class BorgAnchorBackend:
         )
         return result.stdout
 
+    @timed('anchor_create')
     def create(self, archive_name: str, content: bytes) -> None:
         self._require_archive_name(archive_name)
         with tempfile.TemporaryDirectory(
@@ -404,6 +410,7 @@ class BorgAnchorBackend:
                 cwd=temporary_path,
             )
 
+    @timed('anchor_list')
     def list_archives(self, prefix: str) -> list[str]:
         result = self._run(
             [
@@ -434,8 +441,10 @@ class BorgAnchorBackend:
             ),
         }
         try:
-            return subprocess.run(
-                [self.config.borg_bin, *arguments],
+            verb=next((a for a in arguments if a in {'info','list','create','extract'}),None)
+            with span('borg_'+verb if verb else 'borg_other'):
+                return subprocess.run(
+                    [self.config.borg_bin, *arguments],
                 cwd=cwd,
                 env=environment,
                 stdin=subprocess.DEVNULL,
