@@ -10,8 +10,15 @@ tags blir bare egne private lesere/søk, aldri providers/PUBLIC/shared match.
 Tombstone, stale-kontroll og atomisk UUID-commitbevis hindrer blind retry og
 legacygjenoppliving ved flaggrollback. Gamle import-/AI-/matchinginnganger stenges
 etter authority, også direkte servicekall. Alle eksisterende runtimegater er av.
-Ingen ny reell tilgang eller markør opprettes. Restore-sikker notatavstemming og
-D2 image-home-/assignment-grense er fortsatt krav før faktisk aktivering.
+Ingen ny reell tilgang eller markør opprettes.
+
+D1 er teknisk API/frontend/kun0045 stagingverifisert på PR #132-merge.
+Sju gater effektivt/varig av; canonical-/tagg-/privatnotataudit, authority, overlays og
+tilgangsregistreringer er tomme. Legacylesing/Brave-eiergrense og image-safety
+består. Ingen reelle testwrites eller rettigheter.
+[Sanitert driftsevidens](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-29).
+Restore-sikker notatavstemming og D2 image-home-/assignment-grense er fortsatt
+krav før faktisk aktivering.
 [Detaljert sikkerhets- og beviskontrakt](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
 
 **Ny eierbeslutning, bridge fortsatt ikke implementert i D1:** alle autoriserte

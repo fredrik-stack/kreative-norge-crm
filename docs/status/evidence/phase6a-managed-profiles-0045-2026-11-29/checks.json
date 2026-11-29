@@ -1,0 +1,223 @@
+{
+  "code": {
+    "base": "dd38487f54bc611ac853b5812efd8dbfc128d1d8",
+    "ci_success_jobs": 6,
+    "main_ci": 46206171946,
+    "merge": "bca898e04529cfdb1701928ca7a9ac416071a76f",
+    "pr": 132,
+    "pr_ci": 46205590481,
+    "pr_ci_backend_tests": 869,
+    "reviewed_head": "bc90b7301a7fecf6efe49276847e4d36accc1e4d"
+  },
+  "date_local": "2026-11-29",
+  "limits": {
+    "image_home_assignment_bridge_and_full_cutover_guard": "D2 remains separate and incomplete",
+    "managed_profile_journey_active": false,
+    "measured_schema": "columns_constraints_triggers_crm_function_bodies; not all indexes_sequences_owners_grants_views",
+    "no_authority_marker": true,
+    "no_live_restore": true,
+    "no_membership_agreement_grant_writes": true,
+    "no_note_copy": true,
+    "no_real_profile_image_or_tag_testwrites": true,
+    "private_values_plans_or_individual_fingerprints_published": false,
+    "restored_data": "established restore plus mapped_private counts and schema/function checks; not all restored row fingerprints"
+  },
+  "runtime": {
+    "all_existing_data_preserved": true,
+    "api_commit": "bca898e04529cfdb1701928ca7a9ac416071a76f",
+    "api_image": "sha256:5c4f03691df1198ecdf69c2755f8841fec15b93693ecf1edaeddaa67f38182d4",
+    "authority_and_audit_empty": true,
+    "db_container_environment_dependencies_media_static_ledger_preserved": true,
+    "frontend_commit": "bca898e04529cfdb1701928ca7a9ac416071a76f",
+    "pre_post_backup_fullverify_isolated_restore": true,
+    "public_editor_brave_legacy_readback": true,
+    "remaining_migrations": 0,
+    "safety_cursor_before_after": 75,
+    "schema": "0045_managed_profile_writes",
+    "seven_gates_off": true,
+    "status": "STAGING_VERIFIED",
+    "timers_restored": true,
+    "web_image": "sha256:ae0d7b2263f20b1a6ee0d0ec9d5b5baa1b6e44989292c61d3095cfbff63acfb2"
+  },
+  "verification": {
+    "admin": {
+      "authenticated_context_empty_disabled": true,
+      "membership_admin_readonly_superuser": true,
+      "new_history_not_admin_registered": true
+    },
+    "after_table_count": 65,
+    "code_window_before_table_count": 65,
+    "counts": {
+      "crm_accessmanagementgrant": 0,
+      "crm_accessmanagementgrantrevocation": 0,
+      "crm_canonicalwriteaudit": 0,
+      "crm_editorialtagaudit": 0,
+      "crm_editorialtagmappingbatch": 1,
+      "crm_internaltag": 8,
+      "crm_legacyeditorialtagmapping": 62,
+      "crm_managedprofilecommit": 0,
+      "crm_membershipmanagementaudit": 0,
+      "crm_organization": 128,
+      "crm_organization_internal_tags": 104,
+      "crm_organizationnoteoverlay": 0,
+      "crm_person": 157,
+      "crm_person_internal_tags": 131,
+      "crm_personnoteoverlay": 0,
+      "crm_privatenoteaudit": 0,
+      "crm_sharededitorialtag": 58,
+      "crm_sharedorganizationtag": 77,
+      "crm_sharedpersontag": 26,
+      "crm_sharingagreement": 0,
+      "crm_sharingagreementacceptance": 0,
+      "crm_sharingagreementrevocation": 0,
+      "crm_sharingdomainauthority": 0,
+      "crm_tag": 62,
+      "crm_tenantmembership": 0,
+      "crm_tenantnotecopybatch": 0
+    },
+    "external_https": {
+      "canonical_alias_html_cases": 2,
+      "media_variants_unchanged": 6,
+      "new_bundle_files": 2,
+      "published": 122,
+      "status": "PASS"
+    },
+    "first_schema_window_pre_checkpoint": {
+      "archive": "kreative-norge-staging-20261129T003434Z",
+      "archive_id": "026c5a7f0339a8693beb08dd28d20b9029674def6e29867cb02afbc44d99e8f2",
+      "dump_sha256": "cdb8d382cb52610ced3bb7348a3bd5485004ee3e06c414a5c7a65091ce8daeb3",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "first_window": {
+      "api_web_promoted": false,
+      "difference": "two_source_bound_constraint_trigger_rows",
+      "existing_crm_rows_changed": 0,
+      "normal_prior_code_verified": true,
+      "operator_catalog_assertion_stop": true,
+      "schema_committed": true,
+      "schema_reversed_or_replayed": false,
+      "separately_reviewed_correction": true
+    },
+    "images_brave": {
+      "anonymous_and_no_role_private_tag_denied": true,
+      "asset_matches": 28,
+      "brave_count": 200,
+      "database_writes": 0,
+      "editor_tenant_lists": 7,
+      "exact_scope_allowed_wrong_tenant_denied": true,
+      "existing_unpublished_private_preview_checked": 1,
+      "fallback_matches": 94,
+      "five_gates_off": true,
+      "internal_tag_get_scope_and_no_store_verified": true,
+      "internal_tag_rows_read": 8,
+      "maximum_batch_size": 24,
+      "no_v2_approval_or_completion_created": true,
+      "nonowner_denied": true,
+      "owner_suggestions_available": true,
+      "private_list_batch_calls": 6,
+      "private_list_single_authorize_or_legacy_calls": 0,
+      "private_organization_links_read": 104,
+      "private_person_links_read": 131,
+      "private_variant_checks": 90,
+      "provider_calls": 0,
+      "published_previews_equal_public": 122,
+      "real_detail_preview_matches": true,
+      "status": "READ_ONLY_IMAGE_PASS"
+    },
+    "independent_final_runtime": {
+      "direct_gunicorn_no_automatic_migrate_collectstatic": true,
+      "new_history_empty": true,
+      "remaining_migrations": 0,
+      "seven_gates_off": true,
+      "source_bundle_dependencies_environment_preserved": true,
+      "status": "NORMAL",
+      "timers_active_enabled": 3
+    },
+    "intentional_schema_delta": {
+      "empty_new_history_tables": 2,
+      "existing_tables_with_explicit_column_constraint_delta": 3,
+      "new_triggers": 17,
+      "source_functions": 9
+    },
+    "legacy_reads": {
+      "admin_lists": 2,
+      "admin_note_forms": 2,
+      "api_details": 6,
+      "api_lists": 14,
+      "authenticated_session": true,
+      "operator_reused": true
+    },
+    "managed_schema": {
+      "canonical_constraints": 15,
+      "empty": true,
+      "new_tables": 2,
+      "new_triggers": 17,
+      "source_functions": 9
+    },
+    "new_migration_rows": 1,
+    "new_routes": {
+      "disabled_404": true,
+      "history_not_admin_registered": true,
+      "writes": 0
+    },
+    "old_crm_rows_relations_stamps_timestamps_preserved": true,
+    "old_migration_rows_preserved": true,
+    "only_0045_once": true,
+    "other_measured_schema_unchanged": true,
+    "persistent_gates": {
+      "ACCESS_MANAGEMENT_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "CANONICAL_PUBLIC_PROJECTION_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "CANONICAL_WRITER_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "SHARED_EDITORIAL_TAGS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "SHARING_ACCESS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "STRICT_TENANT_ACCESS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      },
+      "TENANT_NOTE_OVERLAYS_ENABLED": {
+        "file_setting": "unset_default_false",
+        "persistent_false": true
+      }
+    },
+    "pre_post_checkpoints": {
+      "post": {
+        "archive": "kreative-norge-staging-20261129T003924Z",
+        "archive_id": "d21f93f605ecd540ef355f6ce1c2d5b55088d8beb754efa176a64cc84edebb5f",
+        "dump_sha256": "22dd7ebea08528d5ddd90e84bfbaa69f3a9b8957537ba69222324b47de90c142",
+        "no_new_volumes": true,
+        "restore": true,
+        "schema_validated": true,
+        "verified": true
+      },
+      "pre": {
+        "archive": "kreative-norge-staging-20261129T003802Z",
+        "archive_id": "d1dd62da649b76c5bcec84c29e588ebe50c7e860e911919c7044b540281cd053",
+        "dump_sha256": "897333558f1a087fba597bf6cacad89e23f34fc495c69711e56666bfbed54a39",
+        "no_new_volumes": true,
+        "restore": true,
+        "schema_validated": true,
+        "verified": true
+      }
+    },
+    "reviewed_operator_manifest_sha256": "98354591d7c6359d8d27ad21e196de835e1582268283eb6e42b819a3d787b4b1",
+    "schema_before_table_count": 63
+  }
+}

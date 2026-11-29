@@ -1,8 +1,81 @@
 # Tenantprivate notater – inaktiv lagringsgrunnmur
 
+## Leveranse D1 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
+
+[PR #132](https://github.com/fredrik-stack/kreative-norge-crm/pull/132) er ordinært
+merget til `bca898e04529cfdb1701928ca7a9ac416071a76f`. Separat review/re-review
+på base `dd38487f54bc611ac853b5812efd8dbfc128d1d8` → endelig head
+`bc90b7301a7fecf6efe49276847e4d36accc1e4d` har ingen blokkere.
+[PR-CI46205590481](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46205590481)
+og [main-CI46206171946](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46206171946)
+er SUCCESS6/6. Siste PR-head kjørte869 backendtester, ett opt-in-browser-skip.
+Lokalt består91 frontendtester, TypeScript/bygg,22 faktiske Chromium desktop-/
+mobilregresjoner og målrettet PostgreSQL scope-/legacy-/concurrency-/COMMIT-testing.
+Eldre fullregresjon861 er ikke framstilt som siste-head-bevis.
+
+API og frontend er kilde-/bundleverifisert fra samme merge. API-image er
+`sha256:5c4f03691df1198ecdf69c2755f8841fec15b93693ecf1edaeddaa67f38182d4`,
+web-image `sha256:ae0d7b2263f20b1a6ee0d0ec9d5b5baa1b6e44989292c61d3095cfbff63acfb2`.
+Byggene arver eksisterende images med samme dependencies, miljø/mounts og direkte
+Gunicorn; ingen dependencyinstallasjon, automatisk migrate eller collectstatic.
+DB-container, Docker/Compose, driftskonfigurasjon, media/static og Caddy består.
+Gamle frontendassets beholdes sammen med den nye kildebundne JS/CSS-bundlen.
+
+Kun `0045_managed_profile_writes` ble anvendt én gang med eksplisitt
+MigrationExecutor, READ COMMITTED,2s lock_timeout og30s statement_timeout.
+63→65 tabeller: de to nye PrivateNoteAudit/ManagedProfileCommit er tomme.
+Ni kildebundne funksjonskropper og17 nye triggere er verifisert. Kolonner og
+constraints på CanonicalWriteAudit og begge notatoverlays er kontrollert mot
+eksakte før-/etterkataloger; de fire nye constraint-trigger-radene kontrolleres
+separat. Restplanen er tom. Alle gamle CRM-rader, relasjoner, timestamps, UUID-
+stamps og tidligere migrasjonsrader er bevart. Bare én migrasjonsrad er ny.
+
+Første schema-vindu stoppet etter commit fordi operatørens normalisering ikke
+tok høyde for at organization_canonical_managed/person_canonical_managed også
+registreres som constraints. Skrivebeskyttet diagnose fant bare disse to
+kildebundne katalogradene, ingen endrede gamle raddata. Gammel API/web ble
+normalisert med0045 beholdt; ingen schema-reverse eller migrasjonsreplay.
+Rettet kontroll fikk separat review på manifest
+`98354591d7c6359d8d27ad21e196de835e1582268283eb6e42b819a3d787b4b1`.
+Endelig kode-only-vindu brukte fersk65-tabellbaseline og nye pre/post-porter.
+
+Pre-arkiv `kreative-norge-staging-20261129T003802Z` og post-arkiv
+`kreative-norge-staging-20261129T003924Z` har arkiv-ID-/dumpchecksum-bundet
+fullverify og isolert PostgreSQL16-restore. Restore kontrollerer også0045-
+funksjoner/triggere og tom ny historikk. Egne restorevolumer er fjernet;
+ingen live restore, prune, compact eller historisk datarydding.
+Uavhengig slutt-readback bekrefter normal API/web, tom restplan og tre aktive/
+enablede timere; backup-/verify-services er inaktive.
+
+Alle sju gater er effektivt og varigFalse. Authority, canonical/tagg-/privatnotat-
+audit og commitbevis, medlemskap, avtaler/aksepter/tilbakekallinger, fullmakter,
+notatoverlays og notatkopibatcher er0. Ingen reell notatkopi/-plan, rettighet,
+profiltestwrite, ny publisering eller aktivering. Eksisterende legacyreiser
+forblir autoritative; det managed D1-grunnlaget er testet med syntetiske data.
+
+128 aktører/157 personer,62 Tags,8 InternalTags/104 aktør-/131 personkoblinger
+og A-kopi58/77/26/62/1 er bevart. Autentisert API/session/Admin og eksisterende
+private notater/tags leses uendret; membership-Admin er fortsatt skrivebeskyttet
+også for superuser.122 publiserte Editor-previews matcher PUBLIC (28 asset/
+94 fallback), feil-tenant/privat preview og Brave-eiergrense består,0 providerkall.
+HTTPS bevarer relevante PUBLIC-payloads, canonical-ID/alias/HTML/301 og seks
+bildevarianter; ny JS/CSS-bundle og MIME er verifisert. Hele media-/ledgerbytes
+og denyhistorikk er uendret, safety READY75→75.
+
+D1-vinduet er avsluttet med normal drift. Eiers ingen-redigering-avtale for hele
+samlet A–D-økt består mens D2 fortsetter. Image-home/assignment-bridge og samlet
+aktiveringsport gjenstår; ingen full6A-aktivering eller flerbrukerdeling påstås.
+Dokumentasjonsmerge deployes ikke.
+
+[Sanitert maskinevidens](../status/evidence/phase6a-managed-profiles-0045-2026-11-29/checks.json).
+Live schemabevis dekker kolonner, constraints, triggere og crm-funksjonskropper,
+ikke alle indekser/sekvenser/eiere/grants/views. Restore følger etablert prosedyre
+med ekstra schema-/tagg-/privatnotattellinger, ikke alle restaurerte radfingeravtrykk.
+
+
 ## Leveranse D1 – inaktiv samlet profil-/notatwriter 2026-11-29
 
-**Implementert i denne kodeleveransen, ikke stagingverifisert eller aktivert.**
+**Implementert og nå teknisk stagingverifisert som dokumentert ovenfor; fortsatt inaktiv.**
 Eksisterende legacy Editor/API/Admin/import/PUBLIC er autoritative uten
 SharingDomainAuthority. Ingen reell notatkopi, medlemskap, aksept eller markør
 opprettes. D1 er én avgrenset del av samlet D; image-home/assignment-bridge og
