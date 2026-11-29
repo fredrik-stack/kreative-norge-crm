@@ -95,7 +95,7 @@ Første actualAPI/PG16/Chromium: tre reiser på1366×768/100profiler,
 1440×900/500profiler og390×844/100profiler består, med opplasting/mapping/O24,
 gjenåpning, ekte tapt create-svar etter commit/read-back, stale og kontrollert
 nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
-17målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
+18målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
 multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
 Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
 manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-

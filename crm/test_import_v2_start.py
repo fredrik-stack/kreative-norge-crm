@@ -193,3 +193,19 @@ class ImportStartTests(TransactionTestCase):
     if name=='xl/worksheets/sheet1.xml':content=content.replace(b'<c r="B7"',b'<c r="A7"')
     new.writestr(name,content)
   with self.assertRaisesMessage(sources.SourceError,'INVALID_CELL_REFERENCE'):sources.inspect(broken.getvalue(),'XLSX')
+ def test_multi_tenant_same_domain_and_other_member_keep_private_jobs_separate(self):
+  from django.contrib.auth import get_user_model
+  state=self.create()
+  other_tenant=fixture_bound(Tenant,name='Synthetic other office',slug='synthetic-other-import',sharing_domain=self.domain)
+  TenantMembership.objects.create(user=self.user,tenant=other_tenant,role='redigerer')
+  ctx=self.ctx|{'tenant_id':other_tenant.pk}
+  second=jobs.create(**ctx,operation_id=str(uuid.uuid4()),content=package({'AKTØRER':[{'actor_source_id':'a','name':'Synthetic same source id'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices)
+  self.assertNotEqual(state['id'],second['id'])
+  with self.assertRaisesMessage(jobs.DraftError,'JOB_NOT_FOUND'):jobs.read(job_id=state['id'],**ctx)
+  other=get_user_model().objects.create_user(username='synthetic-other-import-reviewer')
+  TenantMembership.objects.create(user=other,tenant=self.tenant,role='redigerer')
+  SharingAgreementAcceptance.objects.create(user=other,tenant=self.tenant,agreement=self.agreement)
+  with self.assertRaisesMessage(jobs.DraftError,'JOB_NOT_FOUND'):jobs.read(job_id=state['id'],user_id=other.pk,tenant_id=self.tenant.pk)
+  self.assertEqual(jobs.list_jobs(user_id=other.pk,tenant_id=self.tenant.pk),[])
+  assigned=self.command(state,{'kind':'SETTINGS','settings':self.choices|{'reviewer_id':other.pk}})
+  self.assertEqual(jobs.read(job_id=state['id'],user_id=other.pk,tenant_id=self.tenant.pk)['revision'],assigned['revision'])

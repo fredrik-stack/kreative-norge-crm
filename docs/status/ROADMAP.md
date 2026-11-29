@@ -923,7 +923,7 @@ krav om automatisk staging-deploy.
 
 ## Fase 7 – Implementer Import 2.0
 
-**Status:** Planlagt og eiergodkjent retning i 5E; ikke runtimeimplementert.
+**Status:** Eiergodkjent retning i5E; privat storage og syntetisk7A implementert/testet på draftPR#150/#152. Ikke merget, deployet eller aktivert;7B–7E gjenstår.
 Kjerneimport leveres etter verifisert 6A–6C og nødvendig storage; kart er separat.
 
 - gjenbruk den eksisterende importmotoren som teknisk fundament
