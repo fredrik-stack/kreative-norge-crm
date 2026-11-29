@@ -11,7 +11,10 @@ source-note endres/kopieres, assignment opprettes eller migreringsseed kjøres.
 Nye SQL-guards krever fersk transaksjonell autorisasjon og audit etter authority;
 legacy core/notes/relatert M2M og fysisk notatsletting kan ikke omgå tjenesten.
 Core-stamp inkluderer nå offisiell aktøre-post; ingen eksisterende UUID endres av
-migrasjonen. Schema er bare lokalt testet, ikke staginganvendt i denne statusen.
+migrasjonen. Kun0045 er nå teknisk stagingverifisert på PR #132-merge, tom restplan.
+63 gamle tabellers data/stamps er bevart; to tomme historikktabeller gir65.
+Eksakte før-/etterkataloger og ni funksjoner/17 triggere består. Ingen note-copy
+eller aktivering. [Driftsevidens](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-29).
 [Modell-/write-/revisjons-/rollbackgrense](../operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
 
 ## Leveranse C – SQL-fence for canonical PUBLIC 2026-11-29

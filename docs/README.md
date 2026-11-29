@@ -1,17 +1,21 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Leveranse D1 – inaktiv profil-/privatnotatgrunnmur 2026-11-29
+## Leveranse D1 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
-Implementert lokalt: én atomisk, revisjonskontrollert core/tagg/notat-save med
-handlingsaudit og UUID-bundet commit/read-back; tapsfrie private tilstander og
-varig tombstone. Org navn/beskrivelse/offisiell e-post/publisering og Person-navn
-har en liten managed Editor-reise med egne søk, typed tags og navigasjonsvern.
-Separat PUBLISH/global bekreftelse; ingen rollefallback. Gamle alternative
-HTTP/Admin/import/AI/ORM/SQL-writes stenges etter authority. Ingen reell kopiering,
-medlemskap, avtale eller gateaktivering. D2 image-home/assignment-bridge og samlet
-cutoverport gjenstår. Lokal861/89, frontend91/TS/build og desktop/mobil er grønne;
-review/PR/CI og staging er ikke ferdigmeldt.
-[Presis felt-, privacy-, commit- og restorekontrakt](operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--inaktiv-samlet-profil-notatwriter-2026-11-29).
+PR #132 / API og frontend `bca898e04529cfdb1701928ca7a9ac416071a76f` og kun0045
+er stagingverifisert etter separat review og grønn siste PR-/main-CI6/6.
+Siste PR-CI:869 backendtester; lokalt frontend91 og22 Chromium desktop/mobil.
+63 gamle tabellers data/stamps/relasjoner består;65 tabeller etter0045, begge
+nye historikktabeller tomme. Sju gater av og ingen authority/rettigheter/notatkopi.
+
+Første etterkontroll stoppet på to tilsiktede constraint-trigger-katalograder;
+ingen gamle raddata endret.0045 ble beholdt og aldri gjentatt. Rettet kontroll
+ble separat reviewet; endelig kode-only-vindu har fersk65-tabellbaseline og
+pre/post-backup/fullverify/isolertrestore. Editor/PUBLIC/bilder/Brave, media,
+ledger READY75 og normale timere består. D2 image-home/assignments og samlet
+aktiveringsport gjenstår. Samlet A–D-mandat fortsetter; ingen cutover.
+[Presis kontrakt og sanitert stagingbevis](operations/TENANT_NOTE_OVERLAYS.md#leveranse-d1--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-29).
+
 
 ## Leveranse C – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
