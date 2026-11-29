@@ -170,7 +170,9 @@ kildegrunnlag er bevart for review, uten profilidentifikatorer. Endelig parser- 
 staging-shadowutfall rapporteres etter teknisk deploy. Reell mapping krever ferskt
 per-entity-grunnlag og godkjenning; dette er ikke gjennomført her.
 
-C har 9 grønne målrettede PG16-/parser-tester: alle16 territorieutfall,
+C har 11 grønne målrettede PG16-/parser-tester: alle16 territorieutfall,
 utenlandsk/uavklart, overlapp/flere steder, versjonering, stale/concurrency,
 faktisk mistet commit-ack/read-back, rollback, negative rettigheter, direkte SQL,
 PII-avvisning og private kandidatgrenser. Full regresjon og uavhengig review følger.
+
+C-review bevarer nå et eksplisitt reviewkrav ved uløst historisk kommunesplitt, selv om samme navn finnes i gjeldende versjon (Haram/Ålesund). Ugyldig fylkeskvalifikasjon kan ikke skjule et andre sted i en kommaseparert liste (Bergen, Oslo). Egne regresjoner dekker begge.

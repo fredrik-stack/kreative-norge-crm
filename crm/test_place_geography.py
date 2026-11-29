@@ -100,3 +100,15 @@ class LegacyParserTests(SimpleTestCase):
         self.assertEqual(result['summary']['actor_values']['profiles'],{'REVIEW_REQUIRED':2})
         with override_settings(PLACE_SHADOW_ENABLED=False):
             with self.assertRaisesMessage(ValueError,'PLACE_SHADOW_DISABLED'):place_shadow.shadow()
+
+    def test_current_name_does_not_hide_historical_split(self):
+        for text in ('Haram','Ålesund'):
+            result=place_parser.parse_legacy(text)
+            self.assertEqual(result['status'],'REVIEW_REQUIRED')
+            self.assertTrue(result['parts'][0]['unresolved_history'])
+            self.assertNotEqual(result['parts'][0]['status'],'CURRENT_CANDIDATE')
+
+    def test_comma_separated_places_are_not_lost_as_impossible_county_context(self):
+        result=place_parser.parse_legacy('Bergen, Oslo')
+        self.assertEqual([p['raw_text']for p in result['parts']],['Bergen','Oslo'])
+        self.assertTrue(all(p['candidates']for p in result['parts']))

@@ -20,7 +20,7 @@ def _index():
 @lru_cache(maxsize=1)
 def _successor_graph():
     versions={r['version']:r['valid_from']for r in sources.catalog()['sources']if r.get('classification')in(104,131)}
-    changed=set()
+    changed=set();splits=set()
     data=json.loads((Path(__file__).resolve().parents[1]/'data/place_correspondences_20261129.json').read_text());graph=defaultdict(set)
     for table in data['tables']:
         namespace='SSB_KLASS_'+str(table['classification']);a=table['source_version'];b=table['target_version']
@@ -32,6 +32,7 @@ def _successor_graph():
         for code,targets in mapping.items():
             changed.add((namespace,oldv,code))
             if len(targets)==1:graph[(namespace,oldv,code)].add((namespace,newv,next(iter(targets))))
+            else:splits.add((namespace,oldv,code))
     # Change tables contain changed codes only. Carry an unchanged exact code/name
     # across adjacent dated versions; this yields review candidates, never mapping.
     records=sources.catalog()['records']
@@ -43,20 +44,27 @@ def _successor_graph():
             for code in older.keys()&newer.keys():
                 if older[code]['name']==newer[code]['name'] and (namespace,oldv,code)not in changed:
                     graph[(namespace,oldv,code)].add((namespace,newv,code))
-    return graph
+    return graph,splits
 
 
-def current_successors(record):
+def lineage(record):
     key=(record['namespace'],record['version'],record['external_id']);current=_index()[2]
-    if key in current:return [current[key]]
-    queue=deque([key]);seen=set();found={}
+    if key in current:return [current[key]],False
+    queue=deque([key]);seen=set();found={};unresolved=False
+    graph,splits=_successor_graph()
     while queue:
         key=queue.popleft()
         if key in seen:continue
         seen.add(key)
         if key in current:found[key]=current[key]
-        else:queue.extend(_successor_graph().get(key,()))
-    return list(found.values())
+        else:
+            next_keys=graph.get(key,())
+            if key in splits or not next_keys:unresolved=True
+            queue.extend(next_keys)
+    return list(found.values()),unresolved
+
+
+def current_successors(record):return lineage(record)[0]
 
 
 def _candidate(record):
@@ -73,23 +81,25 @@ def _part(raw,region_code=None,country_code=None):
     municipalities=[r for r in options if r['kind']=='MUNICIPALITY']
     if municipalities:options=municipalities
     elif any(r['kind']in('REGION','TERRITORY')for r in options):options=[r for r in options if r['kind']in('REGION','TERRITORY')]
-    current={};historical={};lineage=[];has_current=False
+    current={};historical={};lines=[];has_current=False;unresolved_history=False
     for r in options:
         if sources.current(r):current[sources.record_key(r)]=r;has_current=True
         else:
             historical[sources.record_key(r)]=r
-            successors=current_successors(r)
+            successors,blocked=lineage(r)
+            unresolved_history|=blocked
             for successor in successors:current[sources.record_key(successor)]=successor
-            if successors:lineage.append({'source':_candidate(r),'successors':[_candidate(x)for x in successors]})
+            if successors:lines.append({'source':_candidate(r),'successors':[_candidate(x)for x in successors]})
     candidates=[r for r in current.values()if region_code is None or r.get('region_code')==region_code]
     if len(candidates)>1:status='AMBIGUOUS'
     elif len(candidates)==1:
         if candidates[0]['kind']=='COUNTRY'and candidates[0]['country_code']!='NO':status='FOREIGN_REVIEW'
+        elif unresolved_history:status='HISTORICAL_REVIEW'
         elif has_current:status='CURRENT_CANDIDATE'
         else:status='HISTORICAL_REVIEW'
     elif historical:status='HISTORICAL_REVIEW'
     else:status='FOREIGN_REVIEW'if country_code and country_code!='NO'else'UNRESOLVED'
-    return {'raw_text':raw,'status':status,'country_code':country_code,'candidates':[_candidate(r)for r in sorted(candidates,key=sources.record_key)],'historical_candidates':[_candidate(r)for r in historical.values()],'lineage':lineage,'mapping_approved':False}
+    return {'raw_text':raw,'status':status,'country_code':country_code,'candidates':[_candidate(r)for r in sorted(candidates,key=sources.record_key)],'historical_candidates':[_candidate(r)for r in historical.values()],'lineage':lines,'unresolved_history':unresolved_history,'mapping_approved':False}
 
 
 def parse_legacy(raw):
@@ -107,7 +117,8 @@ def parse_legacy(raw):
         elif region_row:region=region_row['region_code'];country='NO'
         if country or region:
             result=_part(comma[0],region,country)
-            return {'raw_text':raw,'status':'CURRENT_CANDIDATE'if result['status']=='CURRENT_CANDIDATE'else'REVIEW_REQUIRED','parts':[result],'writes':0,'mapping_approved':False}
+            if country_row or result['candidates']:
+                return {'raw_text':raw,'status':'CURRENT_CANDIDATE'if result['status']=='CURRENT_CANDIDATE'else'REVIEW_REQUIRED','parts':[result],'writes':0,'mapping_approved':False}
     parts=[p.strip()for p in re.split(r'[;,\n/]+',raw)if p.strip()]
     if len(parts)>30:raise sources.SourceError('TOO_MANY_PLACE_PARTS')
     parsed=[_part(p)for p in parts]
