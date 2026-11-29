@@ -51,7 +51,9 @@ class EditorialTagContextView(PrivateTagsView):
         ctx=self.context(request,tenant_id)
         catalog=tags.read_catalog(**ctx)
         can_create=access.assess_access(**ctx,capability=access.Capability.CREATE_SHARED_TAG).allowed
-        return Response({'mode':'shared','enabled':True,'shared_catalog':catalog,'can_create_shared':can_create,'profile_journey':settings.CANONICAL_WRITER_ENABLED is True and settings.TENANT_NOTE_OVERLAYS_ENABLED is True})
+        from crm.models import ContactDomainAuthority
+        contact_journey = settings.CONTACT_WRITER_ENABLED is True and ContactDomainAuthority.objects.filter(sharing_domain_id=domain).exists()
+        return Response({'mode':'shared','enabled':True,'shared_catalog':catalog,'can_create_shared':can_create,'profile_journey':settings.CANONICAL_WRITER_ENABLED is True and settings.TENANT_NOTE_OVERLAYS_ENABLED is True,'contact_journey':contact_journey})
     def post(self,request,tenant_id):
         ctx=self.context(request,tenant_id)
         if not isinstance(request.data,dict) or set(request.data)!={'kind','name'} or request.data.get('kind')!='shared_editorial':raise ValidationError({'code':'EXPLICIT_SHARED_KIND_REQUIRED'})

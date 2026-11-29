@@ -1894,6 +1894,32 @@ class OrganizationPersonContactPublication(models.Model):
                 raise ValidationError("Contact must belong to the linked person.")
 
 
+class ContactDomainAuthority(SharingRecord):
+    """One-way contact cutover evidence. No apply or activation API exists."""
+    sharing_domain = models.OneToOneField(SharingDomain, on_delete=models.PROTECT)
+    approval_reference = models.CharField(max_length=255)
+    source_digest = models.CharField(max_length=64)
+    actor_id = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ContactWriteCommit(SharingRecord):
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
+    actor_id = models.PositiveBigIntegerField()
+    tenant_id = models.PositiveBigIntegerField()
+    sharing_domain_id = models.PositiveBigIntegerField()
+    assignment_id = models.PositiveBigIntegerField()
+    person_id = models.PositiveBigIntegerField()
+    agreement_id = models.PositiveBigIntegerField()
+    before_token = models.CharField(max_length=64)
+    after_token = models.CharField(max_length=64)
+    organization_ids = models.JSONField(default=list)
+    created_person = models.BooleanField(default=False)
+    publication_confirmed = models.BooleanField(default=False)
+    occurred_at = models.DateTimeField()
+
+
 class ImportJob(models.Model):
     class SourceType(models.TextChoices):
         CSV = "CSV", "CSV"
