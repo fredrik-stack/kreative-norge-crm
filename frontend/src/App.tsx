@@ -1,4 +1,6 @@
 import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
+import {ImportV2Page} from "./pages/ImportV2Page";
+import {getImportV2Context} from "./api";
 import {PlaceProfilePage} from "./pages/PlaceProfilePage";
 import {getPlaceContext,type PlaceContext} from "./api";
 import {ContactProfilePage} from "./pages/ContactProfilePage";
@@ -52,7 +54,11 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   useEffect(()=>{let active=true;setPlaceState(null);if(editor.tenantId)void getPlaceContext(editor.tenantId).then(context=>{if(active&&editor.tenantId)setPlaceState({tenant:editor.tenantId,context});}).catch(()=>{});return()=>{active=false;};},[editor.tenantId]);
   const placeEnabled=placeState?.tenant===editor.tenantId&&placeState?.context.enabled===true;
   const placeRoute=/^\/(organizations|people)\/\d+\/places$/.test(location.pathname);
-  const formManaged=managed||placeRoute;
+  const [importTenant,setImportTenant]=useState<number|null>(null);
+  useEffect(()=>{let active=true;setImportTenant(null);if(editor.tenantId)void getImportV2Context(editor.tenantId).then(c=>{if(active&&c.enabled)setImportTenant(editor.tenantId);}).catch(()=>{});return()=>{active=false;};},[editor.tenantId]);
+  const importEnabled=importTenant===editor.tenantId&&importTenant!==null;
+  const importRoute=location.pathname==="/import-v2";
+  const formManaged=managed||placeRoute||importRoute;
   const profilePath=/^\/(organizations|people)\/\d+$/.test(location.pathname)?location.pathname:null;
 
   const isOrganizationsOverview = location.pathname === "/organizations" || location.pathname === "/";
@@ -91,7 +97,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
         ? editor.organizationHasUnsavedChanges
         : editor.hasUnsavedChanges,
     tenants: editor.tenants,
-    dirtySummary:formManaged?["Profilskjema"]:dirtySummary,
+    dirtySummary:formManaged?[importRoute?"Importutkast":"Profilskjema"]:dirtySummary,
     applyTenantSelection: editor.applyTenantSelection,
     saveAllPendingChanges: formManaged ? managedForm?.save??(async()=>false) : editor.saveAllPendingChanges,
     discardAllPendingChanges: formManaged ? managedForm?.discard??(()=>{}) : editor.discardAllPendingChanges,
@@ -147,6 +153,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
         <nav className={`editor-nav${editor.canImportExport ? "" : " read-only-nav"}`} aria-label="Hovednavigasjon">
           <NavLink to="/organizations" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="actors" />Aktører</NavLink>
           <NavLink to="/people" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="people" />Personer</NavLink>
+          {importEnabled?<NavLink to="/import-v2" className={({isActive})=>`nav-link ${isActive?"active":""}`}><EditorIcon name="import" />Import 2.0</NavLink>:null}
           {editor.canImportExport ? <>
             <NavLink to="/import" className={({isActive}) => `nav-link ${isActive || location.pathname === "/import-export" ? "active" : ""}`}><EditorIcon name="import" />Import</NavLink>
             <NavLink to="/export" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="export" />Eksport</NavLink>
@@ -294,6 +301,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
           <Route path="/people/:personId/contacts" element={managed&&editor.tenantId&&editor.contactJourney?<ContactProfilePage key={`contacts:${editor.tenantId}:${location.pathname}:${location.search}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Kontaktredigering er ikke aktivert.</p>} />
           <Route path="/organizations/:orgId/contacts/new" element={managed&&editor.tenantId&&editor.contactJourney?<ContactProfilePage key={`new-contact:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Kontaktredigering er ikke aktivert.</p>} />
           <Route path="/people/:personId" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`person:${editor.tenantId}`} tenantId={editor.tenantId} entity="person" register={setManagedForm} contactJourney={editor.contactJourney}/>:<PeoplePage />} />
+          <Route path="/import-v2" element={importEnabled&&editor.tenantId?<ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Import 2.0 er ikke aktivert eller tilgangen er uavklart.</p>}/>
           <Route path="/import-export" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/import" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/export" element={editor.canImportExport ? <ImportExportPage mode="export" /> : null} />

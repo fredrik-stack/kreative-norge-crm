@@ -1,0 +1,143 @@
+# Import 2.0 – syntetisk 7A
+
+## Mandat, avhengighet og faktisk grense – 2026-11-29
+
+Fase7 leverer privat storageA og syntetisk7A på separate avhengige grener/PR-er,
+pluss separat bildeytelsesdiagnose. Godkjent ADR-013,5E,UXv6rev4/O-24 ogUI-6 er
+styrende. Ingen merge/deploy/reellstagingwrite eller opplasting er godkjent.
+Dette dokumentet beskriver kodeleveransen, ikke stagingaktivering.
+[Lagring/retensjon/restoreporter](IMPORT_V2_STORAGE.md) består. Ingen6A–6C-gate er
+aktivert og ingen reelle brukere/medlemskap/avtaler/assignments opprettet.
+
+## Levert startreise
+
+`ImportJob.workflow_version=2` har separat privat source-/draftstate og append-only
+revisjoner. Gamle jobber forblir v1; legacy API/preview/AI/commit/Admin kan ikke
+skrive v2. Ingen konvertering/rerepreview sletter historikk. Migrasjon0056 oppretter
+tomme drafttabeller, unique operation/revision, source-/domene-/jobbscope og SQL-
+vern for immutable revisjoner og sammenhengende commitkjede. Draftstate har
+egen stabilid og unik jobbreferanse, kompatibelt med eksisterende fullrad-
+bevaringskontrollers id-kontrakt. Ingen CRM-tabell
+oppdateres av7A. Semantisk historikk avviser schema-reverse; bevar og rett fremover.
+
+Kildevalg PACKAGE/CUSTOM/CHECKIN lager én privat originalmanifestreferanse og
+første utkast i samme DB-commit etter create-only/fsync-filpublisering.
+Create UUID+innholdsdigest gir samme jobb ved retry; annet innhold avvises.
+Oppretter/reviewer må ha eksplisitt aktivt medlemskap, riktig SharingDomain,
+gjeldende avtale/aksept og MANAGE_IMPORT_DRAFT-capability. Ingen Django-superuser/
+gruppestøtte gir nysharedtilgang. Kun oppretter og nåværende reviewer kan lese/
+endre den private jobben, fortsatt med fersk kontroll. Lesere har ingen draftwrite.
+
+Egne `/api/tenants/{id}/import-v2/`-innganger:context,jobs,jobs/{id},source,
+read-back,create-read-back og schemaavledet template/promptdownload. API svarer
+private/no-store. Gate `IMPORT_V2_ENABLED` er defaultOFF og krever eksplisitt
+STRICT_TENANT_ACCESS_ENABLED/SHARING_ACCESS_ENABLED; lokalsyntetisk test kan bruke
+disse, men dagens mandat aktiverer ingen staginggate. Ingen legacybypass for å
+åpne7A. Ingenanalyse-/approval-/PUBLIC-/commitendepunkt er eksponert.
+
+Utkastlagring bruker expected_revision, operationUUID, digest, atomisk revisjon
+og read-back. Tapt svar gir ukjent status inntil UUID-resultat er kontrollert;
+feil/stale er aldri «Lagret». Gjenåpning bruker samme immutable fil og reviderte
+valg. Endret mapping lager ny revisjon og opphever gamle regelmål eksplisitt;
+original/revisjonshistorikk består. Kilde tilgjengelighet verifiseres mot faktiske
+bytes, ikke bare filreferansen. Slettesnapshot blokkerer lesing også med stale ORM.
+
+## KN_IMPORT/1 og mapping
+
+Samme schema.py driver mal, KI-prompt, validator og mappingfelt. XLSX bruker
+`dc:identifier=KN_IMPORT/1` i docProps/core.xml og nøyaktig AKTØRER,PERSONER,
+KOBLINGER,STEDER med feltene i schema.py. Pakke-ID-er er lokale, aldri CRM-ID-er.
+CSV er UTF8(inklBOM),separator komma/semikolon/tab; XLSX leser valgte ark, inline/
+sharedstrings og bool med blank/false bevart. Ingen formulevaluering/nettverk.
+ZIP/XML, filstørrelse, antallark/rader/kolonner/cellestørrelse er avgrenset.
+20MiB samlet logisk XLSX-tekst og160tegn perkolonnenavn begrenser også
+shared-string-/JSON-amplifikasjon, selv når ZIP/XML-filen er liten.
+Feil versjon/struktur vises som konkret kode. Kildeidentiteter/proveniens spores
+til ark, originalrad og kolonne/mapping. Råverdier overskrives ikke.
+
+Person med flere kontaktrader konsolideres én gang; utenkontakt er gyldig.
+Kontakt-ID tilhører én person. Koblings-ID beholder samme aktør/person-par med
+flere kontaktvalg per kanal. Motstridende ikke-tomme verdier/feilreferanser
+bevares som reviewproblemer; ingen siste-rad-vinner. Publiseringsverdier forblir
+kildedata til senere review/sluttkontroll, aldri aktive publiseringsvalg.
+
+Egen CSV/XLSX og Checkin-Excel går gjennom eksplisitt mapping til samme struktur.
+Bare sikre eksakte forslag fylles; tvetydighet står som «Krever valg».
+Hver kolonne må mappes, utelates eller uttrykkelig utsettes til review. Region/
+Mobil–kontor/flere navn blir ikke skjult tolket eller automatisk splittet.
+Kildenavn «Distrikt» bevares. Mappingrader starter sammenfoldet.
+
+## O-24 og jobbvalg
+
+Musikkontor må velges uttrykkelig i Jobb og fil (starter uten valg).
+API krever target_tenant_id som matcher serverens autoriserte arbeidskontekst;
+manglende eller feil kontorvalg avvises før lagring. Andre autoriserte kontorer
+velges gjennom eksisterende Editor-kontorvelger før oppretting. Teksten
+forklarer separat fremtidigtilknytning uten oppdatering av profil/bilde. Reviewer,
+telefonland og tre profilnivåer lagres. Fire scopes:ALL,TYPE,FILTERED,MANUAL.
+Tre serverfiltre: manglendehovedkategori,manglenderelevantunderkategori og
+telefonutenavklartland. Ukjente ikke-tomme kategorier regnes ikke som tomme;
+Kreativteknologi/Litteratur har ingen universeltpåkrevd underkategori.
+
+Utvalget fryses som konkrete kandidatnøkler, inklusive helejobben over50-visning.
+Feltendring reevaluerer aldri målsettet; nytt scope/filter/manualvalg lager nytt
+sett. Lagrede regler beholder tidligere målsett selv om sammefilter nå er tomt.
+Alle fire grupper er tilgjengelige ved hvert profilfilter, også vednulltreff.
+Nulltreff viser tom liste/effekt0, uten reservekandidater. «Ingenendring» trekker
+bare tilbake dette feltvalget for dette settet; kilder og andre sett bevares.
+Kategori/tag har ADD/REPLACE/REMOVE; underkategori krever etablert hovedkategori.
+Stedsregel påvirker bare valgteprofiler medstedsopplysninger og deres antalllike
+verdier; ikke felles Place, andreprofiler eller assignments. Ingen kart/koordinater.
+
+## UI-kontrakt og verifisering
+
+`ImportV2Page` gjenbruker EditorShell,Field,navguard,knapper,paneler,tabeller og
+UI-6s eksisterende fontfamilier/fallbacks. IBM Plex Sans/brødtekst14px,
+Space Grotesk/overskrifter,støtte12px og eksisterende mobil14/16px-input består.
+Ingen globalstiler/fontskala er endret. Kontrollerte tabellrulleområder og50-raders
+visning brukes på desktop/mobil. Browser-aktiv baseline er verifisert førUIarbeid.
+Analyseknappen er ærlig deaktivert til7B; ny prototyperunde er ikke bestilt.
+
+Første actualAPI/PG16/Chromium: tre reiser på1366×768/100profiler,
+1440×900/500profiler og390×844/100profiler består, med opplasting/mapping/O24,
+gjenåpning, ekte tapt create-svar etter commit/read-back, stale og kontrollert
+nulltreff. Faktisk14px/fontfamilie/ingenhorisontaloverflow er assertet.
+20målrettede PG16-kontrakttester består,inkludert samtidige faner,rollback,
+multikontakt,blank/false,sourcekonflikter,500mål,SQLcommitkjede oggater/autorisasjon.
+Fire faktiske Chromiumreiser består også mot helt fersk PG16/0056: tagsautosave,
+manuelt målsett, mapping-navsave og feilet jobbinnlasting inngår. Uavhengig backend-
+og UI-re-review er uten blokkerende funn på9cf9e0a; sistehead-CI følger PR#152.
+
+## Videre til7B
+
+Krever godkjent merge av avhengigeA/7A,operativstorage/retensjon/restore og eget
+7Bmandat. Neste produktsteg er vedvarende PGarbeidsreservasjon/restart/retry/
+staleresultat,målrettet matching/berikelse og bildekandidater etter ADR-013.
+7A har ingen worker/analyse,reviewgodkjenning,fullføringsplan/kvittering eller
+etterarbeidskø. Bildekrav/diagnose følger egen leveranse; ingen nyytelsesgaranti.
+
+
+## Faktisk isolert restore – 2026-11-29
+
+[Sanitert resultat](../status/evidence/phase7-import-restore-2026-11-29.json):
+nytt network-none PostgreSQL16 fra eksisterende lokalimage, eksakt radlikhet for
+alle87tabeller fra den ferske syntetiske E2E-databasen.3jobber/3draftstates/
+35revisjoner,3originaler og1rapportsnapshot er gjenopprettet; alle4filer har riktig
+manifestversjon/størrelse/checksum/READY og0brutte kjeder. Bevisst filkorrupsjon
+avvises. Kildedatabasen er bevart; lokal testtrafikk var stanset under kontrollen.
+Dette verifiserer faktisk levert jobb→kilde→draft/kandidatgrunnlag→rapportkjede.
+Reviewbeslutninger og7D-fullføringskvitteringer finnes ikke og er ikke påstått
+restaurert. Ekte off-serverBorg/fullverify/hostmount/staging er fortsatt en egen
+ikkeutført aktiveringsport. Ingen reelle data var del av testen.
+
+Sanitert faktisk Editor-evidens fra syntetiske APIreiser:
+[1366×768](../status/evidence/phase7-import-1366.png),
+[1440×900](../status/evidence/phase7-import-1440.png),
+[390×844](../status/evidence/phase7-import-390.png).
+Fullsidebilder dokumenterer runtime, ikke ny manuell eieraksept.
+
+Full CI avdekket at eksisterende canonical-/kontakt-/PUBLIC-/notatbevaring
+sorterer hver tabell etter `id`. Draftstate bruker derfor egen vanlig `id` og
+fortsatt unik jobbreferanse. Eksisterende snapshotkontroller er beholdt; ingen
+bevaringsgate er svekket. Rettet0056 prøves i en ny tom syntetiskdatabase, mens
+tidligere testdatabaser bevares. Ny full siste-head-CI kreves etter denne rettingen.
