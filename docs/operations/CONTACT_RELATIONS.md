@@ -1,5 +1,8 @@
 # Fase 6B – kontakter, relasjoner og Editor
 
+**Gjeldende status:** Teknisk stagingverifisert, alle ni gater av. Reell mapping/cutover er ikke utført. Se [samlet sluttbevis](#samlet-teknisk-stagingverifisering--2026-11-29); de daterte delstatusene nedenfor viser leveranseforløpet.
+
+
 ## Mandat – 2026-11-29
 
 Prosjekteier bestiller samlet implementering og teknisk stagingverifisering av
@@ -54,7 +57,7 @@ redaksjonell skrivefrys):157 personer,224 kontakter,178 koblinger.154 direkte
 e-poster og57 direkte telefoner har alle eksakt tilsvarende primærkontakt.
 Ingen primærkonfliktgrupper.19 personer har flere aktører;76 globale titler.
 På publiserte aktører finnes169 aktive/publiserte personkoblinger,187 globale
-offentlige kanalforekomster og80 tittelforekomster.
+offentlige kanalforekomster og 80 tittelforekomster.
 
 Privat kilde-/beslutningsplan er bevart på staging i
 `/root/phase6b-contact-20261129/source-plan.json` (0600, katalog0700), utenfor
@@ -81,9 +84,7 @@ rolle/tittel og offentlige kanal-ID-er per kobling samt eventuelle konflikter,
 godkjenne fersk kildedigest og kontrollere før/etter-diff. Nye/private kanaler
 kan ikke bli offentlige som migreringsbivirkning.
 
-## Verifisering og rollback
-
-## B – inaktiv atomisk eksisterende-person-kontrakt under utvikling
+## B – inaktiv atomisk eksisterende-person-kontrakt
 
 0050 legger til tom ContactDomainAuthority og ContactWriteCommit. Markerens
 innsetting krever canonical6A-authority og eksplisitt ferdig kontakt-/kantmapping;
@@ -110,25 +111,23 @@ ingen kontaktverdier. SQL-vern krever atomisk autorisert receipt ved kontakt-,
 kant- og valgendringer; eksisterende legacyruter forblir sperret av6A-authority.
 
 HTTP-kontrakten er inaktiv under `contact-profiles/<person_id>/` med eget
-read-back-endepunkt. Klient leverer ingen actor/domain/assignment-kontekst.
-Alle svar er private/no-store. Teknisk lokalt:9 syntetiske PG16-writertester
-består. Ny-person-oppretting, UI, preview, PUBLIC/shadow og samlet staging
-gjenstår i denne pågående leveransen. Hele6B er ikke ferdigmeldt.
+read-back-endepunkt. Klienten velger aktør-ID eksplisitt; autentisert bruker og tenant/domain/assignment autoriseres server-side.
+Alle svar er private/no-store. Første lokale kontraktverifikasjon hadde9 syntetiske PG16-writertester. Den
+samlede B/C-leveransen og senere validering er dokumentert nedenfor.
 
 Lokalt brukes separat PostgreSQL16 med bare syntetiske data. Migrasjonen skal
 bevare alle gamle felt, relasjoner, tidsstempler og stamps; null nye
 publiseringsrader. Tester dekker primærunikhet, normaliserte duplikater,
 to aktører med ulike titler/kanalvalg og negativ person-/scopebinding.
 
-PR-/review-/CI-/stagingbevis og videre B/C-leveranser tilføyes etter faktisk
-utføring. Ingen stagingpåstand følger av lokal schema-/testkjøring.
+Samlet review-/CI-/stagingbevis er dokumentert nedenfor. Lokal schema-/testkjøring alene gir ingen stagingpåstand.
 Kode-rollback beholder additivt schema og private kildeplaner. Ingen reverse,
 datareset eller live restore inngår. Restoretest skjer isolert.
 
-## B – verifisert kodegrunnlag før samlet staging
+## Historisk B-kodegrunnlag før samlet staging
 
-[PR#141](https://github.com/fredrik-stack/kreative-norge-crm/pull/141) har separat
-review/re-review tilf5ee82b uten blokkere.14 målrettede og23 kombinerte kontakt-
+[PR #141](https://github.com/fredrik-stack/kreative-norge-crm/pull/141) har separat
+review/re-review til f5ee82b uten blokkere.14 målrettede og23 kombinerte kontakt-
 /modelltester samt fersk full PG16-matrise930 består, ett forventet opt-in-skip.
 PR-CI46265005061 er grønn6/6. Faktisk merge/main-CI følger GitHub. Reverse-testen
 kontrollerer registrert guard direkte uten å reversere senere migrasjoner.
@@ -167,14 +166,25 @@ marker består dagens PUBLIC. Ingen apply-/aktiveringsrute leveres.
 kontaktprojeksjonen i én READ ONLY-snapshot. Detaljer forblir private0600;
 bare aggregerte forskjeller kan publiseres. Diff er aldri mappingfullmakt.
 
-Lokal C-status før separat review:22 creation/writer/PUBLIC-tester består før
-siste shadowtest. TypeScript/produksjonsbygg og91 eksisterende frontendtester
+Historisk lokal C-status før separat review:22 creation/writer/PUBLIC-tester består før
+siste shadowtest. TypeScript/produksjonsbygg og 91 eksisterende frontendtester
 består.27 faktiske Chromium-regresjoner består, inklusive kontaktreise1280/390
 mot faktisk API/PostgreSQL16 uten datamocks. Ekstra transportfeiltest lar serveren
 committe og dropper bare HTTP-svaret:én write/én receiptkontroll. Samtidig API-
 endring gir stale med beholdt utkast. Siste isolerte livekjøring:3/3. Skjermbilder
 er visuelt kontrollert og viser bare syntetiske data. READ ONLY-shadow og samlet
-staging er ikke utført ennå; hele6B er ikke ferdigmeldt.
+staging er ikke utført ennå; hele 6B er ikke ferdigmeldt.
+
+## Normaliseringsreview fra den fangede private snapshoten
+
+Den allerede fangede kontaktplanen ble også klassifisert gjennom fase4s
+telefonadapter og e-postvalidering, uten ny databasekartlegging eller dataskriv.
+Alle 224 kontaktkanaler fikk en gyldig sammenligningskandidat:0 normaliserte
+duplikatgrupper per person/type og0 uavklarte identiteter. Kandidatene er bare
+private reviewdata, ikke lagret i kontaktmodellen eller godkjent for apply.
+Privat avledet plan er `/root/phase6b-contact-20261129/comparison-plan.json`,0600.
+Original minimert kildeplan består. Ingen global personmerge, tittelkopi eller
+publiseringskopi er foreslått automatisk. En senere apply krever ferskt grunnlag.
 
 
 ## Stagingfunn – legacy API-format før kontaktaktivering
@@ -185,4 +195,122 @@ kontaktverdi/publiseringsdata ble endret. Additivt schema ble beholdt og skal
 ikke gjentas. Target har nå egen personserializer; legacyformatet er eksakt
 bevart. En endepunktregresjon sammenligner hele people-payloaden for liste og
 canonical detalj, inklusive at privat kanal er utelatt. Ny kode krever separat
-review, grønn PR/main-CI og nytt kodevindu med schema0051 som fersk baseline.
+review, grønn PR/main-CI og nytt kodevindu med schema 0051 som fersk baseline.
+
+
+## Samlet teknisk stagingverifisering – 2026-11-29
+
+**STAGING VERIFIED / fortsatt inaktiv.** API/frontend er
+`efba394f7107ce80001cb02feeb8158b3ee33a2e`. Schema er0051,72 tabeller og tom restplan.
+0049–0051 ble anvendt én gang i migreringsvinduet. Det siste kodevinduet brukte
+fersk0051-baseline og utførte ingen migrering, reverse eller restore til live.
+
+### PR-er, separat review og CI
+
+| Leveranse | PR | Reviewet head | Merge | PR-CI / main-CI |
+|---|---|---|---|---|
+| A modell | [140](https://github.com/fredrik-stack/kreative-norge-crm/pull/140) | `20970062e8192f60e39147c071d76a4b8e787317` | `f3e8ab4d962895cf04de4cd826d1f360972d96c9` | 46263928671 / 46265140091 |
+| B atomisk writer | [141](https://github.com/fredrik-stack/kreative-norge-crm/pull/141) | `f5ee82b5c7e352c5ff2979d962d6151eb91c9060` | `5a86a9d005411727a5bb6157ea73a6d5088a126d` | 46265005061 / 46266238037 |
+| C oppretting/Editor/PUBLIC | [142](https://github.com/fredrik-stack/kreative-norge-crm/pull/142) | `7bd5a9218ac42959e48412ec62d361f92383bbc4` | `ad721dd264ab300b081ff1cecb2c4dfaca86c44e` | 46267208885 / 46268187177 |
+| Legacyformatretting | [143](https://github.com/fredrik-stack/kreative-norge-crm/pull/143) | `583cf310e1c2fe4255480877caf751b57d28c363` | `efba394f7107ce80001cb02feeb8158b3ee33a2e` | 46270597001 / 46271760522 |
+
+Alle er ordinært merget etter uavhengig skrivebeskyttet review uten gjenstående
+blokkere og grønn PR-/main-CI 6/6 på faktisk head/merge. Sluttmerge har samme tre
+som reviewet head. Backend- og UI-review omfatter scope, datavern, atomisitet,
+ny-person-proveniens, SQL-dekning, stale/ukjent commit, resolver og asynkrone
+UI-scope-/lagringsracer. Operatørens siste helpermanifest er separat reviewet,
+bundet i [sanitert evidens](../status/evidence/phase6b-contacts-2026-11-29/checks.json).
+
+### Tester og brukerreise
+
+Lokal full PostgreSQL16-matrise før formatretting:944 tester OK, ett forventet
+opt-in-skip;48 målrettede kontakt-/bildetester består. Formatrettingen har8
+grønne kontakt-PUBLIC-tester, og siste PR/main-CI kjører hele945-testmatrisen.
+Frontend93, TypeScript/produksjonsbygg og 28 Chromium-regresjoner består.
+Frontend er uendret av formatrettingen.
+
+Blant de 28 er tre faktiske nettleserreiser med API og isolert PostgreSQL16 uten
+kontaktdata-mocks: desktop 1280, mobil 390 og transport-/samtidighetsfeil. Samme
+person får flere kanaler og ulike titler/offentlige valg hos to aktører. Ved
+servercommit med droppet HTTP-svar sees én PUT/én receipt; samtidig reell
+API-endring gir stale med beholdt utkast. Skjermbildene er visuelt kontrollert.
+Fixturekommandoen nekter alle DB-er utenom det syntetiske lokale testnavnet.
+Dette er teknisk verifikasjon, ingen ny visuell eieraksept eller reell stagingwrite.
+
+### Databevaring, backup og drift
+
+Alle 69 gamle tabellers registrerte rader/felt, relasjoner, tidsstempler og
+stamps er fingerprintkontrollert bevart gjennom migrering og kode-rollback.
+Siste kodevindu bevarer alle 72 tabellers data og alle eksisterende
+migreringsraders ID-er/applied-tidsstempler. De tre nye kontakttabellene er tomme;
+comparison_key og ny rolle/tittel/domain på gamle kontakter/koblinger er NULL.
+Legacy Person.email/phone/title og PersonContact.is_public er uendret.
+
+Ferske pre/post-backups, fullverify med innholdsverifisering og isolert PG16-
+restore består. Restore sjekker alle fangede tabellfingeravtrykk, migrasjoner,
+kolonner, constraints, indekser, ikke-interne triggere og crm-funksjonskropper.
+Dette dekker ikke alle sekvenstilstander, eiere, grants eller views. Kun den
+beviste CHECK-representasjonen for literal varchar-arraycast til text normaliseres;
+verdier, rekkefølge, øvrig SQL, navn/type/valideringsstatus sammenlignes fortsatt.
+Ingen nye restorevolumer gjenstår. Installerte backup-/safetyverktøy er uendret.
+
+Tre historiske URL-kolonner på500 tegn og to ekstra InternalTag-indekser ble
+påvist i preflight og er eksplisitt bevart, jf.DATA_MODEL. Ingen utilsiktet
+schemareparasjon inngår. DB-container, miljø/dependencies, media/static,
+infrastruktur og hele safety-ledger er bevart, READY75. Gamle webassets er
+beholdt sammen med ny bundle. Normale API-tjenester og tre aktive/enabled timere
+er kontrollert; skrivepausen er avsluttet.
+
+PUBLIC-API for122 publiserte aktører, representative canonical-/orgnr.-detaljer,
+HTML/redirecter, negativ privat-/manglende-ID og seks bildevarianter består før/
+etter. HTML sammenlignes etter intertag-whitespace-normalisering; taggshuffle
+sorteres bare i operatørprosessen. Dette er ikke byteidentisk rå HTML. Eksisterende
+Editor-/personlister/interne tags og bildepreview er autorisert READ ONLY-kontrollert,
+og Brave er fortsatt bare for eier, uten providerkall. HTTPS bekrefter aktiv bundle.
+
+Fire tidligere forsøk er bevart privat:1) planleserens app/app_label-feil før
+API-stans/migrering;2) pre-restore stoppet på semantisk identiske CHECK-casts,
+uten migrering;3) schema ble committet én gang, men PUBLIC-feltet role:null
+stoppet kodegodkjenning. Gammel kode ble tilbakeført og data verifisert bevart,
+med schema 0051 beholdt.4) Det første rettede kodevinduet stoppet på fire
+AppleDouble-metadatafiler i webimaget; alle tilsiktede assets var eksakte.
+Kode-rollback bevarte alle 72tabeller/schema/migreringsrader. Metadatafri
+pakking og kontroll av eksakt bundlefilsett ble separat reviewet før siste
+vindu; HTTPS-leserens lokale outputsti ble samtidig rettet uten runtimeeffekt. Smale rettinger fikk separat review; faktisk isolert
+restore og faktisk readonly PUBLIC-sammenligning besto før siste vindu.
+
+### Offentlig før/etter og privat shadow
+
+Fersk READ ONLY-shadow: **SHADOW_DIFFERENT_MAPPING_REQUIRED**, writes 0.
+På 122 publiserte aktører har legacy 169
+personforekomster, 187 kanaler og 80 titler;
+umappet target har 0/0/0.
+114 aktører har forventet forskjell,
+0 nye og 187 fjernede
+kanalforekomster i den hypotetiske targeten. Dagens aktive PUBLIC-API er uendret.
+Targettomhet er forventet fordi ingen reell mapping er godkjent eller anvendt;
+diff er uttrykkelig ikke cutovergodkjenning. Ingen privat kanal er publisert.
+Detaljdiffen ligger 0600 utenfor Git i operatørens private stagingkatalog.
+
+### Fortsatt deaktivert og presise eierporter
+
+Alle ni effektive/varige gater er av: de sju 6A-gatene og
+CONTACT_WRITER_ENABLED/CONTACT_PUBLIC_PROJECTION_ENABLED. Ingen reelle
+medlemskap, avtaler/aksepter/fullmakter, authoritymarker, receipts, homes,
+notatoverlays eller nye audits er etablert. Det finnes ingen applyrute for
+kontaktmapping i denne leveransen. Aktiv legacy fungerer videre.
+
+Før reell kontaktomlegging må prosjekteier godkjenne en fersk privat mapping:
+rolle/tittel for hver konkret aktør–person-kobling (ikke automatisk global kopi),
+aktiv/publisert personstatus og eksakte offentlige kanal-ID-er per kobling.
+Sammenligningskandidater/canonical kantbinding må inngå i samme godkjente
+kildedigest. Kontroller offentlig før/etter-diff uten utilsiktede private verdier.
+Før faktisk API-cutover avklares kompatibilitet/versjonering etter ADR-005 punkt 8;
+det uavklarte valget blokkerer ikke inaktiv teknisk6B. Deretter kreves uttrykkelig apply-/aktiveringsmandat og de eksisterende 6A-portene
+for medlemskap, avtale, tilgang og drift; dette opprettes ikke som bivirkning.
+Den daterte 224-kanalplanen er gyldig reviewbevis, ikke fremtidig applygrunnlag.
+
+Kontaktkjernen er teknisk klar som grunnlag for 6C innen vedtatt rekkefølge.
+6C, Import2.0, kart, eksport og produksjon er ikke implementert i dette mandatet.
+Reell aktivering er ikke lukket; full ADR-005 omfatter fortsatt senere eksport
+og fysisk legacyfeltdropp. Dokumentasjonsmerge gir ingen ny stagingdeploy.

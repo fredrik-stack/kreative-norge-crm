@@ -4,7 +4,7 @@
 
 ## Status
 
-Godkjent som målarkitektur. Delvis implementert som mellomleveranse; langsiktig relasjonsspesifikk kontaktpublisering er ikke implementert.
+Godkjent målarkitektur.6B-target for relasjonsspesifikke kontakter, writer, Editor og felles PUBLIC-resolver er teknisk implementert gjennom 0049–0051/PR #140–143, defaultOFF. Aktiv legacy består; mapping og faktisk cutover er ikke utført. Full eksport og fysisk legacyfeltdropp gjenstår, så hele ADR-005 er ikke lukket. Se [samlet leveransestatus](../operations/CONTACT_RELATIONS.md).
 
 **Beslutningsdato:** 2026-07-23
 
@@ -447,9 +447,19 @@ Ingen leveranse under skal starte før de eksplisitte godkjenningene som gjelder
 - rollback skal aldri automatisk gjenaktivere personvernsvak fallback fra `Person.email`
 - fysisk feltdropp skal ha egen backup, deploy og rollbackbeslutning
 
-## Beslutninger som fortsatt krever eksplisitt godkjenning
+## Historisk beslutningsliste og nyere avklaringer
 
-Følgende er ikke avgjort av ADR-005 og blokkerer relevante implementeringsleveranser:
+Listen nedenfor viser spørsmålene fra ADR-005s opprinnelige vedtak. Nyere
+ADR-011/5E overstyrer punkt 3 og 9: Organization.email følger aktørens PUBLIC-state
+uten publish_email, og rolle/tittel ligger på OrganizationPerson i 6B-target.
+Punkt4 følger eksplisitt capability PUBLISH; bulk/import og full eksport følger
+sine senere leveranser.6B har implementert inaktiv target på eksisterende
+PUBLIC-ruter, uten faktisk kontraktcutover. Ingen ny beslutning om modellnavn,
+organisasjonens e-post eller global/relasjonstittel kreves for teknisk6B.
+Gjenstående konkrete mapping-/aktiveringsporter er beskrevet i
+[6B-runbooken](../operations/CONTACT_RELATIONS.md).
+
+Historiske spørsmål:
 
 1. **Tidligere HTML-fallback:** om direkte e-poster som tidligere har vært synlige uten eksplisitt kontaktflagg, skal avpubliseres frem til manuell godkjenning. ADR-et anbefaler dette.
 2. **Person uten offentlig kontakt:** om en eksplisitt publisert person kan vises med navn og tittel uten e-post eller telefon. ADR-et anbefaler dette.

@@ -35,7 +35,7 @@ merkes ikke ferdig mens nødvendige eksterne porter gjenstår.
 B er nå teknisk stagingverifisert som inaktiv typed-tag-/legacygrense fra PR #128,
 schema0043 og seks gater av. [Bevis og gjenstående C/D](../operations/SHARED_EDITORIAL_TAGS.md#leveranse-b--teknisk-stagingverifisert-fortsatt-inaktiv-2026-11-28).
 C er nå teknisk API-only/SQL0044 stagingverifisert etter grønn review/PR/main-CI.
-Fersk SHADOW_MATCH/writes0 beviser62→58/77/26/122, uten nye/endrede kilder.
+Fersk SHADOW_MATCH/writes 0 beviser62→58/77/26/122, uten nye/endrede kilder.
 Sju gater av; ingen authority eller cutover. D1 er teknisk stagingverifisert som inaktiv samlet core/tagg/notat- og
 publication-writer med Editor-reise, PR #132/kun0045, review/PR/main-CI grønne.
 Gamle data og drift består, sju gater av. D2s home-/assignment-metadata og
@@ -53,7 +53,7 @@ verifisert i staging. Seks nye tabeller er tomme, 30 constraints/syv triggere/to
 funksjoner kontrollert og restmigrasjonsplan tom. Frontend PR #121, DB-container,
 miljø/dependencies, bilder/Brave og øvrig infrastruktur er bevart. Seks gater av.
 
-Fersk CLI-plan er READY/writes0: 62 kilder→58 begreper, fire godkjente grupper,
+Fersk CLI-plan er READY/writes 0: 62 kilder→58 begreper, fire godkjente grupper,
 77 aktør-/26 personkoblinger, ingen nye/endrede kilder eller blockers. Digest og
 private plandetaljer er utenfor Git. Alle 62 tabellers eksisterende data/stamps/
 relasjoner/migrasjoner og målte schemaobjekter er bevart i endelig kontrollvindu;
@@ -814,7 +814,7 @@ omlegging; legacytag-policy velges ikke her. Ingen ubestemt «polish senere».
 
 **Notatkopiering 2026-11-07 – TEKNISK SCHEMA-/STAGINGVERIFISERT, GATE AV:**
 PR #99 / `48ac597` er API-only deployet med bare 0036 og tomme batch-/overlays.
-Én read-only-plan er READY/writes0 med 13 kandidater og 272 NULL utelatt.
+Én read-only-plan er READY/writes 0 med 13 kandidater og 272 NULL utelatt.
 Bevaring, teknisk lesing, arkivbundne pre/post-backup/restore og timere er grønne.
 Ingen notatkopiering, applygodkjenning eller autoritetsovergang. [Evidens og
 senere porter](../operations/TENANT_NOTE_OVERLAYS.md#stagingverifisering-2026-11-07--schema0036-gate-av).
@@ -848,10 +848,13 @@ kjerneimporten. Ingen kartimplementering inngår i 6A.2; personkart inngår ikke
 
 ### 6B – Kontakter, relasjoner og nødvendig Editor-UX
 
-**Arbeid startet 2026-11-29:** Samlet kode-/stagingmandat og fersk privat
-READ ONLY-kartlegging er dokumentert i [6B-runbooken](../operations/CONTACT_RELATIONS.md).
-Første additive modellleveranse utvikles separat. Ingen reell mapping,
-kontakt-/PUBLIC-cutover eller aktivering er gjennomført.
+**Teknisk implementert og stagingverifisert 2026-11-29:** PR #140–143,
+0049–0051, samlet atomisk kontaktreise og felles PUBLIC/preview-resolver.
+Alle ni gater av, ingen reell mapping eller kontakt-/PUBLIC-cutover. Privat
+READ ONLY-plan, shadow, tester, bevarings- og restorebevis ligger i
+[6B-runbooken](../operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+Kontaktkjernen er teknisk grunnlag for 6C; faktisk aktivering og full ADR-005 er
+ikke lukket. Ingen 6C-implementering følger automatisk.
 
 **6B-KONTAKT** lukker samlet kontakt-/relasjonsreise, offentlig preview,
 lagring/sticky handling og plassutnyttelse; se [UI/UX-kriteriene](EDITOR_PUBLIC_UI_COMPLETION_PLAN_2026-10-24.md#2-leveranse-gjenstående-arbeid-og-ferdigkriterier).

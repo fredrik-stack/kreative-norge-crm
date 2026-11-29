@@ -6,7 +6,7 @@ cutoververn, atomisk audit/read-back og SQL-dekning av offentlig aktøreffekt.
 Ingen backfill, reell marker, medlemskap eller avtale opprettes ved migrering.
 [Samlet6B-kontrakt og faktisk leveransestatus](../operations/CONTACT_RELATIONS.md).
 
-## 6B – additivt kontakt-/relasjonsgrunnlag under levering
+## 6B – additivt kontakt-/relasjonsgrunnlag teknisk stagingverifisert
 
 0049 legger til private, nullable sammenligningsnøkler, koblingsspesifikk
 rolle/tittel/domain og eksplisitte OrganizationPersonContactPublication-rader.
@@ -26,7 +26,7 @@ D1-evidens fra PR #133; forskjellen fra kode-head til target er bare dokumentasj
 og [main-CI46208783046](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46208783046)
 er SUCCESS6/6. PR-CI:882 backendtester OK, ett opt-in-browser-skip. Lokalt13 home-
 tester/42 kombinerte regresjoner, frontend91/TypeScript/bygg og15 faktiske
-Chromium desktop1280/mobil390-reiser består. To eldre fixtures ble flyttet til
+Chromium desktop 1280/mobil 390-reiser består. To eldre fixtures ble flyttet til
 før authority fordi det nye vernet korrekt avviste direkte assignmentopprettelse
 etter overgangen. Ingen SQL-vern ble svekket.
 
@@ -151,7 +151,7 @@ autoritative, og senere drift må avklares før shared aktivering.
 [Modeller, felt-/audit-/token-/operatørkontrakt og stoppgrenser](../operations/SHARED_EDITORIAL_TAGS.md).
 Ingen staging-schema/apply eller aktivering inngår i kodeleveransen.
 Separat stagingetappe har nå verifisert kun0042, seks tomme tabeller og
-READY-plan/writes0 med alle seks gater av. Alle gamle data og private tags er
+READY-plan/writes 0 med alle seks gater av. Alle gamle data og private tags er
 bevart; ingen mapping-apply eller autoritetsovergang. [Faktisk stagingevidens](../operations/SHARED_EDITORIAL_TAGS.md#teknisk-stagingverifisert-fortsatt-inaktiv--2026-11-28).
 
 ## Canonical PUBLIC-ID, ingen schemaendring – 2026-11-15
@@ -656,11 +656,11 @@ Synkroniseringsregelen er:
 
 Dry-run er standard. `--apply` skal først brukes etter kontroll av en entydig dry-run og nødvendig backup i miljøet det gjelder.
 
-## Planlagt kontaktarkitektur
+## Kontaktarkitektur – aktiv legacy og inaktiv6B-target
 
-`ADR-005` er godkjent som langsiktig målarkitektur. Mellomleveransen fra 2026-07-25 bruker fortsatt global `PersonContact.is_public`; relasjonsspesifikk publisering er ikke implementert.
+`ADR-005` er godkjent målarkitektur. Aktiv legacy bruker fortsatt global `PersonContact.is_public`. Relasjonsspesifikk target er teknisk implementert gjennom 0049–0051 og PR #140–143, men mapping/cutover er ikke utført.
 
-Planlagt retning:
+Besluttet målretning (fysisk feltdropp og full eksport gjenstår):
 
 - `PersonContact` blir eneste autoritative kilde for personers e-post og telefon
 - direkte `Person.email` og `Person.phone` fases ut
@@ -668,7 +668,7 @@ Planlagt retning:
 - konkrete kontaktkanaler publiseres per `OrganizationPerson` gjennom en ny relasjonsmodell
 - overgangen gjennomføres additivt med backfill, review og rollback
 
-Dagens modeller og migrasjoner følger fortsatt den todelte legacy-modellen, men nye skriveruter holder primære kompatibilitetsfelt og `PersonContact` synkronisert.
+Før cutover synkroniserer legacyruter primære kompatibilitetsfelt og PersonContact. Inaktiv targetwriter endrer aldri direktefeltene eller global is_public; etter senere cutover er gamle skriveruter kontrollert sperret.
 
 ### Fase 4D – additiv telefonidentitet
 
@@ -1048,3 +1048,12 @@ Teknisk 6A-grunnmur gir grunnlag for en separat, avgrenset 6B-implementering
 etter ADR-011. Det er ikke full 6A-aktivering eller flerbrukerdeling. Eksisterende
 Editor kan brukes til levende redaksjonelt vedlikehold etter sluttvarselet;
 senere dataoperasjoner må baseres på fersk tilstand og varslet kort skrivepause.
+
+## Bevarte historiske stagingavvik funnet i 6B-preflight
+
+READ ONLY-preflight2026-11-29 fant tre eldre Organization-URL-felt med lengde500
+(`auto_thumbnail_url`, `og_image_url`, `thumbnail_image_url`) mot200 i en fresh
+migrasjonsdatabase, samt to ekstra InternalTag-indekser på tenant/name og
+tenant/slug. Funksjoner, triggere og constraints stemte.6B endrer ingen av disse
+fem definisjonene; den eksakte gamle katalogtilstanden inngår eksplisitt i før-
+/etter-/restorekontrakten. Dette er bevaring, ikke schemareparasjon eller ny gate.

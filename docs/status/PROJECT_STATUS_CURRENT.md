@@ -1,6 +1,39 @@
 # Project Status Current
 
-## Samlet teknisk 6A-leveranse A–D stagingverifisert – 2026-11-29
+## 6B – teknisk stagingverifisert, kontaktomlegging fortsatt av – 2026-11-29
+
+PR #140–143 er separat reviewet, ordinært merget og har grønn PR-/main-CI 6/6.
+API og frontend er `efba394f7107ce80001cb02feeb8158b3ee33a2e`. Kun additive
+0049–0051 er anvendt én gang: 72 tabeller, tom restplan, tre nye tabeller tomme
+og alle nye felt på gamle kontakter/koblinger NULL. Alle 69 gamle tabellers
+registrerte felt, relasjoner, tidsstempler og stamps er bevart.
+
+Kontaktkjernen, atomisk eksisterende-/ny-person-lagring, responsiv Editor og
+felles API/HTML/preview-kontaktresolver er implementert og testet. Lokal PG16:
+944 backendtester før formatretting, ett forventet opt-in-skip, og 8 kontakt-
+PUBLIC-tester etter retting; frontend 93/TypeScript/bygg,
+28 Chromium-regresjoner består, inkludert tre faktiske kontaktreiser mot API/PG16
+på desktop 1280 og mobil 390. Tap av commitsvar og samtidig endring er prøvd i nettleser.
+
+**Alle ni gater er av, inkludert de sju fra 6A.** Ingen kontaktmapping,
+tittelkopi, reell publiseringsendring, medlemskap, avtale, image-home eller
+notatoverlay er opprettet. Legacy Editor og PUBLIC er fortsatt aktive.
+Fersk privat shadow viser forventet forskjell mot umappet target, ikke cutover:
+169 personkoblinger/187 kanalforekomster/80 titler i legacy, target 0;
+ingen nye offentlige kanalforekomster. Fersk API-før/etter er lik; HTML er lik
+etter normalisering av mellomliggende whitespace mellom tagger.
+
+Pre/post-backup, fullverify, isolert PG16-restore av alle målte rader/schema,
+HTTPS/bundle, bilder/tags/Brave og uavhengig runtimekontroll består. Media/static,
+DB-container, miljø, dependencies og ledger READY75 er bevart. Normal drift og
+timere er gjenopprettet; skrivepausen er over. Dokumentasjonsmerge deployes ikke.
+Kontaktkjernen er teknisk klar som grunnlag for 6C;6C er ikke implementert eller
+startet. Reell kontakt-/PUBLIC-cutover krever konkret godkjent mapping og
+aktiveringsmandat. Full eksport/feltdropp i ADR-005 gjenstår til senere leveranser.
+[Kontrakt, bevis og presise eierporter](../operations/CONTACT_RELATIONS.md#samlet-teknisk-stagingverifisering--2026-11-29).
+
+
+## Historisk 6A-sluttpunkt før 6B – 2026-11-29
 
 Den autoriserte taggmappingen er utført: 62 kilder → 58 begreper, 77 aktør- og
 26 personkoblinger, 62 proveniensrader og én COMMITTED_VERIFIED-batch. Legacy og
@@ -31,7 +64,7 @@ planlegges/implementeres avgrenset etter ADR-011; det er ikke startet automatisk
 ## D3 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #136 / API og frontend `0eb7675f9fbfb90396f081f1904a69d0b1865233` og kun0047
-er stagingverifisert etter separat review/re-review og grønn PR/main-CI6/6.
+er stagingverifisert etter separat review/re-review og grønn PR/main-CI 6/6.
 893 backendtester i siste PR-CI; frontend91, TS/build,23 relevante Chromium-
 reiser og siste6 med pending/UUID-read-back består.68 gamle tabellers felt,
 relasjoner, timestamps og stamps er bevart;69 tabeller, ny audit tom, tre nye
@@ -48,7 +81,7 @@ Dokumentasjonsmerge skal ikke deployes.
 ## D2 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #134 / API og frontend `0034a64d08499813344c35bb78f494b19d884ecd` og kun0046
-er stagingverifisert etter separat review og grønn PR/main-CI6/6 (882 backend-
+er stagingverifisert etter separat review og grønn PR/main-CI 6/6 (882 backend-
 tester i PR-CI). Tre nye tabeller er tomme;65 gamle tabellers data/stamps/
 relasjoner og øvrig målt schema består.68 tabeller og tom restplan. Sju gater av.
 
@@ -63,7 +96,7 @@ følger videre i D; samlet A–D-mandat fortsetter. Ingen deploy av dokumentasjo
 ## Leveranse D1 – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #132 / API og frontend `bca898e04529cfdb1701928ca7a9ac416071a76f` og kun0045
-er stagingverifisert etter separat review og grønn siste PR-/main-CI6/6.
+er stagingverifisert etter separat review og grønn siste PR-/main-CI 6/6.
 Siste PR-CI:869 backendtester; lokalt frontend91 og22 Chromium desktop/mobil.
 63 gamle tabellers data/stamps/relasjoner består;65 tabeller etter0045, begge
 nye historikktabeller tomme. Sju gater av og ingen authority/rettigheter/notatkopi.
@@ -80,12 +113,12 @@ aktiveringsport gjenstår. Samlet A–D-mandat fortsetter; ingen cutover.
 ## Leveranse C – teknisk stagingverifisert, fortsatt inaktiv 2026-11-29
 
 PR #130 / API `cfa9bc628e784391b65143deea083d4ea95d2fc2` og kun SQL0044 er
-stagingverifisert etter separat review og grønn PR/main-CI6/6. Frontend PR #128
+stagingverifisert etter separat review og grønn PR/main-CI 6/6. Frontend PR #128
 og samme web-/DB-containere består. Alle63 tabellers gamle data/stamps/relasjoner
 og øvrig målt schema er bevart; bare én migrasjonsrad/to SQL-funksjoner endret.
 Sju gater av, authority/audit/medlemskap/avtaler/notatoverlays0.
 
-Fersk privat READ ONLY-shadow er SHADOW_MATCH/writes0:62→58,77/26 koblinger,
+Fersk privat READ ONLY-shadow er SHADOW_MATCH/writes 0:62→58,77/26 koblinger,
 122 publiserte aktører,0 nye/endrede kilder/blokkere. Ingen aktiveringsfullmakt.
 Editor/PUBLIC/bilder/Brave, media/static og ledger READY75 er bevart. Pre/post-
 backup/fullverify/isolertrestore og uavhengig HTTPS/runtime/timere består.
@@ -150,7 +183,7 @@ verifisert i staging. Seks nye tabeller er tomme, 30 constraints/syv triggere/to
 funksjoner kontrollert og restmigrasjonsplan tom. Frontend PR #121, DB-container,
 miljø/dependencies, bilder/Brave og øvrig infrastruktur er bevart. Seks gater av.
 
-Fersk CLI-plan er READY/writes0: 62 kilder→58 begreper, fire godkjente grupper,
+Fersk CLI-plan er READY/writes 0: 62 kilder→58 begreper, fire godkjente grupper,
 77 aktør-/26 personkoblinger, ingen nye/endrede kilder eller blockers. Digest og
 private plandetaljer er utenfor Git. Alle 62 tabellers eksisterende data/stamps/
 relasjoner/migrasjoner og målte schemaobjekter er bevart i endelig kontrollvindu;
@@ -536,7 +569,7 @@ uten seed/post_migrate; migrasjonsplanen er tom. Batchtabell og overlays har 0
 rader, og notatgaten er effektivt/varig av. Ingen reell kopiering eller aktivering.
 [Faktisk evidens, driftsforløp og grenser](../operations/TENANT_NOTE_OVERLAYS.md#stagingverifisering-2026-11-07--schema0036-gate-av).
 
-Én read-only-plan ga READY/writes0/blockers0: 285 profiler, 13 kandidater
+Én read-only-plan ga READY/writes 0/blockers0: 285 profiler, 13 kandidater
 (7 tekst + 6 tomme), 272 NULL utelatt og ingen utsatte ubundne profiler. Planen
 er teknisk evidens, **ikke godkjent applyplan**. Alle 47 eksisterende DB-tabeller,
 auth/session, miljø, media/static, frontend/DB-container og safety READY/cursor 13
@@ -617,7 +650,7 @@ Prosjekteier har gitt **samlet visuell sluttgodkjenning** av siste grunnlag på
 `4cdff63`. PR #92 er ordinært merget som `d698888ee851bd884e148b0bca8ae0b4f3219704`;
 main-CI40234720716 er SUCCESS, 6/6. Eksakt API+frontend er deployet og teknisk
 stagingverifisert med ekte HTTPS/browser og syntetiske testprofiler. Ti kontroller,
-åtte viewportbilder, manuell kontaktlagring/read-back og90px sentrert thumbnail
+åtte viewportbilder, manuell kontaktlagring/read-back og 90px sentrert thumbnail
 på samme148px kort er grønne. Eksisterende CRM-rader er bevart med eksakte
 fingeravtrykk etter cleanup; media/static/miljø/safety er uendret. Tre ferske
 backup-/restorecheckpoints er grønne og timere aktive. Ingen migrasjon eller ny
@@ -950,7 +983,7 @@ Fase 3D.2 er gjennomført og merget til `main` med PR #33 og utvider den priorit
 
 Editor har norske provider-/fetch-/processingfeil, fokusforvalg Venstre/Midt/Høyre og Topp/Midt/Bunn, presis X/Y, 100–300 % Foto-zoom og tre live previews med samme cropgeometri som serverprocessing. Logo viser hele motivet med contain og uten cropkontroller. Asset-alttekst kan være tom uten skjult fallback. Migrasjon `0027` beholder den dokumenterte blank-alt-rollbackgrensen; additiv migrasjon `0028` gir historiske rendition-sett zoom `1.0000`, constraint 1–3 og reverse-guard etter non-default zoom. Fase 3D.2 er lokal-/CI-/teknisk stagingverifisert og visuelt eiergodkjent. Prosjekteier har bekreftet at Logo uten crop-/zoomkontroller er riktig kontrakt, og at Foto-zoom betyr innzooming og retur til standard cover-nivå uten mulighet for å zoome ut til tom flate. Brave-parametrene, privacy-/rettighetscopyen og `search_lang=nb` er eiergodkjent, og den historiske live providerreisen er grønn. Brave er nå operativt deaktivert i staging og kan ikke aktiveres for ordinære Editor-sluttbrukere før avtaleeier dokumenterer den manuelle sluttbrukeravtalegaten. Public release, materialisering, projection, serving, PUBLIC, persistent kandidat, permanent journal og retentionpolicy er uendret og ikke levert av 3D.2.
 
-Den langsiktige relasjonsspesifikke kontaktmodellen fra [ADR-005](../decisions/ADR-005-CONTACT_ARCHITECTURE.md) kommer fortsatt senere. Godkjent [ADR-010](../decisions/ADR-010-INTERNATIONAL_PHONE_IDENTITY_AND_NORMALIZATION.md) presiserer internasjonal telefonidentitet og fase 4A–4H. Fase 4B etablerte en skrivebeskyttet, personvernredigert [stagingbaseline](STAGING_PHASE_4B_PHONE_BASELINE_2026-08-25.md), og fase 4C implementerte og [stagingverifiserte](STAGING_PHASE_4C_PHONE_NORMALIZATION_2026-08-25.md) det rene normaliseringsdomenet. Fase 4D–4G koblet additiv persistens, Editor, Import/matching og kontrollert legacybackfill til samme kontrakt. [4H](STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md) bekrefter samlet teknisk state, og [endelig owner-smoke](PHASE_4_OWNER_APPROVAL_2026-08-29.md) lukker fasen.
+Den relasjonsspesifikke targeten fra [ADR-005](../decisions/ADR-005-CONTACT_ARCHITECTURE.md) er teknisk implementert/inaktiv i 6B; reell mapping/cutover kommer senere. Godkjent [ADR-010](../decisions/ADR-010-INTERNATIONAL_PHONE_IDENTITY_AND_NORMALIZATION.md) presiserer internasjonal telefonidentitet og fase 4A–4H. Fase 4B etablerte en skrivebeskyttet, personvernredigert [stagingbaseline](STAGING_PHASE_4B_PHONE_BASELINE_2026-08-25.md), og fase 4C implementerte og [stagingverifiserte](STAGING_PHASE_4C_PHONE_NORMALIZATION_2026-08-25.md) det rene normaliseringsdomenet. Fase 4D–4G koblet additiv persistens, Editor, Import/matching og kontrollert legacybackfill til samme kontrakt. [4H](STAGING_PHASE_4H_PHONE_TECHNICAL_VERIFICATION_2026-08-26.md) bekrefter samlet teknisk state, og [endelig owner-smoke](PHASE_4_OWNER_APPROVAL_2026-08-29.md) lukker fasen.
 
 ## Godkjent bildearkitektur – domenegrunnmur og intern processing implementert
 
@@ -1161,7 +1194,7 @@ Målarkitekturen er godkjent i `docs/decisions/ADR-005-CONTACT_ARCHITECTURE.md`:
 - HTML, API og Editor-preview bruker én offentlig projeksjon
 - migreringen gjennomføres additivt og reverserbart
 
-Den langsiktige ADR-005-modellen er ikke implementert. Direktefelt finnes fortsatt av kompatibilitetshensyn, og dagens `PersonContact.is_public` er fortsatt globalt for kontaktkanalen, ikke relasjonsspesifikt.
+6B-target er teknisk implementert/inaktiv; aktiv legacy beholder direktefelt og global PersonContact.is_public. Full ADR-005 og reell mapping/cutover er ikke lukket.
 
 ## Fase 4A–4H – lukket og verifisert telefonfundament
 
@@ -1216,10 +1249,11 @@ Sikker automatisk staging-deploy er planlagt utenfor produktfasene og blokkerer 
 - endelig kontrakt mellom CRM-public og Musikkontoret.no
 - full katastrofe-RTO for den samlede image-/database-/ledger-recoveryen; 3E.1As avgrensede safety-ledger incident recovery er live-verifisert, men er ikke et løfte om komplett system-RTO
 - ADR-009s gjenstående driftsvalg etter 3E.4-MVP-en: generell release-retensjon og eksterne alertterskler; takedown er synkron deny-first, bruker privat revalidation uten ekstern purge og krever 404/no-store, ingen 304/HIT og fysisk originfravær i liveverifikasjonen
-- roller for kontaktpublisering, bulkpublisering og full kontakt-eksport
+- bulk-/importpublisering og full kontakt-eksport i senere leveranser;6B bruker vedtatt eksplisitt PUBLISH-capability
 - behandlingsgrunnlag og retensjon for kontakt-, import-, eksport- og auditdata
-- versjonering av ny public kontaktkontrakt
-- om personens offentlige tittel senere skal være koblingsspesifikk
+- kompatibilitet/API-versjonering før faktisk kontaktcutover, jf.ADR-005 punkt 8; dette blokkerer ikke inaktiv teknisk6B
+- faktisk mapping og eksplisitt aktiveringsmandat for inaktiv kontakt-target på eksisterende PUBLIC-ruter
+- godkjenning av konkret mapping fra global tittel og kontaktpublisering til koblingsspesifikke valg
 - endelig ordlyd og versjonering av avtalen for tilgang til delte CRM-data
 - nødvendige oppdateringer i personvernerklæringen
 - dokumentasjon av behandlingsgrunnlag, formål, rettigheter og interne ansvars-/arbeidsrutiner
