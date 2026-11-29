@@ -4,10 +4,26 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 FORWARD = r"""
+CREATE FUNCTION crm_contact_edge_scope() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.sharing_domain_id IS NOT NULL THEN
+  PERFORM 1 FROM crm_sharingdomain WHERE id=NEW.sharing_domain_id FOR SHARE;
+  IF NOT EXISTS(SELECT 1 FROM crm_organization WHERE id=NEW.organization_id AND sharing_domain_id=NEW.sharing_domain_id)
+   OR NOT EXISTS(SELECT 1 FROM crm_person WHERE id=NEW.person_id AND sharing_domain_id=NEW.sharing_domain_id)
+   OR NOT EXISTS(SELECT 1 FROM crm_tenant WHERE id=NEW.tenant_id AND sharing_domain_id=NEW.sharing_domain_id) THEN
+   RAISE EXCEPTION 'Canonical edge requires exact domain endpoints and tenant' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER contact_edge_scope BEFORE INSERT OR UPDATE ON crm_organizationperson FOR EACH ROW EXECUTE FUNCTION crm_contact_edge_scope();
 CREATE FUNCTION crm_contact_publication_scope() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE edge crm_organizationperson%ROWTYPE; channel crm_personcontact%ROWTYPE;
  actor_domain bigint; person_domain bigint; actor_tenant bigint;
 BEGIN
+ IF current_setting('transaction_isolation')<>'read committed' THEN
+  RAISE EXCEPTION 'Contact publication requires READ COMMITTED' USING ERRCODE='23514';
+ END IF;
  SELECT * INTO STRICT edge FROM crm_organizationperson WHERE id=NEW.organization_person_id FOR SHARE;
  SELECT * INTO STRICT channel FROM crm_personcontact WHERE id=NEW.contact_id FOR SHARE;
  SELECT sharing_domain_id,tenant_id INTO actor_domain,actor_tenant FROM crm_organization WHERE id=edge.organization_id FOR SHARE;
@@ -30,15 +46,24 @@ CREATE TRIGGER contact_publication_scope BEFORE INSERT OR UPDATE ON crm_organiza
 CREATE FUNCTION crm_contact_publication_parent() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_TABLE_NAME='crm_personcontact' THEN
-  IF (NEW.person_id,NEW.tenant_id) IS DISTINCT FROM (OLD.person_id,OLD.tenant_id)
-   AND EXISTS(SELECT 1 FROM crm_organizationpersoncontactpublication WHERE contact_id=OLD.id) THEN
-   RAISE EXCEPTION 'Published channel identity is immutable' USING ERRCODE='23514';
+  IF (NEW.person_id,NEW.tenant_id) IS DISTINCT FROM (OLD.person_id,OLD.tenant_id) THEN
+   IF current_setting('transaction_isolation')<>'read committed' THEN
+    RAISE EXCEPTION 'Channel reassociation requires READ COMMITTED' USING ERRCODE='23514';
+   END IF;
+   IF EXISTS(SELECT 1 FROM crm_organizationpersoncontactpublication WHERE contact_id=OLD.id) THEN
+    RAISE EXCEPTION 'Published channel identity is immutable' USING ERRCODE='23514';
+   END IF;
   END IF;
  ELSE
   IF (NEW.person_id,NEW.organization_id,NEW.tenant_id,NEW.sharing_domain_id) IS DISTINCT FROM
      (OLD.person_id,OLD.organization_id,OLD.tenant_id,OLD.sharing_domain_id)
-   AND EXISTS(SELECT 1 FROM crm_organizationpersoncontactpublication WHERE organization_person_id=OLD.id) THEN
-   RAISE EXCEPTION 'Published edge identity is immutable' USING ERRCODE='23514';
+   THEN
+   IF current_setting('transaction_isolation')<>'read committed' THEN
+    RAISE EXCEPTION 'Edge reassociation requires READ COMMITTED' USING ERRCODE='23514';
+   END IF;
+   IF EXISTS(SELECT 1 FROM crm_organizationpersoncontactpublication WHERE organization_person_id=OLD.id) THEN
+    RAISE EXCEPTION 'Published edge identity is immutable' USING ERRCODE='23514';
+   END IF;
   END IF;
  END IF;
  RETURN NEW;
@@ -52,7 +77,21 @@ DROP TRIGGER contact_publication_channel_parent ON crm_personcontact;
 DROP FUNCTION crm_contact_publication_parent();
 DROP TRIGGER contact_publication_scope ON crm_organizationpersoncontactpublication;
 DROP FUNCTION crm_contact_publication_scope();
+DROP TRIGGER contact_edge_scope ON crm_organizationperson;
+DROP FUNCTION crm_contact_edge_scope();
 """
+
+
+def require_unused(apps, schema_editor):
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SET LOCAL lock_timeout='2s'")
+        cursor.execute("SET LOCAL statement_timeout='30s'")
+        cursor.execute('LOCK TABLE crm_organizationperson,crm_personcontact,crm_organizationpersoncontactpublication IN ACCESS EXCLUSIVE MODE')
+        cursor.execute('''SELECT EXISTS(SELECT 1 FROM crm_organizationpersoncontactpublication)
+            OR EXISTS(SELECT 1 FROM crm_organizationperson WHERE role IS NOT NULL OR title IS NOT NULL OR sharing_domain_id IS NOT NULL)
+            OR EXISTS(SELECT 1 FROM crm_personcontact WHERE comparison_key IS NOT NULL)''')
+        if cursor.fetchone()[0]:
+            raise RuntimeError('Contact schema reverse would discard mapped data; use code-only rollback.')
 
 
 class Migration(migrations.Migration):
@@ -116,4 +155,5 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(condition=models.Q(('sharing_domain__isnull', False)), fields=('sharing_domain', 'organization', 'person'), name='op_canonical_edge_unique'),
         ),
         migrations.RunSQL(FORWARD, REVERSE),
+        migrations.RunPython(migrations.RunPython.noop, require_unused),
     ]

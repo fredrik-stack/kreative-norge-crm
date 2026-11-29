@@ -22,9 +22,9 @@ def inventory():
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             cursor.execute("SET LOCAL statement_timeout='30s'")
             cursor.execute("SET LOCAL lock_timeout='2s'")
-        people = list(Person.objects.order_by('pk').values()[:10001])
-        contacts = list(PersonContact.objects.order_by('pk').values()[:10001])
-        links = list(OrganizationPerson.objects.order_by('pk').values()[:10001])
+        people = list(Person.objects.order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'email', 'phone', 'title')[:10001])
+        contacts = list(PersonContact.objects.order_by('pk').values('id', 'tenant_id', 'person_id', 'type', 'value', 'normalized_value', 'normalization_region', 'is_primary', 'is_public')[:10001])
+        links = list(OrganizationPerson.objects.order_by('pk').values('id', 'tenant_id', 'person_id', 'organization_id', 'status', 'publish_person')[:10001])
         actors = list(Organization.objects.order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'is_published')[:10001])
         if max(len(people), len(contacts), len(links), len(actors)) > 10000:
             raise CommandError("Inventory bound exceeded; narrow scope before running.")

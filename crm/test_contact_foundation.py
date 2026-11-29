@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, DatabaseError, transaction
 from django.test import TestCase, TransactionTestCase
 from crm.models import (Tenant, Person, PersonContact, Organization, OrganizationPerson,
-                        OrganizationPersonContactPublication as Publication)
+                        SharingDomain, OrganizationPersonContactPublication as Publication)
 from crm.services.contact_identity import contact_identity
 from crm.services.contact_inventory import inventory
 
@@ -61,6 +61,13 @@ class ContactFoundationTests(TestCase):
             PersonContact.objects.filter(pk=contact.pk).update(person=other)
         with self.assertRaises(DatabaseError), transaction.atomic():
             OrganizationPerson.objects.filter(pk=self.edge.pk).update(person=other)
+
+    def test_canonical_edge_rejects_unbound_endpoints_before_any_publication(self):
+        domain = SharingDomain.objects.create(name='Other domain', slug='other-domain')
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            OrganizationPerson.objects.filter(pk=self.edge.pk).update(sharing_domain=domain)
+        self.edge.refresh_from_db()
+        self.assertIsNone(self.edge.sharing_domain_id)
 
 
 class ContactInventoryTests(TransactionTestCase):
