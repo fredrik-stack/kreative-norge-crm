@@ -23,7 +23,10 @@ def verify_chain(root, manifests):
             continue
         if item['availability']!='READY':raise ValueError('IMPORT_RESTORE_UNAVAILABLE_REFERENCE')
         try:
-            with path.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
+            with path.open('rb') as stream:
+                hasher=hashlib.sha256()
+                for chunk in iter(lambda:stream.read(1024*1024),b''):hasher.update(chunk)
+                digest=hasher.hexdigest()
         except FileNotFoundError:raise ValueError('IMPORT_RESTORE_MISSING_FILE') from None
         if digest!=item['sha256'] or path.stat().st_size!=item['size']:
             raise ValueError('IMPORT_RESTORE_CORRUPT_FILE')
