@@ -91,3 +91,5 @@ følger av denne foreløpige kode-/dokumentasjonsstatusen. Full målarkitektur m
 koordinater/kart i ADR-012 er ikke lukket av6C.
 
 A-review fant fire konkrete hull: global similarity-concurrency, SSR-stedstatus, inaktiv historikk og reverseisolasjon. De er rettet med global registerlås, aktiv-status-whitelist, historikkonflikt og READ COMMITTED-guard, med egne negative tester. Ingen reell data-/schemaendring i staging.
+
+Avtaleaksept følger vedtatt ADR-011 §8 og eksisterende6A-policy per bruker/domain-avtale. Aktivt medlemskap/capability må fortsatt gjelde eksakt handlingstenant, og objektwrites krever eksakt assignment. Akseptens opprinnelige tenant er proveniens, ikke et krav om dobbelt aksept. En multi-tenant-test kontrollerer både positivt samme-domain-utfall og negative manglende medlemskap/fremmed domain.
