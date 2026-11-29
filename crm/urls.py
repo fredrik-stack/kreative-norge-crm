@@ -87,3 +87,9 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/places/<int:place_id>/govern/',PlaceGovernView.as_view(),name='place-govern'),
     path('tenants/<int:tenant_id>/places/',PlaceCatalogView.as_view(),name='place-catalog'),
 ]
+
+from .place_relation_views import PlaceProfileView,PlaceProfileReadBackView
+urlpatterns += [
+    path('tenants/<int:tenant_id>/place-profiles/<str:entity_type>/<int:entity_id>/',PlaceProfileView.as_view(),name='place-profile'),
+    path('tenants/<int:tenant_id>/place-profiles/<str:entity_type>/<int:entity_id>/read-back/',PlaceProfileReadBackView.as_view(),name='place-profile-read-back'),
+]
