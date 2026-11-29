@@ -19,6 +19,13 @@ SPANS=frozenset({
 })
 _sink=ContextVar('image_confirmation_timing_sink',default=None)
 _log=logging.getLogger('kn.image_confirmation_timing')
+# Independent host process has no Django/root INFO configuration.
+_log.setLevel(logging.INFO)
+_log.propagate=False
+if not _log.handlers:
+ _handler=logging.StreamHandler()
+ _handler.setFormatter(logging.Formatter('%(message)s'))
+ _log.addHandler(_handler)
 
 @contextmanager
 def capture():
@@ -37,9 +44,13 @@ def span(name):
  except BaseException:
   outcome='error';raise
  finally:
-  record=dict(span=name,duration_ms=round((perf_counter_ns()-start)/1_000_000,3),outcome=outcome)
-  if records is not None:records.append(record)
-  else:_log.info('image_confirmation_timing span=%s duration_ms=%.3f outcome=%s',name,record['duration_ms'],outcome)
+  try:
+   record=dict(span=name,duration_ms=round((perf_counter_ns()-start)/1_000_000,3),outcome=outcome)
+   if records is not None:records.append(record)
+   else:_log.info('image_confirmation_timing span=%s duration_ms=%.3f outcome=%s',name,record['duration_ms'],outcome)
+  except Exception:
+   # Diagnostics must never change a committed safety/domain operation's result.
+   pass
 
 def timed(name):
  if name not in SPANS:raise ValueError('Unknown timing span')

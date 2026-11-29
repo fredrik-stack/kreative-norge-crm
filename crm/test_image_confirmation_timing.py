@@ -21,3 +21,23 @@ class ImageConfirmationTimingTests(SimpleTestCase):
   with patch.dict(os.environ,{'IMAGE_CONFIRMATION_TIMING_ENABLED':'true'}),patch.object(timing._log,'info')as log:
    with timing.span('approval'):pass
   args=log.call_args.args;self.assertEqual(args[1],'approval');self.assertIsInstance(args[2],float);self.assertEqual(args[3],'ok')
+
+ def test_real_info_record_is_emitted_and_failure_never_changes_work(self):
+  import logging
+  records=[]
+  class Handler(logging.Handler):
+   def emit(self,record):records.append(record)
+  handler=Handler();timing._log.addHandler(handler)
+  try:
+   with patch.dict(os.environ,{'IMAGE_CONFIRMATION_TIMING_ENABLED':'true'}):
+    with timing.span('approval'):pass
+   self.assertEqual(len(records),1);self.assertEqual(records[0].levelno,logging.INFO)
+   self.assertIn('span=approval',records[0].getMessage())
+  finally:timing._log.removeHandler(handler)
+  @timing.timed('approval')
+  def succeeds():return 'original result'
+  @timing.timed('completion')
+  def fails():raise ValueError('original failure')
+  with patch.dict(os.environ,{'IMAGE_CONFIRMATION_TIMING_ENABLED':'true'}),patch.object(timing._log,'info',side_effect=OSError('synthetic emission failure')):
+   self.assertEqual(succeeds(),'original result')
+   with self.assertRaisesMessage(ValueError,'original failure'):fails()

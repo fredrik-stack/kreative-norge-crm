@@ -75,8 +75,30 @@ aktør (kumulativ replacementhistorikk), lokal ledger/in-processanker:
 |50|26,9/30,4|100,5/125,1|31,7/40,3|159,7/193,7|
 |100|34,1/38,6|176,0/235,2|62,5/85,8|274,5/359,8|
 
-Historikken vokser mellom batchene; dette er en målt historikk-/verifikasjonseffekt,
-ikke normal bulkimport med én ny aktør per bilde. En separat bulkscenario bruker
+Historikken vokser mellom batchene; årsaken til tidsøkningen er ikke isolert. Dette er ikke normal bulkimport med én ny aktør per bilde. En separat bulkscenario bruker
 nye syntetiske aktører. Tallene inneholder ikke reell socket/SSH/Borglatens eller
 faktisk nettleserpaint. p95 for1/10samples rapporteres ikke. Målingen kan ikke
 forklare eller avkrefte eierens observerte15–16sekunder på staging.
+
+### Bulk med én ny syntetisk aktør per valgtbilde
+
+Samme faktiske lokale API-/PG16-/Pillow-/ledgerløp, nå161nyeaktører overbatchene:
+
+| Batch | Approval median/p95 ms | Etterarbeid median/p95 ms | Status median/p95 ms | API-kjede median/p95 ms |
+|---|---|---|---|---|
+|1|24,3/–|64,8/–|16,3/–|105,4/–|
+|10|22,6/–|65,5/–|18,8/–|108,1/–|
+|50|25,9/28,3|96,4/119,9|29,6/38,0|152,6/185,5|
+|100|33,8/37,7|179,0/228,2|64,4/86,9|278,6/350,5|
+
+Global safetyhistorikk vokser også i dette scenariet. Begge målinger har lignende
+tidsøkning; årsaken er ikke isolert til aktørens replacementhistorikk.
+[Sanitert bulkdata](../status/evidence/phase7-image-bulk-timings-2026-11-29.json) og
+[replacementdata](../status/evidence/phase7-image-replacement-timings-2026-11-29.json).
+Dette er sekvensielle batcher, ikke målt parallell kapasitet eller et nytt mål.
+
+En liten mulig oppfølging er å måle en samlet `authorize_many` for de tre
+PUBLIC-variantene i enkelprofilprojeksjonen, som i eksisterende katalogløp.
+Før en slik retting må regresjon bevise samme tenant/release/variant-scope,
+deny/fallback og ukjent brostatus. Dette er et forslag; ingen kall er fjernet
+eller samlet i denne PR-en. Synkron safetyankring består.
