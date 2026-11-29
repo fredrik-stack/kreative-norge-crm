@@ -118,6 +118,8 @@ def write(*,revision,operation_id,rows,confirmed_public,**ctx):
         if not changed:raise RelationError('NO_CHANGES')
         demote=[r['id']for r in parsed if r['id']is not None and by_id[r['id']].is_primary and not r['is_primary']]
         links.objects.filter(pk__in=demote).update(is_primary=False)
+        release=[r['id']for r in parsed if r['id']is not None and by_id[r['id']].active and (r['role']!=by_id[r['id']].role or not r['active'])]
+        links.objects.filter(pk__in=release).update(active=False,is_primary=False,is_public=False)
         for r in parsed:
             values={k:r[k]for k in ('role','is_primary','is_public','active','raw_text')}
             if r['id']is None:

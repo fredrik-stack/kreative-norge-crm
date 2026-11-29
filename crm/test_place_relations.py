@@ -192,3 +192,22 @@ class PlaceRelationTests(TransactionTestCase):
         with self.assertRaisesMessage(service.RelationError,'CAPABILITY_DENIED'):self.save([self.row()])
         self.assertEqual(OrganizationPlace.objects.count(),0)
         with self.assertRaises(Exception):service.read(**(self.ctx|{'assignment_id':self.actor_assignment.pk+500}))
+
+    def test_role_and_primary_swap_releases_unique_slots_atomically(self):
+        self.save([self.row(role='BASE',is_primary=True),self.row(role='OTHER')])
+        before=self.old_rows();ids=[r['id']for r in before]
+        before[0].update(action='SET',role='OTHER',is_primary=False)
+        before[1].update(action='SET',role='BASE',is_primary=True)
+        self.save(before)
+        after=self.read()['rows']
+        self.assertEqual([r['id']for r in after],ids)
+        self.assertEqual([(r['role'],r['is_primary'],r['active'])for r in after],[('OTHER',False,True),('BASE',True,True)])
+        self.assertEqual(PlaceRelationCommit.objects.count(),2)
+
+    def test_cutover_marker_rejects_unknown_operator_and_old_snapshot(self):
+        with self.assertRaisesMessage(DatabaseError,'operator'),transaction.atomic():
+            PlaceDomainAuthority.objects.create(sharing_domain=self.domain,source_digest='a'*64,approval_reference='SYNTHETIC',actor_id=99999999)
+        with transaction.atomic():
+            with connection.cursor()as c:c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            with self.assertRaisesMessage(DatabaseError,'READ COMMITTED'):
+                with transaction.atomic():PlaceDomainAuthority.objects.create(sharing_domain=self.domain,source_digest='a'*64,approval_reference='SYNTHETIC',actor_id=self.user.pk)

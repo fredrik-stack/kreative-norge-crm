@@ -121,3 +121,5 @@ fersk godkjent mapping, canonical6A-authority og dekning av alle ikke-tomme gaml
 stedsfelt med aktive gyldige stedskoblinger. Deretter er gamle tekstfelt read-only;
 kode-rollback beholder additivt schema og senere targetrollback må feile lukket.
 Ingen marker, rettighet, kobling eller publication opprettes i migrering/staging.
+
+B-review rettet atomisk rollebytte ved å frigjøre aktive uniqueslots før sluttverdier, og styrket enveis cutoverinnsetting med READ COMMITTED, domain/user/medlemskaps-/referanselås og gyldig eksplisitt operatør med gjeldende avtale. Ingen apply-rute er lagt til.
