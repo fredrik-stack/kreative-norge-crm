@@ -856,6 +856,7 @@ export type ImportAnalysisStatus = {
   source_rows?: number;
   source_issues?: number;
   proposed_review_actions?: number;
+  enrichment_outcomes?: Record<string,number>;
   candidates?: number;
   candidate_groups?: Record<ImportAnalysisGroup,number>;
   stages?: Record<string,Partial<Record<"WAITING"|"LEASED"|"SUCCEEDED"|"FAILED"|"STOPPED",number>>>;
@@ -900,7 +901,7 @@ export const getImportAnalysisResults = (tenant:number, job:number, revision:num
 export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
-export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean;
+export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean;
   candidates:{ref:string;provider:string;domain:string}[]};
 const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
 const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});

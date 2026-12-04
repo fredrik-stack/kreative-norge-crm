@@ -16,10 +16,10 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   SOURCE_UNAVAILABLE: "Kjøringen ble stoppet fordi kilden er utilgjengelig.",
 };
 
-export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},onStatus=()=>{}}: {
+export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},onStatus=()=>{},canOpenJobs=true,canEditImages=false}: {
   tenantId:number; jobId:number; revision:number; canStart:boolean; dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
-  onAnalysisStarted?:()=>void; onStatus?:(status:string)=>void;
+  onAnalysisStarted?:()=>void; onStatus?:(status:string)=>void; canOpenJobs?:boolean; canEditImages?:boolean;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -130,14 +130,14 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       {result && !statusError && (result.mode==="INTEGRATED"&&result.revision===revision&&dashboard
         ? <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
           status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey}
-          onRefresh={()=>setRefreshKey(value=>value+1)}/></Suspense>
+          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages}/></Suspense>
         : <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>)}
       {commandError && <p role="alert" className="form-error">{commandError}</p>}
       {pending ? (
         <button type="button" className="ghost-button" disabled={busy || (unobserved && !canStart)} onClick={() => void submit()}>
           {unobserved ? "Prøv samme oppstart igjen" : "Kontroller registrert oppstart"}
         </button>
-      ) : canStart && (
+      ) : canStart && (!dashboard||result?.revision!==revision) && (
         <button type="button" className="primary-button" disabled={busy || !hasStatus || statusError || result?.revision === revision} onClick={() => void submit()}>
           Start {workLabel}
         </button>

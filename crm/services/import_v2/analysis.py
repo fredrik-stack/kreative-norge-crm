@@ -164,11 +164,17 @@ def _dashboard(run, context):
         moved = Result.objects.filter(task__in=result_rows, outcome="READY", ordinal__in=stale).count()
         groups["READY"] -= moved
         groups["NEEDS_CHOICE"] = groups.get("NEEDS_CHOICE", 0) + moved
+    provider_outcomes = dict(run.tasks.filter(kind=Task.Kind.PROVIDER, operation__lte=7, status=Task.Status.SUCCEEDED, results__isnull=False)
+                             .values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
+    if context and not provider_outcomes:
+        profile_plans = dict(run.tasks.filter(kind=Task.Kind.ENRICH_PLAN, status=Task.Status.SUCCEEDED)
+                             .values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
+        provider_outcomes = {key: value for key, value in profile_plans.items() if key}
     return {
         "source_rows": run.source_row_count, "source_issues": run.source_issue_count, "candidates": run.candidate_count,
         "candidate_groups": {key: groups.get(key, 0) for key in review_basis.GROUPS},
         "proposed_review_actions": sum(groups.get(key, 0) for key in ("READY", "NEEDS_CHOICE")),
-        "stages": dict(grouped),
+        "stages": dict(grouped), "enrichment_outcomes": provider_outcomes,
     }
 
 

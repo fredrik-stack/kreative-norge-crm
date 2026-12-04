@@ -10,7 +10,7 @@ const outcomes: Record<string,string> = {
   NOT_REQUESTED:"Ingen ekstern berikelse valgt",NO_GAP:"Ingen konkret mangel",NO_BASIS:"Ingen godkjent kilde å undersøke",PLANNED:"Planlagt oppslag",
   FOUND:"Kildetreff",DISABLED:"Oppslag deaktivert",NOT_FOUND:"Kilden svarte uten treff",NO_RESULT:"Ingen relevante opplysninger i den undersøkte kilden",
   UNAVAILABLE:"Kilden er utilgjengelig",PROVIDER_ERROR:"Oppslaget feilet",INVALID_RESPONSE:"Kildesvaret kunne ikke brukes",
-  KEEP_AVAILABLE:"Godkjent bilde kan beholdes",TRANSIENT_UNAVAILABLE:"Bildetreff er midlertidig utilgjengelige",CANDIDATES_EXPIRED:"Bildetreffene har utløpt",IMAGE_DENIED:"Bildekilden er sperret",
+  KEEP_CHECK_REQUIRED:"Et eksisterende bilde kan kontrolleres",TRANSIENT_UNAVAILABLE:"Bildetreff er midlertidig utilgjengelige",CANDIDATES_EXPIRED:"Bildetreffene har utløpt",IMAGE_DENIED:"Bildekilden er sperret",
   SAFETY_UNAVAILABLE:"Kan ikke kontrollere bildesikkerhet",CURRENT_CANDIDATE:"Entydig offentlig stedskandidat",HISTORICAL_REVIEW:"Historisk sted krever valg",
   FOREIGN_REVIEW:"Utenlandsk sted krever valg",UNRESOLVED:"Uavklart sted",EMPTY:"Sted mangler",MULTIPLE:"Flere steder krever valg",
 };
@@ -30,9 +30,9 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
   return String(candidate?.fields.name??candidate?.fields.full_name??candidate?.fields.original_place_value??candidate?.source_id??`Kandidat ${ordinal+1}`);
 }
 
-export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh}: {
+export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages}: {
   status:ImportAnalysisStatus;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;
+  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;
 }) {
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
   const [offset,setOffset]=useState(0);
@@ -57,6 +57,9 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
     if (done===total) return units===undefined?`${done} av ${total} oppgaver ferdig`:`${units} kandidater kontrollert`;
     return `${done} av ${total} oppgaver ferdig`;
   }
+  const outcomes=Object.keys(status.enrichment_outcomes??{});
+  const profileProgress=completed&&outcomes.length===1&&["NOT_REQUESTED","NO_BASIS","NO_GAP","DISABLED"].includes(outcomes[0])
+    ? sourceStatus(outcomes[0]) : progress(["ENRICH_PLAN","ENRICH_PROVIDER"]);
   return <>
     <p>{status.source_rows??0} kilderader · {status.candidates??0} konsoliderte kandidater</p>
     {Boolean(status.source_issues) && <p>{status.source_issues} avklaringer i kilden</p>}
@@ -74,7 +77,7 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
       {!error&&!page && <p role="status">Henter analyseresultatene …</p>}
       {page?.results.length===0 && <p>Ingen kandidater i dette utvalget.</p>}
       <div className="import-analysis-results">
-        {page?.results.map(row=><ResultRow key={row.ordinal} row={row} candidate={candidates[row.ordinal]} tenantId={tenantId} jobId={jobId} revision={revision}/>) }
+        {page?.results.map(row=><ResultRow key={row.ordinal} row={row} candidate={candidates[row.ordinal]} tenantId={tenantId} jobId={jobId} revision={revision} canEditImages={canEditImages}/>) }
       </div>
       {page && (offset>0||page.next_offset!==null) && <div className="actions">
         <button type="button" className="ghost-button" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-50))}>Forrige 50</button>
@@ -86,20 +89,20 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
         <div><dt>Fil og struktur</dt><dd>{status.source_rows} rader kontrollert</dd></div>
         <div><dt>Normalisering og telefon</dt><dd>{progress(["REVIEW_PREP"],status.candidates)}</dd></div>
         <div><dt>Sammenligning med eksisterende aktører og personer</dt><dd>{progress(["MATCH"],status.candidates)}</dd></div>
-        <div><dt>Valgt profilberikelse</dt><dd>{progress(["ENRICH_PLAN","ENRICH_PROVIDER"])}</dd></div>
+        <div><dt>Valgt profilberikelse</dt><dd>{profileProgress}</dd></div>
         <div><dt>Aktørbilder</dt><dd>{progress(["IMAGE_PLAN","IMAGE_KEEP","IMAGE_PROVIDER"])}</dd></div>
         <div><dt>Klargjøring for gjennomgang</dt><dd>{progress(["REVIEW_PREP"],status.candidates)}</dd></div>
       </dl></section>
       <section aria-label="Nylige jobber"><h3>Nylige jobber</h3><ul>
         {recentJobs.slice(0,5).map(job=><li key={job.id}><button type="button" className="ghost-button" aria-current={job.id===jobId?"page":undefined}
-          onClick={()=>onOpenJob(job.id)}>{job.name}</button><span className="meta">{importJobStatusLabel(job.id===jobId?status.status:job.status)}</span></li>)}
+          disabled={!canOpenJobs} onClick={()=>onOpenJob(job.id)}>{job.name}</button><span className="meta">{importJobStatusLabel(job.id===jobId?status.status:job.status)}</span></li>)}
       </ul></section>
     </div>
   </>;
 }
 
-function ResultRow({row,candidate,tenantId,jobId,revision}: {
-  row:ImportAnalysisResult;candidate?:ImportV2Candidate;tenantId:number;jobId:number;revision:number;
+function ResultRow({row,candidate,tenantId,jobId,revision,canEditImages}: {
+  row:ImportAnalysisResult;candidate?:ImportV2Candidate;tenantId:number;jobId:number;revision:number;canEditImages:boolean;
 }) {
   const [imageOpen,setImageOpen]=useState(false);
   const [target,setTarget]=useState<number|null>(row.image?.organization_id??null);
@@ -118,14 +121,14 @@ function ResultRow({row,candidate,tenantId,jobId,revision}: {
     </li>)}</ul>:<p>{sourceStatus(row.enrichment.outcome)}</p>}</div>}
     {row.image && row.review?.group!=="SKIPPED" && <div>
       <p>{sourceStatus(row.image.outcome)}{row.image.count?` · ${row.image.count} mulige treff`:""}</p>
-      <button type="button" className="ghost-button" aria-expanded={imageOpen} onClick={()=>setImageOpen(!imageOpen)}>Forbered bilde</button>
-      {imageOpen && <>
+      {canEditImages && <button type="button" className="ghost-button" aria-expanded={imageOpen} onClick={()=>setImageOpen(!imageOpen)}>Forbered bilde</button>}
+      {imageOpen&&canEditImages && <>
         {row.data.targets.length>0 && <label className="import-image-target">Image-home <select value={target??""} onChange={event=>setTarget(event.target.value?Number(event.target.value):null)}>
           <option value="">Planlagt ny aktør i jobbens Musikkontor</option>
           {row.data.targets.filter(match=>!match.conflicts?.length).map(match=><option key={match.id} value={match.id}>{match.label??`Aktør ${match.id}`}</option>)}
         </select></label>}
         <ImportPrivateImagePanel key={target??"planned"} tenantId={tenantId} jobId={jobId} revision={revision} ordinal={row.ordinal}
-          organizationId={target} canKeep={row.image.outcome==="KEEP_AVAILABLE"&&target===row.image.organization_id}/>
+          organizationId={target}/>
       </>}
     </div>}
   </details>;

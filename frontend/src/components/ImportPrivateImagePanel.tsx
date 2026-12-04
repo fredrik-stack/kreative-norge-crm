@@ -20,8 +20,8 @@ function errorText(error: unknown) {
   return "Kunne ikke fullføre bildevalget. Kontroller lagret status før du fortsetter.";
 }
 
-export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organizationId,canKeep}: {
-  tenantId:number;jobId:number;revision:number;ordinal:number;organizationId:number|null;canKeep:boolean;
+export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organizationId}: {
+  tenantId:number;jobId:number;revision:number;ordinal:number;organizationId:number|null;
 }) {
   const scope: ImportImageScope = {revision,organization_id:organizationId};
   const [state,setState] = useState<ImportImageState|null>(null);
@@ -93,6 +93,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
     {error && <p role="alert" className="form-error">{error}</p>}
     {error && <button type="button" className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
     {state && <>
+      {state.stale_image&&<p role="status">Den tidligere bildekilden har endret seg. Velg bildegrunnlag på nytt.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
       {state.candidates.length>0 && <div className="actions">{state.candidates.map(item=><button type="button" key={item.ref} className="ghost-button" disabled={editingLocked}
         onClick={()=>void prepare("DISCOVERED",{candidate_ref:item.ref})}>Bruk treff fra {item.domain}</button>)}</div>}
@@ -109,9 +110,11 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
       <div className="actions">
         <button type="button" className="ghost-button" disabled={!file||editingLocked} onClick={()=>void prepare("UPLOAD")}>Bearbeid opplastet bilde</button>
         {state.network_available&&<button type="button" className="ghost-button" disabled={!url.trim()||editingLocked} onClick={()=>void prepare("DIRECT_URL",{url})}>Bearbeid bildelenke</button>}
-        {canKeep && <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("KEEP")}>Behold eksisterende bilde</button>}
+        {state.keep_status==="KEEP_AVAILABLE" && <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("KEEP")}>Behold eksisterende bilde</button>}
         <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("FALLBACK")}>Velg standardbilde</button>
       </div>
+      {state.keep_status==="IMAGE_SOURCE_DENIED" && <p role="status">Det eksisterende bildet er sperret.</p>}
+      {state.keep_status==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det eksisterende bildet.</p>}
       {prepared && <div>
         <p>{kinds[prepared.kind as keyof typeof kinds]}</p>
         {prepared.rendition_set_id && <div className="import-image-previews">
