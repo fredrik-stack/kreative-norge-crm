@@ -68,7 +68,31 @@ test("dashboard and private image choice survive worker restart and Editor reope
       await mobile.locator(".import-analysis-result summary").filter({hasText:"Synthetic Alfa"}).click();
       await mobile.getByRole("button",{name:"Forbered bilde"}).click();
     }
+    const candidateRef="a".repeat(32);
+    let previewRequests=0;
+    await mobile.route("**/analysis/images/0/?*",async route=>{
+      const result=await route.fetch();
+      await route.fulfill({response:result,json:{...await result.json(),candidates:[
+        {ref:candidateRef,provider:"OFFICIAL",domain:"synthetic.example"},
+        {ref:"b".repeat(32),provider:"OFFICIAL",domain:"synthetic.example"},
+      ]}});
+    });
+    await mobile.route("**/candidate-preview/**",async route=>{
+      previewRequests+=1;
+      expect(route.request().url()).toContain(candidateRef);
+      await route.fulfill({path:image,contentType:"image/jpeg"});
+    });
     await openImage();
+    const candidate=mobile.getByRole("button",{name:"Forhåndsvis treff 1 fra synthetic.example"});
+    await expect(candidate).toBeVisible();
+    expect(previewRequests).toBe(0);
+    await candidate.click();
+    const candidateImage=mobile.getByRole("img",{name:"Bildekandidat fra synthetic.example"});
+    await expect.poll(()=>candidateImage.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(previewRequests).toBe(1);
+    await candidate.click();
+    await mobile.unroute("**/analysis/images/0/?*");
+    await mobile.unroute("**/candidate-preview/**");
     await mobile.getByLabel("Bildefil",{exact:true}).setInputFiles(image);
     await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await expect(mobile.getByText("Bildet er bearbeidet og klart for godkjenning.")).toBeVisible();
@@ -103,7 +127,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     const element=await client.send("DOM.querySelector",{nodeId:root.root.nodeId,selector:".import-analysis-card span"});
     const fonts=await client.send("CSS.getPlatformFontsForNode",{nodeId:element.nodeId});
     expect(fonts.fonts.length).toBeGreaterThan(0);
-    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440],clickToContinueMs,closedBrowserBeforeWorker:!chromeBeforeRestart.isConnected()}));
+    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440],clickToContinueMs,previewRequests,closedBrowserBeforeWorker:!chromeBeforeRestart.isConnected()}));
     await reopened.close();
   }finally{
     if(worker.exitCode===null){worker.kill("SIGTERM");await once(worker,"exit");}

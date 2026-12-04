@@ -916,6 +916,8 @@ export const approveImportImage = (tenant:number,job:number,ordinal:number,comma
   request<ImportApprovedImage>(importImagePath(tenant,job,ordinal)+"approve/",{method:"POST",body:JSON.stringify(command)},{forbiddenIsLocal:true});
 export const importImagePreview = (tenant:number,job:number,ordinal:number,prepared:number,variant:string,scope:ImportImageScope) =>
   `${API_BASE}${importImagePath(tenant,job,ordinal)}preview/${prepared}/${variant}/?${scopeQuery(scope)}`;
+export const importImageCandidatePreview = (tenant:number,job:number,ordinal:number,reference:string,scope:ImportImageScope) =>
+  `${API_BASE}${importImagePath(tenant,job,ordinal)}candidate-preview/${encodeURIComponent(reference)}/?${scopeQuery(scope)}`;
 
 export function importJobStatusLabel(code:string) {
   const labels:Record<string,string>={DRAFT:"Utkast",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Analysert",FAILED:"Feilet",

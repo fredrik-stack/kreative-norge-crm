@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {
-  ApiError, approveImportImage, getImportImageState, importImagePreview, prepareImportImage,
+  ApiError, approveImportImage, getImportImageState, importImageCandidatePreview, importImagePreview, prepareImportImage,
   type ImportImageScope, type ImportImageState, type ImportPreparedImage,
 } from "../api";
 import {Field} from "./Field";
@@ -38,6 +38,9 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [pendingApproval,setPendingApproval] = useState<Record<string,unknown>|null>(null);
+  const [previewRef,setPreviewRef] = useState<string>();
+  const [previewFailed,setPreviewFailed] = useState(false);
+  const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const editingLocked=busy||pendingApproval!==null;
 
   function changePreparationInput(update:()=>void) {
@@ -97,8 +100,19 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {state.candidates.length>0 && <div className="actions">{state.candidates.map(item=><button type="button" key={item.ref} className="ghost-button" disabled={editingLocked}
-        onClick={()=>void prepare("DISCOVERED",{candidate_ref:item.ref})}>Bruk treff fra {item.domain}</button>)}</div>}
+      {state.candidates.length>0 && <div className="actions">{state.candidates.map((item,index)=><button type="button" key={item.ref}
+        className="ghost-button" disabled={editingLocked} aria-pressed={item.ref===previewRef}
+        onClick={()=>{setPreviewRef(previewRef===item.ref?undefined:item.ref);setPreviewFailed(false);}}>
+          Forhåndsvis treff {index+1} fra {item.domain}
+      </button>)}</div>}
+      {previewCandidate&&<div>
+        {previewFailed?<p role="status">Forhåndsvisningen er utilgjengelig. Velg et annet treff.</p>:
+          <div className="import-image-previews"><figure><img key={previewCandidate.ref}
+            alt={`Bildekandidat fra ${previewCandidate.domain}`} onError={()=>setPreviewFailed(true)}
+            src={importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)}/></figure></div>}
+        <button type="button" className="ghost-button" disabled={editingLocked||previewFailed}
+          onClick={()=>void prepare("DISCOVERED",{candidate_ref:previewCandidate.ref})}>Bearbeid dette bildet</button>
+      </div>}
       <div className="import-v2-fields">
         <Field label="Bildetype"><select value={kind} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setKind(event.target.value==="logo"?"logo":"photo"))}><option value="photo">Foto</option><option value="logo">Logo</option></select></Field>
         <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFile(event.target.files?.[0]))}/></Field>
