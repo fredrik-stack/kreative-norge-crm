@@ -94,6 +94,8 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
     {error && <button type="button" className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
     {state && <>
       {state.stale_image&&<p role="status">Den tidligere bildekilden har endret seg. Velg bildegrunnlag på nytt.</p>}
+      {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
+      {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
       {state.candidates.length>0 && <div className="actions">{state.candidates.map(item=><button type="button" key={item.ref} className="ghost-button" disabled={editingLocked}
         onClick={()=>void prepare("DISCOVERED",{candidate_ref:item.ref})}>Bruk treff fra {item.domain}</button>)}</div>}
