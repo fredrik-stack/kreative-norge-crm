@@ -1,10 +1,12 @@
 """Private, separately budgeted candidate discovery. Never download a candidate image here."""
+from dataclasses import dataclass
 import signal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db.models import Exists, F, OuterRef
 
-from crm.models import ImageReviewEvent, OrganizationImageHome, OrganizationImageSelection
+from crm.models import ImageReviewEvent, OrganizationImageSelection
 from crm.services.images import brave, candidates, fetch, publication, safety_guards
 from crm.services.open_graph import MetaParser
 from . import enrichment, transient_image
@@ -14,37 +16,58 @@ WEB_OPERATION = 8
 BRAVE_OPERATION = 9
 
 
-def plan(candidate, match, *, tenant_id, domain_id, actor_id):
+@dataclass(frozen=True)
+class DiscoveryContext:
+    keep: dict
+    network_status: str
+    brave_available: bool
+
+
+def _actor_identity(match):
+    if match["outcome"] == "IDENTITY_CONTEXT":
+        return next((target["id"] for target in match["data"]["targets"] if "ORGANIZATION_NUMBER" in target["signals"]), None)
+    return None
+
+
+def context(matches, *, tenant_id, domain_id, actor_id):
     from .image_preparation import ImagePreparationError
 
-    identity = next((target for target in match["data"]["targets"] if "ORGANIZATION_NUMBER" in target["signals"]), None)
-    if match["outcome"] != "IDENTITY_CONTEXT":
-        identity = None
-    if identity:
-        home = OrganizationImageHome.objects.filter(organization_id=identity["id"], organization__sharing_domain_id=domain_id,
-                                                   assignment__tenant_id=tenant_id, assignment__organization_id=identity["id"]).first()
-        if home:
-            selection = OrganizationImageSelection.objects.filter(organization_id=identity["id"], status="active", tenant_id=tenant_id,
-                                                                  selection_kind="asset").select_related("rendition_set__asset").first()
-            if selection and publication._has_actor_image_approval(selection):
-                return "CHECK_KEEP", {"organization_id": identity["id"], "selection_id": selection.pk, "selection_revision": selection.revision}
+    identities = {identity for match in matches.values() if (identity := _actor_identity(match)) is not None}
+    approvals = publication._actor_image_approval_events(tenant_id=tenant_id, organization_id=OuterRef("organization_id"),
+        selection_id=OuterRef("pk"), revision=OuterRef("revision"), rendition_set_id=OuterRef("rendition_set_id"))
+    locked = OrganizationImageSelection.objects.filter(
+        Exists(approvals), organization_id__in=identities, status="active", tenant_id=tenant_id, selection_kind="asset",
+        organization__sharing_domain_id=domain_id, organization__image_home__assignment__tenant_id=tenant_id,
+        organization__image_home__assignment__organization_id=F("organization_id"),
+    ).values_list("organization_id", "pk", "revision")
+    keep = {pk:dict(organization_id=pk, selection_id=selection_id, selection_revision=revision)
+            for pk, selection_id, revision in locked}
     if settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True:
-        return "DISABLED", {}
+        return DiscoveryContext(keep, "DISABLED", False)
     try:
         transient_image.root()
     except ImagePreparationError:
-        return "TRANSIENT_UNAVAILABLE", {}
+        return DiscoveryContext(keep, "TRANSIENT_UNAVAILABLE", False)
+    actor = get_user_model().objects.filter(pk=actor_id,is_active=True).first()
+    can_brave = bool(actor and brave.brave_user_allowed(actor) and settings.BRAVE_IMAGE_SEARCH_API_KEY)
+    return DiscoveryContext(keep, "AVAILABLE", can_brave)
+
+
+def plan(candidate, match, discovery):
+    identity = _actor_identity(match)
+    if identity in discovery.keep:
+        return "CHECK_KEEP", discovery.keep[identity]
+    if discovery.network_status != "AVAILABLE":
+        return discovery.network_status, {}
     fields = candidate["fields"]
     website = enrichment.official_root(fields.get("website"))
     corroborated = [hit for hit in match["data"]["targets"] if "WEBSITE_DOMAIN" in hit["signals"]
                     and {"NAME", "ORGANIZATION_NUMBER"}.intersection(hit["signals"]) and not hit.get("conflicts")]
     root = website if len(corroborated) == 1 and match["outcome"] in {"PROBABLE", "IDENTITY_CONTEXT"} else ""
-    actor = get_user_model().objects.filter(pk=actor_id, is_active=True).first()
-    can_brave = bool(actor and brave.brave_user_allowed(actor) and settings.BRAVE_IMAGE_SEARCH_API_KEY)
     data = {"official_root": root}
     if root:
         data["known_site"] = {key: corroborated[0][key] for key in ("id", "stamp")}
-    if can_brave and not candidate["problems"] and isinstance(fields.get("name"), str):
+    if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
     return ("PLANNED" if root or data.get("brave_available") else "NO_BASIS"), data
 

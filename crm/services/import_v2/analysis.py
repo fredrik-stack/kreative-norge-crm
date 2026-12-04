@@ -555,15 +555,16 @@ def _run_basis(reservation, work):
         records, next_tasks = [], []
         matches = {row["ordinal"]: row for row in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.MATCH)
                    .values("ordinal", "outcome", "data")}
+        if work.kind == Task.Kind.IMAGE_PLAN:
+            from . import image_discovery
+            discovery = image_discovery.context(matches, tenant_id=work.tenant_id, domain_id=work.domain_id, actor_id=work.actor_id)
         for ordinal, candidate in enumerate(basis):
             if candidate["type"] not in ("actor", "person"):
                 continue
             if work.kind == Task.Kind.IMAGE_PLAN:
                 if candidate["type"] != "actor":
                     continue
-                from . import image_discovery
-                outcome, data = image_discovery.plan(candidate, matches[ordinal], tenant_id=work.tenant_id,
-                                                     domain_id=work.domain_id, actor_id=work.actor_id)
+                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery)
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":

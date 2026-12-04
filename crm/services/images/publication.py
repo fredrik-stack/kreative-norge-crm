@@ -19,15 +19,19 @@ from .selections import (
 logger = logging.getLogger("crm.images.publication")
 
 
-def _has_actor_image_approval(selection):
-    # Historical v1 approvals are never silently migrated to the new intent.
+def _actor_image_approval_events(*, tenant_id, organization_id, selection_id, revision, rendition_set_id):
+    # Historical v1 approvals do not establish the current approval intent.
     return ImageReviewEvent.objects.filter(
-        tenant_id=selection.tenant_id, organization_id=selection.organization_id,
-        selection_id=selection.pk, selection_revision_snapshot=selection.revision,
-        rendition_set_id=selection.rendition_set_id,
+        tenant_id=tenant_id, organization_id=organization_id, selection_id=selection_id,
+        selection_revision_snapshot=revision, rendition_set_id=rendition_set_id,
         approval_text_version_snapshot="image-approval-v2-actor-image",
         event_type__in=(ImageReviewEvent.EventType.SELECTION_LOCKED, ImageReviewEvent.EventType.SELECTION_REPLACED),
-    ).exists()
+    )
+
+
+def _has_actor_image_approval(selection):
+    return _actor_image_approval_events(tenant_id=selection.tenant_id, organization_id=selection.organization_id,
+        selection_id=selection.pk, revision=selection.revision, rendition_set_id=selection.rendition_set_id).exists()
 
 
 @timed('readiness')

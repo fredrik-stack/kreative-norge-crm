@@ -213,3 +213,31 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
             self.assertFalse(ImportImagePreparation.objects.exists())
             self.assertFalse(ImageAsset.objects.exists())
+
+    def test_unselected_brave_results_expire_without_losing_the_approved_image(self):
+        from crm.services.images import brave
+        from crm.services.images.fetch import SecureFetchResult
+        image_url='https://synthetic.example.org/photo.jpeg'
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY='fixture-only'),                 patch.object(transient_image,'root',return_value=Path(self.tmp.name)),                 patch.object(brave,'brave_user_allowed',return_value=True):
+            state=self.create()
+            analysis.start(job_id=state['id'],expected_revision=state['revision'],operation_id=uuid4(),**self.ctx)
+            requests=[]
+            def discover(provider, **kwargs):
+                requests.append((provider,kwargs['slot']))
+                return 'FOUND', [dict(url=image_url,provider='BRAVE',source_type='brave_image_search')]
+            while analysis.run_one(provider_runner=discover):
+                pass
+            self.assertEqual(requests,[('BRAVE',9)])
+            scope=self.ctx|dict(job_id=state['id'],revision=state['revision'],ordinal=0,organization_id=None)
+            ref=images.current(**scope)['candidates'][0]['ref']
+            response=SecureFetchResult(image_url,image_url,'image/jpeg',self.encoded_image(),0)
+            with patch.object(images.fetch,'fetch_external_resource',return_value=response):
+                prepared=images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
+            approval=images.approve(operation_id=uuid4(),preparation_id=prepared['id'],expected_revision=0,
+                rights=True,alt_text='',credit='',**scope)
+            with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+1801):
+                state=images.current(**scope)
+                self.assertEqual(state['image'],approval)
+                self.assertEqual(state['candidates'],[])
+            self.assertNotIn(image_url,str(ImportImagePreparation.objects.get().provenance))
+            self.assertEqual(OrganizationImageRelease.objects.count(),0)
