@@ -311,11 +311,25 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
             image_stages = Result.objects.filter(
                 Q(task__kind__in=[Task.Kind.IMAGE_PLAN, Task.Kind.IMAGE_KEEP]) | Q(task__kind=Task.Kind.PROVIDER, task__operation__gte=8),
                 task__run=run, task__status=Task.Status.SUCCEEDED, ordinal__in=ordinals,
-            ).order_by("task_id").values("ordinal", "outcome", "data")
+            ).order_by("task_id").values("ordinal", "outcome", "data", "task__kind", "task__operation")
+            image_stages = list(image_stages)
+            plans = {stage["ordinal"]:stage["data"] for stage in image_stages if stage["task__kind"] == Task.Kind.IMAGE_PLAN}
+            stale_sites = _stale_known_sites(plans, state.sharing_domain_id)
             for stage in image_stages:
                 data = stage["data"]
+                outcome = stage["outcome"]
+                count = data.get("candidate_count", 0)
+                if stage["task__operation"] == 8 and stage["ordinal"] in stale_sites:
+                    outcome, count = "CONFLICT", 0
+                elif outcome == "FOUND":
+                    from . import image_preparation, transient_image
+                    try:
+                        if not transient_image.list_candidates(run.pk, stage["ordinal"], data.get("cache_id")):
+                            outcome, count = "CANDIDATES_EXPIRED", 0
+                    except image_preparation.ImagePreparationError:
+                        outcome, count = "CANDIDATES_EXPIRED", 0
                 ordinals[stage["ordinal"]]["image"] = {
-                    "outcome": stage["outcome"], "count": data.get("candidate_count", 0),
+                    "outcome": outcome, "count": count,
                     "organization_id": data.get("organization_id"),
                 }
         return {
@@ -470,10 +484,9 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
         elif outcome == Attempt.Outcome.SUCCEEDED and task.kind in (Task.Kind.ENRICH_PLAN, Task.Kind.IMAGE_PLAN, Task.Kind.IMAGE_KEEP, Task.Kind.PROVIDER):
             if records is None:
                 raise ValueError("An enrichment step requires its results")
-            if task.kind == Task.Kind.PROVIDER and 3 <= task.operation <= 7:
-                plan = Result.objects.values_list("data", flat=True).get(
-                    task__kind=Task.Kind.ENRICH_PLAN, task__run=run, ordinal=task.ordinal,
-                )
+            if task.kind == Task.Kind.PROVIDER and 3 <= task.operation <= 8:
+                plan_kind = Task.Kind.IMAGE_PLAN if task.operation == 8 else Task.Kind.ENRICH_PLAN
+                plan = Result.objects.values_list("data", flat=True).get(task__kind=plan_kind, task__run=run, ordinal=task.ordinal)
                 if _stale_known_sites({task.ordinal: plan}, run.domain_id):
                     records = [dict(ordinal=task.ordinal, candidate_kind="actor", **_stale_source(task.operation))]
                     next_tasks = []
@@ -629,6 +642,8 @@ def _run_image(reservation, work, runner):
                 outcome = "DISABLED"
             elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
                 outcome = "RETRYABLE_ERROR"
+            elif work.operation == image_discovery.WEB_OPERATION and _stale_known_sites({work.ordinal: plan}, work.domain_id):
+                outcome, data = "CONFLICT", _stale_source(work.operation)["data"]
             else:
                 if work.operation == image_discovery.WEB_OPERATION:
                     argument = {"website": plan["official_root"]}

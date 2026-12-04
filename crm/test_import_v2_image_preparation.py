@@ -104,8 +104,8 @@ class PrivateImagePreparationTests(TransactionTestCase):
             images.current(**self.scope)
 
     def test_independent_discovery_without_profile_enrichment_and_absolutely_expiring_refs(self):
-        fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Synthetic',
-                      website_url='https://official.example.org/')
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Synthetic',
+                              website_url='https://official.example.org/')
         state = self.create({'AKTØRER': [dict(actor_source_id='a', name='Synthetic', website='https://official.example.org/')]})
         calls = []
 
@@ -125,6 +125,11 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertNotIn('image.webp', str(list(ImportAnalysisResult.objects.values_list('data', flat=True))))
             with patch.object(transient_image.time, 'time', return_value=transient_image.time.time() + 1801):
                 self.assertEqual(images.current(**scope)['candidates'], [])
+                result = analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]
+                self.assertEqual(result['image']['outcome'], 'CANDIDATES_EXPIRED')
+            actor.website_url='https://changed.example.org/'
+            actor.save(update_fields=['website_url'])
+            self.assertEqual(images.current(**scope)['candidates'], [])
 
     @override_settings(CANONICAL_WRITER_ENABLED=True)
     def test_existing_actor_only_in_exact_active_image_home(self):

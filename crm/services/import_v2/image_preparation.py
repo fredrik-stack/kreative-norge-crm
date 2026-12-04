@@ -108,11 +108,20 @@ def _options(options):
                 focus_y=options["focus_y"], zoom=options["zoom"])
 
 
-def _discovery_cache(run_id, ordinal):
-    return ImportAnalysisResult.objects.filter(
-        task__run_id=run_id, task__kind="PROVIDER", task__operation__gte=8, task__status="SUCCEEDED",
+def _discovery_cache(run, ordinal):
+    result = ImportAnalysisResult.objects.filter(
+        task__run=run, task__kind="PROVIDER", task__operation__gte=8, task__status="SUCCEEDED",
         ordinal=ordinal, outcome="FOUND",
-    ).order_by("-task__operation").values_list("data__cache_id", flat=True).first()
+    ).order_by("-task__operation").values("task__operation", "data__cache_id").first()
+    if not result:
+        return None
+    if result["task__operation"] == 8:
+        plan = ImportAnalysisResult.objects.values_list("data", flat=True).get(
+            task__kind="IMAGE_PLAN", task__run=run, ordinal=ordinal,
+        )
+        if analysis._stale_known_sites({ordinal:plan}, run.draft.job.v2_draft.sharing_domain_id):
+            return None
+    return result["data__cache_id"]
 
 
 def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidate_ref=None, **scope):
@@ -159,7 +168,7 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
             if kind == Preparation.Kind.DISCOVERED:
                 from . import transient_image
-                candidate = transient_image.select(run.pk, scope["ordinal"], _discovery_cache(run.pk, scope["ordinal"]), candidate_ref)
+                candidate = transient_image.select(run.pk, scope["ordinal"], _discovery_cache(run, scope["ordinal"]), candidate_ref)
                 url = candidate["url"]
                 provenance = {"source_type": candidate["source_type"], "provider": candidate["provider"]}
                 if candidate["provider"] != "BRAVE":
@@ -255,17 +264,17 @@ def current(**scope):
         revision = latest.revision if latest else 0
         row = latest if latest and latest.preparation.scope_digest == scope_digest else None
         prepared = Preparation.objects.filter(run=run, ordinal=scope["ordinal"], scope_digest=scope_digest).order_by("-pk").first()
-        return source, scope_digest, run.pk, row, revision, prepared
+        return source, scope_digest, run, row, revision, prepared
 
     with jobs.boundary():
-        source, scope_digest, run_id, row, revision, prepared = validate()
+        source, scope_digest, run, row, revision, prepared = validate()
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     if row and row.preparation.asset_id:
         _deny_check(row.preparation.home_id, row.preparation.asset.checksum_sha256)
     try:
-        cache_id = _discovery_cache(run_id, scope["ordinal"])
-        candidates = transient_image.list_candidates(run_id, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
+        cache_id = _discovery_cache(run, scope["ordinal"])
+        candidates = transient_image.list_candidates(run.pk, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
     except ImagePreparationError:
         candidates = []
     with jobs.boundary():

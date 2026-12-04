@@ -36,12 +36,14 @@ def plan(candidate, match, *, tenant_id, domain_id, actor_id):
         return "TRANSIENT_UNAVAILABLE", {}
     fields = candidate["fields"]
     website = enrichment.official_root(fields.get("website"))
-    corroborated = any("WEBSITE_DOMAIN" in hit["signals"] and {"NAME", "ORGANIZATION_NUMBER"}.intersection(hit["signals"])
-                       for hit in match["data"]["targets"])
-    root = website if corroborated and match["outcome"] in {"PROBABLE", "IDENTITY_CONTEXT"} else ""
+    corroborated = [hit for hit in match["data"]["targets"] if "WEBSITE_DOMAIN" in hit["signals"]
+                    and {"NAME", "ORGANIZATION_NUMBER"}.intersection(hit["signals"]) and not hit.get("conflicts")]
+    root = website if len(corroborated) == 1 and match["outcome"] in {"PROBABLE", "IDENTITY_CONTEXT"} else ""
     actor = get_user_model().objects.filter(pk=actor_id, is_active=True).first()
     can_brave = bool(actor and brave.brave_user_allowed(actor) and settings.BRAVE_IMAGE_SEARCH_API_KEY)
     data = {"official_root": root}
+    if root:
+        data["known_site"] = {key: corroborated[0][key] for key in ("id", "stamp")}
     if can_brave and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
     return ("PLANNED" if root or data.get("brave_available") else "NO_BASIS"), data
