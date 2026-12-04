@@ -38,6 +38,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [pendingApproval,setPendingApproval] = useState<Record<string,unknown>|null>(null);
+  const [editedPreparation,setEditedPreparation] = useState<{operationId?:string}|null>(null);
   const [previewRef,setPreviewRef] = useState<string>();
   const [previewFailed,setPreviewFailed] = useState(false);
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
@@ -46,42 +47,53 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   function changePreparationInput(update:()=>void) {
     update();
     setPrepared(state?.image?.preparation??null);
+    setEditedPreparation({});
     setRights(false);
   }
 
-  function show(current: ImportImageState) {
+  function show(current: ImportImageState, recovering=false) {
     setState(current);
+    if (recovering && editedPreparation &&
+        (!editedPreparation.operationId || current.prepared?.operation_id!==editedPreparation.operationId)) {
+      setPrepared(current.image?.preparation??null);
+      return;
+    }
     setPrepared(current.prepared ?? current.image?.preparation ?? null);
+    setEditedPreparation(null);
   }
   useEffect(() => {
     const abort = new AbortController();
     void getImportImageState(tenantId,jobId,ordinal,{revision,organization_id:organizationId},abort.signal)
-      .then(show).catch(reason=>{if(!abort.signal.aborted)setError(errorText(reason));});
+      .then(current=>{if(!abort.signal.aborted)show(current);})
+      .catch(reason=>{if(!abort.signal.aborted)setError(errorText(reason));});
     return ()=>abort.abort();
   }, [tenantId,jobId,ordinal,organizationId,revision]);
 
   async function prepare(source: string, extra: Record<string,unknown> = {}) {
     setBusy(true);setError("");setRights(false);setPendingApproval(null);
+    const operationId=crypto.randomUUID();
+    setPrepared(state?.image?.preparation??null);
+    setEditedPreparation({operationId});
     try {
       const result = await prepareImportImage(tenantId,jobId,ordinal,{
-        ...scope,kind:source,operation_id:crypto.randomUUID(),
+        ...scope,kind:source,operation_id:operationId,
         options:{image_kind:kind,focus_x:kind==="photo"?focusX:null,focus_y:kind==="photo"?focusY:null,zoom:kind==="photo"?zoom:null},
         ...extra,
       },source==="UPLOAD"?file:undefined);
-      setPrepared(result);
+      setPrepared(result);setEditedPreparation(null);
     } catch(reason) {setError(errorText(reason));}
     finally {setBusy(false);}
   }
 
   async function refresh() {
     setError("");setBusy(true);
-    try {show(await getImportImageState(tenantId,jobId,ordinal,scope));setPendingApproval(null);}
+    try {show(await getImportImageState(tenantId,jobId,ordinal,scope),true);setPendingApproval(null);}
     catch(reason){setError(errorText(reason));}
     finally {setBusy(false);}
   }
 
   async function approve() {
-    if (!prepared || !state) return;
+    if (!prepared || !state || editedPreparation) return;
     const command=pendingApproval??{...scope,operation_id:crypto.randomUUID(),preparation_id:prepared.id,
       expected_revision:state.revision,rights,alt_text:alt,credit};
     setPendingApproval(command);setBusy(true);setError("");

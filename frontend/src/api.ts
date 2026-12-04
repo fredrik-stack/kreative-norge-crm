@@ -899,7 +899,7 @@ export const getImportAnalysisResults = (tenant:number, job:number, revision:num
   return request<{results:ImportAnalysisResult[];next_offset:number|null}>(`${analysisPath(tenant,job)}results/?${params}`,{signal},{forbiddenIsLocal:true});
 };
 export type ImportImageScope = {revision:number; organization_id:number|null};
-export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"};
+export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
 export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
   candidates:{ref:string;provider:string;domain:string}[]};

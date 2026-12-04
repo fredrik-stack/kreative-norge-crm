@@ -1,4 +1,6 @@
 import {spawn} from "node:child_process";
+import {createHash} from "node:crypto";
+import {readFile,unlink,writeFile} from "node:fs/promises";
 import {once} from "node:events";
 import {chromium,test,expect} from "@playwright/test";
 
@@ -97,8 +99,30 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await expect(mobile.getByText("Bildet er bearbeidet og klart for godkjenning.")).toBeVisible();
     await mobile.getByLabel("Zoom",{exact:true}).press("ArrowRight");
-    await expect(mobile.getByRole("button",{name:"Lagre bildevalg",exact:true})).toHaveCount(0);
-    await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
+    const saveImage=mobile.getByRole("button",{name:"Lagre bildevalg",exact:true});
+    const refreshImage=mobile.getByRole("button",{name:"Hent lagret bildestatus"});
+    const renderImage=mobile.getByRole("button",{name:"Bearbeid opplastet bilde"});
+    await expect(saveImage).toHaveCount(0);
+    const preparationPath="**/analysis/images/0/";
+    await mobile.route(preparationPath,route=>route.abort("failed"),{times:1});
+    await renderImage.click();
+    await refreshImage.click();
+    await expect(refreshImage).toHaveCount(0);
+    await expect(saveImage).toHaveCount(0);
+    await mobile.route(preparationPath,async route=>{
+      const request=route.request();
+      const command=request.postDataBuffer()?.toString().match(/name="command"\r\n\r\n([^\r\n]+)\r\n/)?.[1];
+      if(!command)throw new Error("Expected the synthetic upload command");
+      const csrf=(await request.allHeaders())["x-csrftoken"];
+      const receipt=await reopened.request.post(request.url(),{headers:{"x-csrftoken":csrf},
+        multipart:{command,file:{name:"synthetic-upload.jpeg",mimeType:"image/jpeg",buffer:await readFile(image)}},
+      });
+      expect(receipt.status(),await receipt.text()).toBe(201);
+      await route.abort("failed");
+    },{times:1});
+    await renderImage.click();
+    await refreshImage.click();
+    await expect(saveImage).toBeVisible();
     await mobile.locator(".import-image-rights input").check();
     const approvalClock=performance.now();
     await mobile.getByRole("button",{name:"Lagre bildevalg"}).click();
@@ -127,7 +151,27 @@ test("dashboard and private image choice survive worker restart and Editor reope
     const element=await client.send("DOM.querySelector",{nodeId:root.root.nodeId,selector:".import-analysis-card span"});
     const fonts=await client.send("CSS.getPlatformFontsForNode",{nodeId:element.nodeId});
     expect(fonts.fonts.length).toBeGreaterThan(0);
-    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440],clickToContinueMs,previewRequests,closedBrowserBeforeWorker:!chromeBeforeRestart.isConnected()}));
+    const denyFixture=process.env.IMPORT_DASHBOARD_CHECKSUM_DENY_FIXTURE;
+    let checksumDenyReplacement=false;
+    if(denyFixture){
+      const digest=createHash("sha256").update(await readFile(image)).digest("hex");
+      await writeFile(denyFixture,digest,{flag:"wx",mode:0o600});
+      try {
+        await mobile.reload();
+        await openImage();
+        await expect(mobile.getByText("Det forrige bildevalget er sperret. Velg et annet bilde.")).toBeVisible();
+        await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toHaveCount(0);
+        await mobile.getByRole("button",{name:"Velg standardbilde"}).click();
+        await mobile.getByRole("button",{name:"Lagre bildevalg",exact:true}).click();
+        await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+        await expect(mobile.getByText("Standardbilde",{exact:true})).toBeVisible();
+        checksumDenyReplacement=true;
+      } finally {
+        await unlink(denyFixture);
+      }
+    }
+    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440],
+      clickToContinueMs,previewRequests,checksumDenyReplacement,closedBrowserBeforeWorker:!chromeBeforeRestart.isConnected()}));
     await reopened.close();
   }finally{
     if(worker.exitCode===null){worker.kill("SIGTERM");await once(worker,"exit");}
