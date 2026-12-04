@@ -305,7 +305,9 @@ og kilde-ID-er beholdes.
 
 Det private resultat-API-et kan filtrere på kandidatgruppe og datatype med
 50 rader per side. Resultatene knyttes til den samme revisjonen som match- og
-kildearbeidet. Endret CRM-kontekst blir synlig når resultatene leses. Den
+kildearbeidet. Et kandidattreff som har mistet gjeldende CRM-kontekst flyttes fra Klare til
+Trenger valg i lesingen og i serverfiltrene. Etter ferdig analyse kan brukeren
+hente oppdatert status ved behov. Den
 godkjente reviewreisen og faktiske CRM-skrivinger følger senere etapper.
 Analyse-, status- og bildevalg er jobbens arbeidsdata og følger gjeldende
 retensjons-HOLD. 0061 er additiv og nekter reversering med dashboardhistorikk.

@@ -37,7 +37,14 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [credit,setCredit] = useState("");
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
-  const [approvalOperation,setApprovalOperation] = useState<string|null>(null);
+  const [pendingApproval,setPendingApproval] = useState<Record<string,unknown>|null>(null);
+  const editingLocked=busy||pendingApproval!==null;
+
+  function changePreparationInput(update:()=>void) {
+    update();
+    setPrepared(state?.image?.preparation??null);
+    setRights(false);
+  }
 
   function show(current: ImportImageState) {
     setState(current);
@@ -51,7 +58,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   }, [tenantId,jobId,ordinal,organizationId,revision]);
 
   async function prepare(source: string, extra: Record<string,unknown> = {}) {
-    setBusy(true);setError("");setRights(false);setApprovalOperation(null);
+    setBusy(true);setError("");setRights(false);setPendingApproval(null);
     try {
       const result = await prepareImportImage(tenantId,jobId,ordinal,{
         ...scope,kind:source,operation_id:crypto.randomUUID(),
@@ -65,20 +72,20 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
 
   async function refresh() {
     setError("");setBusy(true);
-    try {show(await getImportImageState(tenantId,jobId,ordinal,scope));setApprovalOperation(null);}
+    try {show(await getImportImageState(tenantId,jobId,ordinal,scope));setPendingApproval(null);}
     catch(reason){setError(errorText(reason));}
     finally {setBusy(false);}
   }
 
   async function approve() {
     if (!prepared || !state) return;
-    const operation = approvalOperation ?? crypto.randomUUID();
-    setApprovalOperation(operation);setBusy(true);setError("");
+    const command=pendingApproval??{...scope,operation_id:crypto.randomUUID(),preparation_id:prepared.id,
+      expected_revision:state.revision,rights,alt_text:alt,credit};
+    setPendingApproval(command);setBusy(true);setError("");
     try {
-      const image = await approveImportImage(tenantId,jobId,ordinal,{...scope,operation_id:operation,preparation_id:prepared.id,
-        expected_revision:state.revision,rights,alt_text:alt,credit});
-      setState({...state,image,revision:image.revision});setApprovalOperation(null);
-    } catch(reason){if(reason instanceof ApiError && reason.status<500)setApprovalOperation(null);setError(errorText(reason));}
+      const image=await approveImportImage(tenantId,jobId,ordinal,command);
+      setState({...state,image,revision:image.revision});setPendingApproval(null);
+    } catch(reason){if(reason instanceof ApiError&&reason.status<500)setPendingApproval(null);setError(errorText(reason));}
     finally{setBusy(false);}
   }
 
@@ -87,23 +94,23 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
     {error && <button type="button" className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
     {state && <>
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {state.candidates.length>0 && <div className="actions">{state.candidates.map(item=><button type="button" key={item.ref} className="ghost-button" disabled={busy}
+      {state.candidates.length>0 && <div className="actions">{state.candidates.map(item=><button type="button" key={item.ref} className="ghost-button" disabled={editingLocked}
         onClick={()=>void prepare("DISCOVERED",{candidate_ref:item.ref})}>Bruk treff fra {item.domain}</button>)}</div>}
       <div className="import-v2-fields">
-        <Field label="Bildetype"><select value={kind} disabled={busy} onChange={event=>setKind(event.target.value==="logo"?"logo":"photo")}><option value="photo">Foto</option><option value="logo">Logo</option></select></Field>
-        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>setFile(event.target.files?.[0])}/></Field>
-        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={busy} onChange={event=>setUrl(event.target.value)}/></Field>}
+        <Field label="Bildetype"><select value={kind} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setKind(event.target.value==="logo"?"logo":"photo"))}><option value="photo">Foto</option><option value="logo">Logo</option></select></Field>
+        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFile(event.target.files?.[0]))}/></Field>
+        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setUrl(event.target.value))}/></Field>}
         {kind==="photo" && <>
-          <Field label="Horisontalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusX} disabled={busy} onChange={event=>setFocusX(event.target.valueAsNumber)}/></Field>
-          <Field label="Vertikalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusY} disabled={busy} onChange={event=>setFocusY(event.target.valueAsNumber)}/></Field>
-          <Field label="Zoom"><input type="range" min="0.1" max="3" step="0.01" value={zoom} disabled={busy} onChange={event=>setZoom(event.target.valueAsNumber)}/></Field>
+          <Field label="Horisontalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusX} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusX(event.target.valueAsNumber))}/></Field>
+          <Field label="Vertikalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusY} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusY(event.target.valueAsNumber))}/></Field>
+          <Field label="Zoom"><input type="range" min="0.1" max="3" step="0.01" value={zoom} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setZoom(event.target.valueAsNumber))}/></Field>
         </>}
       </div>
       <div className="actions">
-        <button type="button" className="ghost-button" disabled={!file||busy} onClick={()=>void prepare("UPLOAD")}>Bearbeid opplastet bilde</button>
-        {state.network_available&&<button type="button" className="ghost-button" disabled={!url.trim()||busy} onClick={()=>void prepare("DIRECT_URL",{url})}>Bearbeid bildelenke</button>}
-        {canKeep && <button type="button" className="ghost-button" disabled={busy} onClick={()=>void prepare("KEEP")}>Behold eksisterende bilde</button>}
-        <button type="button" className="ghost-button" disabled={busy} onClick={()=>void prepare("FALLBACK")}>Velg standardbilde</button>
+        <button type="button" className="ghost-button" disabled={!file||editingLocked} onClick={()=>void prepare("UPLOAD")}>Bearbeid opplastet bilde</button>
+        {state.network_available&&<button type="button" className="ghost-button" disabled={!url.trim()||editingLocked} onClick={()=>void prepare("DIRECT_URL",{url})}>Bearbeid bildelenke</button>}
+        {canKeep && <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("KEEP")}>Behold eksisterende bilde</button>}
+        <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("FALLBACK")}>Velg standardbilde</button>
       </div>
       {prepared && <div>
         <p>{kinds[prepared.kind as keyof typeof kinds]}</p>
@@ -113,12 +120,12 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
         {state.image?.preparation.id!==prepared.id && <>
           {prepared.rendition_set_id && <>
             <div className="import-v2-fields">
-              <Field label="Alternativ tekst"><input value={alt} maxLength={500} disabled={busy} onChange={event=>setAlt(event.target.value)}/></Field>
-              <Field label="Kreditering"><input value={credit} maxLength={500} disabled={busy} onChange={event=>setCredit(event.target.value)}/></Field>
+              <Field label="Alternativ tekst"><input value={alt} maxLength={500} disabled={editingLocked} onChange={event=>setAlt(event.target.value)}/></Field>
+              <Field label="Kreditering"><input value={credit} maxLength={500} disabled={editingLocked} onChange={event=>setCredit(event.target.value)}/></Field>
             </div>
-            <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={busy} onChange={event=>setRights(event.target.checked)}/>{state.rights_text}</label>
+            <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={editingLocked} onChange={event=>setRights(event.target.checked)}/>{state.rights_text}</label>
           </>}
-          <button type="button" className="primary-button" disabled={busy||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>Lagre bildevalg</button>
+          <button type="button" className="primary-button" disabled={busy||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Lagre bildevalg"}</button>
         </>}
       </div>}
     </>}

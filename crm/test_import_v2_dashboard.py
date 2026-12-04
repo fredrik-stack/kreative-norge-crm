@@ -123,3 +123,20 @@ class IntegratedDashboardTests(TransactionTestCase):
             pass
         status=self.status(state)
         self.assertEqual((status['source_rows'],status['candidates'],status['candidate_groups']['READY']),(500,500,500))
+
+    def test_stale_ready_evidence_moves_to_needs_choice_in_summary_and_filters(self):
+        actor=fixture_bound(Organization,tenant=self.tenant,sharing_domain=self.domain,name='Original name',org_number='123456785')
+        state=self.create({'AKTØRER':[dict(actor_source_id='a',name='Original name',org_number='123456785')]})
+        self.start(state)
+        while analysis.run_one():
+            pass
+        self.assertEqual(self.status(state)['candidate_groups']['READY'],1)
+        actor.name='Updated name'
+        actor.save(update_fields=['name'])
+        groups=self.status(state)['candidate_groups']
+        self.assertEqual((groups['READY'],groups['NEEDS_CHOICE']),(0,1))
+        args=self.ctx|dict(job_id=state['id'],revision=state['revision'])
+        self.assertEqual(analysis.result_page(**args,group='READY')['results'],[])
+        moved=analysis.result_page(**args,group='NEEDS_CHOICE')['results'][0]
+        self.assertEqual(moved['review']['group'],'NEEDS_CHOICE')
+        self.assertIn('STALE_MATCH_CONTEXT',moved['review']['problems'])

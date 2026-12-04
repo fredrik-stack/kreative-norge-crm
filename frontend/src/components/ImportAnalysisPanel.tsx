@@ -28,6 +28,7 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [unobserved, setUnobserved] = useState(false);
+  const [refreshKey,setRefreshKey]=useState(0);
   const commandInFlight = useRef(false);
   const sequence = useRef(0);
   const reportStatus=useRef(onStatus);reportStatus.current=onStatus;
@@ -37,12 +38,16 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       const version = sequence.current;
+      let terminal=false;
       try {
         if (!commandInFlight.current) {
           const response = await getImportAnalysisStatus(tenantId, jobId, controller.signal);
           if (!controller.signal.aborted && version === sequence.current) {
             setResult(response.analysis);
-            if(response.analysis)reportStatus.current(response.analysis.status);
+            if(response.analysis){
+              reportStatus.current(response.analysis.status);
+              terminal=dashboard&&["COMPLETED","FAILED","STALE","ACCESS_REVOKED","SOURCE_UNAVAILABLE"].includes(response.analysis.status);
+            }
             setHasStatus(true);
             setStatusError(false);
           }
@@ -50,7 +55,7 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       } catch {
         if (!controller.signal.aborted && version === sequence.current) setStatusError(true);
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 2000);
+        if (!controller.signal.aborted&&!terminal) timer = setTimeout(() => void poll(), 2000);
       }
     }
     void poll();
@@ -58,7 +63,7 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       controller.abort();
       clearTimeout(timer);
     };
-  }, [tenantId, jobId]);
+  }, [tenantId,jobId,dashboard,refreshKey]);
 
   async function readBack(operation: string) {
     try {
@@ -124,7 +129,8 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       </p>
       {result && !statusError && (result.mode==="INTEGRATED"&&result.revision===revision&&dashboard
         ? <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
-          status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob}/></Suspense>
+          status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey}
+          onRefresh={()=>setRefreshKey(value=>value+1)}/></Suspense>
         : <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>)}
       {commandError && <p role="alert" className="form-error">{commandError}</p>}
       {pending ? (

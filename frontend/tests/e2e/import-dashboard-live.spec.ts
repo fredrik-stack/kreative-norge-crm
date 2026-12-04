@@ -66,15 +66,24 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await mobile.getByLabel("Bildefil",{exact:true}).setInputFiles(image);
     await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await expect(mobile.getByText("Bildet er bearbeidet og klart for godkjenning.")).toBeVisible();
+    await mobile.getByLabel("Zoom",{exact:true}).press("ArrowRight");
+    await expect(mobile.getByRole("button",{name:"Lagre bildevalg",exact:true})).toHaveCount(0);
+    await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await mobile.locator(".import-image-rights input").check();
     await mobile.getByRole("button",{name:"Lagre bildevalg"}).click();
     await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
     expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    if(evidence){await mobile.evaluate(()=>scrollTo(0,0));await mobile.screenshot({path:`${evidence}/integrert-mobil.png`,fullPage:true});}
+    if(evidence){
+      await expect.poll(()=>mobile.locator(".import-image-previews img").evaluateAll(images=>images.every(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
+      await mobile.evaluate(()=>scrollTo(0,0));
+      await mobile.screenshot({path:`${evidence}/bildevalg-mobil.png`,fullPage:true});
+    }
     await mobile.reload();
     await openImage();
     await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
-    for(const [name,width,height] of [["laptop",1366,768],["desktop",1440,1000]] as const){
+    await mobile.getByRole("button",{name:"Vis alle kandidater"}).click();
+    await expect(mobile.locator(".import-analysis-result")).toHaveCount(3);
+    for(const [name,width,height] of [["mobil",390,844],["laptop",1366,768],["desktop",1440,1000]] as const){
       await mobile.setViewportSize({width,height});
       expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       if(evidence){await mobile.evaluate(()=>scrollTo(0,0));await mobile.screenshot({path:`${evidence}/integrert-${name}.png`,fullPage:true});}

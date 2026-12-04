@@ -10,7 +10,7 @@ const outcomes: Record<string,string> = {
   NOT_REQUESTED:"Ingen ekstern berikelse valgt",NO_GAP:"Ingen konkret mangel",NO_BASIS:"Ingen godkjent kilde å undersøke",PLANNED:"Planlagt oppslag",
   FOUND:"Kildetreff",DISABLED:"Oppslag deaktivert",NOT_FOUND:"Kilden svarte uten treff",NO_RESULT:"Ingen relevante opplysninger i den undersøkte kilden",
   UNAVAILABLE:"Kilden er utilgjengelig",PROVIDER_ERROR:"Oppslaget feilet",INVALID_RESPONSE:"Kildesvaret kunne ikke brukes",
-  KEEP_AVAILABLE:"Godkjent bilde kan beholdes",TRANSIENT_UNAVAILABLE:"Bildetreff er midlertidig utilgjengelige",IMAGE_DENIED:"Bildekilden er sperret",
+  KEEP_AVAILABLE:"Godkjent bilde kan beholdes",TRANSIENT_UNAVAILABLE:"Bildetreff er midlertidig utilgjengelige",CANDIDATES_EXPIRED:"Bildetreffene har utløpt",IMAGE_DENIED:"Bildekilden er sperret",
   SAFETY_UNAVAILABLE:"Kan ikke kontrollere bildesikkerhet",CURRENT_CANDIDATE:"Entydig offentlig stedskandidat",HISTORICAL_REVIEW:"Historisk sted krever valg",
   FOREIGN_REVIEW:"Utenlandsk sted krever valg",UNRESOLVED:"Uavklart sted",EMPTY:"Sted mangler",MULTIPLE:"Flere steder krever valg",
 };
@@ -30,9 +30,9 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
   return String(candidate?.fields.name??candidate?.fields.full_name??candidate?.fields.original_place_value??candidate?.source_id??`Kandidat ${ordinal+1}`);
 }
 
-export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob}: {
+export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh}: {
   status:ImportAnalysisStatus;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;
+  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;
 }) {
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
   const [offset,setOffset]=useState(0);
@@ -45,7 +45,7 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
     if (completed) void getImportAnalysisResults(tenantId,jobId,revision,offset,group,abort.signal)
       .then(setPage).catch(()=>{if(!abort.signal.aborted)setError(true);});
     return ()=>abort.abort();
-  },[tenantId,jobId,revision,group,offset,completed]);
+  },[tenantId,jobId,revision,group,offset,completed,refreshKey]);
   const stages=status.stages??{};
   function progress(keys:string[], units?:number) {
     const stats=keys.flatMap(key=>Object.entries(stages[key]??{}));
@@ -68,6 +68,7 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
     {completed && <>
       <p>{status.proposed_review_actions??0} forslag til gjennomgang</p>
       <p className="meta">Gjennomgang og fullføring blir tilgjengelig i senere etapper.</p>
+      <button type="button" className="ghost-button" onClick={onRefresh}>Oppdater analysestatus</button>
       {group && <button type="button" className="ghost-button" onClick={()=>{setGroup("");setOffset(0);}}>Vis alle kandidater</button>}
       {error && <p role="alert" className="form-error">Kunne ikke hente analyseresultatene. Prøv å åpne jobben på nytt.</p>}
       {!error&&!page && <p role="status">Henter analyseresultatene …</p>}

@@ -105,7 +105,7 @@ def _existing(job_id, user_id, op):
     )
 
 
-def _status(run, current_revision, draft_revision=None, *, source_available=True):
+def _status(run, current_revision, draft_revision=None, *, source_available=True, context=None):
     revision = draft_revision if draft_revision is not None else run.draft_number
     terminal_reason = (
         "STALE" if revision != current_revision
@@ -134,10 +134,21 @@ def _status(run, current_revision, draft_revision=None, *, source_available=True
         "stopped": stopped,
         "mode": {1: "BASIS_CHECK", 2: "MATCHING", 3: "ENRICHMENT", 4: "ENRICHMENT_AND_IMAGES"}.get(run.analysis_version, "INTEGRATED"),
         "analysis_version": run.analysis_version,
-    } | (_dashboard(run) if run.analysis_version >= 5 else {})
+    } | (_dashboard(run, context) if run.analysis_version >= 5 and not terminal_reason
+          and (context is not None or status in {"WAITING", "RUNNING"}) else {})
 
 
-def _dashboard(run):
+def _live_stale_ordinals(run, *, tenant_id, domain_id):
+    rows = Result.objects.filter(task__run=run, task__kind=Task.Kind.MATCH, task__status=Task.Status.SUCCEEDED)
+    records = [dict(ordinal=ordinal, candidate_kind=kind, data={"targets": targets})
+               for ordinal, kind, targets in rows.values_list("ordinal", "candidate_kind", "data__targets").iterator() if targets]
+    changed = matching.changed_targets(records, tenant_id=tenant_id, domain_id=domain_id)
+    return {record["ordinal"] for record in records if any(
+        (record["candidate_kind"], target["id"]) in changed for target in record["data"]["targets"]
+    )}
+
+
+def _dashboard(run, context):
     grouped = defaultdict(dict)
     stage = Case(
         When(kind=Task.Kind.PROVIDER, operation__gte=8, then=Value("IMAGE_PROVIDER")),
@@ -148,6 +159,11 @@ def _dashboard(run):
         grouped[key][status] = count
     result_rows = run.tasks.filter(kind=Task.Kind.REVIEW_PREP, status=Task.Status.SUCCEEDED)
     groups = dict(result_rows.values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
+    if context and groups.get("READY"):
+        stale = _live_stale_ordinals(run, **context)
+        moved = Result.objects.filter(task__in=result_rows, outcome="READY", ordinal__in=stale).count()
+        groups["READY"] -= moved
+        groups["NEEDS_CHOICE"] = groups.get("NEEDS_CHOICE", 0) + moved
     return {
         "source_rows": run.source_row_count, "source_issues": run.source_issue_count, "candidates": run.candidate_count,
         "candidate_groups": {key: groups.get(key, 0) for key in review_basis.GROUPS},
@@ -280,7 +296,10 @@ def status(*, job_id, user_id, tenant_id, operation_id=None):
         current, confirmed = validate()
         if confirmed is None or (confirmed.pk, current.revision, current.source_id) != (run.pk, state.revision, state.source_id):
             raise AnalysisError("STALE_REVISION")
-        return receipt(_status(confirmed, current.revision, source_available=available and current.source.availability == "READY"))
+        return receipt(_status(
+            confirmed, current.revision, source_available=available and current.source.availability == "READY",
+            context={"tenant_id": tenant_id, "domain_id": current.sharing_domain_id},
+        ))
 
 
 def _reviewer_allowed(state, draft):
@@ -347,7 +366,14 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
         matches = Result.objects.filter(task__run=run, task__kind=Task.Kind.MATCH, task__status=Task.Status.SUCCEEDED)
         review = Result.objects.filter(task__run=run, task__kind=Task.Kind.REVIEW_PREP, task__status=Task.Status.SUCCEEDED)
         if group:
-            matches = matches.filter(ordinal__in=review.filter(outcome=group).values("ordinal"))
+            filters = Q(outcome=group)
+            if run.analysis_version >= 5 and group in ("READY", "NEEDS_CHOICE"):
+                stale = _live_stale_ordinals(run, tenant_id=tenant_id, domain_id=state.sharing_domain_id)
+                if group == "READY":
+                    filters &= ~Q(ordinal__in=stale)
+                else:
+                    filters |= Q(outcome="READY", ordinal__in=stale)
+            matches = matches.filter(ordinal__in=review.filter(filters).values("ordinal"))
         if kind:
             matches = matches.filter(candidate_kind=kind)
         rows = list(matches.order_by("ordinal").values("ordinal", "candidate_kind", "version", "outcome", "data")[offset:offset + 51])
@@ -410,15 +436,19 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
             ordinals = {row["ordinal"]: row for row in rows[:50]}
             for kind_value, model, label in (("actor", Organization, "name"), ("person", Person, "full_name")):
                 targets = [target for row in ordinals.values() if row["candidate_kind"] == kind_value for target in row["data"]["targets"]]
-                names = dict(model.objects.filter(sharing_domain_id=state.sharing_domain_id, pk__in=[target["id"] for target in targets])
-                             .values_list("pk", label))
+                names = {(pk, str(stamp)): name for pk, stamp, name in model.objects.filter(
+                    sharing_domain_id=state.sharing_domain_id, pk__in=[target["id"] for target in targets],
+                ).values_list("pk", "canonical_write_stamp", label)}
                 for target in targets:
-                    if target["id"] in names:
-                        target["label"] = names[target["id"]]
+                    identity = target["id"], target["stamp"]
+                    if identity in names:
+                        target["label"] = names[identity]
             for outcome in review.filter(ordinal__in=ordinals).values("ordinal", "outcome", "data"):
                 row = ordinals[outcome["ordinal"]]
                 row["review"] = {"group": outcome["outcome"], **outcome["data"]}
                 if row["outcome"] == "STALE_CONTEXT":
+                    if row["review"]["group"] == "READY":
+                        row["review"]["group"] = "NEEDS_CHOICE"
                     row["review"]["proposed_action"] = "REVIEW_IDENTITY"
                     row["review"]["problems"] = sorted(set(row["review"]["problems"]) | {"STALE_MATCH_CONTEXT"})
         return {
