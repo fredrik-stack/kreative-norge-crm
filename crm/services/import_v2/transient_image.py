@@ -17,6 +17,17 @@ ENTRY_LIMIT = 24 * 1024
 FILE_FORMAT = re.compile(r"[0-9]+-[0-9]+-[0-9a-f]{32}\.json")
 
 
+def _process_cannot_swap():
+    """A private cgroup v2 with a zero swap budget also protects tmpfs writes."""
+    try:
+        group = next(line.removeprefix("0::/") for line in Path("/proc/self/cgroup").read_text().splitlines()
+                     if line.startswith("0::/"))
+        base = Path("/sys/fs/cgroup") / group
+        return all((base / name).read_text().strip() == "0" for name in ("memory.swap.max", "memory.swap.current"))
+    except (OSError, StopIteration):
+        return False
+
+
 def root():
     configured = settings.IMPORT_IMAGE_TRANSIENT_ROOT
     if not configured:
@@ -49,7 +60,7 @@ def root():
             if path == mount or mount in path.parents:
                 filesystem, _, super_options = right.split()[:3]
                 mounts.append((len(mount.parts), filesystem, super_options.split(",")))
-    if (not mounts or max(mounts)[1] != "tmpfs" or (active_swap and "noswap" not in max(mounts)[2])
+    if (not mounts or max(mounts)[1] != "tmpfs" or (active_swap and "noswap" not in max(mounts)[2] and not _process_cannot_swap())
             or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid()):
         raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE")
     return path

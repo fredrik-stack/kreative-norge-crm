@@ -254,7 +254,8 @@ Uvalgte kandidater transporteres i en dedikert `tmpfs`-katalog. API og worker m�
 dele det dedikerte mountet `/run/kreative-norge-import-previews`. Runtime
 avviser overlapp med privat importroot, bilde-, app-, media- og backupområder.
 Linux-mounttypen, katalogeier og 0700 valideres. Aktiv host-swap krever `noswap`
-på mountet. Filene gis
+på mountet eller at både API og worker kjører uten swap i egne cgroup v2-grenser.
+Filene gis
 absolutt utløp innen 30 minutter. En bakgrunnssweep fjerner utløpte filer.
 Resultatloggen lagrer et ugjennomsiktig cache-ID og antall. Uvalgte URL-er,
 rå providerpayload og minneområdet inngår ikke i persistent importroot, DB,
