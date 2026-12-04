@@ -1,36 +1,36 @@
 {
   "analysis": {
     "active": 1,
-    "attempts": 22,
+    "attempts": 51,
     "broken_chains": 0,
-    "runs": 6,
-    "successful": 20,
-    "tasks": 21
+    "runs": 13,
+    "successful": 48,
+    "tasks": 49
   },
   "broken_chains": 0,
   "corruption_denied": true,
-  "drafts": 6,
+  "drafts": 13,
   "files": {
     "deleted": 0,
-    "files": 6,
-    "ready": 6
+    "files": 13,
+    "ready": 13
   },
   "foreign_active_leases": 1,
   "integrated": {
-    "approvals": 4,
+    "approvals": 8,
     "broken_chains": 0,
     "image_files_verified": 7,
-    "preparations": 7,
+    "preparations": 17,
     "provider_transient_included": false,
-    "results": 52,
-    "review_results": 13
+    "results": 128,
+    "review_results": 32
   },
-  "jobs": 6,
+  "jobs": 13,
   "network": "none",
   "postgres": 16,
-  "reference_tree": "ac0fa16775d4542bcfc469b40f3a399f422891b8",
+  "reference_tree": "d6ab6fc465e530f7ee71fc79c0edcd0224119ef3",
   "reports": 0,
-  "revisions": 11,
+  "revisions": 25,
   "synthetic_only": true,
   "tables_equal": 93,
   "worker_started_in_restore": false

@@ -34,26 +34,32 @@ avtaler i isolert PostgreSQL 16.
 
 Fremdrifts- og ressursmålingen brukte én fersk lokal Python-prosess per
 sekvensielle kjøring med providertransport av. Hver kjøring fullførte fire
-batchoppgaver. SQL-tallene for hver fase var konstante gjennom denne målingen.
-Den avgrensede worker-cachen beregnet én full hash per uendret kildefil. Start
-beregnet to hasher, og brukerlesing av første resultatpulje beregnet én.
-Resultatene vokste fra 4 til 2 000 rader, om lag 400 serialiserte bytes per
-kandidat med disse enkle aktørene. En full resultatpulje på 50 var om lag
-24,9 kB. Status brukte 21 SQL-kall og første pulje 35.
+batchoppgaver. Workeren brukte 290 SQL-kall ved alle fire størrelser og
+beregnet én full hash per uendret kildefil. Start beregnet to hasher.
+Ferdigstatus og første resultatpulje kontrollerte hver kildefilen én gang før
+utlevering. Aktiv polling fullhasher ikke filen. Resultatene vokste fra 4 til
+2 000 rader, om lag 400 serialiserte bytes per kandidat med disse enkle
+aktørene. En full resultatpulje på 50 var om lag 24,9 kB. Ferdigstatus brukte
+38 SQL-kall og første pulje 37, uavhengig av antall kandidater.
+
 En tilleggsmåling med 500 kandidater mot 2 000 eksisterende syntetiske
-CRM-profiler ga 500 sannsynlige treff til avklaring. Workeren brukte 303 ms
-og 292 SQL-kall, status 20 kall og første pulje 38. Ingen CRM-rader endret
-antall. Resultatpuljen var 31,7 kB.
+CRM-profiler ga 500 sannsynlige treff til avklaring. Workeren brukte 283 ms
+og 292 SQL-kall, ferdigstatus 36 kall og første pulje 40. Antall CRM-rader
+var uendret. Resultatpuljen var 31,7 kB. Med 50 aktører og 100 logiske
+BRREG-operasjoner via syntetiske svar brukte den sekvensielle workeren
+4,13 sekunder og 7 746 SQL-kall, inklusive tilgang, reservasjon og
+resultatcommit. Kilden ble fullhashet én gang i workeren også i denne
+kjøringen.
 
 | Kilde | Kandidater | Oppstart, ms | Worker, ms | Maks prosess-RSS, MiB |
 | --- | ---: | ---: | ---: | ---: |
-| KN_IMPORT/1 XLSX | 1 | 28,64 | 179,51 | 82,2 |
-| KN_IMPORT/1 XLSX | 50 | 30,60 | 187,18 | 83,0 |
-| KN_IMPORT/1 XLSX | 100 | 33,71 | 202,75 | 83,4 |
-| KN_IMPORT/1 XLSX | 500 | 64,67 | 283,24 | 89,3 |
-| CSV 19 959 409 bytes | 500 | 144,89 | 306,63 | 263,3 |
+| KN_IMPORT/1 XLSX | 1 | 45,34 | 208,32 | 86,0 |
+| KN_IMPORT/1 XLSX | 50 | 31,59 | 211,14 | 83,2 |
+| KN_IMPORT/1 XLSX | 100 | 33,72 | 166,54 | 83,8 |
+| KN_IMPORT/1 XLSX | 500 | 60,02 | 254,59 | 90,3 |
+| CSV 19 959 409 bytes | 500 | 116,80 | 297,36 | 263,8 |
 
-Den store CSV-filen brukte 143,90 ms for kildeinntak og 126,36 ms for mapping.
+Den store CSV-filen brukte 125,36 ms for kildeinntak og 110,69 ms for mapping.
 Maks RSS omfatter innlesing og mapping i samme prosess. Dette er lokal
 observasjon for syntetiske data. Providerlatens, samtidige redaktører og
 produksjonskapasitet ble ikke målt.
@@ -91,13 +97,16 @@ tilgjengelig i den isolerte database- og bildekjeden.
 
 Den syntetiske Chromium-reisen dekker tap av startsvaret, trygg gjenlesing,
 lukking av nettleseren, restart av analyseworker, faktiske matchutfall i
-dashboardet, endring av bildecrop og privat godkjenning som gjenåpnes. En avgrenset
+dashboardet, endring av bildecrop, avbrutt bearbeiding før serverlagring, tapt svar etter
+commit og privat godkjenning som gjenåpnes. Gjenhentingen godtar bare
+forberedelsen for den aktuelle bildeoperasjonen. En avgrenset
 nettleserfixture verifiserte at bare det åpnede bildeforslaget utløste
 forhåndsvisning. API-testen verifiserte faktisk ephemeral WebP-rendering,
 `no-store` og avvisning før transport ved utløpt kandidat.
 Avenir Next ble faktisk rendret. Chromium målte 390, 1366 og 1440 px uten
 horisontal overflow. Et read-only syntetisk Unix-socket endepunkt representerte
-checksum-deny-protokollen.
+checksum-deny-protokollen. Prøven sperret testbildets checksum og bekreftet
+at revieweren kunne lagre et standardbilde som erstatning.
 
 [1366 px](../status/evidence/phase7b-integrated-browser/integrert-laptop.png) ·
 [1440 px](../status/evidence/phase7b-integrated-browser/integrert-desktop.png) ·
@@ -106,8 +115,8 @@ checksum-deny-protokollen.
 [Chromium-evidens](../status/evidence/phase7b-integrated-browser/chromium.json).
 
 Den integrerte nettverksisolerte PG16-restoren sammenlignet alle 93 tabeller,
-seks kildefiler, seks analysekjøringer, 21 oppgaver, 22 forsøk, 52
-analyseresultater, 13 reviewresultater, sju forberedelser og fire
+13 kildefiler, 13 analysekjøringer, 49 oppgaver, 51 forsøk, 128
+analyseresultater, 32 reviewresultater, 17 forberedelser og åtte
 godkjenningskvitteringer. Sju immutable bildefiler hadde lik størrelse og
 SHA-256. Én aktiv lease beholdt den opprinnelige databaseidentiteten.
 Ingen worker startet i restorekarantenen. Provosert kildefilkorrupsjon ble
