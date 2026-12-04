@@ -10,8 +10,10 @@ from crm.services.import_v2 import image_preparation as images
 class ImageView(DraftView):
     def scope(self, request, tenant_id, job_id, ordinal, values):
         try:
-            revision = int(values['revision'])
             organization = values.get('organization_id')
+            if type(values['revision']) is bool or type(organization) is bool:
+                raise TypeError
+            revision = int(values['revision'])
             organization_id = int(organization) if organization not in (None, '') else None
         except (ValueError, TypeError, KeyError):
             raise images.ImagePreparationError('INVALID_DRAFT_COMMAND') from None

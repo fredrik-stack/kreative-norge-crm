@@ -275,6 +275,7 @@ def current(**scope):
     return {"image": _approved(row) if row else None, "revision": revision,
             "prepared": _receipt(prepared) if prepared else None,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=urlsplit(c["url"]).hostname) for c in candidates],
+            "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
 
 
