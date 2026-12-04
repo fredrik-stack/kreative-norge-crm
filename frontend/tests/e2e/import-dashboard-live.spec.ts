@@ -1,6 +1,6 @@
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {test,expect} from "@playwright/test";
+import {chromium,test,expect} from "@playwright/test";
 
 const enabled=process.env.IMPORT_DASHBOARD_LIVE_E2E==="synthetic-only";
 
@@ -12,39 +12,45 @@ test("dashboard and private image choice survive worker restart and Editor reope
   const image=process.env.IMPORT_DASHBOARD_TEST_IMAGE;
   if(!python||!identity||!image||process.env.DB_NAME!=="kn_7b_integrated")throw new Error("Expected isolated dashboard database");
   const evidence=process.env.IMPORT_DASHBOARD_EVIDENCE;
-  const context=await browser.newContext({baseURL:"http://127.0.0.1:4173",viewport:{width:1366,height:768}});
-  const page=await context.newPage();
-  await page.goto("/organizations");
-  await page.getByRole("textbox",{name:"Brukernavn"}).fill("place-synthetic");
-  await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
-  await page.getByRole("button",{name:"Logg inn",exact:true}).click();
-  await page.getByRole("link",{name:"Import 2.0",exact:true}).click();
-  await page.getByRole("textbox",{name:/^Jobbnavn/}).fill("Synthetic integrated analysis");
-  await page.locator(".import-v2").getByRole("combobox",{name:/^Musikkontor/}).selectOption("1");
-  await page.getByRole("combobox",{name:/^Ansvarlig reviewer/}).selectOption("1");
-  await page.getByRole("combobox",{name:"Kilde",exact:true}).selectOption("CUSTOM");
-  await page.getByLabel(/^Importfil/).setInputFiles({name:"dashboard.csv",mimeType:"text/csv",
-    buffer:Buffer.from("name\nSynthetic Alfa\nSynthetic Beta\nSynthetic Beta\n")});
-  await page.getByRole("button",{name:"Lagre kilde og fortsett"}).click();
-  await page.getByRole("button",{name:"Bekreft mapping og fortsett"}).click();
-  const location=new URL(page.url());
-  location.searchParams.set("step","analysis");
-  const jobId=new URL(location).searchParams.get("job");
-  const endpoint=`/api/tenants/1/import-v2/jobs/${jobId}/analysis/`;
-  let persisted=0;
-  await page.route("**/analysis/",async route=>{
-    if(route.request().method()!=="POST")return route.continue();
-    expect((await route.fetch()).status()).toBe(202);
-    persisted+=1;
-    await route.abort("failed");
-  });
-  await page.getByRole("button",{name:"Start analyse",exact:true}).click();
-  await expect(page.getByText("Venter på arbeid",{exact:true})).toBeVisible();
-  expect(persisted).toBe(1);
-  const auth=await context.storageState();
-  await context.close();
   const runWorker=(onceOnly:boolean)=>spawn(python,["manage.py","run_import_analysis_worker","--synthetic","--database-identity",identity,
     ...(onceOnly?["--once"]:[])],{cwd:"..",stdio:"ignore"});
+  const chromeBeforeRestart=await chromium.launch();
+  let auth,location,endpoint;
+  try {
+    const context=await chromeBeforeRestart.newContext({baseURL:"http://127.0.0.1:4173",viewport:{width:1366,height:768}});
+    const page=await context.newPage();
+    await page.goto("/organizations");
+    await page.getByRole("textbox",{name:"Brukernavn"}).fill("place-synthetic");
+    await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
+    await page.getByRole("button",{name:"Logg inn",exact:true}).click();
+    await page.getByRole("link",{name:"Import 2.0",exact:true}).click();
+    await page.getByRole("textbox",{name:/^Jobbnavn/}).fill("Synthetic integrated analysis");
+    await page.locator(".import-v2").getByRole("combobox",{name:/^Musikkontor/}).selectOption("1");
+    await page.getByRole("combobox",{name:/^Ansvarlig reviewer/}).selectOption("1");
+    await page.getByRole("combobox",{name:"Kilde",exact:true}).selectOption("CUSTOM");
+    await page.getByLabel(/^Importfil/).setInputFiles({name:"dashboard.csv",mimeType:"text/csv",
+      buffer:Buffer.from("name\nSynthetic Alfa\nSynthetic Beta\nSynthetic Beta\n")});
+    await page.getByRole("button",{name:"Lagre kilde og fortsett"}).click();
+    await page.getByRole("button",{name:"Bekreft mapping og fortsett"}).click();
+    location=new URL(page.url());
+    location.searchParams.set("step","analysis");
+    const jobId=new URL(location).searchParams.get("job");
+    endpoint=`/api/tenants/1/import-v2/jobs/${jobId}/analysis/`;
+    let persisted=0;
+    await page.route("**/analysis/",async route=>{
+      if(route.request().method()!=="POST")return route.continue();
+      expect((await route.fetch()).status()).toBe(202);
+      persisted+=1;
+      await route.abort("failed");
+    });
+    await page.getByRole("button",{name:"Start analyse",exact:true}).click();
+    await expect(page.getByText("Venter på arbeid",{exact:true})).toBeVisible();
+    expect(persisted).toBe(1);
+    auth=await context.storageState();
+  } finally {
+    await chromeBeforeRestart.close();
+  }
+  expect(chromeBeforeRestart.isConnected()).toBe(false);
   expect((await once(runWorker(true),"exit"))[0]).toBe(0);
   const worker=runWorker(false);
   try{
@@ -70,8 +76,11 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await expect(mobile.getByRole("button",{name:"Lagre bildevalg",exact:true})).toHaveCount(0);
     await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await mobile.locator(".import-image-rights input").check();
+    const approvalClock=performance.now();
     await mobile.getByRole("button",{name:"Lagre bildevalg"}).click();
     await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+    await expect(mobile.getByRole("button",{name:"Vis alle kandidater"})).toBeEnabled();
+    const clickToContinueMs=Math.round(performance.now()-approvalClock);
     expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     if(evidence){
       await expect.poll(()=>mobile.locator(".import-image-previews img").evaluateAll(images=>images.every(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
@@ -94,7 +103,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     const element=await client.send("DOM.querySelector",{nodeId:root.root.nodeId,selector:".import-analysis-card span"});
     const fonts=await client.send("CSS.getPlatformFontsForNode",{nodeId:element.nodeId});
     expect(fonts.fonts.length).toBeGreaterThan(0);
-    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440]}));
+    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440],clickToContinueMs,closedBrowserBeforeWorker:!chromeBeforeRestart.isConnected()}));
     await reopened.close();
   }finally{
     if(worker.exitCode===null){worker.kill("SIGTERM");await once(worker,"exit");}
