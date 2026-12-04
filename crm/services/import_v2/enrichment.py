@@ -14,7 +14,8 @@ from .matching import organization_number, website_host
 BRREG = "BRREG"
 OFFICIAL = "OFFICIAL"
 MODEL = "MODEL"
-TIMEOUT = {BRREG: 10, OFFICIAL: 5, MODEL: 20}
+BRAVE = "BRAVE"
+TIMEOUT = {BRREG: 10, OFFICIAL: 5, MODEL: 20, BRAVE: 10}
 MAX_DESCRIPTION = 400
 MAX_SOURCE_CHARS = 8000
 MAX_OUTPUT_TOKENS = 1200
@@ -187,7 +188,7 @@ def invoke(provider, *, slot, argument, model_adapter=None, brreg=brreg_lookup, 
         signal.signal(signal.SIGALRM, previous)
 
 
-OPERATIONS = {1: BRREG, 2: BRREG, 3: OFFICIAL, 4: OFFICIAL, 5: OFFICIAL, 6: OFFICIAL, 7: MODEL}
+OPERATIONS = {1: BRREG, 2: BRREG, 3: OFFICIAL, 4: OFFICIAL, 5: OFFICIAL, 6: OFFICIAL, 7: MODEL, 8: OFFICIAL, 9: BRAVE}
 
 
 def plan(candidate, match):

@@ -50,6 +50,7 @@ class Work:
     attempt_number: int
     transport_deadline: float | None
     analysis_version: int
+    actor_id: int
 
 
 def enabled():
@@ -134,7 +135,7 @@ def _status(run, current_revision, draft_revision=None):
         "completed": succeeded,
         "failed": failed,
         "stopped": stopped,
-        "mode": {1: "BASIS_CHECK", 2: "MATCHING"}.get(run.analysis_version, "ENRICHMENT"),
+        "mode": {1: "BASIS_CHECK", 2: "MATCHING", 3: "ENRICHMENT"}.get(run.analysis_version, "ENRICHMENT_AND_IMAGES"),
         "analysis_version": run.analysis_version,
     }
 
@@ -184,11 +185,13 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
         if matching_enabled:
             _authorize_match(user_id, current, decision.agreement_id)
             _authorize_match(current_draft["payload__settings__reviewer_id"], current, decision.agreement_id)
+        version = 2 if matching_enabled else 1
+        if matching_enabled and settings.IMPORT_V2_ENRICHMENT_ENABLED is True:
+            version = 4 if settings.IMPORT_V2_IMAGE_PREP_ENABLED is True else 3
         run = Run.objects.create(
             draft_id=draft["id"], requested_by_id=user_id, agreement_id=decision.agreement_id,
             operation_id=op, request_digest=request_digest, basis_digest=basis_digest,
-            analysis_version=(3 if settings.IMPORT_V2_ENRICHMENT_ENABLED is True else 2) if matching_enabled else 1,
-            candidate_count=len(basis),
+            analysis_version=version, candidate_count=len(basis),
         )
         due = clock()
         if matching_enabled:
@@ -241,7 +244,7 @@ def _authorize_match(user_id, state, agreement_id):
 def _match_scope(run, state, draft, user_id):
     if settings.IMPORT_V2_MATCHING_ENABLED is not True or (
         run.analysis_version >= 3 and settings.IMPORT_V2_ENRICHMENT_ENABLED is not True
-    ):
+    ) or (run.analysis_version >= 4 and settings.IMPORT_V2_IMAGE_PREP_ENABLED is not True):
         raise AnalysisError("ACCESS_DENIED")
     for participant in {user_id, run.requested_by_id, draft["payload__settings__reviewer_id"]}:
         _authorize_match(participant, state, run.agreement_id)
@@ -287,7 +290,7 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
         if run.analysis_version >= 3:
             stages = Result.objects.filter(
                 task__run=run, task__kind__in=[Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER],
-                task__status=Task.Status.SUCCEEDED, ordinal__in=[row["ordinal"] for row in rows[:50]],
+                task__status=Task.Status.SUCCEEDED, task__operation__lte=7, ordinal__in=[row["ordinal"] for row in rows[:50]],
             ).order_by("task__operation").values("ordinal", "task__operation", "outcome", "data")
             by_ordinal = {row["ordinal"]: row for row in rows[:50]}
             stages = list(stages)
@@ -303,6 +306,18 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
                         stage = _stale_source(operation)
                     data = {key: value for key, value in stage["data"].items() if key != "official_links"}
                     row["enrichment"]["sources"].append(dict(operation=operation, outcome=stage["outcome"], data=data))
+        if run.analysis_version >= 4:
+            ordinals = {row["ordinal"]: row for row in rows[:50]}
+            image_stages = Result.objects.filter(
+                Q(task__kind__in=[Task.Kind.IMAGE_PLAN, Task.Kind.IMAGE_KEEP]) | Q(task__kind=Task.Kind.PROVIDER, task__operation__gte=8),
+                task__run=run, task__status=Task.Status.SUCCEEDED, ordinal__in=ordinals,
+            ).order_by("task_id").values("ordinal", "outcome", "data")
+            for stage in image_stages:
+                data = stage["data"]
+                ordinals[stage["ordinal"]]["image"] = {
+                    "outcome": stage["outcome"], "count": data.get("candidate_count", 0),
+                    "organization_id": data.get("organization_id"),
+                }
         return {
             "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
             "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
@@ -332,7 +347,7 @@ def _worker_scope(run):
 
 def _run(run_id):
     return (Run.objects.select_related("draft__source").defer("draft__payload")
-            .annotate(tenant_id=F("draft__job__tenant_id"), domain_id=F("draft__job__v2_draft__sharing_domain_id"))
+            .annotate(tenant_id=F("draft__job__tenant_id"), domain_id=F("draft__job__v2_draft__sharing_domain_id"), reviewer_id=F("draft__payload__settings__reviewer_id"))
             .get(pk=run_id))
 
 
@@ -350,7 +365,8 @@ def _provider_available(task, synthetic_transport):
     if task.kind != Task.Kind.PROVIDER:
         return ""
     provider = enrichment.OPERATIONS[task.operation]
-    is_live_fetch = provider != enrichment.MODEL and enrichment.enabled(provider)
+    is_live_fetch = (settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True if task.operation >= 8
+                     else provider != enrichment.MODEL and enrichment.enabled(provider))
     return provider if synthetic_transport or is_live_fetch else ""
 
 
@@ -373,7 +389,7 @@ def _provider_seat(provider):
 def claim(*, synthetic_transport=False):
     enabled()
     due = Task.objects.filter(due_at__lte=Now())
-    if synthetic_transport or settings.IMPORT_V2_ENRICHMENT_FETCH_ENABLED is True:
+    if synthetic_transport or settings.IMPORT_V2_ENRICHMENT_FETCH_ENABLED is True or settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True:
         providers = _reserved_providers(Now())
         blocked = [slot for slot, provider in enrichment.OPERATIONS.items() if len(providers) >= 2 or provider in providers]
         due = due.exclude(kind=Task.Kind.PROVIDER, operation__in=blocked)
@@ -442,7 +458,8 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
                 attempt.transport_started_at = now
                 attempt.save(update_fields=["transport_started_at"])
             return Work(task.ordinal, task.candidate_kind, task.kind, run.draft_id, run.basis_digest,
-                        run.tenant_id, run.domain_id, run.pk, task.operation, attempt.number, deadline, run.analysis_version)
+                        run.tenant_id, run.domain_id, run.pk, task.operation, attempt.number, deadline, run.analysis_version,
+                        run.reviewer_id)
         if outcome == Attempt.Outcome.SUCCEEDED and task.kind == Task.Kind.MATCH:
             if records is None or len(records) != run.candidate_count:
                 raise ValueError("A matching result must cover the immutable basis")
@@ -450,10 +467,10 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
                 outcome = Attempt.Outcome.RETRY
             else:
                 _save_step(run, task, records, next_tasks, now)
-        elif outcome == Attempt.Outcome.SUCCEEDED and task.kind in (Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER):
+        elif outcome == Attempt.Outcome.SUCCEEDED and task.kind in (Task.Kind.ENRICH_PLAN, Task.Kind.IMAGE_PLAN, Task.Kind.IMAGE_KEEP, Task.Kind.PROVIDER):
             if records is None:
                 raise ValueError("An enrichment step requires its results")
-            if task.kind == Task.Kind.PROVIDER and task.operation >= 3:
+            if task.kind == Task.Kind.PROVIDER and 3 <= task.operation <= 7:
                 plan = Result.objects.values_list("data", flat=True).get(
                     task__kind=Task.Kind.ENRICH_PLAN, task__run=run, ordinal=task.ordinal,
                 )
@@ -516,6 +533,8 @@ def _run_basis(reservation, work):
     if work.kind == Task.Kind.MATCH:
         records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
         next_tasks = [_batch_task(Task.Kind.ENRICH_PLAN)] if work.analysis_version >= 3 else []
+        if work.analysis_version >= 4:
+            next_tasks.append(_batch_task(Task.Kind.IMAGE_PLAN))
     else:
         records, next_tasks = [], []
         matches = {row["ordinal"]: row for row in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.MATCH)
@@ -523,10 +542,21 @@ def _run_basis(reservation, work):
         for ordinal, candidate in enumerate(basis):
             if candidate["type"] not in ("actor", "person"):
                 continue
-            outcome, data = enrichment.plan(candidate, matches[ordinal])
+            if work.kind == Task.Kind.IMAGE_PLAN:
+                if candidate["type"] != "actor":
+                    continue
+                from . import image_discovery
+                outcome, data = image_discovery.plan(candidate, matches[ordinal], tenant_id=work.tenant_id,
+                                                     domain_id=work.domain_id, actor_id=work.actor_id)
+                if outcome == "CHECK_KEEP":
+                    next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
+                elif outcome == "PLANNED":
+                    next_tasks.append(_operation_task(ordinal, 8 if data.get("official_root") else 9))
+            else:
+                outcome, data = enrichment.plan(candidate, matches[ordinal])
+                if outcome == "PLANNED":
+                    next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
             records.append(dict(ordinal=ordinal, candidate_kind=candidate["type"], outcome=outcome, data=data))
-            if outcome == "PLANNED":
-                next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=records, next_tasks=next_tasks)
 
 
@@ -549,6 +579,7 @@ def _stale_source(operation):
 def _run_provider(reservation, work, runner):
     rows = Result.objects.filter(
         task__run_id=work.run_id, task__kind__in=(Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER), ordinal=work.ordinal,
+        task__operation__lte=7,
     ).values("task__operation", "outcome", "data")
     completed = {row["task__operation"]: row for row in rows}
     plan = completed.pop(0)["data"]
@@ -576,6 +607,52 @@ def _run_provider(reservation, work, runner):
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=[record], next_tasks=next_tasks)
 
 
+def _run_image(reservation, work, runner):
+    from . import image_discovery, transient_image
+    from .image_preparation import ImagePreparationError
+
+    plan = Result.objects.values_list("data", flat=True).get(task__run_id=work.run_id, task__kind=Task.Kind.IMAGE_PLAN,
+                                                              ordinal=work.ordinal)
+    next_tasks = []
+    if work.kind == Task.Kind.IMAGE_KEEP:
+        outcome = image_discovery.verify_keep(plan, work.tenant_id)
+        data = {"organization_id": plan["organization_id"]} if outcome == "KEEP_AVAILABLE" else {}
+    else:
+        provider = enrichment.OPERATIONS[work.operation]
+        data = {"provider": provider, "candidate_count": 0}
+        try:
+            transient_image.root()
+        except ImagePreparationError:
+            outcome = "TRANSIENT_UNAVAILABLE"
+        else:
+            if work.transport_deadline is None:
+                outcome = "DISABLED"
+            elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
+                outcome = "RETRYABLE_ERROR"
+            else:
+                if work.operation == image_discovery.WEB_OPERATION:
+                    argument = {"website": plan["official_root"]}
+                else:
+                    field = f"payload__candidates__{work.ordinal}__fields__name"
+                    name = ImportDraftRevision.objects.values_list(field, flat=True).get(pk=work.draft_id)
+                    argument = {"name": " ".join(name.split())[:160], "actor_id": work.actor_id}
+                outcome, hits = runner(provider, slot=work.operation, argument=argument)
+                if hits:
+                    try:
+                        data["cache_id"], data["candidate_count"] = transient_image.write(work.run_id, work.ordinal, hits)
+                    except ImagePreparationError:
+                        outcome = "TRANSIENT_UNAVAILABLE"
+        if outcome == "RETRYABLE_ERROR":
+            if work.attempt_number < MAX_ATTEMPTS:
+                finish(reservation, Attempt.Outcome.RETRY)
+                return
+            outcome = "PROVIDER_ERROR"
+        if outcome in {"NO_RESULT", "NOT_FOUND", "PROVIDER_ERROR"} and work.operation == 8 and plan.get("brave_available"):
+            next_tasks.append(_operation_task(work.ordinal, 9))
+    record = dict(ordinal=work.ordinal, candidate_kind="actor", outcome=outcome, data=data)
+    finish(reservation, Attempt.Outcome.SUCCEEDED, records=[record], next_tasks=next_tasks)
+
+
 def run_one(*, provider_runner=None):
     reservation = claim(synthetic_transport=provider_runner is not None)
     if not reservation:
@@ -583,8 +660,11 @@ def run_one(*, provider_runner=None):
     work = begin(reservation)
     if not work:
         return True
-    if work.kind in (Task.Kind.MATCH, Task.Kind.ENRICH_PLAN):
+    if work.kind in (Task.Kind.MATCH, Task.Kind.ENRICH_PLAN, Task.Kind.IMAGE_PLAN):
         _run_basis(reservation, work)
+    elif work.kind == Task.Kind.IMAGE_KEEP or (work.kind == Task.Kind.PROVIDER and work.operation >= 8):
+        from .image_discovery import invoke
+        _run_image(reservation, work, provider_runner or invoke)
     elif work.kind == Task.Kind.PROVIDER:
         _run_provider(reservation, work, provider_runner or enrichment.invoke)
     else:

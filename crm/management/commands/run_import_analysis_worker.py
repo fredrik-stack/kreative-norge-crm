@@ -1,5 +1,6 @@
 import signal
 from threading import Event
+from time import monotonic
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, close_old_connections
@@ -29,8 +30,13 @@ class Command(BaseCommand):
             stop.set()
 
         previous = {sig: signal.signal(sig, request_stop) for sig in (signal.SIGTERM, signal.SIGINT)}
+        last_sweep = 0.0
         try:
             while not stop.is_set():
+                if monotonic() - last_sweep >= 60:
+                    from crm.services.import_v2.transient_image import sweep
+                    sweep()
+                    last_sweep = monotonic()
                 close_old_connections()
                 try:
                     if database_identity() != options["database_identity"]:

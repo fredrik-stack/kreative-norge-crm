@@ -101,6 +101,7 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/places/geography/suggestions/',GeographicSuggestionsView.as_view(),name='place-geographic-suggestions'),
 ]
 
+from crm.import_image_preparation_views import ImageApprovalView, ImagePreparationView, ImageRenditionView
 from crm.import_analysis_views import AnalysisReadBackView, AnalysisResultView, AnalysisView
 from .import_v2_views import DraftContextView,DraftListView,DraftDetailView,DraftSourceView,DraftReadBackView,DraftCreateReadBackView,DraftDownloadView
 urlpatterns += [
@@ -113,5 +114,8 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/read-back/',DraftReadBackView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/', AnalysisView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/results/', AnalysisResultView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/', ImagePreparationView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/approve/', ImageApprovalView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/preview/<int:preparation_id>/<str:variant>/', ImageRenditionView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/read-back/', AnalysisReadBackView.as_view()),
 ]
