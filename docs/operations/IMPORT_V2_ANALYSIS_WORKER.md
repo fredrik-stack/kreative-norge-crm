@@ -166,6 +166,12 @@ uten provideroppslag. Mulige dubletter mellom forskjellige kilde-ID-er blir
 forslag om avklaring. Konsolidering av samme kilde-ID og KOBLINGER-/STEDER-/
 kontaktreferanser beholdes fra utkastet.
 
+Status og omforsøk for matching og senere analyseversjoner følger samme
+gjeldende matchscope som resultatlesing. Ferdig fremdrift krever at
+kildeobjektet fortsatt er tilgjengelig og har riktig checksum. Aktiv polling
+bruker lagret tilgjengelighet. Utdatert eller utilgjengelig kjøring beholder
+operasjonskvitteringen, med tidligere oppgaveantall skjermet.
+
 Utlevering krever gjeldende `SHARED_MATCH` for både bestiller, ansvarlig reviewer
 og den aktuelle leseren, med gjeldende avtale og kildefil. Matchingen skriver
 kun analysehistorikk. Senere review må kontrollere gjeldende identitet og

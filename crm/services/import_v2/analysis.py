@@ -104,26 +104,22 @@ def _existing(job_id, user_id, op):
     )
 
 
-def _status(run, current_revision, draft_revision=None):
-    observed = Case(
-        When(status=Task.Status.LEASED, due_at__lte=Now(), then=Value(Task.Status.WAITING)),
-        default=F("status"),
-    )
-    counts = dict(run.tasks.values(observed=observed).annotate(count=Count("id")).values_list("observed", "count"))
-    waiting, leased, succeeded, failed, stopped = (counts.get(s, 0) for s in Task.Status.values)
+def _status(run, current_revision, draft_revision=None, *, source_available=True):
     revision = draft_revision if draft_revision is not None else run.draft_number
-    if revision != current_revision:
-        status = "STALE"
-    elif run.stop_code:
-        status = run.stop_code
-    elif leased:
-        status = "RUNNING"
-    elif waiting:
-        status = "WAITING"
-    elif failed:
-        status = "FAILED"
-    else:
-        status = "COMPLETED"
+    terminal_reason = (
+        "STALE" if revision != current_revision
+        else "SOURCE_UNAVAILABLE" if not source_available
+        else run.stop_code
+    )
+    counts = {}
+    if not terminal_reason or run.analysis_version == 1:
+        observed = Case(
+            When(status=Task.Status.LEASED, due_at__lte=Now(), then=Value(Task.Status.WAITING)),
+            default=F("status"),
+        )
+        counts = dict(run.tasks.values(observed=observed).annotate(count=Count("id")).values_list("observed", "count"))
+    waiting, leased, succeeded, failed, stopped = (counts.get(s, 0) for s in Task.Status.values)
+    status = terminal_reason or ("RUNNING" if leased else "WAITING" if waiting else "FAILED" if failed else "COMPLETED")
     return {
         "id": run.pk,
         "revision": revision,
@@ -153,6 +149,7 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
         if existing:
             if existing.request_digest != request_digest:
                 raise AnalysisError("OPERATION_CONTENT_CONFLICT")
+            _authorize_run_status(state, draft, existing, user_id)
             return state, draft, decision, existing
         if state.revision != expected_revision:
             raise AnalysisError("STALE_REVISION")
@@ -162,8 +159,8 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
 
     with jobs.boundary():
         state, draft, decision, existing = validate_start(payload=True)
-        if existing:
-            return _status(existing, state.revision)
+    if existing:
+        return status(job_id=job_id, user_id=user_id, tenant_id=tenant_id, operation_id=op)["analysis"]
     if not draft["payload"]["mapping_complete"]:
         raise AnalysisError("ANALYSIS_MAPPING_REQUIRED")
     if not _source_available(state.source):
@@ -175,7 +172,10 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
     with jobs.boundary():
         current, current_draft, current_decision, existing = validate_start(payload=False)
         if existing:
-            return _status(existing, current.revision)
+            replay = _status(existing, current.revision)
+            if existing.analysis_version >= 2 and replay["status"] in {"COMPLETED", "FAILED"}:
+                raise AnalysisError("WRITE_OUTCOME_REQUIRES_READBACK")
+            return replay
         if current.source.availability != "READY" or current.source_id != state.source_id:
             raise AnalysisError("IMPORT_FILE_UNAVAILABLE")
         if current_decision.agreement_id != decision.agreement_id or current_draft["id"] != draft["id"]:
@@ -204,21 +204,47 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
         return _status(run, current.revision, expected_revision)
 
 
+def _authorize_run_status(state, draft, run, user_id):
+    if run and run.analysis_version >= 2 and run.draft_number == state.revision:
+        _reviewer_allowed(state, draft)
+        _match_scope(run, state, draft, user_id)
+
+
 def status(*, job_id, user_id, tenant_id, operation_id=None):
     enabled()
     op = jobs.operation(operation_id) if operation_id is not None else None
-    with jobs.boundary():
-        state, _, _ = _scope(job_id, user_id, tenant_id)
+
+    def validate():
+        state, draft, _ = _scope(job_id, user_id, tenant_id, lock_reviewer=settings.IMPORT_V2_MATCHING_ENABLED is True)
         if op is not None:
             run = _existing(job_id, user_id, op)
-            return {
-                "committed": run is not None,
-                "operation_id": str(op),
-                "analysis": _status(run, state.revision) if run else None,
-            }
-        run = (Run.objects.filter(draft__job_id=job_id)
-               .annotate(draft_number=F("draft__revision")).order_by("-draft_number").first())
-        return {"analysis": _status(run, state.revision) if run else None}
+        else:
+            run = Run.objects.filter(draft__job_id=job_id).annotate(draft_number=F("draft__revision")).order_by("-draft_number").first()
+        _authorize_run_status(state, draft, run, user_id)
+        return state, run
+
+    def receipt(value):
+        response = {"analysis": value}
+        if op is not None:
+            response.update(committed=value is not None, operation_id=str(op))
+        return response
+
+    with jobs.boundary():
+        state, run = validate()
+        if run is None:
+            return receipt(None)
+        value = _status(run, state.revision, source_available=run.analysis_version == 1 or state.source.availability == "READY")
+        if run.analysis_version == 1 or value["status"] not in {"COMPLETED", "FAILED"}:
+            return receipt(value)
+
+    # Completed results and task totals require a current file proof. Active
+    # polling uses the stored availability marker and avoids repeated full hashes.
+    available = _source_available(state.source)
+    with jobs.boundary():
+        current, confirmed = validate()
+        if confirmed is None or (confirmed.pk, current.revision, current.source_id) != (run.pk, state.revision, state.source_id):
+            raise AnalysisError("STALE_REVISION")
+        return receipt(_status(confirmed, current.revision, source_available=available and current.source.availability == "READY"))
 
 
 def _reviewer_allowed(state, draft):

@@ -158,6 +158,33 @@ class ImportMatchingTests(TransactionTestCase):
         with self.assertRaisesMessage(jobs.DraftError, 'STALE_REVISION'):
             self.page(state)
 
+    def test_progress_and_start_replay_revalidate_current_access_and_completed_source(self):
+        state, operation = self.create(), uuid4()
+        initial = self.start(state, operation)
+        args = self.ctx | {"job_id": state["id"]}
+        with patch.object(analysis, "_source_available", side_effect=AssertionError("Active polling should not hash the file")):
+            self.assertEqual(analysis.status(**args)["analysis"], initial)
+        self.assertTrue(analysis.run_one())
+        with patch.dict(sharing_access.CAPABILITY_ROLES, {sharing_access.Capability.SHARED_MATCH: frozenset()}):
+            for read in (lambda: self.start(state, operation), lambda: analysis.status(**args),
+                         lambda: analysis.status(**args, operation_id=operation)):
+                with self.assertRaisesMessage(jobs.DraftError, "ACCESS_DENIED"):
+                    read()
+
+        from crm.models import ImportDraftState
+        from crm.services.import_v2 import storage
+        source = ImportDraftState.objects.select_related("source").get(job_id=state["id"]).source
+        source_path = storage.file_path(source.storage_key)
+        original = source_path.read_bytes()
+        source_path.write_bytes(b"synthetic corruption")
+        for reply in (self.start(state, operation), analysis.status(**args)["analysis"]):
+            self.assertEqual((reply["status"], reply["total"]), ("SOURCE_UNAVAILABLE", 0))
+        source_path.write_bytes(original)
+        self.command(state, {"kind": "SETTINGS", "settings": self.choices | {"name": "New revision"}})
+        old = analysis.status(**args, operation_id=operation)
+        self.assertTrue(old["committed"])
+        self.assertEqual((old["analysis"]["status"], old["analysis"]["total"]), ("STALE", 0))
+
     def test_batch_page_size_gate_and_no_per_candidate_queries(self):
         state = self.create({'AKTØRER': [dict(actor_source_id=str(i), name='Repeated') for i in range(100)]})
         self.start(state)
