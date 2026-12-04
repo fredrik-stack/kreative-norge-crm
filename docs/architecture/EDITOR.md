@@ -3,8 +3,9 @@
 ## 7B – analyse og privat bildevalg
 
 Analysetabben viser serverberegnet fremdrift, nylige jobber og de fire gruppene
-Klare, Trenger valg, Blokkert og Hoppet over. Klare kandidater kan tas videre
-til gjennomgang når 7C er tilgjengelig. Gjeldende reviewer kan velge, bearbeide
+Klare, Trenger valg, Blokkert og Hoppet over. Nylige jobber viser registrert
+jobbhistorikk. Åpning av en jobb henter verifisert fremdrift og resultatstatus.
+Klare kandidater kan tas videre til gjennomgang når 7C er tilgjengelig. Gjeldende reviewer kan velge, bearbeide
 og gjenåpne et privat bilde. Grensesnittet viser først godkjent bildevalg når
 serveren har bekreftet varig lagring. Eksisterende EditorShell, UI-6 og
 fontstack brukes også ved laptop-, desktop- og mobilbredder.

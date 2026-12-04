@@ -8,15 +8,16 @@
   "clickToContinueMs": 137,
   "closedBrowserBeforeWorker": true,
   "files": {
-    "bildevalg-mobil.png": "0fed8245399b0323b129b316f0297eaebe0ec858a9b7a24a5867f07d8fabdf78",
-    "integrert-desktop.png": "1374b348d2720d4b5dc090931a48e5a670dac3349827878b376de784ca9494de",
-    "integrert-laptop.png": "9aa221258aee772d20fa4cf3cf9d879151de5deba851a32ca8680321bc5a8d42",
-    "integrert-mobil.png": "9dda0de50b03555d6625eda097c781117cba4c09b1581569fe0f6ece59c316af"
+    "bildevalg-mobil.png": "96ae4b618d08c27d5e38589ccb9642914fe7209b8a0bcddea12bf249f50c5680",
+    "integrert-desktop.png": "78bc0bee92491888a5576c40e203994104b3233505a4623ca470dbdf74151996",
+    "integrert-laptop.png": "c09e06c4220bf551bc4dc55b207cac2d155da726889318be39d05d74530368e7",
+    "integrert-mobil.png": "fb21a5eda069379e4a60b0f27d23605222fe72ff8b5610dc6750027d8410bc7d"
   },
   "previewRequests": 1,
-  "reference_tree": "e60ad11ffd9a71253693a0c3e7a8b5191ad7d4b7",
+  "reference_tree": "85fd073c601f0467a25c542adae163ebd0792689",
   "renderedFonts": [
     "Avenir Next"
   ],
-  "synthetic_only": true
+  "synthetic_only": true,
+  "verified_completion_label_only_for_open_job": true
 }
