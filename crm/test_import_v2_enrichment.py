@@ -8,9 +8,10 @@ from django.db import connection
 from django.db.models.functions import Now
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
+from crm import test_image_candidates as image_fixtures
 from crm import test_import_v2_start as fixtures
 from crm.models import ImportAnalysisAttempt as Attempt, ImportAnalysisTask as Task
-from crm.services.images.fetch import SecureFetchResult, SecureImageFetchError
+from crm.services.images.fetch import SecureFetchResult, fetch_external_resource
 from crm.services.import_v2 import analysis, enrichment
 
 
@@ -21,6 +22,23 @@ class EnrichmentAdaptersTests(SimpleTestCase):
             result = enrichment.invoke(enrichment.OFFICIAL, slot=2, argument='https://site.example.org/',
                                        official=lambda url: Event().wait(1))
         self.assertEqual(result, ('RETRYABLE_ERROR', {'code': 'TIMEOUT'}))
+
+    @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True)
+    def test_absolute_deadline_caps_dns_and_response_read_in_secure_fetch(self):
+        response = image_fixtures.FakeResponse(headers={"Content-Type": "text/html"})
+        response.read = lambda _size: Event().wait(1)
+        factory = image_fixtures.FakeConnectionFactory([response])
+        resolvers = (lambda *_: Event().wait(1), lambda *_: ("93.184.216.34",))
+        for resolver in resolvers:
+            def adapter(url):
+                return enrichment.official_lookup(url, fetch=lambda *args, **kwargs: fetch_external_resource(
+                    *args, **kwargs, resolver=resolver, connection_factory=factory,
+                ))
+
+            with patch.dict(enrichment.TIMEOUT, {enrichment.OFFICIAL: 0.03}):
+                result = enrichment.invoke(enrichment.OFFICIAL, slot=2, argument="https://site.example.org/", official=adapter)
+            self.assertEqual(result, ("RETRYABLE_ERROR", {"code": "TIMEOUT"}))
+        self.assertTrue(factory.connections[0].closed)
 
     def test_register_projection_ignores_unrelated_private_response_fields(self):
         def raw_fixture(url, **kwargs):
@@ -187,3 +205,28 @@ class EnrichmentWorkerTests(TransactionTestCase):
                 path.write_bytes(b'x' * manifest.size)
                 self.assertFalse(storage.verify_worker_source(manifest))
                 self.assertEqual(digest.call_count, 2)
+
+    def test_known_website_is_rechecked_at_commit_and_read(self):
+        from crm.test_phase6a1_foundation import fixture_bound
+        from crm.models import Organization
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain,
+                              name='Synthetic website', website_url='https://known.example.org/')
+        rows = {'AKTØRER': [dict(actor_source_id='a', name='Synthetic website', website='https://known.example.org/')]}
+        original = {'source': {'url':'https://known.example.org/'},
+                    'values': {'description':'Synthetic source evidence'}}
+        finished = self.start('TARGETED',rows=rows)
+        self.drain(lambda *_args, **_kwargs: ('FOUND', original.copy()))
+        self.assertEqual(self.page(finished)['sources'][0]['outcome'],'FOUND')
+        intervening = self.start('TARGETED',rows=rows)
+
+        def change_during_transport(*_args, **_kwargs):
+            actor.website_url='https://changed.example.org/'
+            actor.save(update_fields=['website_url'])
+            return 'FOUND', original.copy()
+
+        self.drain(change_during_transport)
+        for state in (finished,intervening):
+            sources = self.page(state)['sources']
+            self.assertTrue(sources)
+            self.assertTrue(all(source['outcome']=='CONFLICT' for source in sources))
+            self.assertNotIn('Synthetic source evidence',str(sources))

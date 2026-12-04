@@ -290,13 +290,19 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
                 task__status=Task.Status.SUCCEEDED, ordinal__in=[row["ordinal"] for row in rows[:50]],
             ).order_by("task__operation").values("ordinal", "task__operation", "outcome", "data")
             by_ordinal = {row["ordinal"]: row for row in rows[:50]}
+            stages = list(stages)
+            plans = {stage["ordinal"]: stage["data"] for stage in stages if stage["task__operation"] == 0}
+            stale_sites = _stale_known_sites(plans, state.sharing_domain_id)
             for stage in stages:
                 row = by_ordinal[stage["ordinal"]]
                 if not stage["task__operation"]:
                     row["enrichment"] = dict(level=stage["data"]["level"], outcome=stage["outcome"], sources=[])
                 else:
+                    operation = stage["task__operation"]
+                    if operation >= 3 and stage["ordinal"] in stale_sites:
+                        stage = _stale_source(operation)
                     data = {key: value for key, value in stage["data"].items() if key != "official_links"}
-                    row["enrichment"]["sources"].append(dict(operation=stage["task__operation"], outcome=stage["outcome"], data=data))
+                    row["enrichment"]["sources"].append(dict(operation=operation, outcome=stage["outcome"], data=data))
         return {
             "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
             "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
@@ -447,6 +453,13 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
         elif outcome == Attempt.Outcome.SUCCEEDED and task.kind in (Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER):
             if records is None:
                 raise ValueError("An enrichment step requires its results")
+            if task.kind == Task.Kind.PROVIDER and task.operation >= 3:
+                plan = Result.objects.values_list("data", flat=True).get(
+                    task__kind=Task.Kind.ENRICH_PLAN, task__run=run, ordinal=task.ordinal,
+                )
+                if _stale_known_sites({task.ordinal: plan}, run.domain_id):
+                    records = [dict(ordinal=task.ordinal, candidate_kind="actor", **_stale_source(task.operation))]
+                    next_tasks = []
             _save_step(run, task, records, next_tasks, now)
         elif records is not None or next_tasks:
             raise ValueError("Unexpected analysis results")
@@ -517,6 +530,22 @@ def _run_basis(reservation, work):
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=records, next_tasks=next_tasks)
 
 
+def _stale_known_sites(plans, domain_id):
+    known = {ordinal: plan for ordinal, plan in plans.items() if plan.get("known_site")}
+    if not known:
+        return set()
+    current = {pk: (str(stamp), enrichment.website_host(enrichment.official_root(url))) for pk, stamp, url in Organization.objects.filter(
+        sharing_domain_id=domain_id, pk__in={plan["known_site"]["id"] for plan in known.values()},
+    ).values_list("pk", "canonical_write_stamp", "website_url")}
+    return {ordinal for ordinal, plan in known.items() if current.get(plan["known_site"]["id"]) != (
+        plan["known_site"]["stamp"], enrichment.website_host(plan["official_root"]),
+    )}
+
+
+def _stale_source(operation):
+    return {"outcome": "CONFLICT", "data": {"provider": enrichment.OPERATIONS[operation], "problems": ["STALE_WEBSITE_IDENTITY"]}}
+
+
 def _run_provider(reservation, work, runner):
     rows = Result.objects.filter(
         task__run_id=work.run_id, task__kind__in=(Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER), ordinal=work.ordinal,
@@ -528,9 +557,7 @@ def _run_provider(reservation, work, runner):
         outcome, data = "DISABLED", {}
     elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
         outcome, data = "RETRYABLE_ERROR", {"code": "LEASE_WINDOW"}
-    elif provider == enrichment.OFFICIAL and plan.get("known_site") and not Organization.objects.filter(
-        pk=plan["known_site"]["id"], canonical_write_stamp=plan["known_site"]["stamp"], sharing_domain_id=work.domain_id,
-    ).exists():
+    elif provider in (enrichment.OFFICIAL, enrichment.MODEL) and _stale_known_sites({work.ordinal: plan}, work.domain_id):
         outcome, data = "CONFLICT", {"problems": ["STALE_WEBSITE_IDENTITY"]}
     else:
         argument = enrichment.operation_argument(work.operation, plan, completed)

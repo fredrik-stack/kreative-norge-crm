@@ -189,7 +189,9 @@ kan følge flere relevante lenker fra den samme dokumenterte offisielle siden.
 Personprofiler uten verifisert og tillatt kilde får `NO_BASIS`. En URL i
 importfilen alene gir ingen utgående forespørsel. Registeret kan bekrefte
 offisiell nettside. En eksisterende canonical nettstedidentitet kan støtte
-kildevalget. Motstridende nettstedidentiteter stopper nettstedoppslaget.
+kildevalget. Motstridende nettstedidentiteter stopper nettstedoppslaget. Den
+kanoniske nettstedidentiteten sjekkes ved transport, lagring og utlevering.
+Endring gir konfliktutfall og holder eldre nettsted-/modellforslag tilbake.
 
 BRREG-adapteren leser bare enhet eller underenhet for et validert norsk nummer.
 Den henter ikke roller, personer, telefoner, e-post eller adresser til forslag.

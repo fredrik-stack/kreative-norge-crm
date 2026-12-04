@@ -218,6 +218,8 @@ def plan(candidate, match):
 def next_operation(plan_data, completed):
     """One deterministic successor. Only actual, allowed logical lookups are scheduled."""
     level = plan_data["level"]
+    if any("STALE_WEBSITE_IDENTITY" in result["data"].get("problems", ()) for result in completed.values()):
+        return None
     number = plan_data.get("organization_number")
     if number and 1 not in completed:
         return 1
