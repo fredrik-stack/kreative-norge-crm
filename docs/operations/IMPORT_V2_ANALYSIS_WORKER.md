@@ -136,3 +136,46 @@ Vilkår for aktivering av reell import ligger i
 providerkontrakter. Anonym Chromium på desktop og mobil verifiserte innlogging og de faktiske
 JS-/CSS-filene uten sidefeil eller horisontal overflow.
 Den publiserte dokumentasjonen endrer ikke appens deployversjon.
+
+## 7B-B matching
+
+`IMPORT_V2_MATCHING_ENABLED` er av som standard. Med porten på bruker nye
+kjøringer analyseversjon 2 og én `MATCH`-oppgave for hele det fryste grunnlaget.
+Versjon 1 og eksisterende `CHECK_BASIS`-oppgaver beholdes. Batchen verifiserer
+kildefilen og kandidatdigesten, bruker en avgrenset CRM-projeksjon og lagrer ett
+kompakt resultat per konsolidert kandidat atomisk med fullført oppgave.
+Migrasjon 0058 er additiv. Den oppretter resultattabellen og fyller ingen
+historiske resultater.
+
+`GET analysis/results/?revision=<n>&offset=<n>` viser inntil 50 resultater for
+jobbens gjeldende revisjon med samme private `no-store`-kontrakt. Resultatet er
+bundet til analyse, kildemanifest og kandidatens ordinal i det immutable
+utkastet. Signalkoder, kandidatordinals, eksisterende CRM-ID-er og canonical
+skrivestempler gir grunnlag for et senere menneskelig valg. Kilden og dens
+referanser finnes i utkastet. Resultatet inneholder ingen kildetekst, private
+kontaktverdier eller profiler fra et annet SharingDomain.
+
+Aktører kan få sikker identitetskontekst med entydig gyldig organisasjonsnummer.
+Personer krever navn, autoritativ e-post og en underbygget eksisterende
+aktørrelasjon for samme utfall. Navn eller telefon alene kan høyst gi et
+sannsynlig treff. Delte signaler eller motstridende kandidater gir egne utfall.
+Autoritative kontaktsignaler og private aktør-/stedstilknytninger er avgrenset
+til jobbens tenant. Et eksplisitt offentlig sted på en publisert aktør kan bidra
+til geografisk kontekst i samme SharingDomain. Sted brukes som støttesignal,
+uten provideroppslag. Mulige dubletter mellom forskjellige kilde-ID-er blir
+forslag om avklaring. Konsolidering av samme kilde-ID og KOBLINGER-/STEDER-/
+kontaktreferanser beholdes fra utkastet.
+
+Utlevering krever gjeldende `SHARED_MATCH` for både bestiller, ansvarlig reviewer
+og den aktuelle leseren, med gjeldende avtale og kildefil. Matchingen skriver
+kun analysehistorikk. Senere review må kontrollere gjeldende identitet og
+revisjon før en eksplisitt profil- eller assignmentbeslutning.
+
+Matchingen leser CRM fra ett PostgreSQL-snapshot. Ved lagring og resultatlesing
+kontrolleres både skrivestemplene og den synlige kontakt-, relasjons- og
+stedskonteksten som bidro til treffet. Endring gir ny vurdering eller utdatert
+kontekst uten tidligere målreferanser. Kontekstfingerprints kopierer ingen
+kontaktverdier. Tuple-identitet kan endres ved fysisk vedlikehold og logisk
+restore. I så fall kreves fersk vurdering. Reversering av 0058 sperres etter at
+en matchkjøring eller matchresultat er registrert. Bruk fremoverretting for å
+bevare historikken.

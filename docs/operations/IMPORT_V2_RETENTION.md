@@ -24,6 +24,15 @@ analyse-/provideravledede forslag, mapping-/regelutkast og rapportinnhold. Kopie
 DB-revisjoner, feil-/arbeidsrapporter og avledede lagre omfattes også; det holder
 ikke å fjerne originalfilen eller den nyeste DraftState alene.
 
+Matchresultatene fra 7B-B ligger i PostgreSQL og peker via oppgaven og kjøringen
+på immutable utkastrevisjon og kildemanifest. Ordinalen identifiserer kandidaten
+innen revisjonen. CRM-ID-er og signalene knyttet til personprofiler kan være
+personopplysninger også uten kontaktverdier. Resultatradene omfattes av jobbens
+arbeidsretensjon og bør fjernes sammen med utkast- og analysekjeden før den
+minimale kvitteringen står igjen. Fjerningen skal ikke berøre CRM-profiler som
+var foreslått i matchresultatet. En eldre restore må avstemmes mot samme
+slettingsgrunnlag før tilgang gjenåpnes.
+
 Minimal sporbarhet bør avgrenses til nødvendig tilfeldig jobb-/operasjonsreferanse,
 status, relevante tidspunkt, resultat-/versjonskoder og slettingsbevis. Dette er en
 foreslått dataminimering, ikke godkjent endelig feltliste eller oppbevaringstid.

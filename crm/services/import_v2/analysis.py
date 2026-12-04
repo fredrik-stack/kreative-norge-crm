@@ -1,4 +1,4 @@
-"""Private, revision-bound analysis work. 7B-A executes basis checks only."""
+"""Private, revision-bound analysis work. Stage commits share the original lease and scope fence."""
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -9,6 +9,7 @@ from django.db.models import Case, Count, F, Value, When
 from django.db.models.functions import Now
 from crm.models import (
     ImportAnalysisAttempt as Attempt,
+    ImportAnalysisResult as Result,
     ImportAnalysisRun as Run,
     ImportAnalysisTask as Task,
     ImportDraftRevision,
@@ -16,7 +17,7 @@ from crm.models import (
 )
 from crm.services.domain_backfill import database_identity
 from crm.services import sharing_access
-from . import jobs, rules, storage
+from . import jobs, matching, rules, storage
 
 MAX_ATTEMPTS = 3
 LEASE = timedelta(seconds=60)
@@ -38,6 +39,10 @@ class Work:
     ordinal: int
     candidate_kind: str
     kind: str
+    draft_id: int
+    basis_digest: str
+    tenant_id: int
+    domain_id: int
 
 
 def enabled():
@@ -120,7 +125,8 @@ def _status(run, current_revision, draft_revision=None):
         "completed": succeeded,
         "failed": failed,
         "stopped": stopped,
-        "mode": "BASIS_CHECK",
+        "mode": "MATCHING" if run.analysis_version >= 2 else "BASIS_CHECK",
+        "analysis_version": run.analysis_version,
     }
 
 
@@ -165,15 +171,23 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
         if current_decision.agreement_id != decision.agreement_id or current_draft["id"] != draft["id"]:
             raise AnalysisError("ACCESS_DENIED")
         _reviewer_allowed(current, current_draft)
+        matching_enabled = settings.IMPORT_V2_MATCHING_ENABLED is True
+        if matching_enabled:
+            _authorize_match(user_id, current, decision.agreement_id)
+            _authorize_match(current_draft["payload__settings__reviewer_id"], current, decision.agreement_id)
         run = Run.objects.create(
             draft_id=draft["id"], requested_by_id=user_id, agreement_id=decision.agreement_id,
             operation_id=op, request_digest=request_digest, basis_digest=basis_digest,
+            analysis_version=2 if matching_enabled else 1, candidate_count=len(basis),
         )
         due = clock()
-        Task.objects.bulk_create(
-            [Task(run=run, ordinal=i, candidate_kind=c["type"], due_at=due) for i, c in enumerate(basis)],
-            batch_size=500,
-        )
+        if matching_enabled:
+            Task.objects.create(run=run, kind=Task.Kind.MATCH, ordinal=0, candidate_kind="batch", due_at=due)
+        else:
+            Task.objects.bulk_create(
+                [Task(run=run, ordinal=i, candidate_kind=c["type"], due_at=due) for i, c in enumerate(basis)],
+                batch_size=500,
+            )
         return _status(run, current.revision, expected_revision)
 
 
@@ -205,6 +219,66 @@ def _reviewer_allowed(state, draft):
         raise AnalysisError("REVIEWER_ACCESS_DENIED")
 
 
+def _authorize_match(user_id, state, agreement_id):
+    decision = sharing_access.assess_access(
+        user_id=user_id, tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id,
+        capability=sharing_access.Capability.SHARED_MATCH,
+    )
+    if not decision.allowed or decision.agreement_id != agreement_id:
+        raise AnalysisError("ACCESS_DENIED")
+
+
+def _match_scope(run, state, draft, user_id):
+    if settings.IMPORT_V2_MATCHING_ENABLED is not True:
+        raise AnalysisError("ACCESS_DENIED")
+    for participant in {user_id, run.requested_by_id, draft["payload__settings__reviewer_id"]}:
+        _authorize_match(participant, state, run.agreement_id)
+
+
+def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
+    enabled()
+    if settings.IMPORT_V2_MATCHING_ENABLED is not True:
+        raise AnalysisError("IMPORT_V2_DISABLED")
+    if type(revision) is not int or revision < 1 or type(offset) is not int or not 0 <= offset <= 20_000:
+        raise AnalysisError("INVALID_DRAFT_COMMAND")
+
+    def validate():
+        state, draft, decision = _scope(job_id, user_id, tenant_id, lock_reviewer=True)
+        if state.revision != revision:
+            raise AnalysisError("STALE_REVISION")
+        run = Run.objects.filter(draft_id=draft["id"], analysis_version__gte=2).first()
+        if run is None:
+            raise AnalysisError("JOB_NOT_FOUND")
+        if decision.agreement_id != run.agreement_id or run.stop_code == Run.Stop.ACCESS_REVOKED:
+            raise AnalysisError("ACCESS_DENIED")
+        _reviewer_allowed(state, draft)
+        _match_scope(run, state, draft, user_id)
+        if state.source.availability != "READY" or run.stop_code == Run.Stop.SOURCE_UNAVAILABLE:
+            raise AnalysisError("IMPORT_FILE_UNAVAILABLE")
+        return state, run
+
+    with jobs.boundary():
+        state, _ = validate()
+    if not _source_available(state.source):
+        raise AnalysisError("IMPORT_FILE_UNAVAILABLE")
+    with jobs.boundary():
+        state, run = validate()
+        rows = list(Result.objects.filter(task__run=run, task__kind=Task.Kind.MATCH, task__status=Task.Status.SUCCEEDED)
+                    .order_by("ordinal").values("ordinal", "candidate_kind", "version", "outcome", "data")[offset:offset + 51])
+        changed = matching.changed_targets(rows[:50], tenant_id=tenant_id, domain_id=state.sharing_domain_id)
+        for row in rows[:50]:
+            if any((row["candidate_kind"], target["id"]) in changed for target in row["data"]["targets"]):
+                row["outcome"] = "STALE_CONTEXT"
+                row["data"].update(targets=[], targets_truncated=False, proposed_action="REVIEW_IDENTITY")
+            for target in row["data"]["targets"]:
+                target.pop("context_stamp", None)
+        return {
+            "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
+            "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
+            "results": rows[:50],
+        }
+
+
 def _worker_scope(run):
     # Decide staleness even if the old reviewer has ceased to be the current reviewer.
     try:
@@ -214,6 +288,8 @@ def _worker_scope(run):
         if decision.agreement_id != run.agreement_id:
             return Run.Stop.ACCESS_REVOKED
         _reviewer_allowed(state, draft)
+        if run.analysis_version >= 2:
+            _match_scope(run, state, draft, run.requested_by_id)
         if state.source.availability != "READY":
             return Run.Stop.SOURCE_UNAVAILABLE
     except jobs.DraftError as exc:
@@ -225,7 +301,8 @@ def _worker_scope(run):
 
 def _run(run_id):
     return (Run.objects.select_related("draft__source").defer("draft__payload")
-            .annotate(tenant_id=F("draft__job__tenant_id")).get(pk=run_id))
+            .annotate(tenant_id=F("draft__job__tenant_id"), domain_id=F("draft__job__v2_draft__sharing_domain_id"))
+            .get(pk=run_id))
 
 
 def _stop(run, reason, now):
@@ -276,7 +353,7 @@ def claim():
         return Reservation(task_id, attempt.token)
 
 
-def _check(reservation, outcome=None):
+def _check(reservation, outcome=None, records=None):
     enabled()
     initial = Task.objects.only("run_id").get(pk=reservation.task_id)
     run = _run(initial.run_id)
@@ -284,7 +361,7 @@ def _check(reservation, outcome=None):
     source_available = _source_available(run.draft.source)
     with jobs.boundary():
         reason = _worker_scope(run)
-        run = Run.objects.select_for_update().get(pk=initial.run_id)
+        Run.objects.select_for_update().only("pk").get(pk=initial.run_id)
         task = Task.objects.select_for_update().get(pk=reservation.task_id)
         now = clock()
         attempt = Attempt.objects.filter(task=task, token=reservation.token, outcome=Attempt.Outcome.LEASED).first()
@@ -295,7 +372,17 @@ def _check(reservation, outcome=None):
             _stop(run, reason or Run.Stop.SOURCE_UNAVAILABLE, now)
             return None
         if outcome is None:
-            return Work(task.ordinal, task.candidate_kind, task.kind)
+            return Work(task.ordinal, task.candidate_kind, task.kind, run.draft_id, run.basis_digest,
+                        run.tenant_id, run.domain_id)
+        if outcome == Attempt.Outcome.SUCCEEDED and task.kind == Task.Kind.MATCH:
+            if records is None or len(records) != run.candidate_count:
+                raise ValueError("A matching result must cover the immutable basis")
+            if matching.changed_targets(records, tenant_id=run.tenant_id, domain_id=run.domain_id):
+                outcome = Attempt.Outcome.RETRY
+            else:
+                Result.objects.bulk_create([Result(task_id=task.pk, **record) for record in records], batch_size=500)
+        elif records is not None:
+            raise ValueError("Unexpected analysis results")
         attempt.outcome = outcome
         attempt.finished_at = now
         attempt.save(update_fields=["outcome", "finished_at"])
@@ -313,10 +400,10 @@ def begin(reservation):
     return _check(reservation)
 
 
-def finish(reservation, outcome):
+def finish(reservation, outcome, *, records=None):
     if outcome not in (Attempt.Outcome.SUCCEEDED, Attempt.Outcome.RETRY, Attempt.Outcome.PERMANENT_FAILURE):
         raise ValueError("Invalid analysis outcome")
-    return bool(_check(reservation, outcome))
+    return bool(_check(reservation, outcome, records))
 
 
 def check_basis(work):
@@ -330,6 +417,14 @@ def run_one():
     reservation = claim()
     if reservation:
         work = begin(reservation)
-        if work:
+        if work and work.kind == Task.Kind.MATCH:
+            payload = ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=work.draft_id)
+            basis = rules.effective(payload)
+            if jobs.digest(basis) != work.basis_digest:
+                finish(reservation, Attempt.Outcome.PERMANENT_FAILURE)
+            else:
+                records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
+                finish(reservation, Attempt.Outcome.SUCCEEDED, records=records)
+        elif work:
             finish(reservation, check_basis(work))
     return reservation is not None

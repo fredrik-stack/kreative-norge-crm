@@ -25,3 +25,13 @@ class AnalysisReadBackView(DraftView):
     def post(self, request, tenant_id, job_id):
         command = self.data(request, ("operation_id",))
         return Response(analysis.status(job_id=job_id, **self.ctx(request, tenant_id), **command))
+
+
+class AnalysisResultView(DraftView):
+    def get(self, request, tenant_id, job_id):
+        try:
+            revision = int(request.query_params.get("revision", ""))
+            offset = int(request.query_params.get("offset", "0"))
+        except ValueError:
+            return Response({"code": "INVALID_DRAFT_COMMAND"}, status=400)
+        return Response(analysis.result_page(job_id=job_id, revision=revision, offset=offset, **self.ctx(request, tenant_id)))

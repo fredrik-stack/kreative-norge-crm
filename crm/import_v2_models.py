@@ -78,6 +78,8 @@ class ImportAnalysisRun(models.Model):
     operation_id = models.UUIDField()
     request_digest = models.CharField(max_length=64)
     basis_digest = models.CharField(max_length=64)
+    analysis_version = models.PositiveSmallIntegerField(default=1)
+    candidate_count = models.PositiveIntegerField(default=0)
     stop_code = models.CharField(max_length=24, choices=Stop.choices, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -101,6 +103,7 @@ class ImportAnalysisTask(models.Model):
 
     class Kind(models.TextChoices):
         CHECK_BASIS = "CHECK_BASIS"
+        MATCH = "MATCH"
 
     run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="tasks")
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.CHECK_BASIS)
@@ -123,7 +126,8 @@ class ImportAnalysisTask(models.Model):
                 name="import_analysis_task_due",
             ),
             models.CheckConstraint(
-                condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"]),
+                condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"])
+                | models.Q(kind="MATCH", candidate_kind="batch", ordinal=0),
                 name="import_analysis_task_kind",
             ),
         ]
@@ -157,5 +161,25 @@ class ImportAnalysisAttempt(models.Model):
                 condition=models.Q(outcome="LEASED", finished_at__isnull=True)
                 | models.Q(outcome__in=["SUCCEEDED", "RETRY", "PERMANENT_FAILURE", "EXPIRED", "STOPPED"], finished_at__isnull=False),
                 name="import_analysis_attempt_outcome",
+            ),
+        ]
+
+
+class ImportAnalysisResult(models.Model):
+    """Private stage result linked to its task and immutable draft candidate ordinal."""
+
+    task = models.ForeignKey(ImportAnalysisTask, on_delete=models.PROTECT, related_name="results")
+    ordinal = models.PositiveIntegerField()
+    candidate_kind = models.CharField(max_length=8)
+    version = models.PositiveSmallIntegerField(default=1)
+    outcome = models.CharField(max_length=24)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["task", "ordinal"], name="import_analysis_result_ordinal"),
+            models.CheckConstraint(
+                condition=models.Q(candidate_kind__in=["actor", "person", "link", "place"], version__gte=1),
+                name="import_analysis_result_identity",
             ),
         ]
