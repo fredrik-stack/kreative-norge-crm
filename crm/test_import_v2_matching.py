@@ -1,7 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 from unittest.mock import patch
 
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, close_old_connections
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -85,9 +86,10 @@ class ImportMatchingTests(TransactionTestCase):
         self.assertNotIn('private@example.invalid', str(report))
         self.assertEqual(OrganizationTenantAssignment.objects.count(), 1)
         self.assertEqual(len(state['payload']['candidates'][0]['refs']), 2)
-        with patch.object(matching, 'changed_targets', return_value={('actor', actor.pk)}):
-            self.assertEqual(self.page(state)['results'][0]['outcome'], 'STALE_CONTEXT')
-            self.assertEqual(self.page(state)['results'][0]['data']['targets'], [])
+        actor.name = 'Updated synthetic profile'
+        actor.save(update_fields=['name'])
+        self.assertEqual(self.page(state)['results'][0]['outcome'], 'STALE_CONTEXT')
+        self.assertEqual(self.page(state)['results'][0]['data']['targets'], [])
 
     def test_person_scope_contacts_country_ambiguity_and_conflicting_signals(self):
         sibling = fixture_bound(Tenant, name='Sibling', slug='sibling', sharing_domain=self.domain)
@@ -193,3 +195,43 @@ class ImportMatchingTests(TransactionTestCase):
         matched = self.page(state)['results'][1]
         self.assertEqual(matched['outcome'], 'IDENTITY_CONTEXT')
         self.assertEqual(matched['data']['targets'][0]['signals'], ['ACTOR_RELATION', 'EMAIL', 'NAME'])
+        PersonContact.objects.filter(person=person).delete()
+        self.assertEqual(self.page(state)['results'][1]['outcome'], 'STALE_CONTEXT')
+
+    def test_same_actor_name_does_not_mask_conflicting_confirmed_numbers(self):
+        self.actor('Same actor name', org_number='123456785')
+        different_number = '987654325'
+        self.assertEqual(matching.organization_number(different_number), different_number)
+        state = self.create({'AKTØRER': [dict(actor_source_id='a', name='Same actor name', org_number=different_number)]})
+        self.start(state)
+        analysis.run_one()
+        result = self.page(state)['results'][0]
+        self.assertEqual(result['outcome'], 'CONFLICT')
+        self.assertEqual(result['data']['targets'][0]['conflicts'], ['ORGANIZATION_NUMBER_MISMATCH'])
+
+    def test_contact_read_cannot_renew_an_older_name_signal(self):
+        person = self.person('Synthetic Person')
+        PersonContact.objects.create(person=person, tenant=self.tenant, type='EMAIL', value='person@example.invalid',
+                                     comparison_key='person@example.invalid')
+        state = self.create({'PERSONER': [dict(person_source_id='p', full_name='Synthetic Person',
+                                               contact_type='EMAIL', contact_value='person@example.invalid')]})
+        self.start(state)
+        stored_contacts = matching._stored_contacts
+
+        def edit_then_read(*args, **kwargs):
+            def edit():
+                close_old_connections()
+                try:
+                    person.full_name = 'Fresh canonical name'
+                    person.save(update_fields=['full_name'])
+                finally:
+                    close_old_connections()
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(edit).result(timeout=10)
+            return stored_contacts(*args, **kwargs)
+
+        with patch.object(matching, '_stored_contacts', side_effect=edit_then_read):
+            analysis.run_one()
+        self.assertEqual(Task.objects.get().status, 'WAITING')
+        self.assertEqual(list(Result.objects.all()), [])

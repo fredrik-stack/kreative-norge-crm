@@ -265,11 +265,13 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
         state, run = validate()
         rows = list(Result.objects.filter(task__run=run, task__kind=Task.Kind.MATCH, task__status=Task.Status.SUCCEEDED)
                     .order_by("ordinal").values("ordinal", "candidate_kind", "version", "outcome", "data")[offset:offset + 51])
-        changed = matching.changed_targets(rows[:50], state.sharing_domain_id)
+        changed = matching.changed_targets(rows[:50], tenant_id=tenant_id, domain_id=state.sharing_domain_id)
         for row in rows[:50]:
             if any((row["candidate_kind"], target["id"]) in changed for target in row["data"]["targets"]):
                 row["outcome"] = "STALE_CONTEXT"
                 row["data"].update(targets=[], targets_truncated=False, proposed_action="REVIEW_IDENTITY")
+            for target in row["data"]["targets"]:
+                target.pop("context_stamp", None)
         return {
             "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
             "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
@@ -375,7 +377,7 @@ def _check(reservation, outcome=None, records=None):
         if outcome == Attempt.Outcome.SUCCEEDED and task.kind == Task.Kind.MATCH:
             if records is None or len(records) != run.candidate_count:
                 raise ValueError("A matching result must cover the immutable basis")
-            if matching.changed_targets(records, run.domain_id):
+            if matching.changed_targets(records, tenant_id=run.tenant_id, domain_id=run.domain_id):
                 outcome = Attempt.Outcome.RETRY
             else:
                 Result.objects.bulk_create([Result(task_id=task.pk, **record) for record in records], batch_size=500)
@@ -421,7 +423,7 @@ def run_one():
             if jobs.digest(basis) != work.basis_digest:
                 finish(reservation, Attempt.Outcome.PERMANENT_FAILURE)
             else:
-                records = list(matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id))
+                records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
                 finish(reservation, Attempt.Outcome.SUCCEEDED, records=records)
         elif work:
             finish(reservation, check_basis(work))

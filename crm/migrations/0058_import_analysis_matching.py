@@ -4,6 +4,23 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+def require_unused_matching(apps, schema_editor):
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SHOW transaction_isolation")
+        if cursor.fetchone()[0] != "read committed":
+            raise RuntimeError("Matching reverse requires READ COMMITTED.")
+        cursor.execute("""
+            LOCK TABLE crm_importanalysisrun, crm_importanalysistask, crm_importanalysisresult
+            IN ACCESS EXCLUSIVE MODE
+        """)
+        cursor.execute("""
+            SELECT EXISTS(SELECT 1 FROM crm_importanalysisrun WHERE analysis_version >= 2)
+                OR EXISTS(SELECT 1 FROM crm_importanalysisresult)
+        """)
+        if cursor.fetchone()[0]:
+            raise RuntimeError("Preserve matching history and apply a forward fix.")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -58,4 +75,5 @@ class Migration(migrations.Migration):
             model_name='importanalysisresult',
             constraint=models.CheckConstraint(condition=models.Q(('candidate_kind__in', ['actor', 'person', 'link', 'place']), ('version__gte', 1)), name='import_analysis_result_identity'),
         ),
+        migrations.RunPython(migrations.RunPython.noop, require_unused_matching),
     ]

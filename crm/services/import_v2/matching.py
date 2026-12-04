@@ -1,11 +1,15 @@
 """Read-only identity suggestions for one immutable Import 2.0 basis."""
 from collections import defaultdict
+from hashlib import sha256
+import json
 import re
 import unicodedata
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
+from django.db import connection, transaction
 from django.db.models import Q
+from django.db.models.expressions import RawSQL
 
 from crm.models import (
     Organization, OrganizationPerson, OrganizationPlace, OrganizationTenantAssignment,
@@ -109,7 +113,7 @@ def _inputs(basis):
     return signals, related_actors
 
 
-def _crm_profiles(model, name_field, domain_id, input_keys):
+def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None):
     fields = ["pk", name_field, "canonical_write_stamp"]
     actor = model is Organization
     if actor:
@@ -124,6 +128,8 @@ def _crm_profiles(model, name_field, domain_id, input_keys):
             if value in input_keys.get(signal, ()) and len(signals[signal, value]) < MATCH_LIMIT:
                 signals[signal, value].add(pk)
                 profiles[pk] = str(stamp)
+                if registration is not None and values.get("ORGANIZATION_NUMBER"):
+                    registration[pk] = values["ORGANIZATION_NUMBER"]
     return signals, profiles
 
 
@@ -187,7 +193,7 @@ def _identity_outcome(kind, hits, overflow, values, key_hit_sets):
     return "AMBIGUOUS" if len(hits) > 1 else "PROBABLE"
 
 
-def _evaluate(kind, values, projection, stored_places, linked_people):
+def _evaluate(kind, values, projection, stored_places, linked_people, *, registration=None):
     index, stamps = projection
     hits = defaultdict(set)
     overflow = False
@@ -209,12 +215,22 @@ def _evaluate(kind, values, projection, stored_places, linked_people):
         if pk in linked_people:
             reasons.add("ACTOR_RELATION")
     outcome = _identity_outcome(kind, hits, overflow, values, key_hit_sets)
+    conflicted = set()
+    supplied_numbers = values.get("ORGANIZATION_NUMBER")
+    if registration is not None and supplied_numbers:
+        conflicted = {pk for pk in hits if pk in registration and registration[pk] not in supplied_numbers}
+        if conflicted and outcome == "PROBABLE":
+            outcome = "CONFLICT"
     priority = {"ORGANIZATION_NUMBER": 8, "EMAIL": 4, "PHONE": 3, "WEBSITE_DOMAIN": 3,
                 "ACTOR_RELATION": 2, "PLACE_CONTEXT": 1, "NAME": 1}
     ordered = sorted(hits, key=lambda pk: (-sum(priority[signal] for signal in hits[pk]), pk))
-    return outcome, [dict(id=pk, stamp=stamps[pk], signals=sorted(hits[pk])) for pk in ordered[:MAX_REFERENCES]], (
-        overflow or len(ordered) > MAX_REFERENCES
-    )
+    targets = []
+    for pk in ordered[:MAX_REFERENCES]:
+        target = dict(id=pk, stamp=stamps[pk], signals=sorted(hits[pk]))
+        if pk in conflicted:
+            target["conflicts"] = ["ORGANIZATION_NUMBER_MISMATCH"]
+        targets.append(target)
+    return outcome, targets, overflow or len(ordered) > MAX_REFERENCES
 
 
 def _job_duplicates(basis, inputs):
@@ -242,18 +258,80 @@ def _duplicate_references(candidate, ordinal, values, duplicates):
     )
 
 
-def changed_targets(records, domain_id):
-    """Stamps include canonical edits and structured relation writes."""
+def _context_stamps(records, *, tenant_id, domain_id):
+    watched = set()
+    selected = defaultdict(set)
+    for record in records:
+        kind = record["candidate_kind"]
+        for target in record["data"]["targets"]:
+            signals = set(target["signals"]) & {"EMAIL", "PHONE", "ACTOR_RELATION", "PLACE_CONTEXT"}
+            if signals:
+                watched.add((kind, target["id"]))
+                for name in signals:
+                    selected[kind, name].add(target["id"])
+    if not watched:
+        return {}
+    hashes = {key: sha256() for key in watched}
+
+    def stamp(kind, rows):
+        for pk, *context in rows.iterator():
+            hashes[kind, pk].update(json.dumps(context, default=str, separators=(",", ":")).encode())
+
+    own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
+    own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
+    contact_people = selected["person", "EMAIL"] | selected["person", "PHONE"]
+    if contact_people:
+        contacts = PersonContact.objects.filter(tenant_id=tenant_id, person__sharing_domain_id=domain_id,
+                                                person_id__in=own_people, comparison_key__isnull=False)
+        for batch in _batches(contact_people):
+            stamp("person", contacts.filter(person_id__in=batch).order_by("pk").values_list(
+                "person_id", "id", RawSQL('"crm_personcontact".xmin::text', []),
+            ))
+    if selected["person", "ACTOR_RELATION"]:
+        edges = OrganizationPerson.objects.filter(
+            sharing_domain_id=domain_id, status="ACTIVE", organization__sharing_domain_id=domain_id,
+            organization_id__in=own_actors, person__sharing_domain_id=domain_id, person_id__in=own_people,
+        )
+        for batch in _batches(selected["person", "ACTOR_RELATION"]):
+            stamp("person", edges.filter(person_id__in=batch).order_by("pk").values_list(
+                "person_id", "id", RawSQL('"crm_organizationperson".xmin::text', []), "organization__canonical_write_stamp",
+            ))
+    for kind, model, entity, own in (("actor", OrganizationPlace, "organization", own_actors),
+                                      ("person", PersonPlace, "person", own_people)):
+        field = entity + "_id"
+        visibility = Q(**{field + "__in": own})
+        if kind == "actor":
+            visibility |= Q(is_public=True, organization__is_published=True)
+        places = model.objects.filter(visibility, sharing_domain_id=domain_id, active=True, place__status="ACTIVE")
+        for batch in _batches(selected[kind, "PLACE_CONTEXT"]):
+            stamp(kind, places.filter(**{field + "__in": batch}).order_by("pk").values_list(
+                field, "id", "revision", "place__revision",
+            ))
+    return {key: value.hexdigest() for key, value in hashes.items()}
+
+
+def _batches(ids):
+    ids = sorted(ids)
+    for offset in range(0, len(ids), 2000):
+        yield ids[offset:offset + 2000]
+
+
+def changed_targets(records, *, tenant_id, domain_id):
     expected = {"actor": {}, "person": {}}
     for record in records:
         if record["candidate_kind"] in expected:
             for target in record["data"]["targets"]:
                 expected[record["candidate_kind"]].setdefault(target["id"], set()).add(target["stamp"])
+    context = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
     changed = set()
+    for record in records:
+        kind = record["candidate_kind"]
+        for target in record["data"]["targets"]:
+            key = kind, target["id"]
+            if target.get("context_stamp") != context.get(key):
+                changed.add(key)
     for kind, model in (("actor", Organization), ("person", Person)):
-        ids = list(expected[kind])
-        for first in range(0, len(ids), 2000):
-            batch = ids[first:first + 2000]
+        for batch in _batches(expected[kind]):
             current = dict(model.objects.filter(sharing_domain_id=domain_id, pk__in=batch)
                            .values_list("pk", "canonical_write_stamp"))
             changed.update((kind, pk) for pk in batch if expected[kind][pk] != {str(current.get(pk))})
@@ -261,12 +339,31 @@ def changed_targets(records, domain_id):
 
 
 def evaluate(basis, *, tenant_id, domain_id):
+    """Read one consistent database snapshot without locking CRM rows."""
+    if connection.in_atomic_block:
+        raise RuntimeError("Matching requires a read-only snapshot of its own")
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            cursor.execute("SET LOCAL statement_timeout='30s'")
+        records = list(_evaluate_basis(basis, tenant_id=tenant_id, domain_id=domain_id))
+        contexts = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
+        for record in records:
+            for target in record["data"]["targets"]:
+                key = record["candidate_kind"], target["id"]
+                if key in contexts:
+                    target["context_stamp"] = contexts[key]
+        return records
+
+
+def _evaluate_basis(basis, *, tenant_id, domain_id):
     """The caller must fence access before entering and before persisting the result."""
     inputs, related_actors = _inputs(basis)
     duplicates = _job_duplicates(basis, inputs)
     actor_keys = _key_union(inputs, (key for key in inputs if key.startswith("actor:")))
     person_keys = _key_union(inputs, (key for key in inputs if key.startswith("person:")))
-    actors = _crm_profiles(Organization, "name", domain_id, actor_keys)
+    registration = {}
+    actors = _crm_profiles(Organization, "name", domain_id, actor_keys, registration=registration)
     people = _crm_profiles(Person, "full_name", domain_id, person_keys)
     own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
     own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
@@ -278,7 +375,7 @@ def evaluate(basis, *, tenant_id, domain_id):
     results, anchored_actors = {}, {}
     for ordinal, candidate in enumerate(basis):
         if candidate["type"] == "actor":
-            result = _evaluate("actor", inputs[candidate["key"]], actors, actor_places, ())
+            result = _evaluate("actor", inputs[candidate["key"]], actors, actor_places, (), registration=registration)
             results[ordinal] = result
             if result[0] == "IDENTITY_CONTEXT" and not candidate["problems"]:
                 identity = next(target for target in result[1] if "ORGANIZATION_NUMBER" in target["signals"])

@@ -170,3 +170,12 @@ Utlevering krever gjeldende `SHARED_MATCH` for både bestiller, ansvarlig review
 og den aktuelle leseren, med gjeldende avtale og kildefil. Matchingen skriver
 kun analysehistorikk. Senere review må kontrollere gjeldende identitet og
 revisjon før en eksplisitt profil- eller assignmentbeslutning.
+
+Matchingen leser CRM fra ett PostgreSQL-snapshot. Ved lagring og resultatlesing
+kontrolleres både skrivestemplene og den synlige kontakt-, relasjons- og
+stedskonteksten som bidro til treffet. Endring gir ny vurdering eller utdatert
+kontekst uten tidligere målreferanser. Kontekstfingerprints kopierer ingen
+kontaktverdier. Tuple-identitet kan endres ved fysisk vedlikehold og logisk
+restore. I så fall kreves fersk vurdering. Reversering av 0058 sperres etter at
+en matchkjøring eller matchresultat er registrert. Bruk fremoverretting for å
+bevare historikken.
