@@ -64,6 +64,12 @@ class ImageApprovalView(ImageView):
         return Response(images.approve(**arguments, **scope))
 
 
+class ImageCandidatePreviewView(ImageView):
+    def get(self, request, tenant_id, job_id, ordinal, candidate_ref):
+        scope = self.scope(request, tenant_id, job_id, ordinal, request.query_params)
+        return images.preview_candidate(candidate_ref=candidate_ref, **scope)
+
+
 class ImageRenditionView(ImageView):
     def get(self, request, tenant_id, job_id, ordinal, preparation_id, variant):
         scope = self.scope(request, tenant_id, job_id, ordinal, request.query_params)

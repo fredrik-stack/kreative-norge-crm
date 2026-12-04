@@ -3,8 +3,9 @@ from hashlib import sha256
 from io import BytesIO
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.files.storage import storages
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 
 from crm.models import (
     ImageAsset, ImageRendition, ImportAnalysisResult, ImportAnalysisRun,
@@ -12,7 +13,7 @@ from crm.models import (
     OrganizationImageHome, OrganizationImageSelection, Tenant,
 )
 from crm.services import sharing_access as access
-from crm.services.images import candidates, fetch, ingest, processing, publication, safety_guards, selections
+from crm.services.images import brave, candidates, fetch, ingest, processing, publication, safety_guards, selections
 from . import analysis, enrichment, jobs
 
 
@@ -115,13 +116,17 @@ def _current_provenance(binding, run, ordinal):
         raise ImagePreparationError("STALE_REVISION")
 
 
-def _discovery_cache(run, ordinal):
+def _discovery_cache(run, ordinal, *, reviewer_id):
     result = ImportAnalysisResult.objects.filter(
         task__run=run, task__kind="PROVIDER", task__operation__gte=8, task__status="SUCCEEDED",
         ordinal=ordinal, outcome="FOUND",
     ).order_by("-task__operation").values("task__operation", "data__cache_id").first()
     if not result:
         return None, None
+    if result["task__operation"] == 9:
+        reviewer = get_user_model().objects.filter(pk=reviewer_id, is_active=True).first()
+        if not reviewer or not brave.brave_user_allowed(reviewer) or not settings.BRAVE_IMAGE_SEARCH_API_KEY:
+            return None, None
     binding = None
     if result["task__operation"] == 8:
         plan = ImportAnalysisResult.objects.values_list("data", flat=True).get(
@@ -197,7 +202,7 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
             if kind == Preparation.Kind.DISCOVERED:
                 from . import transient_image
-                cache_id, binding = _discovery_cache(run, scope["ordinal"])
+                cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
                 candidate = transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
                 url = candidate["url"]
                 provenance = {"source_type": candidate["source_type"], "provider": candidate["provider"]}
@@ -337,7 +342,7 @@ def current(**scope):
             keep_status = str(error)
     binding = None
     try:
-        cache_id, binding = _discovery_cache(run, scope["ordinal"])
+        cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
         candidates = transient_image.list_candidates(run.pk, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
     except ImagePreparationError:
         candidates = []
@@ -357,6 +362,34 @@ def current(**scope):
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=urlsplit(c["url"]).hostname) for c in candidates],
             "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True, "keep_status": keep_status,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
+
+
+def preview_candidate(*, candidate_ref, **scope):
+    from . import transient_image
+
+    if settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True:
+        raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
+    with jobs.boundary():
+        source, run, _, digest = _scope(**scope)
+        cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+    selected = transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
+    if not analysis._source_available(source):
+        raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
+    try:
+        fetched = fetch.fetch_external_resource(selected["url"], expected="image", max_redirects=0)
+        _deny_check(scope["tenant_id"], sha256(fetched.body).hexdigest())
+        rendered = candidates.render_ephemeral_candidate_preview(fetched.body)
+    except (fetch.SecureImageFetchError, candidates.ImageCandidateFlowError):
+        raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
+    with jobs.boundary():
+        _, run, _, confirmed = _scope(**scope)
+        current_cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+        if confirmed != digest or current_cache_id != cache_id:
+            raise ImagePreparationError("STALE_REVISION")
+        transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
+    response = HttpResponse(rendered.body, content_type=rendered.content_type)
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def preview(*, preparation_id, variant, **scope):

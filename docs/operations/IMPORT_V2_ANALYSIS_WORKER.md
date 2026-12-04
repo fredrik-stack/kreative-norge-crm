@@ -240,7 +240,10 @@ Musikkontor eller har offentlig profil, og kilden fortsatt er gyldig.
 Kilden gjenvalideres før oppslag,
 resultatcommit og utlevering. Brave krever fortsatt eksisterende godkjent
 bruker, providergate og konfigurasjon.
-Uvalgte treff fullprosesseres ikke.
+Uvalgte treff fullprosesseres ikke. En eksplisitt forhåndsvisning henter kun
+det åpnede bildet, sjekker checksum og bruker den eksisterende avgrensede
+WebP-renderingen uten asset eller renditionsett. Ingen bakgrunnslasting av
+trefflisten. Brave-tilgang revalideres ved bruk av kortlivede kandidater.
 
 API-et under `analysis/images/<ordinal>/` tillater opplasting, valgt kilde,
 direkte URL og privat fallback med eksplisitt revisjon. Bare ansvarlig reviewer

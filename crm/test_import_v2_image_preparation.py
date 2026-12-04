@@ -135,10 +135,29 @@ class PrivateImagePreparationTests(TransactionTestCase):
             available = images.current(**scope)['candidates']
             self.assertEqual(len(available), 1)
             self.assertNotIn('image.webp', str(list(ImportAnalysisResult.objects.values_list('data', flat=True))))
+            from crm.services.images.fetch import SecureFetchResult
+            url = 'https://official.example.org/image.webp'
+            client = APIClient()
+            client.force_login(self.user)
+            path = f'/api/tenants/{self.tenant.pk}/import-v2/jobs/{state["id"]}/analysis/images/0/candidate-preview/{available[0]["ref"]}/?revision={state["revision"]}'
+            with patch.object(images.fetch, 'fetch_external_resource', return_value=SecureFetchResult(
+                url, url, 'image/jpeg', self.encoded_image(), 0,
+            )) as transport:
+                preview = client.get(path)
+                self.assertEqual(preview.status_code, 200, preview.content)
+                self.assertEqual(preview['Content-Type'], 'image/webp')
+                self.assertIn('no-store', preview['Cache-Control'])
+                transport.assert_called_once_with(url, expected='image', max_redirects=0)
+                self.assertFalse(ImportImagePreparation.objects.exists())
+                self.assertFalse(ImageAsset.objects.exists())
             with patch.object(transient_image.time, 'time', return_value=transient_image.time.time() + 1801):
                 self.assertEqual(images.current(**scope)['candidates'], [])
                 result = analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]
                 self.assertEqual(result['image']['outcome'], 'CANDIDATES_EXPIRED')
+                with patch.object(images.fetch, 'fetch_external_resource') as transport:
+                    denied = client.get(path)
+                    self.assertEqual(denied.json()['code'], 'IMAGE_CANDIDATE_UNAVAILABLE')
+                    transport.assert_not_called()
             actor.website_url='https://changed.example.org/'
             actor.save(update_fields=['website_url'])
             self.assertEqual(images.current(**scope)['candidates'], [])
@@ -289,6 +308,10 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 prepared=images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
             approval=images.approve(operation_id=uuid4(),preparation_id=prepared['id'],expected_revision=0,
                 rights=True,alt_text='',credit='',**scope)
+            with patch.object(brave, 'brave_user_allowed', return_value=False):
+                state = images.current(**scope)
+                self.assertEqual(state['image'], approval)
+                self.assertEqual(state['candidates'], [])
             with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+1801):
                 state=images.current(**scope)
                 self.assertEqual(state['image'],approval)
