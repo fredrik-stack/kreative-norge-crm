@@ -310,7 +310,9 @@ til Trenger valg i lesingen og i serverfiltrene. En konkret bildekildekonflikt
 kan kreve avklaring. Utløpt preview eller manglende bilde blokkerer fortsatt
 ikke profilen. Terminal status krever samme ferske matchautorisasjon og
 kildeobjekt som resultatlesingen. Gammel eller utilgjengelig kjøring viser
-kun operasjonsstatus. Etter gyldig ferdig analyse kan brukeren hente
+kun operasjonsstatus. Listen over nylige jobber viser at en kjøring er
+registrert. Åpning av jobben henter fersk, tilgangs- og kildekontrollert
+fremdrift og resultatstatus. Etter gyldig ferdig analyse kan brukeren hente
 oppdatert status ved behov. Den
 godkjente reviewreisen og faktiske CRM-skrivinger følger senere etapper.
 Analyse-, status- og bildevalg er jobbens arbeidsdata og følger gjeldende

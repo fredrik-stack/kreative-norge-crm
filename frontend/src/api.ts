@@ -920,7 +920,7 @@ export const importImageCandidatePreview = (tenant:number,job:number,ordinal:num
   `${API_BASE}${importImagePath(tenant,job,ordinal)}candidate-preview/${encodeURIComponent(reference)}/?${scopeQuery(scope)}`;
 
 export function importJobStatusLabel(code:string) {
-  const labels:Record<string,string>={DRAFT:"Utkast",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Analysert",FAILED:"Feilet",
+  const labels:Record<string,string>={DRAFT:"Utkast",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Analysert",FAILED:"Feilet",
     STALE:"Utdatert",ACCESS_REVOKED:"Tilgang endret",SOURCE_UNAVAILABLE:"Kilde utilgjengelig"};
   return labels[code]??"Ukjent status";
 }

@@ -16,10 +16,10 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   SOURCE_UNAVAILABLE: "Kjøringen ble stoppet fordi kilden er utilgjengelig.",
 };
 
-export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},onStatus=()=>{},canOpenJobs=true,canEditImages=false}: {
+export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false}: {
   tenantId:number; jobId:number; revision:number; canStart:boolean; dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
-  onAnalysisStarted?:()=>void; onStatus?:(status:string)=>void; canOpenJobs?:boolean; canEditImages?:boolean;
+  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -31,7 +31,6 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
   const [refreshKey,setRefreshKey]=useState(0);
   const commandInFlight = useRef(false);
   const sequence = useRef(0);
-  const reportStatus=useRef(onStatus);reportStatus.current=onStatus;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,7 +44,6 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
           if (!controller.signal.aborted && version === sequence.current) {
             setResult(response.analysis);
             if(response.analysis){
-              reportStatus.current(response.analysis.status);
               terminal=dashboard&&["COMPLETED","FAILED","STALE","ACCESS_REVOKED","SOURCE_UNAVAILABLE"].includes(response.analysis.status);
             }
             setHasStatus(true);
@@ -70,7 +68,6 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
         setResult(response.analysis);
-        if(response.analysis)reportStatus.current(response.analysis.status);
         onAnalysisStarted();
         setPending(null);
       } else {
@@ -97,7 +94,7 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
         setPending(operation);
         try {
           const started=await startImportAnalysis(tenantId,jobId,revision,operation);
-          setResult(started);reportStatus.current(started.status);onAnalysisStarted();
+          setResult(started);onAnalysisStarted();
           setPending(null);
         } catch (error) {
           if (error instanceof ApiError && error.status < 500) {

@@ -10,9 +10,9 @@ import uuid
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection,transaction,DatabaseError,InterfaceError
-from django.db.models import Count, F, Q
+from django.db.models import F, Q
 from crm.models import (ImportJob, ImportFileSnapshot, ImportDraftState, ImportDraftRevision, ImportAnalysisRun,
-                        ImportAnalysisTask, Tenant, SharingDomain, TenantMembership)
+                        Tenant, SharingDomain, TenantMembership)
 from crm.services import sharing_access as access
 from . import schema,sources,candidates,rules,storage
 
@@ -178,24 +178,21 @@ def list_jobs(*, user_id, tenant_id):
   drafts=list(ImportDraftRevision.objects.filter(
    Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
-  ).order_by('-job_id').values('job_id','revision','payload__settings__name')[:200])
+  ).order_by('-job_id').values('job_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  by_job={draft['job_id']:draft for draft in drafts}
   states={}
   if settings.IMPORT_V2_DASHBOARD_ENABLED is True:
-   runs=list(ImportAnalysisRun.objects.filter(draft__job_id__in=[d['job_id'] for d in drafts],analysis_version__gte=5)
-    .order_by('draft__job_id','-draft__revision').distinct('draft__job_id')
-    .values('pk','draft__job_id','draft__revision','stop_code'))
-   counts={}
-   for row in ImportAnalysisTask.objects.filter(run_id__in=[r['pk'] for r in runs]).values('run_id','status').annotate(count=Count('pk')):
-    counts.setdefault(row['run_id'],{})[row['status']]=row['count']
-   current={d['job_id']:d['revision'] for d in drafts}
-   for run in runs:
-    job_id=run['draft__job_id'];total=counts.get(run['pk'],{})
-    if run['draft__revision']!=current[job_id]:status='STALE'
-    elif run['stop_code']:status=run['stop_code']
-    elif total.get('LEASED'):status='RUNNING'
-    elif total.get('WAITING'):status='WAITING'
-    elif total.get('FAILED'):status='FAILED'
-    else:status='COMPLETED'
+   latest=ImportAnalysisRun.objects.filter(draft__job_id__in=by_job,analysis_version__gte=5).order_by(
+    'draft__job_id','-draft__revision',
+   ).distinct('draft__job_id').values('draft__job_id','draft__revision','stop_code')
+   for run in latest:
+    job_id=run['draft__job_id']
+    draft=by_job[job_id]
+    if run['draft__revision']!=draft['revision']:status='STALE'
+    elif draft['job__v2_draft__source__availability']!='READY':status='SOURCE_UNAVAILABLE'
+    else:status=run['stop_code'] or 'ANALYSIS_RECORDED'
     states[job_id]=status
+  # Job history reports recording, not verified results. Opening the individual
+  # job uses analysis.status for scope, current progress and terminal file proof.
   return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=states.get(d['job_id'],'DRAFT'))
           for d in drafts]

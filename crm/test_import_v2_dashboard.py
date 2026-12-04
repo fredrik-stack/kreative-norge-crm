@@ -45,7 +45,7 @@ class IntegratedDashboardTests(TransactionTestCase):
         self.assertEqual(first['status'], 'WAITING')
         self.assertEqual((first['source_rows'], first['candidates']), (7, 6))
         self.assertEqual(sum(first['candidate_groups'].values()), 0)
-        self.assertEqual(jobs.list_jobs(**self.ctx)[0]['status'], 'WAITING')
+        self.assertEqual(jobs.list_jobs(**self.ctx)[0]['status'], 'ANALYSIS_RECORDED')
         for _ in range(10):
             if not analysis.run_one():
                 break
@@ -55,7 +55,7 @@ class IntegratedDashboardTests(TransactionTestCase):
         self.assertEqual(status['candidate_groups']['SKIPPED'], 1)
         self.assertEqual(status['candidate_groups']['BLOCKED'], 1)
         self.assertEqual(status['stages']['REVIEW_PREP'], {'SUCCEEDED': 1})
-        self.assertEqual(jobs.list_jobs(**self.ctx)[0]['status'], 'COMPLETED')
+        self.assertEqual(jobs.list_jobs(**self.ctx)[0]['status'], 'ANALYSIS_RECORDED')
         client = APIClient()
         client.force_authenticate(self.user)
         link = f'/api/tenants/{self.tenant.pk}/import-v2/jobs/{state["id"]}/analysis/results/?revision={state["revision"]}'
@@ -155,6 +155,7 @@ class IntegratedDashboardTests(TransactionTestCase):
         path = storage.file_path(source.storage_key)
         original = path.read_bytes()
         path.write_bytes(b"synthetic corruption")
+        self.assertEqual(jobs.list_jobs(**self.ctx)[0]["status"], "ANALYSIS_RECORDED")
         for value in (self.status(state), analysis.start(**start), analysis.status(**args, operation_id=operation)["analysis"]):
             self.assertEqual((value["status"], value["total"]), ("SOURCE_UNAVAILABLE", 0))
             self.assertNotIn("candidate_groups", value)

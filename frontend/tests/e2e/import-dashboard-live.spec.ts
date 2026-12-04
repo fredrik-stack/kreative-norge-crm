@@ -65,6 +65,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await expect(mobile.getByRole("button",{name:"2 Trenger valg",exact:true})).toBeVisible();
     await expect(mobile.getByRole("heading",{name:"Behandlingsfremdrift"})).toBeVisible();
     await expect(mobile.getByRole("heading",{name:"Nylige jobber"})).toBeVisible();
+    await expect(mobile.getByRole("region",{name:"Nylige jobber"}).getByText("Analysert",{exact:true})).toHaveCount(1);
     async function openImage(){
       await mobile.getByRole("button",{name:"1 Klare",exact:true}).click();
       await mobile.locator(".import-analysis-result summary").filter({hasText:"Synthetic Alfa"}).click();

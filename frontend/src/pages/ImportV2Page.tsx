@@ -141,8 +141,10 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   {context.analysis_available&&state&&(!context.analysis_dashboard||step>=2)&&<ImportAnalysisPanel key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
     revision={state.revision} dashboard={context.analysis_dashboard} candidates={state.payload.candidates} recentJobs={jobs}
     canOpenJobs={!dirty&&!disabled} canEditImages={state.payload.settings.reviewer_id===userId} onOpenJob={id=>{if(!dirty&&!disabled)setParams({job:String(id),step:"analysis"});}}
-    onAnalysisStarted={()=>{if(context.analysis_dashboard){setStep(3);setParams({job:String(state.id),step:"analysis"},{replace:true});}}}
-    onStatus={code=>setJobs(previous=>previous.some(job=>job.id===state.id&&job.status!==code)?previous.map(job=>job.id===state.id?{...job,status:code}:job):previous)}
+    onAnalysisStarted={()=>{if(context.analysis_dashboard){
+      setJobs(previous=>previous.map(job=>job.id===state.id?{...job,status:"ANALYSIS_RECORDED"}:job));
+      setStep(3);setParams({job:String(state.id),step:"analysis"},{replace:true});
+    }}}
     canStart={(step===2||step===3)&&!disabled&&!dirty&&state.source_availability==="READY"&&state.payload.candidates.length>0}/>}
  </section>;
 }
