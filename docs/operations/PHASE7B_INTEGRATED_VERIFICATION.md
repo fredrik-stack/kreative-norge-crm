@@ -1,5 +1,23 @@
 # Fase 7B – analyse, privat bildevalg og dashboard
 
+## Kode, review og ordinære merges
+
+| Leveranse | Reviewet head | Ordinær mergecommit | PR-CI | Main-CI |
+| --- | --- | --- | --- | --- |
+| [Matching og identitet #156](https://github.com/fredrik-stack/kreative-norge-crm/pull/156) | `5eef8cf0a19024435b0420839e9b7c2ce7faf462` | `076ea7efab1d615530d5dc0a8cbf27b9ad5d8c1b` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47407752429) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47410333519) |
+| [Berikelse og kildeproveniens #157](https://github.com/fredrik-stack/kreative-norge-crm/pull/157) | `f6b5b3a7a8a9cdb758aa2c511ffd84e53a7d18ae` | `ccd94e19fd236414663af2bcf233b693cf8d6542` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47414111237) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47416450907) |
+| [Privat bildeforberedelse #158](https://github.com/fredrik-stack/kreative-norge-crm/pull/158) | `ab3231e4658da5be69c771ba83dc3bc7decfee4f` | `d4bd64075e07021c881f67fb3001dfda58414940` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47424793972) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47427627877) |
+| [Integrert dashboard #159](https://github.com/fredrik-stack/kreative-norge-crm/pull/159) | `85fd073c601f0467a25c542adae163ebd0792689` | `4238b28b182a3e9fa85fb10a5239cba4f3795448` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47430725178) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47433268799) |
+
+Fagområdene har separate kode-PR-er, uavhengige reviews og ordinære merges.
+Retting og re-review dekket revalidering av match og offisiell kilde, transient
+bildelagring, bildevalg ved deny, status/replay, kandidatgrupper og
+gjenhenting av utsnitt. Dashboardets kode-, UI- og driftsre-review var alle
+grønne på siste head. Eksakt PR-CI verifiserte 1 087 backendtester med ett
+etablert browser-skip, 78 Chromium-regresjoner med 13 opt-in-skip,
+70 backuptester og 65 safetytester. Positive
+analyse- og bildereiser ble kjørt separat med syntetiske fixtures.
+
 ## Implementert arbeidskjede
 
 Analysen bruker versjonert grunnlag fra immutable utkastrevisjon og kildefil.
