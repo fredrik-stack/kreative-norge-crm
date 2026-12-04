@@ -609,10 +609,14 @@ def render_candidate_preview(
     if not isinstance(preview_url, str):
         raise ImageCandidateFlowError("invalid_ref", "Candidate preview URL is invalid.")
     fetched = fetch_external_resource(preview_url, expected="image")
+    return render_ephemeral_candidate_preview(fetched.body, original=original)
+
+
+def render_ephemeral_candidate_preview(body: bytes, *, original: bool = False) -> CandidatePreview:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(fetched.body)) as opened:
+            with Image.open(BytesIO(body)) as opened:
                 preview_pixel_limit = (
                     MAX_SOURCE_PIXELS if original else MAX_CANDIDATE_PREVIEW_PIXELS
                 )

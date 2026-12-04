@@ -1,0 +1,162 @@
+"""Private, separately budgeted candidate discovery. Never download a candidate image here."""
+from dataclasses import dataclass
+import signal
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db.models import Exists, F, OuterRef, Q
+
+from crm.models import ImageReviewEvent, Organization, OrganizationImageSelection
+from crm.services.images import brave, candidates, fetch, publication, safety_guards
+from crm.services.open_graph import MetaParser
+from . import enrichment, transient_image
+
+
+WEB_OPERATION = 8
+BRAVE_OPERATION = 9
+
+
+@dataclass(frozen=True)
+class DiscoveryContext:
+    keep: dict
+    known_sites: dict
+    network_status: str
+    brave_available: bool
+
+
+def _actor_identity(match):
+    if match["outcome"] == "IDENTITY_CONTEXT":
+        return next((target["id"] for target in match["data"]["targets"] if "ORGANIZATION_NUMBER" in target["signals"]), None)
+    return None
+
+
+def context(matches, *, tenant_id, domain_id, actor_id):
+    from .image_preparation import ImagePreparationError
+
+    identities = {identity for match in matches.values() if (identity := _actor_identity(match)) is not None}
+    approvals = publication._actor_image_approval_events(tenant_id=tenant_id, organization_id=OuterRef("organization_id"),
+        selection_id=OuterRef("pk"), revision=OuterRef("revision"), rendition_set_id=OuterRef("rendition_set_id"))
+    locked = OrganizationImageSelection.objects.filter(
+        Exists(approvals), organization_id__in=identities, status="active", tenant_id=tenant_id, selection_kind="asset",
+        organization__sharing_domain_id=domain_id, organization__image_home__assignment__tenant_id=tenant_id,
+        organization__image_home__assignment__organization_id=F("organization_id"),
+    ).values_list("organization_id", "pk", "revision")
+    keep = {pk:dict(organization_id=pk, selection_id=selection_id, selection_revision=revision)
+            for pk, selection_id, revision in locked}
+    if settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True:
+        return DiscoveryContext(keep, {}, "DISABLED", False)
+    try:
+        transient_image.root()
+    except ImagePreparationError:
+        return DiscoveryContext(keep, {}, "TRANSIENT_UNAVAILABLE", False)
+    actor = get_user_model().objects.filter(pk=actor_id,is_active=True).first()
+    can_brave = bool(actor and brave.brave_user_allowed(actor) and settings.BRAVE_IMAGE_SEARCH_API_KEY)
+    known_sites = {
+        pk: (enrichment.official_root(url), str(stamp))
+        for pk, url, stamp in Organization.objects.filter(
+            Q(tenant_assignments__tenant_id=tenant_id) | Q(is_published=True),
+            pk__in=identities, sharing_domain_id=domain_id,
+        ).distinct().values_list("pk", "website_url", "canonical_write_stamp")
+    }
+    return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
+
+
+def plan(candidate, match, discovery):
+    identity = _actor_identity(match)
+    keep = discovery.keep.get(identity)
+    if discovery.network_status != "AVAILABLE":
+        return ("CHECK_KEEP", keep) if keep else (discovery.network_status, {})
+    fields = candidate["fields"]
+    website = enrichment.official_root(fields.get("website"))
+    corroborated = [hit for hit in match["data"]["targets"] if "WEBSITE_DOMAIN" in hit["signals"]
+                    and {"NAME", "ORGANIZATION_NUMBER"}.intersection(hit["signals"]) and not hit.get("conflicts")]
+    root = website if len(corroborated) == 1 and match["outcome"] in {"PROBABLE", "IDENTITY_CONTEXT"} else ""
+    data = {"official_root": root}
+    if root:
+        data["known_site"] = {key: corroborated[0][key] for key in ("id", "stamp")}
+    elif not fields.get("website") and identity in discovery.known_sites:
+        known_root, current_stamp = discovery.known_sites[identity]
+        matched = next(target for target in match["data"]["targets"] if target["id"] == identity)
+        if known_root and current_stamp == matched["stamp"] and not matched.get("conflicts"):
+            root = known_root
+            data["official_root"] = root
+            data["known_site"] = {"id": identity, "stamp": current_stamp, "requires_visibility": True}
+    if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
+        data["brave_available"] = True
+    if keep:
+        return "CHECK_KEEP", keep | data
+    return ("PLANNED" if lookup_operation(data) else "NO_BASIS"), data
+
+
+def lookup_operation(plan):
+    if plan.get("official_root"):
+        return WEB_OPERATION
+    if plan.get("brave_available"):
+        return BRAVE_OPERATION
+    return None
+
+
+def verify_keep(data, tenant_id):
+    selection = OrganizationImageSelection.objects.filter(pk=data["selection_id"], revision=data["selection_revision"],
+                                                           status="active", tenant_id=tenant_id).select_related("rendition_set__asset").first()
+    if not selection or not publication._has_actor_image_approval(selection):
+        return "NO_BASIS"
+    try:
+        safety_guards.require_source_checksum_allowed(tenant_id=tenant_id, source_checksum_sha256=selection.rendition_set.asset.checksum_sha256)
+    except safety_guards.ImageSourceChecksumDenied:
+        return "IMAGE_DENIED"
+    except safety_guards.ImageSafetyGuardUnavailable:
+        return "SAFETY_UNAVAILABLE"
+    return "KEEP_AVAILABLE"
+
+
+def official_image_lookup(url):
+    page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES, max_redirects=0)
+    parser = MetaParser()
+    parser.feed(page.body.decode("utf-8", errors="replace"))
+    hits = []
+    for image in parser.image_candidates:
+        if image.source not in {"og:image", "twitter:image"}:
+            continue
+        url = candidates._normalized_candidate_url(page.final_url, image.url)
+        if url and all(hit["url"] != url for hit in hits):
+            hits.append(dict(url=url, page=page.final_url, source_type=ImageReviewEvent.SourceType.OPEN_GRAPH, provider="OFFICIAL"))
+            if len(hits) == 6:
+                break
+    return hits
+
+
+def brave_image_lookup(query, leader_id):
+    actor = get_user_model().objects.filter(pk=leader_id, is_active=True).first()
+    if not actor or not brave.brave_user_allowed(actor):
+        return None
+    images = brave.search_brave_images(query, actor=actor)
+    return [dict(url=image.image_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH, provider="BRAVE")
+            for image in images[:6]]
+
+
+def invoke(provider, *, slot, argument):
+    previous = signal.signal(signal.SIGALRM, enrichment._timeout)
+    signal.setitimer(signal.ITIMER_REAL, enrichment.TIMEOUT[provider])
+    try:
+        if slot == WEB_OPERATION:
+            hits = official_image_lookup(argument["website"])
+        else:
+            hits = brave_image_lookup(argument["name"], argument["actor_id"])
+        if hits is None:
+            return "DISABLED", []
+        return ("FOUND" if hits else "NO_RESULT"), hits
+    except enrichment.ProviderTimeout:
+        return "RETRYABLE_ERROR", []
+    except brave.BraveImageSearchError as error:
+        status = "RETRYABLE_ERROR" if error.code in {"provider_timeout", "provider_unavailable", "provider_rate_limited"} else "PROVIDER_ERROR"
+        return status, []
+    except fetch.SecureImageFetchError as error:
+        if error.http_status in enrichment.RETRY_HTTP or error.code in enrichment.RETRY_TRANSPORT:
+            return "RETRYABLE_ERROR", []
+        if error.http_status == 404:
+            return "NOT_FOUND", []
+        return "PROVIDER_ERROR", []
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)

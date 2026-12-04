@@ -105,6 +105,8 @@ class ImportAnalysisTask(models.Model):
         CHECK_BASIS = "CHECK_BASIS"
         MATCH = "MATCH"
         ENRICH_PLAN = "ENRICH_PLAN"
+        IMAGE_PLAN = "IMAGE_PLAN"
+        IMAGE_KEEP = "IMAGE_KEEP"
         PROVIDER = "PROVIDER"
 
     run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="tasks")
@@ -130,8 +132,9 @@ class ImportAnalysisTask(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"], operation=0)
-                | models.Q(kind__in=["MATCH", "ENRICH_PLAN"], candidate_kind="batch", ordinal=0, operation=0)
-                | models.Q(kind="PROVIDER", candidate_kind="actor", operation__gte=1, operation__lte=7),
+                | models.Q(kind__in=["MATCH", "ENRICH_PLAN", "IMAGE_PLAN"], candidate_kind="batch", ordinal=0, operation=0)
+                | models.Q(kind="IMAGE_KEEP", candidate_kind="actor", operation=0)
+                | models.Q(kind="PROVIDER", candidate_kind="actor", operation__gte=1, operation__lte=9),
                 name="import_analysis_task_kind",
             ),
         ]
@@ -160,7 +163,7 @@ class ImportAnalysisAttempt(models.Model):
         indexes = [models.Index(fields=["lease_until"], condition=~models.Q(provider=""), name="import_provider_lease")]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(provider__in=["BRREG", "OFFICIAL", "MODEL"])
+                condition=models.Q(provider__in=["BRREG", "OFFICIAL", "MODEL", "BRAVE"])
                 | models.Q(provider="", transport_started_at__isnull=True),
                 name="import_analysis_provider_kind",
             ),
@@ -194,4 +197,57 @@ class ImportAnalysisResult(models.Model):
                 condition=models.Q(candidate_kind__in=["actor", "person", "link", "place"], version__gte=1),
                 name="import_analysis_result_identity",
             ),
+        ]
+
+
+class ImportImagePreparation(models.Model):
+    class Kind(models.TextChoices):
+        UPLOAD = "UPLOAD"
+        DIRECT_URL = "DIRECT_URL"
+        DISCOVERED = "DISCOVERED"
+        KEEP = "KEEP"
+        FALLBACK = "FALLBACK"
+
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="image_preparations")
+    ordinal = models.PositiveIntegerField()
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    home = models.ForeignKey("Tenant", on_delete=models.PROTECT)
+    organization = models.ForeignKey("Organization", null=True, on_delete=models.PROTECT)
+    asset = models.ForeignKey("ImageAsset", null=True, on_delete=models.PROTECT)
+    rendition_set = models.ForeignKey("ImageRenditionSet", null=True, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    scope_digest = models.CharField(max_length=64)
+    provenance = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "operation_id"], name="import_image_prep_operation"),
+            models.CheckConstraint(
+                condition=models.Q(kind="FALLBACK", asset__isnull=True, rendition_set__isnull=True)
+                | models.Q(kind__in=["UPLOAD", "DIRECT_URL", "DISCOVERED", "KEEP"], asset__isnull=False, rendition_set__isnull=False),
+                name="import_image_prep_asset",
+            ),
+        ]
+
+
+class ImportPreparedImageApproval(models.Model):
+    preparation = models.ForeignKey(ImportImagePreparation, on_delete=models.PROTECT)
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="image_approvals")
+    ordinal = models.PositiveIntegerField()
+    revision = models.PositiveIntegerField()
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    rights_version = models.CharField(max_length=64)
+    alt_text = models.CharField(max_length=500, blank=True)
+    credit = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "ordinal", "revision"], name="import_image_approval_revision"),
+            models.UniqueConstraint(fields=["run", "operation_id"], name="import_image_approval_operation"),
+            models.CheckConstraint(condition=models.Q(revision__gte=1), name="import_image_approval_positive"),
         ]

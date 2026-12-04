@@ -97,3 +97,11 @@ implementering, positive/negative isolerte tester (inkludert crash, concurrency,
 stale og eldre restore) og operativ verifikasjon. Også eksplisitt tilgang/avtale-
 grunnlag og relevante aktiveringsporter må foreligge. Teknisk 7A-staging og en
 vedtatt retensjonstabell aktiverer ingen av disse automatisk.
+
+7B-D lagrer valgt kildegrunnlag, reviewer, tenant/image-home-binding, alt-tekst,
+kreditering, godkjenning og asset-/renditionreferanser i jobbens analysekjede.
+Disse dataene kan identifisere personer og inneholde opplysninger om valgte
+bilder. En framtidig retensjonsoperasjon må rydde jobbens historikk og bare
+frigjøre et bildegrunnlag når gyldige referanser fra andre valg, analysejobber,
+profiler og releases er kontrollert. Uvalgte providerresultater blir i tmpfs og
+kan utløpe uten at det varige godkjente valget forsvinner.

@@ -1,0 +1,345 @@
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+from unittest.mock import patch
+
+from django.conf import settings
+from django.test import TransactionTestCase, override_settings
+from PIL import Image
+from rest_framework.test import APIClient
+
+from crm import test_import_v2_start as fixtures
+from crm.models import (
+    ImageAsset, ImportAnalysisResult, ImportImagePreparation, ImportPreparedImageApproval, Organization,
+    OrganizationImageRelease, OrganizationImageSelection, OrganizationTenantAssignment, Tenant, TenantMembership,
+)
+from crm.services import image_home
+from crm.services.images import safety_guards
+from crm.services.import_v2 import analysis, image_preparation as images, jobs, transient_image
+from crm.test_phase6a1_foundation import fixture_assignment, fixture_bound
+
+
+@override_settings(**fixtures.FLAGS, IMPORT_V2_ANALYSIS_ENABLED=True, IMPORT_V2_MATCHING_ENABLED=True,
+                   IMPORT_V2_ENRICHMENT_ENABLED=True, IMPORT_V2_IMAGE_PREP_ENABLED=True,
+                   IMPORT_V2_IMAGE_NETWORK_ENABLED=False, IMAGE_ASSET_FEATURE_ENABLED=True)
+class PrivateImagePreparationTests(TransactionTestCase):
+    create = fixtures.ImportStartTests.create
+    command = fixtures.ImportStartTests.command
+
+    def setUp(self):
+        fixtures.ImportStartTests.setUp(self)
+        storage = settings.STORAGES.copy()
+        for alias in ('image_originals_private', 'image_renditions_public', 'public_image_delivery'):
+            storage[alias] = {'BACKEND': 'django.core.files.storage.FileSystemStorage',
+                              'OPTIONS': {'location': str(Path(self.tmp.name) / alias)}}
+        configured = override_settings(STORAGES=storage)
+        configured.enable()
+        self.addCleanup(configured.disable)
+        guard = patch.object(safety_guards, 'require_source_checksum_allowed', return_value=1)
+        self.deny = guard.start()
+        self.addCleanup(guard.stop)
+        self.options = dict(image_kind='photo', focus_x=0.5, focus_y=0.5, zoom=1.0)
+
+    def start(self, rows=None):
+        state = self.create(rows)
+        status = analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+        self.assertEqual(status['analysis_version'], 4)
+        while analysis.run_one():
+            pass
+        self.scope = self.ctx | dict(job_id=state['id'], revision=state['revision'], ordinal=0, organization_id=None)
+        return state
+
+    def encoded_image(self, color='#154DA6'):
+        out = BytesIO()
+        Image.new('RGB', (720, 540), color).save(out, 'JPEG')
+        return out.getvalue()
+
+    def test_private_upload_preview_approval_readback_and_transient_loss(self):
+        state = self.start()
+        op = uuid4()
+        upload = self.encoded_image()
+        prepared = images.prepare(operation_id=op, kind='UPLOAD', options=self.options, upload=upload, **self.scope)
+        self.assertEqual(prepared['status'], 'PREPARED')
+        with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('Already processed')):
+            self.assertEqual(images.prepare(operation_id=op, kind='UPLOAD', options=self.options, upload=upload, **self.scope), prepared)
+        client = APIClient()
+        client.force_authenticate(self.user)
+        route = f'/api/tenants/{self.tenant.pk}/import-v2/jobs/{state["id"]}/analysis/images/0/'
+        preview = client.get(route + f'preview/{prepared["id"]}/square/?revision={state["revision"]}')
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn('no-store', preview['Cache-Control'])
+        self.assertGreater(len(b''.join(preview.streaming_content)), 100)
+        receipt = dict(preparation_id=prepared['id'], expected_revision=0, rights=True, alt_text='', credit='', operation_id=uuid4())
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_RIGHTS_REQUIRED'):
+            images.approve(**(receipt | {'rights': False}), **self.scope)
+        result = images.approve(**receipt, **self.scope)
+        self.assertEqual(result, images.approve(**receipt, **self.scope))
+        self.assertEqual(result['status'], 'APPROVED')
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'list_candidates', return_value=[]):
+            self.assertEqual(images.current(**self.scope)['image'], result)
+        self.assertEqual(ImageAsset.objects.count(), 1)
+        self.assertEqual(Organization.objects.count(), 0)
+        self.assertEqual(OrganizationImageSelection.objects.count(), 0)
+        self.assertEqual(OrganizationImageRelease.objects.count(), 0)
+        self.assertTrue(self.deny.called)
+        self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('fixture deny')
+        state = images.current(**self.scope)
+        self.assertIsNone(state['image'])
+        self.assertIsNone(state['prepared'])
+        self.assertEqual((state['image_error'], state['revision']), ('IMAGE_SOURCE_DENIED', result['revision']))
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
+            images.approve(**receipt, **self.scope)
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
+            images.prepare(operation_id=op, kind='UPLOAD', options=self.options, upload=upload, **self.scope)
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
+            images.preview(preparation_id=prepared['id'], variant='square', **self.scope)
+        fallback = images.prepare(operation_id=uuid4(), kind='FALLBACK', **self.scope)
+        replacement = images.approve(preparation_id=fallback['id'], expected_revision=result['revision'],
+                                     rights=False, alt_text='', credit='', operation_id=uuid4(), **self.scope)
+        self.assertEqual(images.current(**self.scope)['image'], replacement)
+
+    def test_new_image_home_wrong_target_reviewer_and_stale_approval(self):
+        state = self.start()
+        with self.assertRaisesMessage(jobs.DraftError, 'ACCESS_DENIED'):
+            images.prepare(operation_id=uuid4(), kind='FALLBACK', **(self.scope | {'organization_id': 999}))
+        made = images.prepare(operation_id=uuid4(), kind='FALLBACK', **self.scope)
+        with self.assertRaisesMessage(jobs.DraftError, 'STALE_REVISION'):
+            images.approve(preparation_id=made['id'], operation_id=uuid4(), expected_revision=1,
+                           rights=False, alt_text='', credit='', **self.scope)
+        self.command(state, {'kind': 'SETTINGS', 'settings': self.choices | {'name': 'Changed'}})
+        with self.assertRaisesMessage(jobs.DraftError, 'STALE_REVISION'):
+            images.approve(preparation_id=made['id'], operation_id=uuid4(), expected_revision=0,
+                           rights=False, alt_text='', credit='', **self.scope)
+        self.assertEqual(ImportPreparedImageApproval.objects.count(), 0)
+        TenantMembership.objects.filter(user=self.user).update(is_active=False)
+        with self.assertRaisesMessage(jobs.DraftError, 'ACCESS_DENIED'):
+            images.current(**self.scope)
+
+    def test_independent_discovery_without_profile_enrichment_and_absolutely_expiring_refs(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Synthetic',
+                              website_url='https://official.example.org/')
+        state = self.create({'AKTØRER': [dict(actor_source_id='a', name='Synthetic', website='https://official.example.org/')]})
+        calls = []
+
+        def fixture_transport(provider, **kwargs):
+            calls.append((provider, kwargs['slot']))
+            return 'FOUND', [dict(url='https://official.example.org/image.webp', provider='OFFICIAL', source_type='open_graph')]
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'root', return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+            # Fake payload and path are test fixtures. The actual tmpfs type check is exercised separately on Linux.
+            while analysis.run_one(provider_runner=fixture_transport):
+                pass
+            self.assertEqual(calls, [('OFFICIAL', 8)])
+            scope = self.ctx | dict(job_id=state['id'], revision=state['revision'], ordinal=0, organization_id=None)
+            available = images.current(**scope)['candidates']
+            self.assertEqual(len(available), 1)
+            self.assertNotIn('image.webp', str(list(ImportAnalysisResult.objects.values_list('data', flat=True))))
+            from crm.services.images.fetch import SecureFetchResult
+            url = 'https://official.example.org/image.webp'
+            client = APIClient()
+            client.force_login(self.user)
+            path = f'/api/tenants/{self.tenant.pk}/import-v2/jobs/{state["id"]}/analysis/images/0/candidate-preview/{available[0]["ref"]}/?revision={state["revision"]}'
+            with patch.object(images.fetch, 'fetch_external_resource', return_value=SecureFetchResult(
+                url, url, 'image/jpeg', self.encoded_image(), 0,
+            )) as transport:
+                preview = client.get(path)
+                self.assertEqual(preview.status_code, 200, preview.content)
+                self.assertEqual(preview['Content-Type'], 'image/webp')
+                self.assertIn('no-store', preview['Cache-Control'])
+                transport.assert_called_once_with(url, expected='image', max_redirects=0)
+                self.assertFalse(ImportImagePreparation.objects.exists())
+                self.assertFalse(ImageAsset.objects.exists())
+            with patch.object(transient_image.time, 'time', return_value=transient_image.time.time() + 1801):
+                self.assertEqual(images.current(**scope)['candidates'], [])
+                result = analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]
+                self.assertEqual(result['image']['outcome'], 'CANDIDATES_EXPIRED')
+                with patch.object(images.fetch, 'fetch_external_resource') as transport:
+                    denied = client.get(path)
+                    self.assertEqual(denied.json()['code'], 'IMAGE_CANDIDATE_UNAVAILABLE')
+                    transport.assert_not_called()
+            actor.website_url='https://changed.example.org/'
+            actor.save(update_fields=['website_url'])
+            self.assertEqual(images.current(**scope)['candidates'], [])
+
+    def test_official_image_discovery_uses_confirmed_canonical_site_without_a_submitted_url(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Known actor',
+                              org_number='123456785', website_url='https://official.example.org/contact')
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        other = fixture_bound(Tenant, sharing_domain=self.domain, slug='other-synthetic', name='Other synthetic')
+        private_actor = fixture_bound(Organization, tenant=other, sharing_domain=self.domain, name='Other actor',
+                                      org_number='987654325', website_url='https://private.example.org/contact')
+        fixture_assignment(OrganizationTenantAssignment, organization=private_actor, tenant=other)
+        state = self.create({'AKTØRER': [
+            dict(actor_source_id='a', name='Known actor', org_number='123456785'),
+            dict(actor_source_id='b', name='Other actor', org_number='987654325'),
+            dict(actor_source_id='c', name='Unverified other', website='https://unverified.example.org/'),
+        ]})
+        calls = []
+
+        def fixture_transport(provider, *, slot, argument):
+            calls.append((provider, slot, argument["website"]))
+            return 'NO_RESULT', []
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'root', return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+            while analysis.run_one(provider_runner=fixture_transport):
+                pass
+        self.assertEqual(calls, [('OFFICIAL', 8, 'https://official.example.org/')])
+
+    def test_unpublished_canonical_site_cannot_commit_new_image_candidates(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Public actor',
+                              is_published=True, org_number='123456785', website_url='https://official.example.org/')
+        state = self.create({'AKTØRER': [dict(actor_source_id='a', name='Public actor', org_number='123456785')]})
+
+        def fixture_transport(*_args, **_kwargs):
+            Organization.objects.filter(pk=actor.pk).update(is_published=False)
+            return 'FOUND', [dict(url='https://official.example.org/image.webp', provider='OFFICIAL', source_type='open_graph')]
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'root', return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+            while analysis.run_one(provider_runner=fixture_transport):
+                pass
+        result = ImportAnalysisResult.objects.get(task__operation=8)
+        self.assertEqual(result.outcome, 'CONFLICT')
+        self.assertNotIn('cache_id', result.data)
+
+    @override_settings(CANONICAL_WRITER_ENABLED=True)
+    def test_existing_actor_only_in_exact_active_image_home(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Synthetic', org_number='123456785')
+        assignment = fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        actor.refresh_from_db()
+        self.user.is_superuser = self.user.is_staff = True
+        self.user.save()
+        image_home.establish_legacy_home(expected_stamp=str(actor.canonical_write_stamp), operation_id=str(uuid4()),
+                                         approval_reference='Synthetic only', code_baseline='a' * 40,
+                                         sharing_domain_id=self.domain.pk, entity_type='organization', entity_id=actor.pk,
+                                         assignment_id=assignment.pk, **self.ctx)
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        self.start({'AKTØRER': [dict(actor_source_id='a', name='Synthetic', org_number='123456785')]})
+        scope = self.scope | {'organization_id': actor.pk}
+        prepared = images.prepare(operation_id=uuid4(), kind='FALLBACK', **scope)
+        self.assertEqual(ImportImagePreparation.objects.get(pk=prepared['id']).home_id, self.tenant.pk)
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_KEEP_UNAVAILABLE'):
+            images.prepare(operation_id=uuid4(), kind='KEEP', **scope)
+
+    @override_settings(CANONICAL_WRITER_ENABLED=True, PUBLIC_IMAGE_RELEASE_MATERIALIZATION_ENABLED=False)
+    def test_locked_approved_image_is_kept_even_with_enrichment_none(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Locked example',
+                              org_number='123456785', website_url='https://official.example.org/')
+        assignment = fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        actor.refresh_from_db()
+        self.user.is_superuser = self.user.is_staff = True
+        self.user.save()
+        image_home.establish_legacy_home(expected_stamp=str(actor.canonical_write_stamp), operation_id=str(uuid4()),
+                                         approval_reference='Synthetic only', code_baseline='a' * 40,
+                                         sharing_domain_id=self.domain.pk, entity_type='organization', entity_id=actor.pk,
+                                         assignment_id=assignment.pk, **self.ctx)
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        source = {'AKTØRER': [dict(actor_source_id='a', name='Locked example', org_number='123456785')]}
+        client = APIClient()
+        client.force_login(self.user)
+        route = f"/api/tenants/{self.tenant.pk}/organizations/{actor.pk}/images/"
+        seeded = client.post(route+'upload-process/', {'image_kind':'photo', 'file':SimpleUploadedFile(
+            'synthetic.jpg', self.encoded_image(), content_type='image/jpeg')}, format='multipart')
+        self.assertEqual(seeded.status_code, 200, seeded.data)
+        locked = client.post(route+'approve/', {'approval_ref':seeded.data['approval_ref'], 'rights_confirmed':True,
+                                                  'expected_revision':0, 'alt_text':''}, format='json')
+        self.assertEqual(locked.status_code, 200, locked.data)
+        next_state = self.start(source)
+        result = analysis.result_page(job_id=next_state['id'], revision=next_state['revision'], **self.ctx)['results'][0]
+        self.assertEqual(result['image']['outcome'], 'KEEP_CHECK_REQUIRED')
+        scope = self.scope|{'organization_id':actor.pk}
+        self.assertEqual(images.current(**scope)['keep_status'], 'KEEP_AVAILABLE')
+        self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('synthetic deny')
+        self.assertEqual(images.current(**scope)['keep_status'], 'IMAGE_SOURCE_DENIED')
+        self.deny.side_effect = None
+        with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('KEEP renders nothing')):
+            prepared = images.prepare(operation_id=uuid4(), kind='KEEP', **(self.scope|{'organization_id':actor.pk}))
+        self.assertEqual(prepared['rendition_set_id'], seeded.data['rendition_set_id'])
+        self.assertEqual(OrganizationImageSelection.objects.count(), 1)
+        self.assertEqual(OrganizationImageRelease.objects.count(), 0)
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(
+            transient_image, 'root', return_value=Path(self.tmp.name),
+        ):
+            transports = []
+            def replacement_source(provider, *, slot, argument):
+                transports.append((provider, slot, argument["website"]))
+                return 'FOUND', [dict(url='https://official.example.org/replacement.webp',
+                                      provider='OFFICIAL', source_type='open_graph')]
+
+            for deny in (False, True):
+                self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('synthetic deny') if deny else None
+                state = self.create(source)
+                analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+                while analysis.run_one(provider_runner=replacement_source):
+                    pass
+                result = analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]
+                self.assertEqual(result['image']['outcome'], 'FOUND' if deny else 'KEEP_CHECK_REQUIRED')
+                self.assertEqual(result['image']['organization_id'], actor.pk)
+                self.assertEqual(len(transports), int(deny))
+
+        self.assertEqual(transports, [('OFFICIAL', 8, 'https://official.example.org/')])
+        self.assertEqual(OrganizationImageSelection.objects.count(), 1)
+        self.assertEqual(OrganizationImageRelease.objects.count(), 0)
+
+    def test_official_candidate_changed_during_fetch_cannot_create_a_preparation(self):
+        from crm.services.images.fetch import SecureFetchResult
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain,
+                              name='Current site', website_url='https://official.example.org/')
+        source={'AKTØRER':[dict(actor_source_id='a',name='Current site',website='https://official.example.org/')]}
+        image_url='https://official.example.org/synthetic.jpeg'
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image,'root',return_value=Path(self.tmp.name)):
+            state=self.create(source)
+            analysis.start(job_id=state['id'],expected_revision=state['revision'],operation_id=uuid4(),**self.ctx)
+            def discover(*_args, **_kwargs):
+                return 'FOUND', [dict(url=image_url,provider='OFFICIAL',source_type='open_graph')]
+            while analysis.run_one(provider_runner=discover):
+                pass
+            scope = self.ctx | dict(job_id=state['id'],revision=state['revision'],ordinal=0,organization_id=None)
+            ref=images.current(**scope)['candidates'][0]['ref']
+            def change_source(*_args, **_kwargs):
+                actor.website_url='https://changed.example.org/'
+                actor.save(update_fields=['website_url'])
+                return SecureFetchResult(image_url,image_url,'image/jpeg',self.encoded_image(),0)
+            with patch.object(images.fetch,'fetch_external_resource',side_effect=change_source):
+                with self.assertRaisesMessage(jobs.DraftError,'STALE_REVISION'):
+                    images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
+            self.assertFalse(ImportImagePreparation.objects.exists())
+            self.assertFalse(ImageAsset.objects.exists())
+
+    def test_unselected_brave_results_expire_without_losing_the_approved_image(self):
+        from crm.services.images import brave
+        from crm.services.images.fetch import SecureFetchResult
+        image_url='https://synthetic.example.org/photo.jpeg'
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY='fixture-only'),                 patch.object(transient_image,'root',return_value=Path(self.tmp.name)),                 patch.object(brave,'brave_user_allowed',return_value=True):
+            state=self.create()
+            analysis.start(job_id=state['id'],expected_revision=state['revision'],operation_id=uuid4(),**self.ctx)
+            requests=[]
+            def discover(provider, **kwargs):
+                requests.append((provider,kwargs['slot']))
+                return 'FOUND', [dict(url=image_url,provider='BRAVE',source_type='brave_image_search')]
+            while analysis.run_one(provider_runner=discover):
+                pass
+            self.assertEqual(requests,[('BRAVE',9)])
+            scope=self.ctx|dict(job_id=state['id'],revision=state['revision'],ordinal=0,organization_id=None)
+            ref=images.current(**scope)['candidates'][0]['ref']
+            response=SecureFetchResult(image_url,image_url,'image/jpeg',self.encoded_image(),0)
+            with patch.object(images.fetch,'fetch_external_resource',return_value=response):
+                prepared=images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
+            approval=images.approve(operation_id=uuid4(),preparation_id=prepared['id'],expected_revision=0,
+                rights=True,alt_text='',credit='',**scope)
+            with patch.object(brave, 'brave_user_allowed', return_value=False):
+                state = images.current(**scope)
+                self.assertEqual(state['image'], approval)
+                self.assertEqual(state['candidates'], [])
+            with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+1801):
+                state=images.current(**scope)
+                self.assertEqual(state['image'],approval)
+                self.assertEqual(state['candidates'],[])
+            self.assertNotIn(image_url,str(ImportImagePreparation.objects.get().provenance))
+            self.assertEqual(OrganizationImageRelease.objects.count(),0)

@@ -166,6 +166,12 @@ uten provideroppslag. Mulige dubletter mellom forskjellige kilde-ID-er blir
 forslag om avklaring. Konsolidering av samme kilde-ID og KOBLINGER-/STEDER-/
 kontaktreferanser beholdes fra utkastet.
 
+Status og omforsøk for matching og senere analyseversjoner følger samme
+gjeldende matchscope som resultatlesing. Ferdig fremdrift krever at
+kildeobjektet fortsatt er tilgjengelig og har riktig checksum. Aktiv polling
+bruker lagret tilgjengelighet. Utdatert eller utilgjengelig kjøring beholder
+operasjonskvitteringen, med tidligere oppgaveantall skjermet.
+
 Utlevering krever gjeldende `SHARED_MATCH` for både bestiller, ansvarlig reviewer
 og den aktuelle leseren, med gjeldende avtale og kildefil. Matchingen skriver
 kun analysehistorikk. Senere review må kontrollere gjeldende identitet og
@@ -225,3 +231,61 @@ endret objekt hashes på nytt. Oppstart, brukerlesing og backup/restore beholder
 full kontroll. Reversering av 0059 sperres ved registrert berikelseshistorikk.
 
 [Brønnøysundregistrenes Enhetsregister-API](https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/)
+
+## 7B-D privat bildeforberedelse
+
+Analyseversjon 4 legger til et eget bildesteg. `IMPORT_V2_IMAGE_PREP_ENABLED`
+og `IMPORT_V2_IMAGE_NETWORK_ENABLED` er av som standard. Oppslag og kontroll
+av tidligere godkjent bilde er uavhengig av valgt berikelsesnivå. Et entydig
+matchgrunnlag og verifisert image-home brukes for en eksisterende aktør.
+Offisiell Open Graph-innhenting og høyst én automatisk Brave-operasjon per
+aktør og analyseversjon har samme varige forsøksbudsjett som kildearbeidet.
+Et entydig organisasjonsnummertreff kan gjenbruke den gjeldende offisielle
+nettsiden i CRM når kildefilen mangler URL, aktøren er tildelt jobbens
+Musikkontor eller har offentlig profil, og kilden fortsatt er gyldig.
+Kilden gjenvalideres før oppslag,
+resultatcommit og utlevering. Brave krever fortsatt eksisterende godkjent
+bruker, providergate og konfigurasjon.
+Uvalgte treff fullprosesseres ikke. En eksplisitt forhåndsvisning henter kun
+det åpnede bildet, sjekker checksum og bruker den eksisterende avgrensede
+WebP-renderingen uten asset eller renditionsett. Ingen bakgrunnslasting av
+trefflisten. Brave-tilgang revalideres ved bruk av kortlivede kandidater.
+
+API-et under `analysis/images/<ordinal>/` tillater opplasting, valgt kilde,
+direkte URL og privat fallback med eksplisitt revisjon. Bare ansvarlig reviewer
+kan forberede og godkjenne. Eksisterende aktør krever eksakt match, gjeldende
+stempel, aktivt image-home og `WRITE_IMAGE_HOME` for jobbens tenant. Planlagt ny
+aktør bindes til jobbens tenant og en egen create-capability. Preparering bruker
+eksisterende validering, beskjæring, zoom, logo og renditions. 7B-D oppretter
+ingen midlertidig aktør. Godkjenning kontrollerer revisjon, autorisasjon og
+checksum-deny før den lagrer en separat varig kvittering med godkjenningsversjon.
+Bildevalget kan gjenåpnes uten ny prosessering eller en levende kandidatcache.
+Den valgte offisielle kildens revisjon gjenvalideres ved preparering, godkjenning
+og lesing. Analysen viser at et tidligere låst valg kan kontrolleres. Valg-API-et
+sjekker fortsatt låst bilde og checksum før KEEP blir et tilgjengelig valg.
+Hvis den tidligere selectionen er borte eller sperret, kan workeren prøve
+godkjent erstatningskilde innenfor det samme bildebudsjettet. Med et gyldig
+låst valg starter ingen slike oppslag.
+Replay og privat forhåndsvisning krever aktuell kilde og checksum-deny.
+Sperret eller utilgjengelig bildegrunnlag gir en forklaring og skjuler
+kvitteringen fra gjeldende bildevalg. Den tidligere revisjonen bevares slik
+at revieweren kan godkjenne et erstatningsvalg med korrekt stale-kontroll.
+
+Uvalgte kandidater transporteres i en dedikert `tmpfs`-katalog. API og worker må
+dele det dedikerte mountet `/run/kreative-norge-import-previews`. Runtime
+avviser overlapp med privat importroot, bilde-, app-, media- og backupområder.
+Linux-mounttypen, katalogeier og 0700 valideres. Aktiv host-swap krever `noswap`
+på mountet eller at både API og worker kjører uten swap i egne cgroup v2-grenser.
+Filene gis
+absolutt utløp innen 30 minutter. En bakgrunnssweep fjerner utløpte filer.
+Resultatloggen lagrer et ugjennomsiktig cache-ID og antall. Uvalgte URL-er,
+rå providerpayload og minneområdet inngår ikke i persistent importroot, DB,
+rapport eller backup. Cache-IDet kan først brukes etter atomisk resultatcommit.
+I en runtime uten godkjent transientområde forblir oppslaget utilgjengelig.
+
+Original og ferdige renditions ligger i de eksisterende, kontrollerte
+bildelagrene. Preview finnes via autentisert kandidatroute med `no-store` og
+ny deny-kontroll. Staging-proxyen eksponerer bare kontrollerte release-URL-er
+fra offentlig deliveryroot. Den private importgodkjenningen oppretter ingen
+aktiv selection, release, off-server-anchor eller public materialization.
+0060 er additiv og sperrer reversering etter registrert bildehistorikk.

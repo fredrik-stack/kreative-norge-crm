@@ -274,6 +274,11 @@ def ingest_uploaded_image(
         focus_y=focus_y,
         zoom=zoom,
     )
+    return _persist_processed_image(tenant=tenant, processed=processed)
+
+
+def _persist_processed_image(*, tenant: Tenant, processed: ProcessedImage) -> ImageIngestResult:
+    """Persist a validated aggregate after an entry point authorizes its exact tenant."""
     render_config_hash = _canonical_hash(_render_config(processed))
     source_key = _source_key(tenant.pk, processed)
     try:
