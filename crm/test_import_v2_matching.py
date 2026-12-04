@@ -235,3 +235,16 @@ class ImportMatchingTests(TransactionTestCase):
             analysis.run_one()
         self.assertEqual(Task.objects.get().status, 'WAITING')
         self.assertEqual(list(Result.objects.all()), [])
+
+    def test_matching_context_is_independent_of_result_page(self):
+        person = self.person('Synthetic Person')
+        PersonContact.objects.create(person=person, tenant=self.tenant, type='EMAIL', value='page@example.invalid',
+                                     comparison_key='page@example.invalid')
+        rows = [dict(person_source_id=str(i), full_name='Synthetic Person') for i in range(50)]
+        rows.append(dict(person_source_id='50', full_name='Synthetic Person', contact_type='EMAIL',
+                         contact_value='page@example.invalid'))
+        state = self.create({'PERSONER': rows})
+        self.start(state)
+        analysis.run_one()
+        self.assertFalse(any(row['outcome'] == 'STALE_CONTEXT' for row in self.page(state)['results']))
+        self.assertEqual(self.page(state, offset=50)['results'][0]['data']['targets'][0]['signals'], ['EMAIL', 'NAME'])

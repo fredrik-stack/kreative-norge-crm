@@ -258,33 +258,45 @@ def _duplicate_references(candidate, ordinal, values, duplicates):
     )
 
 
+def _context_groups(target):
+    groups = set(target["signals"]) & {"ACTOR_RELATION", "PLACE_CONTEXT"}
+    if {"EMAIL", "PHONE"}.intersection(target["signals"]):
+        groups.add("CONTACT")
+    return groups
+
+
+def _target_context(stamps, kind, target):
+    groups = sorted(_context_groups(target))
+    if groups:
+        return sha256("".join(stamps[kind, target["id"], group] for group in groups).encode()).hexdigest()
+    return None
+
+
 def _context_stamps(records, *, tenant_id, domain_id):
     watched = set()
     selected = defaultdict(set)
     for record in records:
         kind = record["candidate_kind"]
         for target in record["data"]["targets"]:
-            signals = set(target["signals"]) & {"EMAIL", "PHONE", "ACTOR_RELATION", "PLACE_CONTEXT"}
-            if signals:
-                watched.add((kind, target["id"]))
-                for name in signals:
-                    selected[kind, name].add(target["id"])
+            for group in _context_groups(target):
+                watched.add((kind, target["id"], group))
+                selected[kind, group].add(target["id"])
     if not watched:
         return {}
     hashes = {key: sha256() for key in watched}
 
-    def stamp(kind, rows):
+    def stamp(kind, group, rows):
         for pk, *context in rows.iterator():
-            hashes[kind, pk].update(json.dumps(context, default=str, separators=(",", ":")).encode())
+            hashes[kind, pk, group].update(json.dumps(context, default=str, separators=(",", ":")).encode())
 
     own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
     own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
-    contact_people = selected["person", "EMAIL"] | selected["person", "PHONE"]
+    contact_people = selected["person", "CONTACT"]
     if contact_people:
         contacts = PersonContact.objects.filter(tenant_id=tenant_id, person__sharing_domain_id=domain_id,
                                                 person_id__in=own_people, comparison_key__isnull=False)
         for batch in _batches(contact_people):
-            stamp("person", contacts.filter(person_id__in=batch).order_by("pk").values_list(
+            stamp("person", "CONTACT", contacts.filter(person_id__in=batch).order_by("pk").values_list(
                 "person_id", "id", RawSQL('"crm_personcontact".xmin::text', []),
             ))
     if selected["person", "ACTOR_RELATION"]:
@@ -293,7 +305,7 @@ def _context_stamps(records, *, tenant_id, domain_id):
             organization_id__in=own_actors, person__sharing_domain_id=domain_id, person_id__in=own_people,
         )
         for batch in _batches(selected["person", "ACTOR_RELATION"]):
-            stamp("person", edges.filter(person_id__in=batch).order_by("pk").values_list(
+            stamp("person", "ACTOR_RELATION", edges.filter(person_id__in=batch).order_by("pk").values_list(
                 "person_id", "id", RawSQL('"crm_organizationperson".xmin::text', []), "organization__canonical_write_stamp",
             ))
     for kind, model, entity, own in (("actor", OrganizationPlace, "organization", own_actors),
@@ -304,7 +316,7 @@ def _context_stamps(records, *, tenant_id, domain_id):
             visibility |= Q(is_public=True, organization__is_published=True)
         places = model.objects.filter(visibility, sharing_domain_id=domain_id, active=True, place__status="ACTIVE")
         for batch in _batches(selected[kind, "PLACE_CONTEXT"]):
-            stamp(kind, places.filter(**{field + "__in": batch}).order_by("pk").values_list(
+            stamp(kind, "PLACE_CONTEXT", places.filter(**{field + "__in": batch}).order_by("pk").values_list(
                 field, "id", "revision", "place__revision",
             ))
     return {key: value.hexdigest() for key, value in hashes.items()}
@@ -328,7 +340,7 @@ def changed_targets(records, *, tenant_id, domain_id):
         kind = record["candidate_kind"]
         for target in record["data"]["targets"]:
             key = kind, target["id"]
-            if target.get("context_stamp") != context.get(key):
+            if target.get("context_stamp") != _target_context(context, kind, target):
                 changed.add(key)
     for kind, model in (("actor", Organization), ("person", Person)):
         for batch in _batches(expected[kind]):
@@ -350,9 +362,9 @@ def evaluate(basis, *, tenant_id, domain_id):
         contexts = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
         for record in records:
             for target in record["data"]["targets"]:
-                key = record["candidate_kind"], target["id"]
-                if key in contexts:
-                    target["context_stamp"] = contexts[key]
+                context = _target_context(contexts, record["candidate_kind"], target)
+                if context is not None:
+                    target["context_stamp"] = context
         return records
 
 
