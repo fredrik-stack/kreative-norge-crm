@@ -9,7 +9,7 @@ from crm.services.import_v2 import analysis, jobs
 
 
 class Command(BaseCommand):
-    help = "Run isolated Import 2.0 basis checks using the PostgreSQL work table."
+    help = "Run isolated Import 2.0 analysis tasks using the PostgreSQL work table."
 
     def add_arguments(self, parser):
         parser.add_argument("--synthetic", action="store_true", required=True)
