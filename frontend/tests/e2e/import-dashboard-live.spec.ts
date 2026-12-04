@@ -1,0 +1,93 @@
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {test,expect} from "@playwright/test";
+
+const enabled=process.env.IMPORT_DASHBOARD_LIVE_E2E==="synthetic-only";
+
+test("dashboard and private image choice survive worker restart and Editor reopen",async({browser})=>{
+  test.skip(!enabled,"Requires the isolated live dashboard fixture");
+  test.setTimeout(100_000);
+  const python=process.env.IMPORT_ANALYSIS_TEST_PYTHON;
+  const identity=process.env.IMPORT_ANALYSIS_TEST_DATABASE_IDENTITY;
+  const image=process.env.IMPORT_DASHBOARD_TEST_IMAGE;
+  if(!python||!identity||!image||process.env.DB_NAME!=="kn_7b_integrated")throw new Error("Expected isolated dashboard database");
+  const evidence=process.env.IMPORT_DASHBOARD_EVIDENCE;
+  const context=await browser.newContext({baseURL:"http://127.0.0.1:4173",viewport:{width:1366,height:768}});
+  const page=await context.newPage();
+  await page.goto("/organizations");
+  await page.getByRole("textbox",{name:"Brukernavn"}).fill("place-synthetic");
+  await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
+  await page.getByRole("button",{name:"Logg inn",exact:true}).click();
+  await page.getByRole("link",{name:"Import 2.0",exact:true}).click();
+  await page.getByRole("textbox",{name:/^Jobbnavn/}).fill("Synthetic integrated analysis");
+  await page.locator(".import-v2").getByRole("combobox",{name:/^Musikkontor/}).selectOption("1");
+  await page.getByRole("combobox",{name:/^Ansvarlig reviewer/}).selectOption("1");
+  await page.getByRole("combobox",{name:"Kilde",exact:true}).selectOption("CUSTOM");
+  await page.getByLabel(/^Importfil/).setInputFiles({name:"dashboard.csv",mimeType:"text/csv",
+    buffer:Buffer.from("name\nSynthetic Alfa\nSynthetic Beta\nSynthetic Beta\n")});
+  await page.getByRole("button",{name:"Lagre kilde og fortsett"}).click();
+  await page.getByRole("button",{name:"Bekreft mapping og fortsett"}).click();
+  const location=new URL(page.url());
+  location.searchParams.set("step","analysis");
+  const jobId=new URL(location).searchParams.get("job");
+  const endpoint=`/api/tenants/1/import-v2/jobs/${jobId}/analysis/`;
+  let persisted=0;
+  await page.route("**/analysis/",async route=>{
+    if(route.request().method()!=="POST")return route.continue();
+    expect((await route.fetch()).status()).toBe(202);
+    persisted+=1;
+    await route.abort("failed");
+  });
+  await page.getByRole("button",{name:"Start analyse",exact:true}).click();
+  await expect(page.getByText("Venter på arbeid",{exact:true})).toBeVisible();
+  expect(persisted).toBe(1);
+  const auth=await context.storageState();
+  await context.close();
+  const runWorker=(onceOnly:boolean)=>spawn(python,["manage.py","run_import_analysis_worker","--synthetic","--database-identity",identity,
+    ...(onceOnly?["--once"]:[])],{cwd:"..",stdio:"ignore"});
+  expect((await once(runWorker(true),"exit"))[0]).toBe(0);
+  const worker=runWorker(false);
+  try{
+    const reopened=await browser.newContext({baseURL:"http://127.0.0.1:4173",storageState:auth,viewport:{width:390,height:844}});
+    await expect.poll(async()=>((await (await reopened.request.get(endpoint)).json()).analysis?.status),{timeout:45_000}).toBe("COMPLETED");
+    const mobile=await reopened.newPage();
+    await mobile.goto(location.toString());
+    await expect(mobile.getByText("Analysen er ferdig",{exact:true})).toBeVisible();
+    await expect(mobile.getByText("Analysen oppdaterer ikke aktør- eller personprofilene. Importjobben og valgene dine lagres underveis.")).toBeVisible();
+    await expect(mobile.getByRole("button",{name:"2 Trenger valg",exact:true})).toBeVisible();
+    await expect(mobile.getByRole("heading",{name:"Behandlingsfremdrift"})).toBeVisible();
+    await expect(mobile.getByRole("heading",{name:"Nylige jobber"})).toBeVisible();
+    async function openImage(){
+      await mobile.getByRole("button",{name:"1 Klare",exact:true}).click();
+      await mobile.locator(".import-analysis-result summary").filter({hasText:"Synthetic Alfa"}).click();
+      await mobile.getByRole("button",{name:"Forbered bilde"}).click();
+    }
+    await openImage();
+    await mobile.getByLabel("Bildefil",{exact:true}).setInputFiles(image);
+    await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
+    await expect(mobile.getByText("Bildet er bearbeidet og klart for godkjenning.")).toBeVisible();
+    await mobile.locator(".import-image-rights input").check();
+    await mobile.getByRole("button",{name:"Lagre bildevalg"}).click();
+    await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+    expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    if(evidence){await mobile.evaluate(()=>scrollTo(0,0));await mobile.screenshot({path:`${evidence}/integrert-mobil.png`,fullPage:true});}
+    await mobile.reload();
+    await openImage();
+    await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+    for(const [name,width,height] of [["laptop",1366,768],["desktop",1440,1000]] as const){
+      await mobile.setViewportSize({width,height});
+      expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      if(evidence){await mobile.evaluate(()=>scrollTo(0,0));await mobile.screenshot({path:`${evidence}/integrert-${name}.png`,fullPage:true});}
+    }
+    const client=await reopened.newCDPSession(mobile);
+    await client.send("DOM.enable");await client.send("CSS.enable");
+    const root=await client.send("DOM.getDocument");
+    const element=await client.send("DOM.querySelector",{nodeId:root.root.nodeId,selector:".import-analysis-card span"});
+    const fonts=await client.send("CSS.getPlatformFontsForNode",{nodeId:element.nodeId});
+    expect(fonts.fonts.length).toBeGreaterThan(0);
+    console.log(JSON.stringify({renderedFonts:fonts.fonts.map(font=>font.familyName),checkedViewports:[390,1366,1440]}));
+    await reopened.close();
+  }finally{
+    if(worker.exitCode===null){worker.kill("SIGTERM");await once(worker,"exit");}
+  }
+});

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
   ApiError, getImportAnalysisStatus, readBackImportAnalysis, startImportAnalysis,
-  type ImportAnalysisStatus,
+  type ImportAnalysisStatus, type ImportV2Candidate,
 } from "../api";
+
+const ImportAnalysisResults = lazy(()=>import("./ImportAnalysisResults").then(module=>({default:module.ImportAnalysisResults})));
 
 const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   WAITING: "Venter på arbeid",
@@ -14,11 +16,10 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   SOURCE_UNAVAILABLE: "Kjøringen ble stoppet fordi kilden er utilgjengelig.",
 };
 
-export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
-  tenantId: number;
-  jobId: number;
-  revision: number;
-  canStart: boolean;
+export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},onStatus=()=>{}}: {
+  tenantId:number; jobId:number; revision:number; canStart:boolean; dashboard?:boolean; candidates?:ImportV2Candidate[];
+  recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
+  onAnalysisStarted?:()=>void; onStatus?:(status:string)=>void;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -29,6 +30,7 @@ export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
   const [unobserved, setUnobserved] = useState(false);
   const commandInFlight = useRef(false);
   const sequence = useRef(0);
+  const reportStatus=useRef(onStatus);reportStatus.current=onStatus;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -40,6 +42,7 @@ export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
           const response = await getImportAnalysisStatus(tenantId, jobId, controller.signal);
           if (!controller.signal.aborted && version === sequence.current) {
             setResult(response.analysis);
+            if(response.analysis)reportStatus.current(response.analysis.status);
             setHasStatus(true);
             setStatusError(false);
           }
@@ -62,6 +65,8 @@ export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
         setResult(response.analysis);
+        if(response.analysis)reportStatus.current(response.analysis.status);
+        onAnalysisStarted();
         setPending(null);
       } else {
         setUnobserved(true);
@@ -86,7 +91,8 @@ export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
         setUnobserved(false);
         setPending(operation);
         try {
-          setResult(await startImportAnalysis(tenantId, jobId, revision, operation));
+          const started=await startImportAnalysis(tenantId,jobId,revision,operation);
+          setResult(started);reportStatus.current(started.status);onAnalysisStarted();
           setPending(null);
         } catch (error) {
           if (error instanceof ApiError && error.status < 500) {
@@ -106,25 +112,28 @@ export function ImportAnalysisPanel({ tenantId, jobId, revision, canStart }: {
     }
   }
 
+  const integratedLabels = {...statusLabel,RUNNING:"Behandler",COMPLETED:"Analysen er ferdig",FAILED:"En eller flere analyseoppgaver feilet"};
+  const workLabel=dashboard?"analyse":"grunnlagskontroll";
   return (
-    <div className="panel" aria-label="Grunnlagskontroll">
-      <h2>Grunnlagskontroll</h2>
-      <p className="meta">Kontrollerer det lagrede analysegrunnlaget. Matching, berikelse og bildeforslag kommer i senere etapper.</p>
+    <div className="panel" aria-label={dashboard?"Analyse":"Grunnlagskontroll"}>
+      <h2>{dashboard?"Analyse":"Grunnlagskontroll"}</h2>
+      <p className="meta">{dashboard?"Analysen oppdaterer ikke aktør- eller personprofilene. Importjobben og valgene dine lagres underveis.":"Kontrollerer det lagrede analysegrunnlaget. Matching, berikelse og bildeforslag kommer i senere etapper."}</p>
       <p role="status">
-        {statusError ? "Kunne ikke hente oppdatert status." : result ? statusLabel[result.status]
-          : hasStatus ? "Ingen grunnlagskontroll er startet." : "Henter status …"}
+        {statusError ? "Kunne ikke hente oppdatert status." : result ? (dashboard?integratedLabels:statusLabel)[result.status]
+          : hasStatus ? dashboard?"Analysen kan startes når kilde og jobbregler er lagret.":"Ingen grunnlagskontroll er startet." : "Henter status …"}
       </p>
-      {result && !statusError && (
-        <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>
-      )}
+      {result && !statusError && (result.mode==="INTEGRATED"&&result.revision===revision&&dashboard
+        ? <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
+          status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob}/></Suspense>
+        : <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>)}
       {commandError && <p role="alert" className="form-error">{commandError}</p>}
       {pending ? (
-        <button className="ghost-button" disabled={busy || (unobserved && !canStart)} onClick={() => void submit()}>
+        <button type="button" className="ghost-button" disabled={busy || (unobserved && !canStart)} onClick={() => void submit()}>
           {unobserved ? "Prøv samme oppstart igjen" : "Kontroller registrert oppstart"}
         </button>
       ) : canStart && (
-        <button className="primary-button" disabled={busy || !hasStatus || statusError || result?.revision === revision} onClick={() => void submit()}>
-          Start grunnlagskontroll
+        <button type="button" className="primary-button" disabled={busy || !hasStatus || statusError || result?.revision === revision} onClick={() => void submit()}>
+          Start {workLabel}
         </button>
       )}
     </div>

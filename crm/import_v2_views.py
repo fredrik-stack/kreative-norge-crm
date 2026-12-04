@@ -36,7 +36,7 @@ class DraftContextView(DraftView):
    reviewers=[]
    for membership in TenantMembership.objects.filter(tenant_id=tenant_id,is_active=True,user__is_active=True).select_related('user').order_by('user_id'):
     if access.assess_access(user_id=membership.user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=access.Capability.MANAGE_IMPORT_DRAFT).allowed:reviewers.append({'id':membership.user_id,'name':membership.user.get_full_name() or membership.user.username})
-   return Response({'enabled':True,'contract':schema.contract(),'reviewers':reviewers,'countries':sorted(jobs.rules.SUPPORTED_REGIONS),'analysis_available':settings.IMPORT_V2_ANALYSIS_ENABLED is True})
+   return Response({'enabled':True,'contract':schema.contract(),'reviewers':reviewers,'countries':sorted(jobs.rules.SUPPORTED_REGIONS),'analysis_available':settings.IMPORT_V2_ANALYSIS_ENABLED is True,'analysis_dashboard':settings.IMPORT_V2_DASHBOARD_ENABLED is True})
 
 class DraftListView(DraftView):
  def get(self,request,tenant_id):return Response({'jobs':jobs.list_jobs(**self.ctx(request,tenant_id))})

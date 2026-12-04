@@ -96,11 +96,11 @@ def _input_signals(candidate):
 
 
 def _inputs(basis):
-    signals = {c["key"]: _input_signals(c) for c in basis if c["type"] in ("actor", "person")}
+    signals = {c["key"]: _input_signals(c) for c in basis if c["type"] in ("actor", "person") and not c.get("excluded")}
     related_actors = defaultdict(set)
     for candidate in basis:
         fields = candidate["fields"]
-        if candidate["problems"]:
+        if candidate["problems"] or candidate.get("excluded"):
             continue
         if candidate["type"] == "place":
             key = f"{fields.get('entity_type')}:{fields.get('entity_source_id')}"
@@ -386,7 +386,7 @@ def _evaluate_basis(basis, *, tenant_id, domain_id):
                                   own=own_people, include_public=False)
     results, anchored_actors = {}, {}
     for ordinal, candidate in enumerate(basis):
-        if candidate["type"] == "actor":
+        if candidate["type"] == "actor" and not candidate.get("excluded"):
             result = _evaluate("actor", inputs[candidate["key"]], actors, actor_places, (), registration=registration)
             results[ordinal] = result
             if result[0] == "IDENTITY_CONTEXT" and not candidate["problems"]:
@@ -400,6 +400,12 @@ def _evaluate_basis(basis, *, tenant_id, domain_id):
         links[actor_id].add(person_id)
     for ordinal, candidate in enumerate(basis):
         kind, key = candidate["type"], candidate["key"]
+        if candidate.get("excluded"):
+            yield dict(ordinal=ordinal, candidate_kind=kind, outcome="SOURCE_EXCLUDED", data={
+                "targets": [], "targets_truncated": False, "source_duplicates": [],
+                "source_duplicates_truncated": False, "problems": [], "proposed_action": "EXCLUDE",
+            })
+            continue
         if kind == "person":
             linked = set().union(*(links[anchored_actors[actor]] for actor in related_actors[key] if actor in anchored_actors))
             results[ordinal] = _evaluate(kind, inputs[key], people, person_places, linked)

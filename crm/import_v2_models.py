@@ -80,6 +80,8 @@ class ImportAnalysisRun(models.Model):
     basis_digest = models.CharField(max_length=64)
     analysis_version = models.PositiveSmallIntegerField(default=1)
     candidate_count = models.PositiveIntegerField(default=0)
+    source_row_count = models.PositiveIntegerField(default=0)
+    source_issue_count = models.PositiveIntegerField(default=0)
     stop_code = models.CharField(max_length=24, choices=Stop.choices, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -107,6 +109,7 @@ class ImportAnalysisTask(models.Model):
         ENRICH_PLAN = "ENRICH_PLAN"
         IMAGE_PLAN = "IMAGE_PLAN"
         IMAGE_KEEP = "IMAGE_KEEP"
+        REVIEW_PREP = "REVIEW_PREP"
         PROVIDER = "PROVIDER"
 
     run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="tasks")
@@ -132,7 +135,7 @@ class ImportAnalysisTask(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"], operation=0)
-                | models.Q(kind__in=["MATCH", "ENRICH_PLAN", "IMAGE_PLAN"], candidate_kind="batch", ordinal=0, operation=0)
+                | models.Q(kind__in=["MATCH", "ENRICH_PLAN", "IMAGE_PLAN", "REVIEW_PREP"], candidate_kind="batch", ordinal=0, operation=0)
                 | models.Q(kind="IMAGE_KEEP", candidate_kind="actor", operation=0)
                 | models.Q(kind="PROVIDER", candidate_kind="actor", operation__gte=1, operation__lte=9),
                 name="import_analysis_task_kind",
