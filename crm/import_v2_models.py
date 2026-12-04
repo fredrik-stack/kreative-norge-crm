@@ -104,10 +104,13 @@ class ImportAnalysisTask(models.Model):
     class Kind(models.TextChoices):
         CHECK_BASIS = "CHECK_BASIS"
         MATCH = "MATCH"
+        ENRICH_PLAN = "ENRICH_PLAN"
+        PROVIDER = "PROVIDER"
 
     run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="tasks")
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.CHECK_BASIS)
     ordinal = models.PositiveIntegerField()
+    operation = models.PositiveSmallIntegerField(default=0)
     candidate_kind = models.CharField(max_length=8)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.WAITING)
     attempt_count = models.PositiveSmallIntegerField(default=0)
@@ -118,7 +121,7 @@ class ImportAnalysisTask(models.Model):
             models.Index(fields=["due_at", "id"], condition=models.Q(due_at__isnull=False), name="import_analysis_due"),
         ]
         constraints = [
-            models.UniqueConstraint(fields=["run", "kind", "ordinal"], name="import_analysis_task_identity"),
+            models.UniqueConstraint(fields=["run", "kind", "ordinal", "operation"], name="import_analysis_task_operation"),
             models.CheckConstraint(condition=models.Q(attempt_count__lte=3), name="import_analysis_attempt_budget"),
             models.CheckConstraint(
                 condition=models.Q(status__in=["WAITING", "LEASED"], due_at__isnull=False)
@@ -126,8 +129,9 @@ class ImportAnalysisTask(models.Model):
                 name="import_analysis_task_due",
             ),
             models.CheckConstraint(
-                condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"])
-                | models.Q(kind="MATCH", candidate_kind="batch", ordinal=0),
+                condition=models.Q(kind="CHECK_BASIS", candidate_kind__in=["actor", "person", "link", "place"], operation=0)
+                | models.Q(kind__in=["MATCH", "ENRICH_PLAN"], candidate_kind="batch", ordinal=0, operation=0)
+                | models.Q(kind="PROVIDER", candidate_kind="actor", operation__gte=1, operation__lte=7),
                 name="import_analysis_task_kind",
             ),
         ]
@@ -147,11 +151,19 @@ class ImportAnalysisAttempt(models.Model):
     token = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
     database_identity = models.CharField(max_length=112)
     lease_until = models.DateTimeField()
+    provider = models.CharField(max_length=12, blank=True)
+    transport_started_at = models.DateTimeField(null=True)
     outcome = models.CharField(max_length=20, choices=Outcome.choices, default=Outcome.LEASED)
     finished_at = models.DateTimeField(null=True)
 
     class Meta:
+        indexes = [models.Index(fields=["lease_until"], condition=~models.Q(provider=""), name="import_provider_lease")]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(provider__in=["BRREG", "OFFICIAL", "MODEL"])
+                | models.Q(provider="", transport_started_at__isnull=True),
+                name="import_analysis_provider_kind",
+            ),
             models.UniqueConstraint(fields=["task", "number"], name="import_analysis_attempt_number"),
             models.UniqueConstraint(fields=["task"], condition=models.Q(outcome="LEASED"), name="import_analysis_one_lease"),
             models.CheckConstraint(

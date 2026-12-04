@@ -33,6 +33,13 @@ minimale kvitteringen står igjen. Fjerningen skal ikke berøre CRM-profiler som
 var foreslått i matchresultatet. En eldre restore må avstemmes mot samme
 slettingsgrunnlag før tilgang gjenåpnes.
 
+7B-C lagrer valgt nivå, logisk operasjon, forsøkskvittering, avgrensede
+kildeforslag, kildeidentitet og hentetid i analysekjeden. Selv offentlig
+registertekst, beskrivelser og nettlenker kan inneholde personopplysninger.
+Providerresponsen, rå HTML og modellprompt ligger utenfor varig arbeidsdata.
+Berikelsesresultatene og forsøkskvitteringene følger jobbens senere
+arbeidsretensjon og inngår i restoreavstemming før arbeidsdata åpnes igjen.
+
 Minimal sporbarhet bør avgrenses til nødvendig tilfeldig jobb-/operasjonsreferanse,
 status, relevante tidspunkt, resultat-/versjonskoder og slettingsbevis. Dette er en
 foreslått dataminimering, ikke godkjent endelig feltliste eller oppbevaringstid.

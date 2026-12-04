@@ -2,10 +2,11 @@
 
 from dataclasses import dataclass
 from datetime import timedelta
+from time import monotonic
 from uuid import UUID
 from django.conf import settings
 from django.db import connection
-from django.db.models import Case, Count, F, Value, When
+from django.db.models import Case, Count, F, Q, Value, When
 from django.db.models.functions import Now
 from crm.models import (
     ImportAnalysisAttempt as Attempt,
@@ -14,10 +15,11 @@ from crm.models import (
     ImportAnalysisTask as Task,
     ImportDraftRevision,
     ImportDraftState,
+    Organization,
 )
 from crm.services.domain_backfill import database_identity
 from crm.services import sharing_access
-from . import jobs, matching, rules, storage
+from . import enrichment, jobs, matching, rules, storage
 
 MAX_ATTEMPTS = 3
 LEASE = timedelta(seconds=60)
@@ -43,6 +45,11 @@ class Work:
     basis_digest: str
     tenant_id: int
     domain_id: int
+    run_id: int
+    operation: int
+    attempt_number: int
+    transport_deadline: float | None
+    analysis_version: int
 
 
 def enabled():
@@ -79,10 +86,12 @@ def _scope(job_id, user_id, tenant_id, *, payload=False, lock_reviewer=False):
     return state, draft, decision
 
 
-def _source_available(source):
+def _source_available(source, *, worker_proof=False):
     try:
         with storage.storage_lock(shared=True):
-            return source.availability == "READY" and storage.verify(source) == "READY"
+            if source.availability != "READY":
+                return False
+            return storage.verify_worker_source(source) if worker_proof else storage.verify(source) == "READY"
     except (storage.StorageError, OSError):
         return False
 
@@ -125,7 +134,7 @@ def _status(run, current_revision, draft_revision=None):
         "completed": succeeded,
         "failed": failed,
         "stopped": stopped,
-        "mode": "MATCHING" if run.analysis_version >= 2 else "BASIS_CHECK",
+        "mode": {1: "BASIS_CHECK", 2: "MATCHING"}.get(run.analysis_version, "ENRICHMENT"),
         "analysis_version": run.analysis_version,
     }
 
@@ -178,7 +187,8 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
         run = Run.objects.create(
             draft_id=draft["id"], requested_by_id=user_id, agreement_id=decision.agreement_id,
             operation_id=op, request_digest=request_digest, basis_digest=basis_digest,
-            analysis_version=2 if matching_enabled else 1, candidate_count=len(basis),
+            analysis_version=(3 if settings.IMPORT_V2_ENRICHMENT_ENABLED is True else 2) if matching_enabled else 1,
+            candidate_count=len(basis),
         )
         due = clock()
         if matching_enabled:
@@ -229,7 +239,9 @@ def _authorize_match(user_id, state, agreement_id):
 
 
 def _match_scope(run, state, draft, user_id):
-    if settings.IMPORT_V2_MATCHING_ENABLED is not True:
+    if settings.IMPORT_V2_MATCHING_ENABLED is not True or (
+        run.analysis_version >= 3 and settings.IMPORT_V2_ENRICHMENT_ENABLED is not True
+    ):
         raise AnalysisError("ACCESS_DENIED")
     for participant in {user_id, run.requested_by_id, draft["payload__settings__reviewer_id"]}:
         _authorize_match(participant, state, run.agreement_id)
@@ -272,6 +284,25 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
                 row["data"].update(targets=[], targets_truncated=False, proposed_action="REVIEW_IDENTITY")
             for target in row["data"]["targets"]:
                 target.pop("context_stamp", None)
+        if run.analysis_version >= 3:
+            stages = Result.objects.filter(
+                task__run=run, task__kind__in=[Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER],
+                task__status=Task.Status.SUCCEEDED, ordinal__in=[row["ordinal"] for row in rows[:50]],
+            ).order_by("task__operation").values("ordinal", "task__operation", "outcome", "data")
+            by_ordinal = {row["ordinal"]: row for row in rows[:50]}
+            stages = list(stages)
+            plans = {stage["ordinal"]: stage["data"] for stage in stages if stage["task__operation"] == 0}
+            stale_sites = _stale_known_sites(plans, state.sharing_domain_id)
+            for stage in stages:
+                row = by_ordinal[stage["ordinal"]]
+                if not stage["task__operation"]:
+                    row["enrichment"] = dict(level=stage["data"]["level"], outcome=stage["outcome"], sources=[])
+                else:
+                    operation = stage["task__operation"]
+                    if operation >= 3 and stage["ordinal"] in stale_sites:
+                        stage = _stale_source(operation)
+                    data = {key: value for key, value in stage["data"].items() if key != "official_links"}
+                    row["enrichment"]["sources"].append(dict(operation=operation, outcome=stage["outcome"], data=data))
         return {
             "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
             "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
@@ -315,11 +346,38 @@ def _stop(run, reason, now):
     active.update(status=Task.Status.STOPPED, due_at=None)
 
 
-def claim():
-    enabled()
-    next_task = (
-        Task.objects.filter(due_at__lte=Now()).order_by("due_at", "id").values_list("id", "run_id").first()
+def _provider_available(task, synthetic_transport):
+    if task.kind != Task.Kind.PROVIDER:
+        return ""
+    provider = enrichment.OPERATIONS[task.operation]
+    is_live_fetch = provider != enrichment.MODEL and enrichment.enabled(provider)
+    return provider if synthetic_transport or is_live_fetch else ""
+
+
+def _reserved_providers(now):
+    reserved = Attempt.objects.exclude(provider="").filter(lease_until__gt=now).filter(
+        Q(outcome=Attempt.Outcome.LEASED) | Q(outcome=Attempt.Outcome.STOPPED, transport_started_at__isnull=False),
     )
+    return list(reserved.values_list("provider", flat=True)[:2])
+
+
+def _provider_seat(provider):
+    # Serialize seat allocation in this short transaction; leases, not locks,
+    # account for calls in progress after commit and after worker death.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(73623, 1)")
+    providers = _reserved_providers(clock())
+    return len(providers) < 2 and provider not in providers
+
+
+def claim(*, synthetic_transport=False):
+    enabled()
+    due = Task.objects.filter(due_at__lte=Now())
+    if synthetic_transport or settings.IMPORT_V2_ENRICHMENT_FETCH_ENABLED is True:
+        providers = _reserved_providers(Now())
+        blocked = [slot for slot, provider in enrichment.OPERATIONS.items() if len(providers) >= 2 or provider in providers]
+        due = due.exclude(kind=Task.Kind.PROVIDER, operation__in=blocked)
+    next_task = due.order_by("due_at", "id").values_list("id", "run_id").first()
     if not next_task:
         return None
     task_id, run_id = next_task
@@ -342,23 +400,26 @@ def claim():
             task.status, task.due_at = Task.Status.FAILED, None
             task.save(update_fields=["status", "due_at"])
             return None
+        provider = _provider_available(task, synthetic_transport)
+        if provider and not _provider_seat(provider):
+            return None
         task.attempt_count += 1
         task.due_at = now + LEASE
         task.status = Task.Status.LEASED
         task.save(update_fields=["attempt_count", "due_at", "status"])
         attempt = Attempt.objects.create(
             task=task, number=task.attempt_count, lease_until=task.due_at,
-            database_identity=database_identity(),
+            database_identity=database_identity(), provider=provider,
         )
         return Reservation(task_id, attempt.token)
 
 
-def _check(reservation, outcome=None, records=None):
+def _check(reservation, outcome=None, records=None, next_tasks=()):
     enabled()
     initial = Task.objects.only("run_id").get(pk=reservation.task_id)
     run = _run(initial.run_id)
     # Source hashing and task execution sit outside the short database transactions.
-    source_available = _source_available(run.draft.source)
+    source_available = _source_available(run.draft.source, worker_proof=run.analysis_version >= 3)
     with jobs.boundary():
         reason = _worker_scope(run)
         Run.objects.select_for_update().only("pk").get(pk=initial.run_id)
@@ -372,16 +433,35 @@ def _check(reservation, outcome=None, records=None):
             _stop(run, reason or Run.Stop.SOURCE_UNAVAILABLE, now)
             return None
         if outcome is None:
+            deadline = None
+            if attempt.provider:
+                remaining = (attempt.lease_until - now).total_seconds() - 2
+                if attempt.transport_started_at or remaining <= enrichment.TIMEOUT[attempt.provider]:
+                    return None
+                deadline = monotonic() + remaining
+                attempt.transport_started_at = now
+                attempt.save(update_fields=["transport_started_at"])
             return Work(task.ordinal, task.candidate_kind, task.kind, run.draft_id, run.basis_digest,
-                        run.tenant_id, run.domain_id)
+                        run.tenant_id, run.domain_id, run.pk, task.operation, attempt.number, deadline, run.analysis_version)
         if outcome == Attempt.Outcome.SUCCEEDED and task.kind == Task.Kind.MATCH:
             if records is None or len(records) != run.candidate_count:
                 raise ValueError("A matching result must cover the immutable basis")
             if matching.changed_targets(records, tenant_id=run.tenant_id, domain_id=run.domain_id):
                 outcome = Attempt.Outcome.RETRY
             else:
-                Result.objects.bulk_create([Result(task_id=task.pk, **record) for record in records], batch_size=500)
-        elif records is not None:
+                _save_step(run, task, records, next_tasks, now)
+        elif outcome == Attempt.Outcome.SUCCEEDED and task.kind in (Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER):
+            if records is None:
+                raise ValueError("An enrichment step requires its results")
+            if task.kind == Task.Kind.PROVIDER and task.operation >= 3:
+                plan = Result.objects.values_list("data", flat=True).get(
+                    task__kind=Task.Kind.ENRICH_PLAN, task__run=run, ordinal=task.ordinal,
+                )
+                if _stale_known_sites({task.ordinal: plan}, run.domain_id):
+                    records = [dict(ordinal=task.ordinal, candidate_kind="actor", **_stale_source(task.operation))]
+                    next_tasks = []
+            _save_step(run, task, records, next_tasks, now)
+        elif records is not None or next_tasks:
             raise ValueError("Unexpected analysis results")
         attempt.outcome = outcome
         attempt.finished_at = now
@@ -396,14 +476,20 @@ def _check(reservation, outcome=None, records=None):
         return True
 
 
+def _save_step(run, task, records, next_tasks, now):
+    Result.objects.bulk_create([Result(task_id=task.pk, **record) for record in records], batch_size=500)
+    if next_tasks:
+        Task.objects.bulk_create([Task(run_id=run.pk, due_at=now, **spec) for spec in next_tasks], batch_size=500)
+
+
 def begin(reservation):
     return _check(reservation)
 
 
-def finish(reservation, outcome, *, records=None):
+def finish(reservation, outcome, *, records=None, next_tasks=()):
     if outcome not in (Attempt.Outcome.SUCCEEDED, Attempt.Outcome.RETRY, Attempt.Outcome.PERMANENT_FAILURE):
         raise ValueError("Invalid analysis outcome")
-    return bool(_check(reservation, outcome, records))
+    return bool(_check(reservation, outcome, records, next_tasks))
 
 
 def check_basis(work):
@@ -413,18 +499,94 @@ def check_basis(work):
     return Attempt.Outcome.SUCCEEDED
 
 
-def run_one():
-    reservation = claim()
-    if reservation:
-        work = begin(reservation)
-        if work and work.kind == Task.Kind.MATCH:
-            payload = ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=work.draft_id)
-            basis = rules.effective(payload)
-            if jobs.digest(basis) != work.basis_digest:
-                finish(reservation, Attempt.Outcome.PERMANENT_FAILURE)
-            else:
-                records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
-                finish(reservation, Attempt.Outcome.SUCCEEDED, records=records)
-        elif work:
-            finish(reservation, check_basis(work))
-    return reservation is not None
+def _batch_task(kind):
+    return dict(kind=kind, candidate_kind="batch", ordinal=0)
+
+
+def _operation_task(ordinal, operation):
+    return dict(kind=Task.Kind.PROVIDER, candidate_kind="actor", ordinal=ordinal, operation=operation)
+
+
+def _run_basis(reservation, work):
+    payload = ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=work.draft_id)
+    basis = rules.effective(payload)
+    if jobs.digest(basis) != work.basis_digest:
+        finish(reservation, Attempt.Outcome.PERMANENT_FAILURE)
+        return
+    if work.kind == Task.Kind.MATCH:
+        records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
+        next_tasks = [_batch_task(Task.Kind.ENRICH_PLAN)] if work.analysis_version >= 3 else []
+    else:
+        records, next_tasks = [], []
+        matches = {row["ordinal"]: row for row in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.MATCH)
+                   .values("ordinal", "outcome", "data")}
+        for ordinal, candidate in enumerate(basis):
+            if candidate["type"] not in ("actor", "person"):
+                continue
+            outcome, data = enrichment.plan(candidate, matches[ordinal])
+            records.append(dict(ordinal=ordinal, candidate_kind=candidate["type"], outcome=outcome, data=data))
+            if outcome == "PLANNED":
+                next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
+    finish(reservation, Attempt.Outcome.SUCCEEDED, records=records, next_tasks=next_tasks)
+
+
+def _stale_known_sites(plans, domain_id):
+    known = {ordinal: plan for ordinal, plan in plans.items() if plan.get("known_site")}
+    if not known:
+        return set()
+    current = {pk: (str(stamp), enrichment.website_host(enrichment.official_root(url))) for pk, stamp, url in Organization.objects.filter(
+        sharing_domain_id=domain_id, pk__in={plan["known_site"]["id"] for plan in known.values()},
+    ).values_list("pk", "canonical_write_stamp", "website_url")}
+    return {ordinal for ordinal, plan in known.items() if current.get(plan["known_site"]["id"]) != (
+        plan["known_site"]["stamp"], enrichment.website_host(plan["official_root"]),
+    )}
+
+
+def _stale_source(operation):
+    return {"outcome": "CONFLICT", "data": {"provider": enrichment.OPERATIONS[operation], "problems": ["STALE_WEBSITE_IDENTITY"]}}
+
+
+def _run_provider(reservation, work, runner):
+    rows = Result.objects.filter(
+        task__run_id=work.run_id, task__kind__in=(Task.Kind.ENRICH_PLAN, Task.Kind.PROVIDER), ordinal=work.ordinal,
+    ).values("task__operation", "outcome", "data")
+    completed = {row["task__operation"]: row for row in rows}
+    plan = completed.pop(0)["data"]
+    provider = enrichment.OPERATIONS[work.operation]
+    if work.transport_deadline is None:
+        outcome, data = "DISABLED", {}
+    elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
+        outcome, data = "RETRYABLE_ERROR", {"code": "LEASE_WINDOW"}
+    elif provider in (enrichment.OFFICIAL, enrichment.MODEL) and _stale_known_sites({work.ordinal: plan}, work.domain_id):
+        outcome, data = "CONFLICT", {"problems": ["STALE_WEBSITE_IDENTITY"]}
+    else:
+        argument = enrichment.operation_argument(work.operation, plan, completed)
+        outcome, data = runner(provider, slot=work.operation - 1, argument=argument)
+    if outcome == "RETRYABLE_ERROR":
+        if work.attempt_number < MAX_ATTEMPTS:
+            finish(reservation, Attempt.Outcome.RETRY)
+            return
+        outcome = "PROVIDER_ERROR"
+    outcome, data = enrichment.compare_source(plan, outcome, data)
+    data["provider"] = provider
+    record = dict(ordinal=work.ordinal, candidate_kind="actor", outcome=outcome, data=data)
+    completed[work.operation] = record
+    successor = enrichment.next_operation(plan, completed)
+    next_tasks = [_operation_task(work.ordinal, successor)] if successor else []
+    finish(reservation, Attempt.Outcome.SUCCEEDED, records=[record], next_tasks=next_tasks)
+
+
+def run_one(*, provider_runner=None):
+    reservation = claim(synthetic_transport=provider_runner is not None)
+    if not reservation:
+        return False
+    work = begin(reservation)
+    if not work:
+        return True
+    if work.kind in (Task.Kind.MATCH, Task.Kind.ENRICH_PLAN):
+        _run_basis(reservation, work)
+    elif work.kind == Task.Kind.PROVIDER:
+        _run_provider(reservation, work, provider_runner or enrichment.invoke)
+    else:
+        finish(reservation, check_basis(work))
+    return True
