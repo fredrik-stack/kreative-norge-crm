@@ -1,9 +1,14 @@
-# Import 2.0 – grunnlagskontroll og worker i 7B-A
+# Import 2.0 – analyseworker og dashboard i fase 7B
 
-7B-A binder arbeidsgrunnlaget til én lagret 7A-utkastrevisjon. Arbeidstypen
-`CHECK_BASIS` kontrollerer kildefil og kandidatgrunnlag. Den leverer status og
-antall behandlede oppgaver. Matching, berikelse og bildeforslag tilhører videre
-7B. Review, fullføring og offentlig bildeetterarbeid følger egne etapper.
+7B-A etablerte vedvarende grunnlagskontroll på én lagret 7A-utkastrevisjon.
+7B-B–E leverer matching, berikelse, privat bildeforberedelse og dashboard på
+samme arbeidsgrunnlag. Den detaljerte gjennomgangen av kandidater og offentlig
+fullføring følger egne etapper. [Samlet verifikasjon](PHASE7B_INTEGRATED_VERIFICATION.md).
+
+## 7B-A – vedvarende arbeidsgrunnlag
+
+Arbeidstypen `CHECK_BASIS` kontrollerer kildefil og kandidatgrunnlag og leverer
+status og antall behandlede oppgaver. Eksisterende versjon 1-kjøringer beholdes.
 
 ## Privat API og data
 
@@ -112,7 +117,7 @@ ble startet i karantene. Filkorrupsjon ble avvist.
 [Timingdata](../status/evidence/phase7b-analysis-local-timing.json) ·
 [Restorebevis](../status/evidence/phase7b-analysis-isolated-restore.json)
 
-## Teknisk stagingverifikasjon – 2026-11-29
+## Historisk stagingverifikasjon for 7B-A – 2026-11-29
 
 7B-A er ordinært merget gjennom PR #154 og teknisk stagingverifisert på
 `80da7a33fb587f6dfe9ce3992ea6a437a1213d18`. Migrasjon 0057 legger til tre

@@ -40,7 +40,7 @@ Privat lagring/manifest og kilde/mapping/O24/reviderteutkast er ordinært merget
 og teknisk stagingverifisert gjennom PR #150/#152/#151, API/frontend `82e98419`,
 schema 0056/87 tabeller. Alle 16 gater OFF; ingen reell upload eller funksjonsaktivering.
 [Samlet verifikasjon og gjenværende porter](../operations/PHASE7A_STAGING_VERIFICATION_2026-11-29.md).
-7A-grunnmuren omfattet kilde, mapping og utkast. Senere 7B-A-status står øverst.
+7A-grunnmuren omfattet kilde, mapping og utkast. Samlet 7B-status står øverst.
 Målarkitekturen under består; eldre «ikke implementert» beskriver plangodkjenningen.
 
 ## 6C-implementeringsnote – 2026-11-29
@@ -54,8 +54,9 @@ receipt-/etterarbeidskrav består. [Faktiske bevis og porter](../operations/STRU
 
 ## Status
 
-Godkjent målarkitektur. Privat lagringsgrunnmur, 7A og 7B-A er teknisk
-stagingverifisert. Reell import er HOLD. Videre 7B og 7C–7E gjenstår.
+Godkjent målarkitektur. Privat lagringsgrunnmur, 7A og 7B-A–E er teknisk
+stagingverifisert. Reell import er HOLD. 7C–7E gjenstår.
+[Samlet verifikasjon og aktiveringsporter](../operations/PHASE7B_INTEGRATED_VERIFICATION.md).
 
 **Beslutningsdato:** 2026-10-13
 

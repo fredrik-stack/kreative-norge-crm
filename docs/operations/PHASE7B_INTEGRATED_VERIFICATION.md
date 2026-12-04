@@ -4,6 +4,7 @@
 
 | Leveranse | Reviewet head | Ordinær mergecommit | PR-CI | Main-CI |
 | --- | --- | --- | --- | --- |
+| [Vedvarende arbeidsgrunnlag #154](https://github.com/fredrik-stack/kreative-norge-crm/pull/154) | `70cb4d0541686ba610b6bf81e0a465c2c10cc000` | `80da7a33fb587f6dfe9ce3992ea6a437a1213d18` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46314965814) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/46316584561) |
 | [Matching og identitet #156](https://github.com/fredrik-stack/kreative-norge-crm/pull/156) | `5eef8cf0a19024435b0420839e9b7c2ce7faf462` | `076ea7efab1d615530d5dc0a8cbf27b9ad5d8c1b` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47407752429) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47410333519) |
 | [Berikelse og kildeproveniens #157](https://github.com/fredrik-stack/kreative-norge-crm/pull/157) | `f6b5b3a7a8a9cdb758aa2c511ffd84e53a7d18ae` | `ccd94e19fd236414663af2bcf233b693cf8d6542` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47414111237) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47416450907) |
 | [Privat bildeforberedelse #158](https://github.com/fredrik-stack/kreative-norge-crm/pull/158) | `ab3231e4658da5be69c771ba83dc3bc7decfee4f` | `d4bd64075e07021c881f67fb3001dfda58414940` | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47424793972) | [6/6](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/47427627877) |
@@ -103,6 +104,7 @@ Gjenåpningen brukte det lagrede bildet og den eksisterende godkjenningskvitteri
 Kun den kontrollerte kilden ble brukt for den enkelte forberedelsen. Offentlig
 release, reserve/activate og off-server-ankring ligger utenfor det private
 servicekallet.
+[Saniterte bildemålinger](../status/evidence/phase7b-image-local-timing.json).
 
 På Linux ble dedikert `tmpfs` med mode 0700 og cgroup v2 med null swap
 verifisert i en container med `--network none`. Prøven avviste et
@@ -121,7 +123,8 @@ forberedelsen for den aktuelle bildeoperasjonen. En avgrenset
 nettleserfixture verifiserte at bare det åpnede bildeforslaget utløste
 forhåndsvisning. API-testen verifiserte faktisk ephemeral WebP-rendering,
 `no-store` og avvisning før transport ved utløpt kandidat.
-Avenir Next ble faktisk rendret. Chromium målte 390, 1366 og 1440 px uten
+Chromium rendret Avenir Next fra Editors eksisterende fallback-stack.
+Den målte 390, 1366 og 1440 px uten
 horisontal overflow. Et read-only syntetisk Unix-socket endepunkt representerte
 checksum-deny-protokollen. Prøven sperret testbildets checksum og bekreftet
 at revieweren kunne lagre et standardbilde som erstatning.
@@ -144,3 +147,121 @@ Den isolerte oppgraderingen 0057–0061 bevarte fingeravtrykkene for alle 90
 eksisterende tabeller, inkludert tidligere analysekjøringer. Sammenligningen
 skilte ut de eksplisitte nye modellkolonnene og de forventede
 migrasjons-/innholdstype-/tillatelsespostene. Ingen nye grants ble tildelt.
+
+## Fersk stagingpreflight
+
+Første forsøk 4. desember 2026 startet på `80da7a33fb587f6dfe9ce3992ea6a437a1213d18`,
+migrasjon 0057 og 90 tabeller. API- og webimagene for den reviewede
+mergecommiten var bygget. Den ordinære backuptjenesten hadde feilet før ny
+arkivering fordi systemd-sandboxen gjorde den eksisterende private
+`.maintenance.lock` skrivebeskyttet. Journalen viste fem slike feil fra
+30. november til 4. desember. Siste verifiserte arkiv ved kontrollen var fra
+29. november. Første forsøk avbrøt før backup, API-stopp og migrering.
+Skrivepausen varte i fire sekunder. De ordinære backup-, verify- og
+safetytimerne var aktive etter forsøket.
+
+En separat, forbigående systemd-prøve bekreftet at backup kan åpne og ta
+shared flock på den samme låsefilen mens resten av importområdet er
+skrivebeskyttet. Prøven brukte den eksisterende filen uten å endre innholdet.
+
+5. desember godkjente prosjekteier et filspesifikt stagingunntak for
+`kreative-norge-backup.service`. En systemd drop-in legger kun
+`/srv/kreative-norge/imports-private/.maintenance.lock` til de eksisterende
+`ReadWritePaths`. Effektiv konfigurasjon beholdt `ProtectSystem=strict`,
+`ProtectHome=read-only`, `PrivateTmp=yes` og `NoNewPrivileges=yes`.
+Backup-, verify- og safetytimerne var aktive etter konfigurasjonskontrollen.
+Driftsendringen er lokal for
+staging og endrer ingen app-, provider- eller produksjonsinnstillinger.
+
+Den uavhengige Chromium-baselinen før ny deploy verifiserte innlogging,
+PUBLIC-indeks og én PUBLIC-detalj ved 390, 1366 og 1440 px. Alle ni kontroller
+ga HTTP 200. Innloggingssiden lastet gjeldende JS og CSS med forventet hash.
+PUBLIC viste 122 kort. Utvalgte bilder lastet, og det ble ikke observert
+Chromium-feil eller horisontal overflow.
+
+## Samlet teknisk stagingverifikasjon – 2026-12-05
+
+API og web kjører `4238b28b182a3e9fa85fb10a5239cba4f3795448`. Den frosne baselinen
+hadde 90 tabeller. Først etter fullverifisert predeploy-backup og isolert
+restore ble 0058–0061 anvendt i én additiv migrasjonskjede. Skjemaet har 93
+tabeller og tom migrasjonsplan. Resultat, bildeforberedelse og bildegodkjenning
+har tre nye, tomme tabeller. 0058 utvider analysekjøringen med versjon og
+kandidattelling og oppretter resultattabellen. 0059 legger til operasjons- og
+providerforsøksfeltene. 0060 oppretter de to bildetabellene. 0061 legger til
+antall kilderader og kildeproblemer og utvider typene for analyseoppgaver.
+Migrasjonene oppdaterer tilhørende constraints og indekser. De fire nye
+migrasjonskvitteringene er de eneste tilleggene i migrasjonshistorikken.
+
+Sammenligningen bevarte alle gamle kolonneverdier, timestamps, referanser og
+migrasjonsposter. Alle 53 legacyimportjobbene er fortsatt
+`workflow_version=1`. Privat importrot og canary består med API-only mount.
+DB-container, media/static, Editor-tags, eksisterende private bildevarianter,
+PUBLIC-utdata og safetyledger er verifisert bevart. Ordinær Editor beholdt
+den eksisterende Brave-tilgangen. Verifikasjonen utførte ingen providerkall,
+og ordinær bildebekreftelse og synkron safetyankring består.
+
+| Kontrollpunkt | Borg-arkiv | Verifikasjon |
+| --- | --- | --- |
+| Predeploy | `kreative-norge-staging-20261204T230548Z` | Full repository-/dataverifikasjon og isolert PostgreSQL 16-restore, 90 tabeller |
+| Postdeploy | `kreative-norge-staging-20261204T230728Z` | Full repository-/dataverifikasjon og isolert PostgreSQL 16-restore, 93 tabeller |
+
+Restorecontainerne brukte `--network none`. Begge kontrollerte eksakte
+radfingeravtrykk, migrasjonshistorikk, skjema, privat importrot og filintegritet.
+Transiente providerfiler var fraværende i arkivene. Ingen live restore eller
+backup-prune ble utført som del av deployen. Skrivepausen var 190
+sekunder, kl. 00:05:35–00:08:46 norsk tid. Redigering ble frigitt og
+backup-, verify- og safetytimerne ble gjenopprettet.
+
+[Sanitert staging- og restore-evidens](../status/evidence/phase7b-integrated-staging.json).
+
+## Uavhengig runtimekontroll
+
+Etter frigitt redigering kontrollerte en separat skrivebeskyttet verifikasjon
+290 API-kildefiler, image-ID-er, fire frontend-assets, 0061, samtlige gater
+og den avgrensede backuptillatelsen. De bevarte radene, media/static og PUBLIC
+stemte fortsatt med det frosne ettersnapshotet. Pre- og postrestore ble
+avstemt mot de eksakte arkivkvitteringene. Ingen restoreruntime var igjen.
+
+[Sanitert runtime-evidens](../status/evidence/phase7b-integrated-staging-runtime.json).
+
+## Uavhengig Chromium-kontroll på staging
+
+Før og etter deploy ble innlogging, PUBLIC-indeks og én PUBLIC-detalj
+lastet over HTTPS ved 390, 1366 og 1440 px. De ni sidene ga HTTP 200 i begge
+runder, uten nettverksfeil, Chromium-feil eller horisontal overflow. PUBLIC
+beholdt 122 kort, de samme kortrutene og fungerende utvalgte bilder. Den
+kontrollerte detaljsiden beholdt samme tekst. De to lazy importfilene,
+innlastet JS/CSS og direkte levert `index.html` stemte med deploymanifestet.
+
+Indeksen stokker tagrekkefølgen ved hver visning. Tagsettet og teksten i
+kortene var stabile i to uavhengige lesinger etter deploy. Den kontrollerte
+navigasjons-HTML-en stemte med manifestet etter at den dynamiske
+Cloudflare-scriptblokken var fjernet fra sammenligningen.
+Stagingrunden var anonym. Autentisert import og bildevalg ble verifisert
+separat med syntetiske brukere, isolert PostgreSQL 16 og testtransport.
+
+[Sanitert Chromium-evidens](../status/evidence/phase7b-integrated-staging-chromium.json).
+
+## Funksjonsgater og aktiveringsporter
+
+De 17 tidligere gatene og alle seks nye 7B-gater er av i staging.
+De seks nye er `IMPORT_V2_MATCHING_ENABLED`, `IMPORT_V2_ENRICHMENT_ENABLED`,
+`IMPORT_V2_ENRICHMENT_FETCH_ENABLED`, `IMPORT_V2_IMAGE_PREP_ENABLED`,
+`IMPORT_V2_IMAGE_NETWORK_ENABLED` og `IMPORT_V2_DASHBOARD_ENABLED`.
+Bildeinstrumentering er også av. Runtime avviste kontrollert workerstart
+før behandling av en jobb. Ingen separat workertjeneste kjører, og ingen
+reelle jobber, medlemskap, avtaler eller grants ble opprettet.
+
+Det dedikerte området `/run/kreative-norge-import-previews` er verifisert på
+isolert Linux. Staging har ingen slik aktiv mount. Det aktive API-imaget
+avviste en direkte kontroll med `IMAGE_TRANSIENT_UNAVAILABLE` uten database-
+eller nettverkskall. Før providerbildeflyt kan
+aktiveres, må API og worker ha et delt, dedikert tmpfs med mode 0700, skjermet
+mot swap, og verifisert utløp innen 30 minutter. Det skal ligge utenfor
+varige lagre og backup. Dagens isolerte test omfatter også image-home,
+immutable bildegrunnlag, rettighetsbekreftelse, stale, checksum-deny og restore.
+
+Reell import er fortsatt HOLD. Nødvendig tilgang, eksplisitt aktivering og
+gjennomført 90-/30-dagersretensjon gjenstår. Varslingsfrist, eventuelle unntak
+og oppbevaringstid for minimale kvitteringer er åpne. Borg 14/8/12 består.
+[Retensjonskontrakten](IMPORT_V2_RETENTION.md).

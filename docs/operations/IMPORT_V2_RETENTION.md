@@ -95,8 +95,9 @@ Ingen eksisterende brukerdata eller historiske arkiver slettes under dette manda
 Før reell upload kreves avklarte åpne produktvalg, godkjent gjennomføringskontrakt,
 implementering, positive/negative isolerte tester (inkludert crash, concurrency,
 stale og eldre restore) og operativ verifikasjon. Også eksplisitt tilgang/avtale-
-grunnlag og relevante aktiveringsporter må foreligge. Teknisk 7A-staging og en
-vedtatt retensjonstabell aktiverer ingen av disse automatisk.
+grunnlag og relevante aktiveringsporter må foreligge. Reell import forblir
+HOLD etter teknisk stagingverifikasjon av 7A og 7B-A–E.
+[Samlet stagingverifikasjon](PHASE7B_INTEGRATED_VERIFICATION.md).
 
 7B-D lagrer valgt kildegrunnlag, reviewer, tenant/image-home-binding, alt-tekst,
 kreditering, godkjenning og asset-/renditionreferanser i jobbens analysekjede.

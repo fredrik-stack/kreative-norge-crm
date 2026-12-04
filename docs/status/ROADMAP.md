@@ -1,10 +1,12 @@
 # Roadmap
 
-## 7B-A – teknisk stagingverifisert – 2026-11-29
+## Fase 7B – samlet teknisk stagingverifisert – 2026-12-05
 
-7B-A er teknisk stagingverifisert med 0057 og analyseporten OFF. Neste anbefalte leveranse er 7B-B for matching og identitet, med syntetisk verifikasjon. Berikelse, bildeforslag og samlet analysevisning følger etter gjeldende grenser. Reell upload er HOLD.
+7B-A–E er teknisk levert med 0061 og 23 funksjonsgater av i staging.
+Neste etappe ved separat bestilling er 7C for samlet gjennomgang.
+Reell import og providerarbeid i Import 2.0 forblir HOLD.
 
-[Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+[Samlet verifikasjon og porter](../operations/PHASE7B_INTEGRATED_VERIFICATION.md).
 
 ## Historisk sluttpunkt for 7A – 2026-11-29
 
@@ -946,7 +948,7 @@ krav om automatisk staging-deploy.
 
 ## Fase 7 – Implementer Import 2.0
 
-**Status:** Privat storage og 7A er ordinært merget og teknisk stagingverifisert. 7B-A er teknisk stagingverifisert. Videre 7B og 7C–7E gjenstår. Reell import er HOLD i påvente av retensjon og nødvendig tilgang.
+**Status:** Privat lagring, 7A og 7B-A–E er teknisk stagingverifisert. 7C–7E gjenstår. Reell import er HOLD i påvente av samlet retensjon, nødvendig tilgang og eksplisitt aktivering.
 Kjerneimport leveres etter verifisert 6A–6C og nødvendig storage; kart er separat.
 
 - gjenbruk den eksisterende importmotoren som teknisk fundament
