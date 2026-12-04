@@ -138,14 +138,42 @@ def _status(run, current_revision, draft_revision=None, *, source_available=True
           and (context is not None or status in {"WAITING", "RUNNING"}) else {})
 
 
+def _stale_website_ordinals(run, *, tenant_id, domain_id, ordinals=None):
+    sources = Result.objects.filter(
+        task__run=run, task__kind=Task.Kind.PROVIDER, task__status=Task.Status.SUCCEEDED,
+        task__operation__range=(3, 8), outcome="FOUND",
+    )
+    if ordinals is not None:
+        sources = sources.filter(ordinal__in=ordinals)
+    used_plans = {
+        (ordinal, Task.Kind.IMAGE_PLAN if operation == 8 else Task.Kind.ENRICH_PLAN)
+        for ordinal, operation in sources.values_list("ordinal", "task__operation")
+    }
+    if not used_plans:
+        return set()
+    by_stage = {Task.Kind.ENRICH_PLAN: {}, Task.Kind.IMAGE_PLAN: {}}
+    planned = Result.objects.filter(
+        task__run=run, task__kind__in=by_stage, task__status=Task.Status.SUCCEEDED,
+        ordinal__in={ordinal for ordinal, _ in used_plans},
+    ).values_list("ordinal", "task__kind", "data")
+    for ordinal, stage, data in planned:
+        if (ordinal, stage) in used_plans:
+            by_stage[stage][ordinal] = data
+    stale = set()
+    for plans in by_stage.values():
+        stale.update(_stale_known_sites(plans, domain_id, tenant_id=tenant_id))
+    return stale
+
+
 def _live_stale_ordinals(run, *, tenant_id, domain_id):
     rows = Result.objects.filter(task__run=run, task__kind=Task.Kind.MATCH, task__status=Task.Status.SUCCEEDED)
     records = [dict(ordinal=ordinal, candidate_kind=kind, data={"targets": targets})
                for ordinal, kind, targets in rows.values_list("ordinal", "candidate_kind", "data__targets").iterator() if targets]
     changed = matching.changed_targets(records, tenant_id=tenant_id, domain_id=domain_id)
-    return {record["ordinal"] for record in records if any(
+    stale_matches = {record["ordinal"] for record in records if any(
         (record["candidate_kind"], target["id"]) in changed for target in record["data"]["targets"]
     )}
+    return stale_matches | _stale_website_ordinals(run, tenant_id=tenant_id, domain_id=domain_id)
 
 
 def _dashboard(run, context):
@@ -158,18 +186,25 @@ def _dashboard(run, context):
     for key, status, count in run.tasks.values(stage=stage, observed=observed).annotate(count=Count("id")).values_list("stage", "observed", "count"):
         grouped[key][status] = count
     result_rows = run.tasks.filter(kind=Task.Kind.REVIEW_PREP, status=Task.Status.SUCCEEDED)
-    groups = dict(result_rows.values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
-    if context and groups.get("READY"):
-        stale = _live_stale_ordinals(run, **context)
-        moved = Result.objects.filter(task__in=result_rows, outcome="READY", ordinal__in=stale).count()
-        groups["READY"] -= moved
-        groups["NEEDS_CHOICE"] = groups.get("NEEDS_CHOICE", 0) + moved
-    provider_outcomes = dict(run.tasks.filter(kind=Task.Kind.PROVIDER, operation__lte=7, status=Task.Status.SUCCEEDED, results__isnull=False)
-                             .values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
-    if context and not provider_outcomes:
-        profile_plans = dict(run.tasks.filter(kind=Task.Kind.ENRICH_PLAN, status=Task.Status.SUCCEEDED)
-                             .values("results__outcome").annotate(count=Count("results__id")).values_list("results__outcome", "count"))
-        provider_outcomes = {key: value for key, value in profile_plans.items() if key}
+    groups = {}
+    provider_outcomes = {}
+    if context is not None:
+        groups = dict(result_rows.values("results__outcome").annotate(count=Count("results__id"))
+                      .values_list("results__outcome", "count"))
+        if groups.get("READY"):
+            stale = _live_stale_ordinals(run, **context)
+            moved = Result.objects.filter(task__in=result_rows, outcome="READY", ordinal__in=stale).count()
+            groups["READY"] -= moved
+            groups["NEEDS_CHOICE"] = groups.get("NEEDS_CHOICE", 0) + moved
+        provider_steps = run.tasks.filter(
+            kind=Task.Kind.PROVIDER, operation__lte=7, status=Task.Status.SUCCEEDED, results__isnull=False,
+        )
+        provider_outcomes = dict(provider_steps.values("results__outcome").annotate(count=Count("results__id"))
+                                 .values_list("results__outcome", "count"))
+        if not provider_outcomes:
+            profile_plans = run.tasks.filter(kind=Task.Kind.ENRICH_PLAN, status=Task.Status.SUCCEEDED)
+            provider_outcomes = dict(profile_plans.exclude(results__outcome__isnull=True).values("results__outcome")
+                                     .annotate(count=Count("results__id")).values_list("results__outcome", "count"))
     return {
         "source_rows": run.source_row_count, "source_issues": run.source_issue_count, "candidates": run.candidate_count,
         "candidate_groups": {key: groups.get(key, 0) for key in review_basis.GROUPS},
@@ -449,14 +484,23 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
                     identity = target["id"], target["stamp"]
                     if identity in names:
                         target["label"] = names[identity]
+            stale_website = _stale_website_ordinals(run, tenant_id=tenant_id, domain_id=state.sharing_domain_id, ordinals=ordinals)
             for outcome in review.filter(ordinal__in=ordinals).values("ordinal", "outcome", "data"):
                 row = ordinals[outcome["ordinal"]]
                 row["review"] = {"group": outcome["outcome"], **outcome["data"]}
+                if row["review"]["group"] == "SKIPPED":
+                    continue
+                problems = set(row["review"]["problems"])
+                if outcome["ordinal"] in stale_website:
+                    problems.add("STALE_SOURCE_CONTEXT")
+                    row["review"]["proposed_action"] = "REVIEW_SOURCE"
                 if row["outcome"] == "STALE_CONTEXT":
+                    problems.add("STALE_MATCH_CONTEXT")
+                    row["review"]["proposed_action"] = "REVIEW_IDENTITY"
+                if problems != set(row["review"]["problems"]):
+                    row["review"]["problems"] = sorted(problems)
                     if row["review"]["group"] == "READY":
                         row["review"]["group"] = "NEEDS_CHOICE"
-                    row["review"]["proposed_action"] = "REVIEW_IDENTITY"
-                    row["review"]["problems"] = sorted(set(row["review"]["problems"]) | {"STALE_MATCH_CONTEXT"})
         return {
             "analysis_id": run.pk, "analysis_version": run.analysis_version, "revision": revision,
             "source_id": str(state.source_id), "next_offset": offset + 50 if len(rows) == 51 else None,
@@ -740,7 +784,11 @@ def _stale_source(operation):
 
 def _review_results(work, basis, matches, source_problems):
     outcomes = defaultdict(list)
-    for ordinal, outcome in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.PROVIDER, task__operation__lte=7).values_list("ordinal", "outcome"):
+    sources = Result.objects.filter(
+        Q(task__operation__lte=7) | Q(task__operation=8, outcome="CONFLICT"),
+        task__run_id=work.run_id, task__kind=Task.Kind.PROVIDER,
+    )
+    for ordinal, outcome in sources.values_list("ordinal", "outcome"):
         outcomes[ordinal].append(outcome)
     failed = set()
     for kind, ordinal in Task.objects.filter(run_id=work.run_id, status=Task.Status.FAILED).values_list("kind", "ordinal"):

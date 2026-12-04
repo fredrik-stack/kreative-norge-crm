@@ -127,11 +127,12 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
         {statusError ? "Kunne ikke hente oppdatert status." : result ? (dashboard?integratedLabels:statusLabel)[result.status]
           : hasStatus ? dashboard?"Analysen kan startes når kilde og jobbregler er lagret.":"Ingen grunnlagskontroll er startet." : "Henter status …"}
       </p>
-      {result && !statusError && (result.mode==="INTEGRATED"&&result.revision===revision&&dashboard
-        ? <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
+      {result && !statusError && result.mode==="INTEGRATED"&&result.revision===revision&&dashboard&&result.candidate_groups&&
+        <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
           status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey}
-          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages}/></Suspense>
-        : <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>)}
+          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages}/></Suspense>}
+      {result && !statusError && result.mode!=="INTEGRATED" &&
+        <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>}
       {commandError && <p role="alert" className="form-error">{commandError}</p>}
       {pending ? (
         <button type="button" className="ghost-button" disabled={busy || (unobserved && !canStart)} onClick={() => void submit()}>

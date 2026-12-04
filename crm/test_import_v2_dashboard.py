@@ -1,5 +1,7 @@
 from collections import Counter
 from uuid import uuid4
+from pathlib import Path
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import TransactionTestCase, override_settings
@@ -7,8 +9,8 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from crm import test_import_v2_start as fixtures
-from crm.models import Organization, OrganizationImageRelease, Person
-from crm.services.import_v2 import analysis, jobs
+from crm.models import ImportDraftState, Organization, OrganizationImageRelease, Person
+from crm.services.import_v2 import analysis, jobs, storage, transient_image
 from crm.test_phase6a1_foundation import fixture_bound
 
 
@@ -140,3 +142,61 @@ class IntegratedDashboardTests(TransactionTestCase):
         moved=analysis.result_page(**args,group='NEEDS_CHOICE')['results'][0]
         self.assertEqual(moved['review']['group'],'NEEDS_CHOICE')
         self.assertIn('STALE_MATCH_CONTEXT',moved['review']['problems'])
+
+    def test_completed_dashboard_and_replay_hide_results_when_source_or_revision_is_invalid(self):
+        state, operation = self.create(), uuid4()
+        args = self.ctx | {"job_id": state["id"]}
+        start = args | {"expected_revision": state["revision"], "operation_id": operation}
+        analysis.start(**start)
+        while analysis.run_one():
+            pass
+        self.assertEqual(self.status(state)["candidate_groups"]["READY"], 1)
+        source = ImportDraftState.objects.select_related("source").get(job_id=state["id"]).source
+        path = storage.file_path(source.storage_key)
+        original = path.read_bytes()
+        path.write_bytes(b"synthetic corruption")
+        for value in (self.status(state), analysis.start(**start), analysis.status(**args, operation_id=operation)["analysis"]):
+            self.assertEqual((value["status"], value["total"]), ("SOURCE_UNAVAILABLE", 0))
+            self.assertNotIn("candidate_groups", value)
+            self.assertNotIn("enrichment_outcomes", value)
+        path.write_bytes(original)
+        self.command(state, {"kind": "SETTINGS", "settings": self.choices | {"name": "New draft revision"}})
+        receipt = analysis.status(**args, operation_id=operation)
+        self.assertTrue(receipt["committed"])
+        for value in (receipt["analysis"], self.status(state), analysis.start(**start)):
+            self.assertEqual((value["status"], value["total"]), ("STALE", 0))
+            self.assertNotIn("candidate_groups", value)
+            self.assertNotIn("source_rows", value)
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True)
+    def test_image_source_conflict_is_consistent_before_and_after_review_preparation(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Published actor",
+                              org_number="123456785", is_published=True, website_url="https://official.example.org/")
+        source = {"AKTØRER": [dict(actor_source_id="a", name="Published actor", org_number="123456785")]}
+        with patch.object(transient_image, "root", return_value=Path(self.tmp.name)):
+            for when, code in (("during_lookup", "SOURCE_CONFLICT"), ("after_completion", "STALE_SOURCE_CONTEXT")):
+                with self.subTest(when=when):
+                    Organization.objects.filter(pk=actor.pk).update(is_published=True)
+                    state = self.create(source)
+                    self.start(state)
+
+                    def fixture_transport(provider, *, slot, argument):
+                        self.assertEqual((provider, slot, argument["website"]), ("OFFICIAL", 8, "https://official.example.org/"))
+                        if when == "during_lookup":
+                            Organization.objects.filter(pk=actor.pk).update(is_published=False)
+                        return "FOUND", [{"url": "https://official.example.org/image.webp",
+                                          "provider": "OFFICIAL", "source_type": "open_graph"}]
+
+                    while analysis.run_one(provider_runner=fixture_transport):
+                        pass
+                    if when == "after_completion":
+                        self.assertEqual(self.status(state)["candidate_groups"]["READY"], 1)
+                        Organization.objects.filter(pk=actor.pk).update(is_published=False)
+                    self.assertEqual(self.status(state)["candidate_groups"],
+                                     {"READY": 0, "NEEDS_CHOICE": 1, "BLOCKED": 0, "SKIPPED": 0})
+                    args = self.ctx | {"job_id": state["id"], "revision": state["revision"]}
+                    self.assertEqual(analysis.result_page(**args, group="READY")["results"], [])
+                    row = analysis.result_page(**args, group="NEEDS_CHOICE")["results"][0]
+                    self.assertEqual(row["review"]["group"], "NEEDS_CHOICE")
+                    self.assertEqual(row["image"]["outcome"], "CONFLICT")
+                    self.assertIn(code, row["review"]["problems"])

@@ -19,6 +19,7 @@ const signalLabels: Record<string,string> = {NAME:"Navn",ORGANIZATION_NUMBER:"Or
 const problemLabels: Record<string,string> = {POSSIBLE_SOURCE_DUPLICATE:"Mulig dublett i samme jobb",IDENTITY_REQUIRES_CHOICE:"Avklar identitet",
   PHONE_COUNTRY_REQUIRED:"Velg telefonland",INVALID_PHONE:"Telefonnummeret kan ikke normaliseres",INVALID_REFERENCE:"Ugyldig kildereferanse",
   PLACE_REQUIRES_CHOICE:"Avklar sted",DEPENDENCY_EXCLUDED:"En oppføring koblingen peker til, er utelatt",STALE_MATCH_CONTEXT:"CRM-treffet må kontrolleres på nytt",
+  STALE_SOURCE_CONTEXT:"Kildegrunnlaget må kontrolleres på nytt",
   SOURCE_LOOKUP_FAILED:"Kildesøket feilet",SOURCE_INVALID_RESPONSE:"Kildesvaret kunne ikke brukes",SOURCE_UNAVAILABLE:"Oppslagskilden er utilgjengelig",
   SOURCE_CONFLICT:"Kildene gir ulike opplysninger",INVALID_ORGANIZATION_NUMBER:"Ugyldig organisasjonsnummer",NAME_REQUIRES_REVIEW:"Avklar navn",
   INVALID_BOOLEAN:"Publiseringsvalget er ugyldig",CONFLICTING_SOURCE_VALUES:"Kilderadene har ulike verdier",CONTACT_ID_OWNER_CONFLICT:"Kontakt-ID brukes på flere personer",
