@@ -833,8 +833,8 @@ export type ImportV2Candidate = {key:string;type:string;source_id:string;fields:
 export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:string;enrichment:string};
 export type ImportV2Mapping = Record<string,{entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
-export type ImportV2State = {id:number;revision:number;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
-export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
+export type ImportV2State = {id:number;revision:number;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
+export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
 export type ImportV2Source = {suggestions:Record<string,{column:string;target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
@@ -851,7 +851,15 @@ export type ImportAnalysisStatus = {
   id: number;
   revision: number;
   current_revision: number;
-  mode: "BASIS_CHECK";
+  mode: "BASIS_CHECK" | "MATCHING" | "ENRICHMENT" | "ENRICHMENT_AND_IMAGES" | "INTEGRATED";
+  analysis_version?: number;
+  source_rows?: number;
+  source_issues?: number;
+  proposed_review_actions?: number;
+  enrichment_outcomes?: Record<string,number>;
+  candidates?: number;
+  candidate_groups?: Record<ImportAnalysisGroup,number>;
+  stages?: Record<string,Partial<Record<"WAITING"|"LEASED"|"SUCCEEDED"|"FAILED"|"STOPPED",number>>>;
   status: "WAITING" | "RUNNING" | "COMPLETED" | "FAILED" | "STALE" | "ACCESS_REVOKED" | "SOURCE_UNAVAILABLE";
   total: number;
   waiting: number;
@@ -873,3 +881,46 @@ export const readBackImportAnalysis = (tenant: number, job: number, operation: s
     method: "POST",
     body: JSON.stringify({operation_id: operation}),
   }, {forbiddenIsLocal: true});
+
+export type ImportAnalysisGroup = "READY" | "NEEDS_CHOICE" | "BLOCKED" | "SKIPPED";
+export type ImportAnalysisResult = {
+  ordinal: number;
+  candidate_kind: "actor" | "person" | "link" | "place";
+  outcome: string;
+  data: {targets: {id:number; label?:string; signals:string[]; conflicts?:string[]}[];
+    source_duplicates: {ordinal:number; signals:string[]}[]; problems:string[]};
+  review?: {group:ImportAnalysisGroup; problems:string[]; proposed_action:string; place_outcome:string|null};
+  enrichment?: {level:string; outcome:string; sources:{operation:number; outcome:string; data:{provider?:string; source?:{url:string}; values?:Record<string,unknown>; model_proposal?:{description:string}}}[]};
+  image?: {outcome:string; count:number; organization_id:number|null};
+};
+export const getImportAnalysisResults = (tenant:number, job:number, revision:number, offset:number, group:ImportAnalysisGroup|"", signal?:AbortSignal) => {
+  const params = new URLSearchParams({revision:String(revision),offset:String(offset)});
+  if (group) params.set("group",group);
+  return request<{results:ImportAnalysisResult[];next_offset:number|null}>(`${analysisPath(tenant,job)}results/?${params}`,{signal},{forbiddenIsLocal:true});
+};
+export type ImportImageScope = {revision:number; organization_id:number|null};
+export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
+export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
+export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
+  candidates:{ref:string;provider:string;domain:string}[]};
+const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
+const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});
+export const getImportImageState = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,signal?:AbortSignal) =>
+  request<ImportImageState>(importImagePath(tenant,job,ordinal)+`?${scopeQuery(scope)}`,{signal},{forbiddenIsLocal:true});
+export const prepareImportImage = (tenant:number,job:number,ordinal:number,command:Record<string,unknown>,file?:File) => {
+  const payload = new FormData();
+  if (file) { payload.set("command",JSON.stringify(command)); payload.set("file",file); }
+  return request<ImportPreparedImage>(importImagePath(tenant,job,ordinal),{method:"POST",body:file?payload:JSON.stringify(command)},{forbiddenIsLocal:true});
+};
+export const approveImportImage = (tenant:number,job:number,ordinal:number,command:Record<string,unknown>) =>
+  request<ImportApprovedImage>(importImagePath(tenant,job,ordinal)+"approve/",{method:"POST",body:JSON.stringify(command)},{forbiddenIsLocal:true});
+export const importImagePreview = (tenant:number,job:number,ordinal:number,prepared:number,variant:string,scope:ImportImageScope) =>
+  `${API_BASE}${importImagePath(tenant,job,ordinal)}preview/${prepared}/${variant}/?${scopeQuery(scope)}`;
+export const importImageCandidatePreview = (tenant:number,job:number,ordinal:number,reference:string,scope:ImportImageScope) =>
+  `${API_BASE}${importImagePath(tenant,job,ordinal)}candidate-preview/${encodeURIComponent(reference)}/?${scopeQuery(scope)}`;
+
+export function importJobStatusLabel(code:string) {
+  const labels:Record<string,string>={DRAFT:"Utkast",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Analysert",FAILED:"Feilet",
+    STALE:"Utdatert",ACCESS_REVOKED:"Tilgang endret",SOURCE_UNAVAILABLE:"Kilde utilgjengelig"};
+  return labels[code]??"Ukjent status";
+}

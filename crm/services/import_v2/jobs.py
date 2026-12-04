@@ -11,7 +11,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection,transaction,DatabaseError,InterfaceError
 from django.db.models import F, Q
-from crm.models import ImportJob,ImportFileSnapshot,ImportDraftState,ImportDraftRevision,Tenant,SharingDomain,TenantMembership
+from crm.models import (ImportJob, ImportFileSnapshot, ImportDraftState, ImportDraftRevision, ImportAnalysisRun,
+                        Tenant, SharingDomain, TenantMembership)
 from crm.services import sharing_access as access
 from . import schema,sources,candidates,rules,storage
 
@@ -149,9 +150,16 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
     source=sources.inspect(storage.file_path(state.source.storage_key).read_bytes(),state.source.source['format'])
     base=candidates.build(source,payload['branch'],action['mapping'])
     payload.update(base,mapping=action['mapping'],rules=[])
+    payload.pop('excluded_candidate_keys',None)
     payload['selection']=rules.select(payload,{'scope':'ALL'})
    elif kind=='SELECT' and set(action)=={'kind','selection'}:payload['selection']=rules.select(payload,action['selection'])
    elif kind=='RULE' and set(action)=={'kind','field','mode','value'}:rules.set_rule(payload,**{k:action[k] for k in ('field','mode','value')})
+   elif kind=='SET_EXCLUSIONS' and set(action)=={'kind','keys'} and settings.IMPORT_V2_DASHBOARD_ENABLED is True:
+    keys=action['keys'];known={c['key'] for c in payload['candidates']}
+    if not isinstance(keys,list) or any(not isinstance(key,str) for key in keys) or len(keys)!=len(set(keys)) or not set(keys)<=known:
+     raise DraftError('INVALID_CANDIDATE_EXCLUSIONS')
+    excluded=set(keys)
+    payload['excluded_candidate_keys']=[c['key'] for c in payload['candidates'] if c['key'] in excluded]
    else:raise DraftError('UNSUPPORTED_DRAFT_ACTION')
    last=_append(state,payload=payload,operation_id=op,request_digest=request_digest,user_id=user_id,agreement_id=decision.agreement_id)
    return serialize(state,last)
@@ -164,12 +172,27 @@ def read_back(*,job_id,user_id,tenant_id,operation_id):
    receipt=ImportDraftRevision.objects.filter(job_id=job_id,operation_id=op,actor_id=user_id).first()
    return {'committed':bool(receipt),'operation_id':str(op),'ack_revision':receipt.revision if receipt else None,'current_revision':state.revision,'current':bool(receipt and receipt.revision==state.revision)}
 
-def list_jobs(*,user_id,tenant_id):
+def list_jobs(*, user_id, tenant_id):
  with boundary():
-  authorize(user_id=user_id,tenant_id=tenant_id)
-  # Latest revisions only; compact listing without source cells/contact data.
-  result=[]
-  for state in ImportDraftState.objects.filter(job__tenant_id=tenant_id).select_related('job').order_by('-job_id')[:200]:
-   last=ImportDraftRevision.objects.filter(job_id=state.job_id,revision=state.revision).first()
-   if last and user_id in (state.job.created_by_id,last.payload['settings']['reviewer_id']):result.append(dict(id=state.job_id,name=last.payload['settings']['name'],revision=state.revision,status='DRAFT'))
-  return result
+  domain,_=authorize(user_id=user_id,tenant_id=tenant_id)
+  drafts=list(ImportDraftRevision.objects.filter(
+   Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
+   job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
+  ).order_by('-job_id').values('job_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  by_job={draft['job_id']:draft for draft in drafts}
+  states={}
+  if settings.IMPORT_V2_DASHBOARD_ENABLED is True:
+   latest=ImportAnalysisRun.objects.filter(draft__job_id__in=by_job,analysis_version__gte=5).order_by(
+    'draft__job_id','-draft__revision',
+   ).distinct('draft__job_id').values('draft__job_id','draft__revision','stop_code')
+   for run in latest:
+    job_id=run['draft__job_id']
+    draft=by_job[job_id]
+    if run['draft__revision']!=draft['revision']:status='STALE'
+    elif draft['job__v2_draft__source__availability']!='READY':status='SOURCE_UNAVAILABLE'
+    else:status=run['stop_code'] or 'ANALYSIS_RECORDED'
+    states[job_id]=status
+  # Job history reports recording, not verified results. Opening the individual
+  # job uses analysis.status for scope, current progress and terminal file proof.
+  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=states.get(d['job_id'],'DRAFT'))
+          for d in drafts]

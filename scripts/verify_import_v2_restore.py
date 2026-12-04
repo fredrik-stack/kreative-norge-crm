@@ -4,15 +4,17 @@ Synthetic local database only. Uses existing local postgres:16 image, no network
 no live restore/prune. It verifies a dump+file bundle, not an off-server Borg run.
 """
 import hashlib,json,os,subprocess,tempfile,uuid
+from shutil import copyfile
 from pathlib import Path
 os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings')
 import django;django.setup()
+from django.conf import settings
 from django.db import connection
 from crm.services.import_v2 import storage
 from ops.backup.import_files import verify_chain
 
 name=connection.settings_dict['NAME']
-if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3','kn_7b_live_final'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
+if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3','kn_7b_live_final','kn_7b_integrated'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
 SOURCE_CONTAINER='kn-6b-pg16'
 
 def run(args,**kw):
@@ -55,7 +57,44 @@ SELECT json_build_object(
             SELECT 1 FROM crm_importanalysisattempt a WHERE a.task_id = t.id AND a.outcome = 'SUCCEEDED'))
 )
 """
-restore_analysis = name == 'kn_7b_live_final'
+restore_integrated = name == 'kn_7b_integrated'
+restore_analysis = name in {'kn_7b_live_final','kn_7b_integrated'}
+
+integrated_query = """
+SELECT json_build_object(
+ 'results',(SELECT count(*) FROM crm_importanalysisresult),
+ 'review_results',(SELECT count(*) FROM crm_importanalysisresult r JOIN crm_importanalysistask t ON t.id=r.task_id WHERE t.kind='REVIEW_PREP'),
+ 'preparations',(SELECT count(*) FROM crm_importimagepreparation),
+ 'approvals',(SELECT count(*) FROM crm_importpreparedimageapproval),
+ 'sources',(SELECT coalesce(json_agg(row ORDER BY row->>'key'), '[]'::json) FROM (
+   SELECT json_build_object('key',a.private_storage_key,'sha',a.checksum_sha256,'size',a.file_size_bytes,'kind','original') row
+   FROM crm_imageasset a WHERE a.id IN (SELECT asset_id FROM crm_importimagepreparation)
+   UNION ALL
+   SELECT json_build_object('key',i.artifact_storage_key,'sha',i.checksum_sha256,'size',i.file_size_bytes,'kind','rendition') row
+   FROM crm_imagerendition i WHERE i.rendition_set_id IN (SELECT rendition_set_id FROM crm_importimagepreparation)
+ ) assets),
+ 'broken_chains', (SELECT count(*) FROM crm_importanalysisresult r JOIN crm_importanalysistask t ON t.id=r.task_id
+   JOIN crm_importanalysisrun a ON a.id=t.run_id WHERE r.ordinal>=a.candidate_count OR t.status<>'SUCCEEDED')
+ + (SELECT count(*) FROM crm_importpreparedimageapproval a JOIN crm_importimagepreparation p ON p.id=a.preparation_id
+   WHERE p.ordinal<>a.ordinal OR p.run_id<>a.run_id))
+"""
+
+
+def verify_image_bundle(rows, bundle, *, frozen=False):
+ for row in rows:
+  key=Path(row['key'])
+  if key.is_absolute() or '..' in key.parts:raise RuntimeError('Invalid immutable image key')
+  base=Path(settings.IMAGE_ORIGINALS_ROOT if row['kind']=='original' else settings.IMAGE_RENDITIONS_ROOT)
+  target=bundle/row['kind']/key
+  if not frozen:
+   target.parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+   copyfile(base/key,target)
+   target.chmod(0o600)
+  with target.open('rb') as image:
+   if hashlib.file_digest(image,'sha256').hexdigest()!=row['sha'] or target.stat().st_size!=row['size']:
+    raise RuntimeError('Restored private image differs from immutable manifest')
+ return len(rows)
+
 
 with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tmp')as directory:
  folder=Path(directory);bundle=folder/'private-import';bundle.mkdir(mode=0o700)
@@ -66,6 +105,11 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
    analysis_before = json.loads(sql(SOURCE_CONTAINER, name, analysis_query))
    if not analysis_before['active'] or not analysis_before['successful'] or analysis_before['broken_chains']:
     raise RuntimeError('Requires a coherent analysis fixture with an active lease and a committed result.')
+  if restore_integrated:
+   integrated_before=json.loads(sql(SOURCE_CONTAINER,name,integrated_query))
+   if integrated_before['broken_chains'] or not all(integrated_before[key] for key in ('results','review_results','preparations','approvals','sources')):
+    raise RuntimeError('Expected the complete synthetic analysis and private image chain')
+   verify_image_bundle(integrated_before['sources'],folder/'private-images')
   dump=run(['docker','exec',SOURCE_CONTAINER,'pg_dump','-U','crm','-d',name,'-Fc','--no-owner','--no-acl'])
   for item in before['files']:
    if item['availability']=='DELETED':continue
@@ -98,6 +142,11 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
    if foreign_leases != analysis_after['active']:
     raise RuntimeError('A restored lease is bound to the restore database.')
    analysis_evidence = {'analysis':analysis_after, 'foreign_active_leases':foreign_leases, 'worker_started_in_restore':False}
+  if restore_integrated:
+   integrated_after=json.loads(sql(container,'restore_import',integrated_query))
+   if integrated_before!=integrated_after:raise RuntimeError('Restored private image or analysis chain differs')
+   images=verify_image_bundle(integrated_after.pop('sources'),folder/'private-images',frozen=True)
+   analysis_evidence['integrated']=integrated_after|{'image_files_verified':images,'provider_transient_included':False}
   # Every restored DB table/column row is compared, not only selected counts.
   tables=sql(SOURCE_CONTAINER,name,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
   for table in tables:

@@ -165,7 +165,7 @@ def _receive_exact(connection: socket.socket, size: int) -> bytes:
     return bytes(payload)
 
 
-def serve(socket_path: Path) -> None:
+def serve(socket_path: Path, checksum_deny_file: Path | None = None) -> None:
     socket_path.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(str(socket_path))
@@ -192,11 +192,18 @@ def serve(socket_path: Path) -> None:
                             },
                         }
                     elif operation == "check_checksum":
+                        try:
+                            denied_checksum = checksum_deny_file.read_text().strip() if checksum_deny_file else ""
+                        except FileNotFoundError:
+                            denied_checksum = ""
                         response = {
                             "protocol_version": 1,
                             "operation": operation,
                             "result": "success",
-                            "checksum": {"denied": False, "read_cursor": 1},
+                            "checksum": {
+                                "denied": bool(denied_checksum and denied_checksum == payload["source_checksum_sha256"]),
+                                "read_cursor": 1,
+                            },
                         }
                     elif operation == "legacy_guard":
                         response = {
@@ -219,12 +226,13 @@ def main() -> None:
     subparsers.add_parser("seed")
     serve_parser = subparsers.add_parser("serve")
     serve_parser.add_argument("--socket", type=Path, required=True)
+    serve_parser.add_argument("--checksum-deny-file", type=Path)
     arguments = parser.parse_args()
 
     if arguments.command == "seed":
         seed()
     else:
-        serve(arguments.socket)
+        serve(arguments.socket, arguments.checksum_deny_file)
 
 
 if __name__ == "__main__":

@@ -34,4 +34,6 @@ class AnalysisResultView(DraftView):
             offset = int(request.query_params.get("offset", "0"))
         except ValueError:
             return Response({"code": "INVALID_DRAFT_COMMAND"}, status=400)
-        return Response(analysis.result_page(job_id=job_id, revision=revision, offset=offset, **self.ctx(request, tenant_id)))
+        return Response(analysis.result_page(job_id=job_id, revision=revision, offset=offset,
+                                             group=request.query_params.get("group"), kind=request.query_params.get("kind"),
+                                             **self.ctx(request, tenant_id)))

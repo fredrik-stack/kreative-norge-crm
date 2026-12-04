@@ -17,7 +17,9 @@ def category_slug(value):
 
 def effective(payload):
  result=copy.deepcopy(payload['candidates']);by_key={c['key']:c for c in result}
+ excluded=set(payload.get('excluded_candidate_keys',[]))
  for candidate in result:
+  if candidate['key'] in excluded:candidate['excluded']=True
   if candidate['type'] in schema.PROFILES:
    candidate['fields'].setdefault('enrichment',payload['settings']['enrichment'])
    candidate['fields'].setdefault('phone_country',payload['settings']['phone_country'])

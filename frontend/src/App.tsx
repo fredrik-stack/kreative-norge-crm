@@ -1,5 +1,4 @@
 import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
-import {ImportV2Page} from "./pages/ImportV2Page";
 import {getImportV2Context} from "./api";
 import {PlaceProfilePage} from "./pages/PlaceProfilePage";
 import {getPlaceContext,type PlaceContext} from "./api";
@@ -7,7 +6,7 @@ import {ContactProfilePage} from "./pages/ContactProfilePage";
 import { AccessManagementPage } from "./pages/AccessManagementPage";
 import { getManagementContext } from "./api";
 import type { AuthSession } from "./api";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   Link,
   NavLink,
@@ -29,6 +28,8 @@ import { PeoplePage } from "./pages/PeoplePage";
 import { ImportExportPage } from "./pages/ImportExportPage";
 import { useEditorData } from "./hooks/useEditorData";
 import { filterSubcategoriesForCategory, sortedCategories } from "./editorTaxonomy";
+
+const ImportV2Page=lazy(()=>import("./pages/ImportV2Page").then(module=>({default:module.ImportV2Page})));
 
 export default function App() {
   const router = useMemo(() => createBrowserRouter([{ path: "*", element: <AppShell /> }]), []);
@@ -301,7 +302,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
           <Route path="/people/:personId/contacts" element={managed&&editor.tenantId&&editor.contactJourney?<ContactProfilePage key={`contacts:${editor.tenantId}:${location.pathname}:${location.search}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Kontaktredigering er ikke aktivert.</p>} />
           <Route path="/organizations/:orgId/contacts/new" element={managed&&editor.tenantId&&editor.contactJourney?<ContactProfilePage key={`new-contact:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Kontaktredigering er ikke aktivert.</p>} />
           <Route path="/people/:personId" element={editor.managedMode==="checking"||editor.managedMode==="blocked"?<p role="status">{editor.managedMode==="checking"?"Kontrollerer profiltilgang…":"Profiltilgangen er midlertidig utilgjengelig."}</p>:managed&&editor.tenantId?<ManagedProfilesPage key={`person:${editor.tenantId}`} tenantId={editor.tenantId} entity="person" register={setManagedForm} contactJourney={editor.contactJourney}/>:<PeoplePage />} />
-          <Route path="/import-v2" element={importEnabled&&editor.tenantId?<ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} register={setManagedForm}/>:<p role="status">Import 2.0 er ikke aktivert eller tilgangen er uavklart.</p>}/>
+          <Route path="/import-v2" element={importEnabled&&editor.tenantId?<Suspense fallback={<p role="status">Henter Import 2.0 …</p>}><ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} userId={user?.id??null} register={setManagedForm}/></Suspense>:<p role="status">Import 2.0 er ikke aktivert eller tilgangen er uavklart.</p>}/>
           <Route path="/import-export" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/import" element={editor.canImportExport ? <ImportExportPage mode="import" /> : null} />
           <Route path="/export" element={editor.canImportExport ? <ImportExportPage mode="export" /> : null} />
