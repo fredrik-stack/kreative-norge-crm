@@ -568,7 +568,7 @@ def _run_basis(reservation, work):
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":
-                    next_tasks.append(_operation_task(ordinal, 8 if data.get("official_root") else 9))
+                    next_tasks.append(_operation_task(ordinal, image_discovery.lookup_operation(data)))
             else:
                 outcome, data = enrichment.plan(candidate, matches[ordinal])
                 if outcome == "PLANNED":
@@ -641,10 +641,15 @@ def _run_image(reservation, work, runner):
     next_tasks = []
     if work.kind == Task.Kind.IMAGE_KEEP:
         outcome = image_discovery.verify_keep(plan, work.tenant_id)
-        data = {"organization_id": plan["organization_id"]} if outcome == "KEEP_AVAILABLE" else {}
+        data = {"organization_id": plan["organization_id"]}
+        replacement = image_discovery.lookup_operation(plan)
+        if outcome in ("NO_BASIS", "IMAGE_DENIED") and replacement:
+            next_tasks.append(_operation_task(work.ordinal, replacement))
     else:
         provider = enrichment.OPERATIONS[work.operation]
         data = {"provider": provider, "candidate_count": 0}
+        if "organization_id" in plan:
+            data["organization_id"] = plan["organization_id"]
         try:
             transient_image.root()
         except ImagePreparationError:

@@ -227,7 +227,8 @@ class PrivateImagePreparationTests(TransactionTestCase):
     @override_settings(CANONICAL_WRITER_ENABLED=True, PUBLIC_IMAGE_RELEASE_MATERIALIZATION_ENABLED=False)
     def test_locked_approved_image_is_kept_even_with_enrichment_none(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
-        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Locked example', org_number='123456785')
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Locked example',
+                              org_number='123456785', website_url='https://official.example.org/')
         assignment = fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
         actor.refresh_from_db()
         self.user.is_superuser = self.user.is_staff = True
@@ -259,6 +260,30 @@ class PrivateImagePreparationTests(TransactionTestCase):
         with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('KEEP renders nothing')):
             prepared = images.prepare(operation_id=uuid4(), kind='KEEP', **(self.scope|{'organization_id':actor.pk}))
         self.assertEqual(prepared['rendition_set_id'], seeded.data['rendition_set_id'])
+        self.assertEqual(OrganizationImageSelection.objects.count(), 1)
+        self.assertEqual(OrganizationImageRelease.objects.count(), 0)
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(
+            transient_image, 'root', return_value=Path(self.tmp.name),
+        ):
+            transports = []
+            def replacement_source(provider, *, slot, argument):
+                transports.append((provider, slot, argument["website"]))
+                return 'FOUND', [dict(url='https://official.example.org/replacement.webp',
+                                      provider='OFFICIAL', source_type='open_graph')]
+
+            for deny in (False, True):
+                self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('synthetic deny') if deny else None
+                state = self.create(source)
+                analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+                while analysis.run_one(provider_runner=replacement_source):
+                    pass
+                result = analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]
+                self.assertEqual(result['image']['outcome'], 'FOUND' if deny else 'KEEP_CHECK_REQUIRED')
+                self.assertEqual(result['image']['organization_id'], actor.pk)
+                self.assertEqual(len(transports), int(deny))
+
+        self.assertEqual(transports, [('OFFICIAL', 8, 'https://official.example.org/')])
         self.assertEqual(OrganizationImageSelection.objects.count(), 1)
         self.assertEqual(OrganizationImageRelease.objects.count(), 0)
 

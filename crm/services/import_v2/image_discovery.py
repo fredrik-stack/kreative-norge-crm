@@ -55,7 +55,7 @@ def context(matches, *, tenant_id, domain_id, actor_id):
         pk: (enrichment.official_root(url), str(stamp))
         for pk, url, stamp in Organization.objects.filter(
             Q(tenant_assignments__tenant_id=tenant_id) | Q(is_published=True),
-            pk__in=identities - keep.keys(), sharing_domain_id=domain_id,
+            pk__in=identities, sharing_domain_id=domain_id,
         ).distinct().values_list("pk", "website_url", "canonical_write_stamp")
     }
     return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
@@ -63,10 +63,9 @@ def context(matches, *, tenant_id, domain_id, actor_id):
 
 def plan(candidate, match, discovery):
     identity = _actor_identity(match)
-    if identity in discovery.keep:
-        return "CHECK_KEEP", discovery.keep[identity]
+    keep = discovery.keep.get(identity)
     if discovery.network_status != "AVAILABLE":
-        return discovery.network_status, {}
+        return ("CHECK_KEEP", keep) if keep else (discovery.network_status, {})
     fields = candidate["fields"]
     website = enrichment.official_root(fields.get("website"))
     corroborated = [hit for hit in match["data"]["targets"] if "WEBSITE_DOMAIN" in hit["signals"]
@@ -84,7 +83,17 @@ def plan(candidate, match, discovery):
             data["known_site"] = {"id": identity, "stamp": current_stamp, "requires_visibility": True}
     if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
-    return ("PLANNED" if root or data.get("brave_available") else "NO_BASIS"), data
+    if keep:
+        return "CHECK_KEEP", keep | data
+    return ("PLANNED" if lookup_operation(data) else "NO_BASIS"), data
+
+
+def lookup_operation(plan):
+    if plan.get("official_root"):
+        return WEB_OPERATION
+    if plan.get("brave_available"):
+        return BRAVE_OPERATION
+    return None
 
 
 def verify_keep(data, tenant_id):

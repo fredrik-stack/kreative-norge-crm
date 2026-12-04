@@ -257,6 +257,9 @@ Bildevalget kan gjenåpnes uten ny prosessering eller en levende kandidatcache.
 Den valgte offisielle kildens revisjon gjenvalideres ved preparering, godkjenning
 og lesing. Analysen viser at et tidligere låst valg kan kontrolleres. Valg-API-et
 sjekker fortsatt låst bilde og checksum før KEEP blir et tilgjengelig valg.
+Hvis den tidligere selectionen er borte eller sperret, kan workeren prøve
+godkjent erstatningskilde innenfor det samme bildebudsjettet. Med et gyldig
+låst valg starter ingen slike oppslag.
 Replay og privat forhåndsvisning krever aktuell kilde og checksum-deny.
 Sperret eller utilgjengelig bildegrunnlag gir en forklaring og skjuler
 kvitteringen fra gjeldende bildevalg. Den tidligere revisjonen bevares slik
