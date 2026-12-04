@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 from crm import test_import_v2_start as fixtures
 from crm.models import (
     ImageAsset, ImportAnalysisResult, ImportImagePreparation, ImportPreparedImageApproval, Organization,
-    OrganizationImageRelease, OrganizationImageSelection, OrganizationTenantAssignment, TenantMembership,
+    OrganizationImageRelease, OrganizationImageSelection, OrganizationTenantAssignment, Tenant, TenantMembership,
 )
 from crm.services import image_home
 from crm.services.images import safety_guards
@@ -83,8 +83,20 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.assertEqual(OrganizationImageRelease.objects.count(), 0)
         self.assertTrue(self.deny.called)
         self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('fixture deny')
+        state = images.current(**self.scope)
+        self.assertIsNone(state['image'])
+        self.assertIsNone(state['prepared'])
+        self.assertEqual((state['image_error'], state['revision']), ('IMAGE_SOURCE_DENIED', result['revision']))
         with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
-            images.current(**self.scope)
+            images.approve(**receipt, **self.scope)
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
+            images.prepare(operation_id=op, kind='UPLOAD', options=self.options, upload=upload, **self.scope)
+        with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_SOURCE_DENIED'):
+            images.preview(preparation_id=prepared['id'], variant='square', **self.scope)
+        fallback = images.prepare(operation_id=uuid4(), kind='FALLBACK', **self.scope)
+        replacement = images.approve(preparation_id=fallback['id'], expected_revision=result['revision'],
+                                     rights=False, alt_text='', credit='', operation_id=uuid4(), **self.scope)
+        self.assertEqual(images.current(**self.scope)['image'], replacement)
 
     def test_new_image_home_wrong_target_reviewer_and_stale_approval(self):
         state = self.start()
@@ -132,11 +144,17 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertEqual(images.current(**scope)['candidates'], [])
 
     def test_official_image_discovery_uses_confirmed_canonical_site_without_a_submitted_url(self):
-        fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Known actor',
-                      org_number='123456785', website_url='https://official.example.org/contact')
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Known actor',
+                              org_number='123456785', website_url='https://official.example.org/contact')
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        other = fixture_bound(Tenant, sharing_domain=self.domain, slug='other-synthetic', name='Other synthetic')
+        private_actor = fixture_bound(Organization, tenant=other, sharing_domain=self.domain, name='Other actor',
+                                      org_number='987654325', website_url='https://private.example.org/contact')
+        fixture_assignment(OrganizationTenantAssignment, organization=private_actor, tenant=other)
         state = self.create({'AKTØRER': [
             dict(actor_source_id='a', name='Known actor', org_number='123456785'),
-            dict(actor_source_id='b', name='Unverified other', website='https://unverified.example.org/'),
+            dict(actor_source_id='b', name='Other actor', org_number='987654325'),
+            dict(actor_source_id='c', name='Unverified other', website='https://unverified.example.org/'),
         ]})
         calls = []
 
@@ -149,6 +167,23 @@ class PrivateImagePreparationTests(TransactionTestCase):
             while analysis.run_one(provider_runner=fixture_transport):
                 pass
         self.assertEqual(calls, [('OFFICIAL', 8, 'https://official.example.org/')])
+
+    def test_unpublished_canonical_site_cannot_commit_new_image_candidates(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Public actor',
+                              is_published=True, org_number='123456785', website_url='https://official.example.org/')
+        state = self.create({'AKTØRER': [dict(actor_source_id='a', name='Public actor', org_number='123456785')]})
+
+        def fixture_transport(*_args, **_kwargs):
+            Organization.objects.filter(pk=actor.pk).update(is_published=False)
+            return 'FOUND', [dict(url='https://official.example.org/image.webp', provider='OFFICIAL', source_type='open_graph')]
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'root', return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+            while analysis.run_one(provider_runner=fixture_transport):
+                pass
+        result = ImportAnalysisResult.objects.get(task__operation=8)
+        self.assertEqual(result.outcome, 'CONFLICT')
+        self.assertNotIn('cache_id', result.data)
 
     @override_settings(CANONICAL_WRITER_ENABLED=True)
     def test_existing_actor_only_in_exact_active_image_home(self):

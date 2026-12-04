@@ -109,7 +109,9 @@ def _options(options):
 
 
 def _current_provenance(binding, run, ordinal):
-    if binding and analysis._stale_known_sites({ordinal:binding}, run.draft.job.v2_draft.sharing_domain_id):
+    if binding and analysis._stale_known_sites(
+        {ordinal: binding}, run.draft.job.v2_draft.sharing_domain_id, tenant_id=run.draft.job.tenant_id,
+    ):
         raise ImagePreparationError("STALE_REVISION")
 
 
@@ -152,7 +154,9 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
     tenant_id = scope["tenant_id"]
 
     def replay(run, current_scope):
-        previous = Preparation.objects.filter(run=run, operation_id=operation, reviewer_id=scope["user_id"]).first()
+        previous = Preparation.objects.select_related("asset").filter(
+            run=run, operation_id=operation, reviewer_id=scope["user_id"],
+        ).first()
         if previous and previous.request_digest != digest:
             raise ImagePreparationError("OPERATION_CONTENT_CONFLICT")
         if previous and previous.scope_digest != current_scope:
@@ -161,13 +165,25 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
             _current_provenance(previous.provenance.get("official_identity"), run, previous.ordinal)
         return previous
 
+    def validated_receipt(previous):
+        if previous.asset_id:
+            _deny_check(tenant_id, previous.asset.checksum_sha256)
+        with jobs.boundary():
+            _, checked_run, _, checked_scope = _scope(**scope)
+            if checked_scope != initial_scope:
+                raise ImagePreparationError("STALE_REVISION")
+            confirmed = replay(checked_run, checked_scope)
+            if confirmed is None:
+                raise ImagePreparationError("STALE_REVISION")
+            return _receipt(confirmed)
+
     with jobs.boundary():
         source, run, selection, initial_scope = _scope(**scope)
         previous = replay(run, initial_scope)
-        if previous:
-            return _receipt(previous)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
+    if previous:
+        return validated_receipt(previous)
     asset_id, rendition_id = None, None
     provenance = {"source_type": kind}
     if kind == Preparation.Kind.KEEP:
@@ -210,17 +226,17 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
             raise ImagePreparationError("STALE_REVISION")
         _current_provenance(provenance.get("official_identity"), run, scope["ordinal"])
         previous = replay(run, current_scope)
-        if previous:
-            return _receipt(previous)
-        if kind not in (Preparation.Kind.KEEP, Preparation.Kind.FALLBACK):
-            stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
-            asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
-        row = Preparation.objects.create(
-            run=run, ordinal=scope["ordinal"], reviewer_id=scope["user_id"], home_id=tenant_id,
-            organization_id=scope["organization_id"], asset_id=asset_id, rendition_set_id=rendition_id,
-            kind=kind, operation_id=operation, request_digest=digest, scope_digest=current_scope, provenance=provenance,
-        )
-        return _receipt(row)
+        if previous is None:
+            if kind not in (Preparation.Kind.KEEP, Preparation.Kind.FALLBACK):
+                stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
+                asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
+            row = Preparation.objects.create(
+                run=run, ordinal=scope["ordinal"], reviewer_id=scope["user_id"], home_id=tenant_id,
+                organization_id=scope["organization_id"], asset_id=asset_id, rendition_set_id=rendition_id,
+                kind=kind, operation_id=operation, request_digest=digest, scope_digest=current_scope, provenance=provenance,
+            )
+            return _receipt(row)
+    return validated_receipt(previous)
 
 
 def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text, credit, **scope):
@@ -240,7 +256,9 @@ def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text
         if row is None or row.scope_digest != scope_digest:
             raise ImagePreparationError("STALE_REVISION")
         _current_provenance(row.provenance.get("official_identity"), run, row.ordinal)
-        replay = Approval.objects.select_related("preparation").filter(run=run, operation_id=operation).first()
+        replay = Approval.objects.select_related("preparation").filter(
+            run=run, operation_id=operation, preparation__reviewer_id=scope["user_id"],
+        ).first()
         if replay:
             if replay.request_digest != digest:
                 raise ImagePreparationError("OPERATION_CONTENT_CONFLICT")
@@ -253,9 +271,7 @@ def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text
         return source, run, row, None
 
     with jobs.boundary():
-        source, _, row, replay = validate()
-        if replay:
-            return _approved(replay)
+        source, _, row, _ = validate()
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     if row.asset_id:
@@ -281,7 +297,9 @@ def current(**scope):
         latest = Approval.objects.select_related("preparation__asset").filter(run=run, ordinal=scope["ordinal"]).order_by("-revision").first()
         revision = latest.revision if latest else 0
         row = latest if latest and latest.preparation.scope_digest == scope_digest else None
-        prepared = Preparation.objects.filter(run=run, ordinal=scope["ordinal"], scope_digest=scope_digest).order_by("-pk").first()
+        prepared = Preparation.objects.select_related("asset").filter(
+            run=run, ordinal=scope["ordinal"], scope_digest=scope_digest,
+        ).order_by("-pk").first()
         stale_image = False
         if row:
             try:
@@ -299,8 +317,17 @@ def current(**scope):
         source, scope_digest, run, row, revision, prepared, selection, stale_image = validate()
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
-    if row and row.preparation.asset_id:
-        _deny_check(row.preparation.home_id, row.preparation.asset.checksum_sha256)
+    image_errors = {}
+    for preparation in (row.preparation if row else None, prepared):
+        if preparation and preparation.asset_id and preparation.asset_id not in image_errors:
+            try:
+                _deny_check(preparation.home_id, preparation.asset.checksum_sha256)
+            except ImagePreparationError as error:
+                image_errors[preparation.asset_id] = str(error)
+            else:
+                image_errors[preparation.asset_id] = None
+    row_error = image_errors.get(row.preparation.asset_id) if row else None
+    prepared_error = image_errors.get(prepared.asset_id) if prepared else None
     keep_status = None
     if selection is not None and selection.selection_kind == "asset":
         try:
@@ -316,16 +343,17 @@ def current(**scope):
         candidates = []
     with jobs.boundary():
         _, confirmed, _, latest, latest_revision, confirmed_prepared, _, confirmed_stale = validate()
-        if confirmed != scope_digest or latest_revision != revision or latest != row or confirmed_stale != stale_image:
+        if (confirmed != scope_digest or latest_revision != revision or latest != row
+                or confirmed_prepared != prepared or confirmed_stale != stale_image):
             raise ImagePreparationError("STALE_REVISION")
         if candidates:
             try:
                 _current_provenance(binding, run, scope["ordinal"])
             except ImagePreparationError:
                 candidates = []
-    return {"image": _approved(row) if row else None, "revision": revision,
-            "prepared": _receipt(confirmed_prepared) if confirmed_prepared else None,
-            "stale_image": stale_image,
+    return {"image": _approved(row) if row and not row_error else None, "revision": revision,
+            "prepared": _receipt(prepared) if prepared and not prepared_error else None,
+            "stale_image": stale_image, "image_error": prepared_error or row_error,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=urlsplit(c["url"]).hostname) for c in candidates],
             "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True, "keep_status": keep_status,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
@@ -346,9 +374,10 @@ def preview(*, preparation_id, variant, **scope):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     _deny_check(prepared.home_id, prepared.asset.checksum_sha256)
     with jobs.boundary():
-        _, _, _, confirmed = _scope(**scope)
+        _, run, _, confirmed = _scope(**scope)
         if confirmed != scope_digest:
             raise ImagePreparationError("STALE_REVISION")
+        _current_provenance(prepared.provenance.get("official_identity"), run, scope["ordinal"])
     try:
         stream = storages["image_renditions_public"].open(rendition.artifact_storage_key, "rb")
     except OSError:

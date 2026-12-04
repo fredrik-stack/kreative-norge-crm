@@ -235,7 +235,9 @@ matchgrunnlag og verifisert image-home brukes for en eksisterende aktør.
 Offisiell Open Graph-innhenting og høyst én automatisk Brave-operasjon per
 aktør og analyseversjon har samme varige forsøksbudsjett som kildearbeidet.
 Et entydig organisasjonsnummertreff kan gjenbruke den gjeldende offisielle
-nettsiden i CRM når kildefilen mangler URL. Kilden gjenvalideres før oppslag,
+nettsiden i CRM når kildefilen mangler URL, aktøren er tildelt jobbens
+Musikkontor eller har offentlig profil, og kilden fortsatt er gyldig.
+Kilden gjenvalideres før oppslag,
 resultatcommit og utlevering. Brave krever fortsatt eksisterende godkjent
 bruker, providergate og konfigurasjon.
 Uvalgte treff fullprosesseres ikke.
@@ -252,6 +254,10 @@ Bildevalget kan gjenåpnes uten ny prosessering eller en levende kandidatcache.
 Den valgte offisielle kildens revisjon gjenvalideres ved preparering, godkjenning
 og lesing. Analysen viser at et tidligere låst valg kan kontrolleres. Valg-API-et
 sjekker fortsatt låst bilde og checksum før KEEP blir et tilgjengelig valg.
+Replay og privat forhåndsvisning krever aktuell kilde og checksum-deny.
+Sperret eller utilgjengelig bildegrunnlag gir en forklaring og skjuler
+kvitteringen fra gjeldende bildevalg. Den tidligere revisjonen bevares slik
+at revieweren kan godkjenne et erstatningsvalg med korrekt stale-kontroll.
 
 Uvalgte kandidater transporteres i en dedikert `tmpfs`-katalog. API og worker må
 dele det dedikerte mountet `/run/kreative-norge-import-previews`. Runtime

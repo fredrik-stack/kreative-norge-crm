@@ -295,7 +295,7 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
             by_ordinal = {row["ordinal"]: row for row in rows[:50]}
             stages = list(stages)
             plans = {stage["ordinal"]: stage["data"] for stage in stages if stage["task__operation"] == 0}
-            stale_sites = _stale_known_sites(plans, state.sharing_domain_id)
+            stale_sites = _stale_known_sites(plans, state.sharing_domain_id, tenant_id=state.job.tenant_id)
             for stage in stages:
                 row = by_ordinal[stage["ordinal"]]
                 if not stage["task__operation"]:
@@ -314,7 +314,7 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
             ).order_by("task_id").values("ordinal", "outcome", "data", "task__kind", "task__operation")
             image_stages = list(image_stages)
             plans = {stage["ordinal"]:stage["data"] for stage in image_stages if stage["task__kind"] == Task.Kind.IMAGE_PLAN}
-            stale_sites = _stale_known_sites(plans, state.sharing_domain_id)
+            stale_sites = _stale_known_sites(plans, state.sharing_domain_id, tenant_id=state.job.tenant_id)
             for stage in image_stages:
                 data = stage["data"]
                 outcome = stage["outcome"]
@@ -490,7 +490,7 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
             if task.kind == Task.Kind.PROVIDER and 3 <= task.operation <= 8:
                 plan_kind = Task.Kind.IMAGE_PLAN if task.operation == 8 else Task.Kind.ENRICH_PLAN
                 plan = Result.objects.values_list("data", flat=True).get(task__kind=plan_kind, task__run=run, ordinal=task.ordinal)
-                if _stale_known_sites({task.ordinal: plan}, run.domain_id):
+                if _stale_known_sites({task.ordinal: plan}, run.domain_id, tenant_id=run.tenant_id):
                     records = [dict(ordinal=task.ordinal, candidate_kind="actor", **_stale_source(task.operation))]
                     next_tasks = []
             _save_step(run, task, records, next_tasks, now)
@@ -577,16 +577,24 @@ def _run_basis(reservation, work):
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=records, next_tasks=next_tasks)
 
 
-def _stale_known_sites(plans, domain_id):
+def _stale_known_sites(plans, domain_id, *, tenant_id=None):
     known = {ordinal: plan for ordinal, plan in plans.items() if plan.get("known_site")}
     if not known:
         return set()
-    current = {pk: (str(stamp), enrichment.website_host(enrichment.official_root(url))) for pk, stamp, url in Organization.objects.filter(
+    matching_actors = Organization.objects.filter(
         sharing_domain_id=domain_id, pk__in={plan["known_site"]["id"] for plan in known.values()},
-    ).values_list("pk", "canonical_write_stamp", "website_url")}
+    )
+    current = {pk: (str(stamp), enrichment.website_host(enrichment.official_root(url)))
+               for pk, stamp, url in matching_actors.values_list("pk", "canonical_write_stamp", "website_url")}
+    restricted = {plan["known_site"]["id"] for plan in known.values() if plan["known_site"].get("requires_visibility")}
+    visible = set()
+    if restricted and tenant_id is not None:
+        visible = set(matching_actors.filter(
+            Q(tenant_assignments__tenant_id=tenant_id) | Q(is_published=True), pk__in=restricted,
+        ).values_list("pk", flat=True))
     return {ordinal for ordinal, plan in known.items() if current.get(plan["known_site"]["id"]) != (
         plan["known_site"]["stamp"], enrichment.website_host(plan["official_root"]),
-    )}
+    ) or (plan["known_site"].get("requires_visibility") and plan["known_site"]["id"] not in visible)}
 
 
 def _stale_source(operation):
@@ -605,7 +613,7 @@ def _run_provider(reservation, work, runner):
         outcome, data = "DISABLED", {}
     elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
         outcome, data = "RETRYABLE_ERROR", {"code": "LEASE_WINDOW"}
-    elif provider in (enrichment.OFFICIAL, enrichment.MODEL) and _stale_known_sites({work.ordinal: plan}, work.domain_id):
+    elif provider in (enrichment.OFFICIAL, enrichment.MODEL) and _stale_known_sites({work.ordinal: plan}, work.domain_id, tenant_id=work.tenant_id):
         outcome, data = "CONFLICT", {"problems": ["STALE_WEBSITE_IDENTITY"]}
     else:
         argument = enrichment.operation_argument(work.operation, plan, completed)
@@ -646,7 +654,7 @@ def _run_image(reservation, work, runner):
                 outcome = "DISABLED"
             elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
                 outcome = "RETRYABLE_ERROR"
-            elif work.operation == image_discovery.WEB_OPERATION and _stale_known_sites({work.ordinal: plan}, work.domain_id):
+            elif work.operation == image_discovery.WEB_OPERATION and _stale_known_sites({work.ordinal: plan}, work.domain_id, tenant_id=work.tenant_id):
                 outcome, data = "CONFLICT", _stale_source(work.operation)["data"]
             else:
                 if work.operation == image_discovery.WEB_OPERATION:

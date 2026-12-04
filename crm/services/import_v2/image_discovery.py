@@ -4,7 +4,7 @@ import signal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, F, OuterRef, Q
 
 from crm.models import ImageReviewEvent, Organization, OrganizationImageSelection
 from crm.services.images import brave, candidates, fetch, publication, safety_guards
@@ -54,8 +54,9 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     known_sites = {
         pk: (enrichment.official_root(url), str(stamp))
         for pk, url, stamp in Organization.objects.filter(
+            Q(tenant_assignments__tenant_id=tenant_id) | Q(is_published=True),
             pk__in=identities - keep.keys(), sharing_domain_id=domain_id,
-        ).values_list("pk", "website_url", "canonical_write_stamp")
+        ).distinct().values_list("pk", "website_url", "canonical_write_stamp")
     }
     return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
 
@@ -78,8 +79,9 @@ def plan(candidate, match, discovery):
         known_root, current_stamp = discovery.known_sites[identity]
         matched = next(target for target in match["data"]["targets"] if target["id"] == identity)
         if known_root and current_stamp == matched["stamp"] and not matched.get("conflicts"):
-            data["official_root"] = root = known_root
-            data["known_site"] = {"id": identity, "stamp": current_stamp}
+            root = known_root
+            data["official_root"] = root
+            data["known_site"] = {"id": identity, "stamp": current_stamp, "requires_visibility": True}
     if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
     return ("PLANNED" if root or data.get("brave_available") else "NO_BASIS"), data
