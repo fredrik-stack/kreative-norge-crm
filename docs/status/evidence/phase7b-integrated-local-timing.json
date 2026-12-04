@@ -1,0 +1,315 @@
+{
+  "analysis_version": 5,
+  "environment": "isolated local PostgreSQL 16 and immutable synthetic file fixtures",
+  "measurements": [
+    {
+      "candidates": 1,
+      "crm_rows": 0,
+      "first_result_page": {
+        "cpu_ms": 12.14,
+        "file_hash_bytes": 3047,
+        "full_file_hashes": 1,
+        "sql": 35,
+        "wall_ms": 21.56
+      },
+      "format": "KN_IMPORT/1 XLSX",
+      "process_peak_rss_kib": 84192,
+      "result_json_bytes": 400,
+      "result_page_json_bytes": 627,
+      "result_rows": 4,
+      "source": {
+        "cpu_ms": 8.34,
+        "file_hash_bytes": 3047,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 17.04
+      },
+      "source_bytes": 3047,
+      "start": {
+        "cpu_ms": 16.02,
+        "file_hash_bytes": 6094,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 28.64
+      },
+      "status": {
+        "cpu_ms": 6.79,
+        "sql": 21,
+        "wall_ms": 12.72
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 101.73,
+        "file_hash_bytes": 3047,
+        "full_file_hashes": 1,
+        "sql": 290,
+        "wall_ms": 179.51
+      }
+    },
+    {
+      "candidates": 50,
+      "crm_rows": 0,
+      "first_result_page": {
+        "cpu_ms": 12.93,
+        "file_hash_bytes": 5113,
+        "full_file_hashes": 1,
+        "sql": 35,
+        "wall_ms": 22.72
+      },
+      "format": "KN_IMPORT/1 XLSX",
+      "process_peak_rss_kib": 85008,
+      "result_json_bytes": 19951,
+      "result_page_json_bytes": 24873,
+      "result_rows": 200,
+      "source": {
+        "cpu_ms": 11.87,
+        "file_hash_bytes": 5113,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 18.46
+      },
+      "source_bytes": 5113,
+      "start": {
+        "cpu_ms": 18.62,
+        "file_hash_bytes": 10226,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 30.6
+      },
+      "status": {
+        "cpu_ms": 6.94,
+        "sql": 21,
+        "wall_ms": 13.18
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 106.08,
+        "file_hash_bytes": 5113,
+        "full_file_hashes": 1,
+        "sql": 290,
+        "wall_ms": 187.18
+      }
+    },
+    {
+      "candidates": 100,
+      "crm_rows": 0,
+      "first_result_page": {
+        "cpu_ms": 13.29,
+        "file_hash_bytes": 7131,
+        "full_file_hashes": 1,
+        "sql": 35,
+        "wall_ms": 24.78
+      },
+      "format": "KN_IMPORT/1 XLSX",
+      "process_peak_rss_kib": 85440,
+      "result_json_bytes": 39901,
+      "result_page_json_bytes": 24871,
+      "result_rows": 400,
+      "source": {
+        "cpu_ms": 16.08,
+        "file_hash_bytes": 7131,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 24.23
+      },
+      "source_bytes": 7131,
+      "start": {
+        "cpu_ms": 21.51,
+        "file_hash_bytes": 14262,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 33.71
+      },
+      "status": {
+        "cpu_ms": 7.1,
+        "sql": 21,
+        "wall_ms": 13.2
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 114.7,
+        "file_hash_bytes": 7131,
+        "full_file_hashes": 1,
+        "sql": 290,
+        "wall_ms": 202.75
+      }
+    },
+    {
+      "candidates": 500,
+      "crm_rows": 0,
+      "first_result_page": {
+        "cpu_ms": 12.6,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 35,
+        "wall_ms": 22.09
+      },
+      "format": "KN_IMPORT/1 XLSX",
+      "process_peak_rss_kib": 91424,
+      "result_json_bytes": 199501,
+      "result_page_json_bytes": 24871,
+      "result_rows": 2000,
+      "source": {
+        "cpu_ms": 45.96,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 64.33
+      },
+      "source_bytes": 22903,
+      "start": {
+        "cpu_ms": 49.3,
+        "file_hash_bytes": 45806,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 64.67
+      },
+      "status": {
+        "cpu_ms": 7.49,
+        "sql": 21,
+        "wall_ms": 13.06
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 175.28,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 290,
+        "wall_ms": 283.24
+      }
+    },
+    {
+      "candidates": 500,
+      "crm_rows": 0,
+      "first_result_page": {
+        "cpu_ms": 20.31,
+        "file_hash_bytes": 19959409,
+        "full_file_hashes": 1,
+        "sql": 35,
+        "wall_ms": 31.64
+      },
+      "format": "near-limit CSV",
+      "mapping": {
+        "cpu_ms": 97.53,
+        "file_hash_bytes": 39918818,
+        "full_file_hashes": 2,
+        "sql": 14,
+        "wall_ms": 126.36
+      },
+      "process_peak_rss_kib": 269664,
+      "result_json_bytes": 199501,
+      "result_page_json_bytes": 24871,
+      "result_rows": 2000,
+      "source": {
+        "cpu_ms": 106.76,
+        "file_hash_bytes": 19959409,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 143.9
+      },
+      "source_bytes": 19959409,
+      "start": {
+        "cpu_ms": 100.03,
+        "file_hash_bytes": 39918818,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 144.89
+      },
+      "status": {
+        "cpu_ms": 7.93,
+        "sql": 21,
+        "wall_ms": 14.61
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 192.97,
+        "file_hash_bytes": 19959409,
+        "full_file_hashes": 1,
+        "sql": 290,
+        "wall_ms": 306.63
+      }
+    }
+  ],
+  "providers_enabled": false,
+  "real_provider_calls": 0,
+  "reference_tree": "6045a6d92db68790cc744f659aa47ace42d306f8",
+  "sample": "one fresh Python process per case",
+  "supplemental_matching": {
+    "measurement": {
+      "candidates": 500,
+      "crm_rows": 2000,
+      "first_result_page": {
+        "cpu_ms": 16.72,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 38,
+        "wall_ms": 29.47
+      },
+      "format": "KN_IMPORT/1 XLSX",
+      "preexisting_crm_profiles": 2000,
+      "process_peak_rss_kib": 95504,
+      "result_json_bytes": 256893,
+      "result_page_json_bytes": 31702,
+      "result_rows": 2000,
+      "source": {
+        "cpu_ms": 45.88,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 16,
+        "wall_ms": 55.4
+      },
+      "source_bytes": 22903,
+      "start": {
+        "cpu_ms": 47.96,
+        "file_hash_bytes": 45806,
+        "full_file_hashes": 2,
+        "sql": 39,
+        "wall_ms": 60.49
+      },
+      "status": {
+        "cpu_ms": 6.5,
+        "sql": 20,
+        "wall_ms": 11.93
+      },
+      "tasks": {
+        "ENRICH_PLAN": 1,
+        "IMAGE_PLAN": 1,
+        "MATCH": 1,
+        "REVIEW_PREP": 1
+      },
+      "worker": {
+        "cpu_ms": 193.3,
+        "file_hash_bytes": 22903,
+        "full_file_hashes": 1,
+        "sql": 292,
+        "wall_ms": 303.14
+      }
+    },
+    "reference_tree": "f964cc82451ac2392e0062d92434f3916f19d726"
+  }
+}

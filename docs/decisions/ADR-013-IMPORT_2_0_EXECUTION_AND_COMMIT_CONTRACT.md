@@ -1,5 +1,16 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 7B-B–E – gjennomføring av §4
+
+Arbeidsflyt 2–5 bygger videre på samme PostgreSQL-worker med typed avhengigheter,
+atomisk resultatcommit og ny validering av kilde, tilgang og relevant
+CRM-grunnlag. Logiske provideroperasjoner har varige budsjetter over
+restart, mens hvert transportforsøk er separat avgrenset. Valgt bilde
+bearbeides med eksisterende bildebehandling og kan lagres privat før
+fullføringsplanen. Dashboardet bruker serverens konsoliderte kandidat-,
+problem- og handlingskontrakt som grunnlag for videre 7C.
+[Implementert arbeidskontrakt og gater](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 7B-A gjennomfører første del av §4 med PostgreSQL-reservasjoner og syntetisk

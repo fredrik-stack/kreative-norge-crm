@@ -1,0 +1,14 @@
+{
+  "durable_root_overlap_refused": true,
+  "expired_payload_removed": true,
+  "expired_reference_refused": true,
+  "file_mode": "0600",
+  "mount": "tmpfs",
+  "network": "none",
+  "real_providers": 0,
+  "reference_sha": "88027005846e39e1c2e4ffff42cbe484afd15b85",
+  "root_mode": "0700",
+  "swap_budget_bytes": 0,
+  "swap_used_bytes": 0,
+  "ttl_seconds": 1800
+}

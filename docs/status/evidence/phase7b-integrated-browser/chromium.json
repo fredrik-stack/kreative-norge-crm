@@ -1,0 +1,20 @@
+{
+  "checkedViewports": [
+    390,
+    1366,
+    1440
+  ],
+  "clickToContinueMs": 139,
+  "closedBrowserBeforeWorker": true,
+  "files": {
+    "bildevalg-mobil.png": "e11847873e0218c5d957809faae339aa08bbf07bcab8a3faefe06eeb52505e27",
+    "integrert-desktop.png": "468cc85fd8c1973dc9dba446fb2d39be9d4dee8b23316a80a7318014988ab9a8",
+    "integrert-laptop.png": "9eb11fd9596ce0234bfa0e847ffb6f168687c5896a0ca472b3b4d8d903d42bc6",
+    "integrert-mobil.png": "640a47c016221245fe7f971cee0299ab7869c1f4ada81b947fa25b92d7dc7cbc"
+  },
+  "previewRequests": 1,
+  "renderedFonts": [
+    "Avenir Next"
+  ],
+  "synthetic_only": true
+}

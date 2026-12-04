@@ -1,5 +1,17 @@
 # Data Model
 
+## 7B – versjonerte analyseresultater og private bildevalg
+
+0058 legger til kompakte, versjonerte ImportAnalysisResult-poster med
+kandidat-, kilde- og problemreferanser. 0059 innfører typed provideroppgaver,
+forsøksbudsjett og avhengigheter i samme PostgreSQL-kjede. 0060 legger til
+ImportImagePreparation og append-only ImportPreparedImageApproval. Valgt
+grunnlag peker til immutable asset og renditionset gjennom eksisterende
+bildemodell. 0061 utvider resultatkontrakten for dashboard, reviewklargjøring
+og uttrykkelige utelatelser. Historiske analyse- og utkastrevisjoner beholdes.
+[Arbeidsdata og restore](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+[Retensjonskontrakt](../operations/IMPORT_V2_RETENTION.md).
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 0057 legger til ImportAnalysisRun, ImportAnalysisTask og ImportAnalysisAttempt. Analysegrunnlaget peker til en immutable utkastrevisjon med kildemanifest.
@@ -10,8 +22,8 @@
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
 forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
 superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
-er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
-ikke levert eller startet av dette mandatet.
+er ikke implementert samlet retensjon; reell upload er HOLD. Se den gjeldende
+7B-statusen ovenfor.
 
 
 ## Privat import v2 – additive 0055–0056, teknisk stagingverifisert 2026-11-29
