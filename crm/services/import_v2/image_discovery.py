@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Exists, F, OuterRef
 
-from crm.models import ImageReviewEvent, OrganizationImageSelection
+from crm.models import ImageReviewEvent, Organization, OrganizationImageSelection
 from crm.services.images import brave, candidates, fetch, publication, safety_guards
 from crm.services.open_graph import MetaParser
 from . import enrichment, transient_image
@@ -19,6 +19,7 @@ BRAVE_OPERATION = 9
 @dataclass(frozen=True)
 class DiscoveryContext:
     keep: dict
+    known_sites: dict
     network_status: str
     brave_available: bool
 
@@ -43,14 +44,20 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     keep = {pk:dict(organization_id=pk, selection_id=selection_id, selection_revision=revision)
             for pk, selection_id, revision in locked}
     if settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True:
-        return DiscoveryContext(keep, "DISABLED", False)
+        return DiscoveryContext(keep, {}, "DISABLED", False)
     try:
         transient_image.root()
     except ImagePreparationError:
-        return DiscoveryContext(keep, "TRANSIENT_UNAVAILABLE", False)
+        return DiscoveryContext(keep, {}, "TRANSIENT_UNAVAILABLE", False)
     actor = get_user_model().objects.filter(pk=actor_id,is_active=True).first()
     can_brave = bool(actor and brave.brave_user_allowed(actor) and settings.BRAVE_IMAGE_SEARCH_API_KEY)
-    return DiscoveryContext(keep, "AVAILABLE", can_brave)
+    known_sites = {
+        pk: (enrichment.official_root(url), str(stamp))
+        for pk, url, stamp in Organization.objects.filter(
+            pk__in=identities - keep.keys(), sharing_domain_id=domain_id,
+        ).values_list("pk", "website_url", "canonical_write_stamp")
+    }
+    return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
 
 
 def plan(candidate, match, discovery):
@@ -67,6 +74,12 @@ def plan(candidate, match, discovery):
     data = {"official_root": root}
     if root:
         data["known_site"] = {key: corroborated[0][key] for key in ("id", "stamp")}
+    elif not fields.get("website") and identity in discovery.known_sites:
+        known_root, current_stamp = discovery.known_sites[identity]
+        matched = next(target for target in match["data"]["targets"] if target["id"] == identity)
+        if known_root and current_stamp == matched["stamp"] and not matched.get("conflicts"):
+            data["official_root"] = root = known_root
+            data["known_site"] = {"id": identity, "stamp": current_stamp}
     if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
     return ("PLANNED" if root or data.get("brave_available") else "NO_BASIS"), data

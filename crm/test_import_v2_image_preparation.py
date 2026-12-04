@@ -131,6 +131,25 @@ class PrivateImagePreparationTests(TransactionTestCase):
             actor.save(update_fields=['website_url'])
             self.assertEqual(images.current(**scope)['candidates'], [])
 
+    def test_official_image_discovery_uses_confirmed_canonical_site_without_a_submitted_url(self):
+        fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Known actor',
+                      org_number='123456785', website_url='https://official.example.org/contact')
+        state = self.create({'AKTØRER': [
+            dict(actor_source_id='a', name='Known actor', org_number='123456785'),
+            dict(actor_source_id='b', name='Unverified other', website='https://unverified.example.org/'),
+        ]})
+        calls = []
+
+        def fixture_transport(provider, *, slot, argument):
+            calls.append((provider, slot, argument["website"]))
+            return 'NO_RESULT', []
+
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image, 'root', return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+            while analysis.run_one(provider_runner=fixture_transport):
+                pass
+        self.assertEqual(calls, [('OFFICIAL', 8, 'https://official.example.org/')])
+
     @override_settings(CANONICAL_WRITER_ENABLED=True)
     def test_existing_actor_only_in_exact_active_image_home(self):
         actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Synthetic', org_number='123456785')

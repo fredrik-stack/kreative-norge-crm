@@ -234,7 +234,10 @@ av tidligere godkjent bilde er uavhengig av valgt berikelsesnivå. Et entydig
 matchgrunnlag og verifisert image-home brukes for en eksisterende aktør.
 Offisiell Open Graph-innhenting og høyst én automatisk Brave-operasjon per
 aktør og analyseversjon har samme varige forsøksbudsjett som kildearbeidet.
-Brave krever fortsatt eksisterende godkjent bruker, providergate og konfigurasjon.
+Et entydig organisasjonsnummertreff kan gjenbruke den gjeldende offisielle
+nettsiden i CRM når kildefilen mangler URL. Kilden gjenvalideres før oppslag,
+resultatcommit og utlevering. Brave krever fortsatt eksisterende godkjent
+bruker, providergate og konfigurasjon.
 Uvalgte treff fullprosesseres ikke.
 
 API-et under `analysis/images/<ordinal>/` tillater opplasting, valgt kilde,
