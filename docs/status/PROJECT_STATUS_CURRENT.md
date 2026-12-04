@@ -1,6 +1,26 @@
 # Project Status Current
 
-## 7B-A – teknisk stagingverifisert – 2026-11-29
+## Fase 7B – samlet teknisk stagingverifisert – 2026-12-05
+
+7B-A–E er ordinært merget gjennom PR #154 og #156–159. API og web kjører
+`4238b28b182a3e9fa85fb10a5239cba4f3795448`. Additive 0058–0061 gir 93 tabeller og tom migrasjonsplan.
+Alle 90 gamle tabellers radverdier, relasjoner og timestamps er bevart.
+De tre nye tabellene er tomme og alle 53 legacyjobber er fortsatt v1.
+Privat importlagring, Editor, PUBLIC, media/static og safetyledger består.
+
+Pre- og postdeploy-backup ble fullverifisert og hver gjenopprettet i
+nettverksisolert PostgreSQL 16. Skrivepausen var 190 sekunder. Redigering
+og driftstimere er tilbake i ordinær drift.
+
+Alle 23 funksjonsgater og bildeinstrumentering er av. Ingen workerbehandling
+av levende jobber. Staging har ingen operativ transientmount for private
+providerforhåndsvisninger. Reell import er HOLD i påvente av samlet retensjon,
+nødvendig tilgang, operative aktiveringskrav og eget mandat. Neste etappe er
+7C ved separat bestilling.
+
+[Staging-, restore- og syntetisk verifikasjon](../operations/PHASE7B_INTEGRATED_VERIFICATION.md).
+
+## Historisk staging for 7B-A – 2026-11-29
 
 7B-A er ordinært merget gjennom PR #154 og teknisk stagingverifisert på
 `80da7a33fb587f6dfe9ce3992ea6a437a1213d18`. Migrasjon 0057 legger til tre

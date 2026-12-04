@@ -1,5 +1,18 @@
 # API
 
+## 7B – privat analyse og klargjøring
+
+Under `/api/tenants/{tenant_id}/import-v2/jobs/{job_id}/` starter og leser
+`analysis/` den gjeldende analysen. `analysis/read-back/` gjenfinner en
+startoperasjon etter tapt svar. `analysis/results/` leverer serverfiltrert
+status og opptil 50 kandidater per pulje. En uttrykkelig utelatelse krever
+gjeldende jobb- og analysegrunnlag. Bildestien `analysis/images/{ordinal}/`
+lar gjeldende reviewer forberede og gjenåpne et bilde, med egen `approve/` og
+privat preview av lagrede renditions. `candidate-preview/<ref>/` henter et
+åpnet treff med fersk scoped tilgang og gir en kortlivet respons uten
+persistent lagring. API-et revaliderer grunnlag og tilgang ved bruk og
+read-back. [Ruter, status og arbeidskontrakt](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 Analysegrunnlagskontroll har privat POST/GET og operasjonsbundet read-back. Serveren returnerer status og antall, uten kandidatdata eller reservasjonstokens.
@@ -10,8 +23,8 @@ Analysegrunnlagskontroll har privat POST/GET og operasjonsbundet read-back. Serv
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
 forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
 superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
-er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
-ikke levert eller startet av dette mandatet.
+er ikke implementert samlet retensjon; reell upload er HOLD. Se den gjeldende
+7B-statusen ovenfor.
 
 
 ## Import v2 – privat 7A API, kodeleveranse 2026-11-29

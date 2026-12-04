@@ -1,5 +1,17 @@
 # Editor
 
+## 7B – analyse og privat bildevalg
+
+Analysetabben viser serverberegnet fremdrift, nylige jobber og de fire gruppene
+Klare, Trenger valg, Blokkert og Hoppet over. Nylige jobber viser registrert
+jobbhistorikk. Åpning av en jobb henter verifisert fremdrift og resultatstatus.
+Klare kandidater kan tas videre til gjennomgang når 7C er tilgjengelig. Gjeldende reviewer kan velge, bearbeide
+og gjenåpne et privat bilde. Grensesnittet viser først godkjent bildevalg når
+serveren har bekreftet varig lagring. Eksisterende EditorShell, UI-6 og
+fontstack brukes også ved laptop-, desktop- og mobilbredder.
+[UX v6 §7](../features/IMPORT_2_0_UX_SPEC_V6.md#7-analyse-og-dashboard).
+[Arbeidskontrakt](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 Den avgrensede 7B-A-flaten viser grunnlagskontroll og faktisk fremdrift bak en egen port. UI-6, typografi og O-24 gjelder som før.
@@ -10,8 +22,8 @@ Den avgrensede 7B-A-flaten viser grunnlagskontroll og faktisk fremdrift bak en e
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
 forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
 superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
-er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
-ikke levert eller startet av dette mandatet.
+er ikke implementert samlet retensjon; reell upload er HOLD. Se den gjeldende
+7B-statusen ovenfor.
 
 
 ## Import 7A – eksisterende Editor-typografi, kodeleveranse 2026-11-29

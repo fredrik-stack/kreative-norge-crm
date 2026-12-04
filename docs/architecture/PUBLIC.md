@@ -1,5 +1,13 @@
 # Public Architecture
 
+## 7B – grensen mellom privat bildevalg og publisering
+
+Importanalysen og bildevalget er privat arbeidsgrunnlag. Den eksisterende
+PUBLIC-flaten beholder sin release- og safetykontrakt. Gjeldende reviewer kan
+lagre et bildevalg for senere fullføring. Eventuell offentlig leveranse
+tilhører en uttrykkelig godkjent fullføringsplan i 7D.
+[Analyse- og bildekontrakt](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 6C – felles tekstlig stedsprojeksjon, defaultOFF – 2026-11-29
 
 `place_public` brukes av API/liste/HTML og autorisert kontaktpreview. Bare aktive,

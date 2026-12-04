@@ -1,5 +1,15 @@
 # Security and Roles
 
+## 7B – analyse, tilgang og private bildevalg
+
+Analyse og resultater følger jobbens eksakte SharingDomain og den private
+oppretter-/reviewerkontrakten. Den opprinnelige bestillerens tilgang og
+gjeldende reviewer sjekkes på nytt under arbeid og før resultatcommit.
+Matching på tvers av tenants krever eksplisitt `SHARED_MATCH`, medlemskap og
+gyldig avtale. Delt projeksjon bruker minimerte signaler. Private bildevalg
+krever gjeldende reviewer, godkjent image-home, ferskt kandidatgrunnlag og
+aktuell safety-/deny-kontroll. Provideravtaler og reell import styres av egne beslutninger. [Tilgang, providergrenser og fail-closed-gater](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 7B-A kontrollerer den opprinnelige bestillerens og gjeldende reviewers tilgang gjennom 7As private jobb- og domenekontrakt. Analyseporten er default OFF.
@@ -10,8 +20,8 @@
 Privat lagring og reviderte utkast er merget. `IMPORT_V2_ENABLED` og de15
 forutgående6A/6B/6C-gatene forblir OFF i levende staging. Ingen nysharedtilgang via
 superuser/grupper/legacyfallback. [Godkjent retensjonsretning](../operations/IMPORT_V2_RETENTION.md)
-er ikke implementert samlet retensjon; reell upload er HOLD. Senere7B–7E er
-ikke levert eller startet av dette mandatet.
+er ikke implementert samlet retensjon; reell upload er HOLD. Se den gjeldende
+7B-statusen ovenfor.
 
 
 ## Privat importutkast – kodeleveranse 2026-11-29

@@ -1,0 +1,37 @@
+{
+  "analysis": {
+    "active": 1,
+    "attempts": 51,
+    "broken_chains": 0,
+    "runs": 13,
+    "successful": 48,
+    "tasks": 49
+  },
+  "broken_chains": 0,
+  "corruption_denied": true,
+  "drafts": 13,
+  "files": {
+    "deleted": 0,
+    "files": 13,
+    "ready": 13
+  },
+  "foreign_active_leases": 1,
+  "integrated": {
+    "approvals": 8,
+    "broken_chains": 0,
+    "image_files_verified": 7,
+    "preparations": 17,
+    "provider_transient_included": false,
+    "results": 128,
+    "review_results": 32
+  },
+  "jobs": 13,
+  "network": "none",
+  "postgres": 16,
+  "reference_tree": "d6ab6fc465e530f7ee71fc79c0edcd0224119ef3",
+  "reports": 0,
+  "revisions": 25,
+  "synthetic_only": true,
+  "tables_equal": 93,
+  "worker_started_in_restore": false
+}

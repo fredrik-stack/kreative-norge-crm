@@ -1,6 +1,17 @@
 # Changelog
 
-## 7B-A – teknisk stagingverifisert – 2026-11-29
+## 2026-12-05 – samlet teknisk stagingverifikasjon av fase 7B
+
+- PR #156–159 leverer matching, berikelse, privat bildeforberedelse og
+  dashboard med syntetisk funksjonsverifisering.
+- API og web er på `4238b28b`. Additive 0058–0061 gir 93 tabeller og
+  tom migrasjonsplan. Pre- og postdeploy-backup ble fullverifisert og
+  gjenopprettet i hver sin isolerte PostgreSQL 16.
+- Alle 23 funksjonsgater er av. Reell import er HOLD. Worker og dedikert
+  transientområde er fortsatt inaktive i staging.
+- [Samlet rapport og sanitert evidens](../operations/PHASE7B_INTEGRATED_VERIFICATION.md).
+
+## Historisk staging for 7B-A – 2026-11-29
 
 PR #154 er teknisk stagingverifisert på `80da7a33`. Migrasjon 0057 la til tre tomme analysetabeller. Pre- og post-backup, isolerte restorer og databevaring besto. Workeren avviste oppstart med analyseporten av.
 

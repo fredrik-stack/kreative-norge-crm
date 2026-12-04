@@ -41,8 +41,20 @@ Backup tar sharedflock før pg_dump og holder den gjennom arkivering. Ingestion 
 sletting tar exclusiveflock før DB-låser; ingen fil kan forsvinne mellom dump og
 arkiv. Installer kopierer også `import_files.py`. Root arkiveres eksplisitt og
 registreres i backupmanifestet. De sju reviewede backupfilene inklusive
-import_files.py/install.sh er installert; bare IMPORT_PRIVATE_ROOT er lagt til
-backup.env. Systemd, nøkler og 14/8/12 er uendret; timerne er gjenopprettet.
+import_files.py/install.sh ble installert ved 7A. `IMPORT_PRIVATE_ROOT` ble
+lagt til `backup.env`. Nøkler og Borg 14/8/12 består.
+
+### Stagingunntak for backuptjenestens låsefil
+
+Staging har fra 5. desember 2026 et eiergodkjent
+`10-private-import-lock.conf`-tillegg for `kreative-norge-backup.service`.
+Det føyer kun den eksisterende
+`/srv/kreative-norge/imports-private/.maintenance.lock` til `ReadWritePaths`.
+Filen er root:root og mode 0600. `ProtectSystem=strict` er beholdt, og
+resten av importkatalogen er skrivebeskyttet i backupens sandbox. Samme
+inode brukes til shared flock og Djangos exclusive flock. Kontroller den
+effektive unit-konfigurasjonen og låsens inode ved senere driftsendringer.
+[Stagingbevis og bakgrunn](PHASE7B_INTEGRATED_VERIFICATION.md#fersk-stagingpreflight).
 
 Isolert PG16-restoresmoke leser ALLE manifestelementer fra den restaurerte DB-en,
 henter det private filområdet og verifiserer versjon, key, SHA256, størrelse og

@@ -1,0 +1,131 @@
+{
+  "backup_receipts": {
+    "post": {
+      "archive": "kreative-norge-staging-20261204T230728Z",
+      "archive_id": "debea6ecb16f674cd065b40aee07467fb5f4b3ac44f219dfdf6126f0e50c349b",
+      "dump_sha256": "62298b813fbe29c10defaa8d7c1511fd96ae44d4891560f6546ca040ecf71fd1",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    },
+    "pre": {
+      "archive": "kreative-norge-staging-20261204T230548Z",
+      "archive_id": "f12a5e7fb605b1fe4ec1300fb4cbf3f07abc51b08241f9ebafe9c1f523513521",
+      "dump_sha256": "6120bdc5d9597444db86714d3c9e65c8af90813016a43ef9d4fb43fb844b3cd7",
+      "no_new_volumes": true,
+      "restore": true,
+      "schema_validated": true,
+      "verified": true
+    }
+  },
+  "backup_transient_path_found": false,
+  "before_commit": "80da7a33fb587f6dfe9ce3992ea6a437a1213d18",
+  "feature_gates": {
+    "ACCESS_MANAGEMENT_ENABLED": false,
+    "CANONICAL_PUBLIC_PROJECTION_ENABLED": false,
+    "CANONICAL_WRITER_ENABLED": false,
+    "CONTACT_PUBLIC_PROJECTION_ENABLED": false,
+    "CONTACT_WRITER_ENABLED": false,
+    "GEOGRAPHIC_SUGGESTIONS_ENABLED": false,
+    "IMPORT_V2_ANALYSIS_ENABLED": false,
+    "IMPORT_V2_DASHBOARD_ENABLED": false,
+    "IMPORT_V2_ENABLED": false,
+    "IMPORT_V2_ENRICHMENT_ENABLED": false,
+    "IMPORT_V2_ENRICHMENT_FETCH_ENABLED": false,
+    "IMPORT_V2_IMAGE_NETWORK_ENABLED": false,
+    "IMPORT_V2_IMAGE_PREP_ENABLED": false,
+    "IMPORT_V2_MATCHING_ENABLED": false,
+    "PLACE_PROVIDER_LOOKUP_ENABLED": false,
+    "PLACE_READ_ENABLED": false,
+    "PLACE_SHADOW_ENABLED": false,
+    "PLACE_WRITE_ENABLED": false,
+    "SHARED_EDITORIAL_TAGS_ENABLED": false,
+    "SHARING_ACCESS_ENABLED": false,
+    "STRICT_TENANT_ACCESS_ENABLED": false,
+    "STRUCTURED_PLACE_PUBLIC_ENABLED": false,
+    "TENANT_NOTE_OVERLAYS_ENABLED": false
+  },
+  "helper_manifest_sha256": "a8535788d51f21940f1715cdaddd94e4c02810ad039eecef246db7b0208570f9",
+  "https": {
+    "bundle_files_verified": 4,
+    "media_variants_verified": 6,
+    "public_count": 122,
+    "representative_aliases_verified": 2
+  },
+  "legacy_import_jobs_preserved": 53,
+  "migrations": [
+    "0058_import_analysis_matching",
+    "0059_import_analysis_enrichment",
+    "0060_import_image_preparation",
+    "0061_import_analysis_dashboard"
+  ],
+  "network_none_restore": true,
+  "new_tables": {
+    "crm_importanalysisresult": 0,
+    "crm_importimagepreparation": 0,
+    "crm_importpreparedimageapproval": 0
+  },
+  "postgres_major": 16,
+  "result": {
+    "all_old_import_jobs_workflow1": true,
+    "all_old_rows_stamps_and_relations_preserved": true,
+    "all_twenty_three_gates_off": true,
+    "api_commit": "4238b28b182a3e9fa85fb10a5239cba4f3795448",
+    "frontend_commit": "4238b28b182a3e9fa85fb10a5239cba4f3795448",
+    "instrumentation_off": true,
+    "media_static_ledger_db_container_env_dependencies_preserved": true,
+    "migration_count": 4,
+    "old_tables": 90,
+    "pre_post_backup_fullverify_isolated_exact_restore": true,
+    "preview_mount_absent": true,
+    "private_import": {
+      "api_only_mount": true,
+      "canary_preserved": true,
+      "no_public_exposure": true,
+      "root_mode": "0700"
+    },
+    "public_editor_images_brave_preserved": true,
+    "remaining_migrations": 0,
+    "schema": "0061_import_analysis_dashboard",
+    "status": "STAGING_VERIFIED",
+    "tables": 93,
+    "three_new_tables_empty": true,
+    "timers_restored": true,
+    "worker_refused_disabled_start": true,
+    "write_pause": {
+      "approved_ceiling_seconds": 720,
+      "end_utc": "2026-12-04T23:08:46.160270+00:00",
+      "seconds": 190,
+      "start_utc": "2026-12-04T23:05:35.980666+00:00",
+      "within_window": true
+    }
+  },
+  "reviewed_head": "85fd073c601f0467a25c542adae163ebd0792689",
+  "security_and_public_regression": {
+    "anonymous_and_no_role_private_tag_denied": true,
+    "asset_matches": 28,
+    "brave_count": 200,
+    "database_writes": 0,
+    "editor_tenant_lists": 7,
+    "exact_scope_allowed_wrong_tenant_denied": true,
+    "existing_unpublished_private_preview_checked": 1,
+    "fallback_matches": 94,
+    "five_gates_off": true,
+    "internal_tag_get_scope_and_no_store_verified": true,
+    "internal_tag_rows_read": 8,
+    "maximum_batch_size": 24,
+    "no_v2_approval_or_completion_created": true,
+    "nonowner_denied": true,
+    "owner_suggestions_available": true,
+    "private_list_batch_calls": 6,
+    "private_list_single_authorize_or_legacy_calls": 0,
+    "private_organization_links_read": 104,
+    "private_person_links_read": 131,
+    "private_variant_checks": 90,
+    "provider_calls": 0,
+    "published_previews_equal_public": 122,
+    "real_detail_preview_matches": true,
+    "status": "READ_ONLY_IMAGE_PASS"
+  }
+}
