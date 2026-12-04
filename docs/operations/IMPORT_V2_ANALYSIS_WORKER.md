@@ -248,7 +248,8 @@ checksum-deny før den lagrer en separat varig kvittering med godkjenningsversjo
 Bildevalget kan gjenåpnes uten ny prosessering eller en levende kandidatcache.
 
 Uvalgte kandidater transporteres i en dedikert `tmpfs`-katalog. API og worker må
-dele samme mount. Linux-mounttypen, katalogeier og 0700 valideres. Filene gis
+dele samme mount. Linux-mounttypen, katalogeier og 0700 valideres. Aktiv host-swap
+krever `noswap` på mountet. Filene gis
 absolutt utløp innen 30 minutter. En bakgrunnssweep fjerner utløpte filer.
 Resultatloggen lagrer et ugjennomsiktig cache-ID og antall. Uvalgte URL-er,
 rå providerpayload og minneområdet inngår ikke i persistent importroot, DB,

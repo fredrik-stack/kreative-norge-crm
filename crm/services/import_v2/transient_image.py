@@ -27,6 +27,7 @@ def root():
     try:
         info = path.stat()
         lines = Path("/proc/self/mountinfo").read_text().splitlines()
+        active_swap = len(Path("/proc/swaps").read_text().splitlines()) > 1
     except OSError:
         raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE") from None
     mounts = []
@@ -35,9 +36,10 @@ def root():
         if separator:
             mount = Path(left.split()[4])
             if path == mount or mount in path.parents:
-                mounts.append((len(mount.parts), right.split()[0]))
-    if (not mounts or max(mounts)[1] != "tmpfs" or not stat.S_ISDIR(info.st_mode)
-            or info.st_mode & 0o077 or info.st_uid != os.geteuid()):
+                filesystem, _, super_options = right.split()[:3]
+                mounts.append((len(mount.parts), filesystem, super_options.split(",")))
+    if (not mounts or max(mounts)[1] != "tmpfs" or (active_swap and "noswap" not in max(mounts)[2])
+            or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid()):
         raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE")
     return path
 

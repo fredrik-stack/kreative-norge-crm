@@ -145,3 +145,36 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.assertEqual(ImportImagePreparation.objects.get(pk=prepared['id']).home_id, self.tenant.pk)
         with self.assertRaisesMessage(jobs.DraftError, 'IMAGE_KEEP_UNAVAILABLE'):
             images.prepare(operation_id=uuid4(), kind='KEEP', **scope)
+
+    @override_settings(CANONICAL_WRITER_ENABLED=True, PUBLIC_IMAGE_RELEASE_MATERIALIZATION_ENABLED=False)
+    def test_locked_approved_image_is_kept_even_with_enrichment_none(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Locked example', org_number='123456785')
+        assignment = fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        actor.refresh_from_db()
+        self.user.is_superuser = self.user.is_staff = True
+        self.user.save()
+        image_home.establish_legacy_home(expected_stamp=str(actor.canonical_write_stamp), operation_id=str(uuid4()),
+                                         approval_reference='Synthetic only', code_baseline='a' * 40,
+                                         sharing_domain_id=self.domain.pk, entity_type='organization', entity_id=actor.pk,
+                                         assignment_id=assignment.pk, **self.ctx)
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        source = {'AKTØRER': [dict(actor_source_id='a', name='Locked example', org_number='123456785')]}
+        client = APIClient()
+        client.force_login(self.user)
+        route = f"/api/tenants/{self.tenant.pk}/organizations/{actor.pk}/images/"
+        seeded = client.post(route+'upload-process/', {'image_kind':'photo', 'file':SimpleUploadedFile(
+            'synthetic.jpg', self.encoded_image(), content_type='image/jpeg')}, format='multipart')
+        self.assertEqual(seeded.status_code, 200, seeded.data)
+        locked = client.post(route+'approve/', {'approval_ref':seeded.data['approval_ref'], 'rights_confirmed':True,
+                                                  'expected_revision':0, 'alt_text':''}, format='json')
+        self.assertEqual(locked.status_code, 200, locked.data)
+        next_state = self.start(source)
+        result = analysis.result_page(job_id=next_state['id'], revision=next_state['revision'], **self.ctx)['results'][0]
+        self.assertEqual(result['image']['outcome'], 'KEEP_AVAILABLE')
+        with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('KEEP renders nothing')):
+            prepared = images.prepare(operation_id=uuid4(), kind='KEEP', **(self.scope|{'organization_id':actor.pk}))
+        self.assertEqual(prepared['rendition_set_id'], seeded.data['rendition_set_id'])
+        self.assertEqual(OrganizationImageSelection.objects.count(), 1)
+        self.assertEqual(OrganizationImageRelease.objects.count(), 0)
