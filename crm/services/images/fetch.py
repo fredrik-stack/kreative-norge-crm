@@ -17,6 +17,13 @@ READ_TIMEOUT_SECONDS = 10.0
 READ_CHUNK_BYTES = 64 * 1024
 IMAGE_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 HTML_CONTENT_TYPES = frozenset({"text/html", "application/xhtml+xml"})
+BRREG_JSON_TYPES = frozenset({
+    "application/json", "application/vnd.brreg.enhetsregisteret.enhet.v2+json",
+    "application/vnd.brreg.enhetsregisteret.underenhet.v2+json",
+})
+RESPONSE_TYPES = {"image": IMAGE_CONTENT_TYPES, "html": HTML_CONTENT_TYPES, "brreg_json": BRREG_JSON_TYPES}
+ACCEPT_HEADERS = {"image": "image/jpeg,image/png,image/webp", "html": "text/html,application/xhtml+xml",
+                  "brreg_json": ",".join(sorted(BRREG_JSON_TYPES))}
 METADATA_HOSTS = frozenset(
     {
         "metadata",
@@ -61,9 +68,10 @@ SENSITIVE_QUERY_KEY_PREFIXES = ("x-amz-", "x-goog-")
 
 
 class SecureImageFetchError(ValueError):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, http_status: int | None = None):
         super().__init__(message)
         self.code = code
+        self.http_status = http_status
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,14 +251,15 @@ def fetch_external_resource(
     expected: str,
     max_bytes: int = MAX_SOURCE_BYTES,
     resolver: Resolver = _default_resolver,
+    max_redirects: int = MAX_REDIRECTS,
     connection_factory: ConnectionFactory = _default_connection_factory,
 ) -> SecureFetchResult:
-    if expected not in {"image", "html"}:
-        raise ValueError("expected must be image or html")
+    if expected not in RESPONSE_TYPES or not 0 <= max_redirects <= MAX_REDIRECTS:
+        raise ValueError("Invalid secure fetch policy")
     requested_url = normalize_external_url(url)
     current_url = requested_url
 
-    for redirect_count in range(MAX_REDIRECTS + 1):
+    for redirect_count in range(max_redirects + 1):
         parsed = urlsplit(current_url)
         scheme = parsed.scheme
         hostname = parsed.hostname or ""
@@ -270,7 +279,7 @@ def fetch_external_resource(
                 "GET",
                 path,
                 headers={
-                    "Accept": "image/jpeg,image/png,image/webp" if expected == "image" else "text/html,application/xhtml+xml",
+                    "Accept": ACCEPT_HEADERS[expected],
                     "Accept-Encoding": "identity",
                     "Host": parsed.netloc,
                     "User-Agent": "KreativeNorgeImageDiscovery/1.0",
@@ -283,7 +292,7 @@ def fetch_external_resource(
                 location = response.getheader("Location")
                 if not location:
                     raise SecureImageFetchError("invalid_redirect", "Redirect is missing a target.")
-                if redirect_count >= MAX_REDIRECTS:
+                if redirect_count >= max_redirects:
                     raise SecureImageFetchError("too_many_redirects", "Image fetch exceeded redirect limit.")
                 target_url = normalize_external_url(urljoin(current_url, location))
                 if scheme == "https" and urlsplit(target_url).scheme == "http":
@@ -291,10 +300,10 @@ def fetch_external_resource(
                 current_url = target_url
                 continue
             if status < 200 or status >= 300:
-                raise SecureImageFetchError("http_error", "Remote image source returned an error.")
+                raise SecureImageFetchError("http_error", "Remote source returned an error.", http_status=status)
 
             content_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().casefold()
-            allowed_types = IMAGE_CONTENT_TYPES if expected == "image" else HTML_CONTENT_TYPES
+            allowed_types = RESPONSE_TYPES[expected]
             if content_type not in allowed_types:
                 raise SecureImageFetchError("content_type", "Remote response has an unsupported content type.")
             content_length = response.getheader("Content-Length")
@@ -323,7 +332,7 @@ def fetch_external_resource(
                 sniffed_type = _sniff_image_content_type(body)
                 if sniffed_type is None or sniffed_type != content_type:
                     raise SecureImageFetchError("image_mismatch", "Remote response is not the declared image type.")
-            else:
+            elif expected == "html":
                 html_prefix = body.lstrip(b"\xef\xbb\xbf\x00\t\r\n ")[:512].lower()
                 if not html_prefix.startswith((b"<!doctype html", b"<html", b"<head", b"<body")):
                     raise SecureImageFetchError("html_mismatch", "Remote response is not HTML.")

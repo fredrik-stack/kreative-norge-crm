@@ -4,12 +4,14 @@ One host lock coordinates publication/deletion with Borg's dump/archive window.
 Orphans after a failed DB commit are preserved; never recycled or auto-pruned.
 No web/media route exposes this root. No transient provider content accepted.
 """
+from collections import OrderedDict
 from contextlib import contextmanager
 from pathlib import Path
 import fcntl
 import hashlib
 import os
 import re
+import stat
 import tempfile
 import uuid
 from django.conf import settings
@@ -142,6 +144,33 @@ def verify(item):
     except FileNotFoundError:
         return 'MISSING'
 
+
+
+_worker_source_proofs = OrderedDict()
+
+
+def _file_identity(info):
+    return (info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns, info.st_size, info.st_mode, info.st_uid, info.st_nlink)
+
+
+def verify_worker_source(item):
+    """Caller holds the shared storage lock; memoize digest only for an unchanged file."""
+    path = file_path(item.storage_key)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size != item.size or info.st_nlink != 1 or info.st_mode & 0o077:
+            return False
+        identity = _file_identity(info)
+        key = (str(path), item.pk, item.sha256, identity)
+        if key in _worker_source_proofs:
+            return True
+        if hashlib.file_digest(stream, "sha256").hexdigest() != item.sha256 or _file_identity(os.fstat(stream.fileno())) != identity:
+            return False
+        _worker_source_proofs[key] = True
+        if len(_worker_source_proofs) > 32:
+            _worker_source_proofs.popitem(last=False)
+        return True
 
 def read(item):
     if connection.in_atomic_block or not connection.get_autocommit():

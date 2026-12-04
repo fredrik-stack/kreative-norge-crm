@@ -1,0 +1,266 @@
+"""Bounded, source-backed enrichment. No provider is enabled by default."""
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+import json
+import re
+import signal
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+from django.conf import settings
+
+from crm.services.images.fetch import SecureImageFetchError, fetch_external_resource, normalize_external_url
+from .matching import organization_number, website_host
+
+BRREG = "BRREG"
+OFFICIAL = "OFFICIAL"
+MODEL = "MODEL"
+TIMEOUT = {BRREG: 10, OFFICIAL: 5, MODEL: 20}
+MAX_DESCRIPTION = 400
+MAX_SOURCE_CHARS = 8000
+MAX_OUTPUT_TOKENS = 1200
+BRREG_ROOT = "https://data.brreg.no/enhetsregisteret/api"
+SITE_LINK_LABELS = {
+    "about": "ABOUT", "om": "ABOUT", "om-oss": "ABOUT", "kontakt": "CONTACT", "contact": "CONTACT",
+    "musikk": "MUSIC", "music": "MUSIC", "prosjekter": "MUSIC", "projects": "MUSIC",
+}
+SOCIAL_HOSTS = frozenset({"facebook.com", "instagram.com", "soundcloud.com", "spotify.com", "youtube.com"})
+RETRY_HTTP = frozenset({408, 425, 429, 500, 502, 503, 504})
+RETRY_TRANSPORT = frozenset({"timeout", "connection_failed", "dns_failed"})
+
+
+class ProviderTimeout(Exception):
+    pass
+
+
+def _timeout(*_args):
+    raise ProviderTimeout()
+
+
+def _safe_text(value, maximum):
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:maximum]
+
+
+def _url(value):
+    if not isinstance(value, str) or not value:
+        return ""
+    try:
+        parsed = urlsplit(normalize_external_url(value if "://" in value else "https://" + value))
+    except (ValueError, SecureImageFetchError):
+        return ""
+    if parsed.scheme != "https" or parsed.port not in (None, 443):
+        return ""
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path or "/", "", ""))
+
+
+def official_root(value):
+    url = _url(value)
+    if not website_host(url):
+        return ""
+    parsed = urlsplit(url)
+    return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
+
+
+class OfficialPage(HTMLParser):
+    def __init__(self, url):
+        super().__init__(convert_charrefs=True)
+        self.url = url
+        self.description = ""
+        self.links = {}
+        self.social = set()
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "meta" and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
+            if not self.description:
+                self.description = _safe_text(attributes.get("content"), MAX_DESCRIPTION)
+        if tag != "a" or not attributes.get("href"):
+            return
+        target = _url(urljoin(self.url, attributes["href"]))
+        if not target:
+            return
+        parsed = urlsplit(target)
+        if parsed.netloc == urlsplit(self.url).netloc:
+            # Small fixed paths for relevant pages. Never follow identifiers or query parameters.
+            label = SITE_LINK_LABELS.get(parsed.path.strip("/").lower())
+            if label:
+                self.links.setdefault(label, target)
+        elif len(self.social) < 8 and parsed.hostname.removeprefix("www.") in SOCIAL_HOSTS:
+            if re.fullmatch(r"/[a-zA-Z0-9_@/-]{1,120}", parsed.path):
+                self.social.add(target)
+
+
+def _provenance(response):
+    return {"url": _url(response.final_url), "retrieved_at": datetime.now(timezone.utc).isoformat()}
+
+
+def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
+    if organization_number(number) != number or not number or slot not in (0, 1):
+        return "NO_BASIS", {}
+    collection = ("enheter", "underenheter")[slot]
+    response = fetch(f"{BRREG_ROOT}/{collection}/{number}", expected="brreg_json", max_bytes=64 * 1024, max_redirects=0)
+    payload = json.loads(response.body)
+    if type(payload) is not dict or payload.get("organisasjonsnummer") != number:
+        return "CONFLICT", {"source": _provenance(response)}
+    name = _safe_text(payload.get("navn"), 255)
+    if payload.get("slettedato") or not name:
+        return "UNAVAILABLE", {"source": _provenance(response)}
+    values = {"official_name": name, "organization_number": number}
+    industry = payload.get("naeringskode1")
+    if type(industry) is dict and re.fullmatch(r"[0-9]{2}\.[0-9]{2,3}", str(industry.get("kode", ""))):
+        values["industry"] = {"code": industry["kode"], "label": _safe_text(industry.get("beskrivelse"), 120)}
+    site = official_root(payload.get("hjemmeside"))
+    if site:
+        values["official_website"] = site
+    return "FOUND", {"source": _provenance(response), "values": values}
+
+
+def official_lookup(url, *, fetch=fetch_external_resource):
+    if _url(url) != url or not official_root(url):
+        return "NO_BASIS", {}
+    response = fetch(url, expected="html", max_bytes=256 * 1024, max_redirects=0)
+    parser = OfficialPage(url)
+    parser.feed(response.body.decode("utf-8", errors="replace"))
+    values = {}
+    if parser.description:
+        values["description"] = parser.description
+    if parser.social:
+        values["social_links"] = sorted(parser.social)
+    data = {"source": _provenance(response), "values": values, "official_links": parser.links}
+    return ("FOUND" if values else "NO_RESULT"), data
+
+
+def structure_sources(sources, adapter):
+    """The model may choose excerpts already present in the projected source."""
+    excerpts = []
+    remaining = MAX_SOURCE_CHARS
+    for slot, values in sources:
+        excerpt = _safe_text(values.get("description"), min(MAX_DESCRIPTION, remaining)) if remaining else ""
+        if excerpt:
+            excerpts.append({"source_slot": slot, "description": excerpt})
+            remaining -= len(excerpt)
+    if not excerpts:
+        return "NO_BASIS", {}
+    if adapter is None:
+        return "DISABLED", {}
+    answer = adapter(excerpts=tuple(excerpts), max_output_tokens=MAX_OUTPUT_TOKENS, timeout=TIMEOUT[MODEL])
+    if type(answer) is not dict or set(answer) != {"excerpt_index"} or type(answer["excerpt_index"]) is not int:
+        return "INVALID_RESPONSE", {}
+    index = answer["excerpt_index"]
+    if not 0 <= index < len(excerpts):
+        return "INVALID_RESPONSE", {}
+    selected = excerpts[index]
+    return "FOUND", {"source_slot": selected["source_slot"], "model_proposal": {"description": selected["description"]}}
+
+
+def enabled(provider):
+    return provider == MODEL or settings.IMPORT_V2_ENRICHMENT_FETCH_ENABLED is True
+
+
+def invoke(provider, *, slot, argument, model_adapter=None, brreg=brreg_lookup, official=official_lookup):
+    """Production worker runs this serially on the main thread with a hard wall-clock deadline."""
+    if not enabled(provider) or (provider == MODEL and model_adapter is None):
+        return "DISABLED", {}
+    previous = signal.signal(signal.SIGALRM, _timeout)
+    signal.setitimer(signal.ITIMER_REAL, TIMEOUT[provider])
+    try:
+        if provider == BRREG:
+            return brreg(argument, slot)
+        if provider == OFFICIAL:
+            return official(argument)
+        return structure_sources(argument, model_adapter)
+    except ProviderTimeout:
+        return "RETRYABLE_ERROR", {"code": "TIMEOUT"}
+    except SecureImageFetchError as error:
+        if error.http_status == 404:
+            return "NOT_FOUND", {}
+        if error.http_status == 410:
+            return "UNAVAILABLE", {}
+        if error.http_status in RETRY_HTTP or error.code in RETRY_TRANSPORT:
+            return "RETRYABLE_ERROR", {"code": "TRANSPORT"}
+        return "PROVIDER_ERROR", {"code": "SOURCE_REJECTED"}
+    except (ValueError, RecursionError):
+        return "INVALID_RESPONSE", {}
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+OPERATIONS = {1: BRREG, 2: BRREG, 3: OFFICIAL, 4: OFFICIAL, 5: OFFICIAL, 6: OFFICIAL, 7: MODEL}
+
+
+def plan(candidate, match):
+    fields = candidate["fields"]
+    level = fields["enrichment"]
+    data = {"level": level}
+    if level == "NONE":
+        return "NOT_REQUESTED", data
+    if candidate["type"] != "actor" or candidate["problems"]:
+        return "NO_BASIS", data
+    if level == "TARGETED" and all(fields.get(field) for field in ("category", "description", "website")):
+        return "NO_GAP", data
+    number = organization_number(fields.get("org_number"))
+    website = official_root(fields.get("website"))
+    if number:
+        data["organization_number"] = number
+    known = [target for target in match["data"]["targets"]
+             if "WEBSITE_DOMAIN" in target["signals"] and not target.get("conflicts")]
+    if website:
+        data["official_root"] = website
+    if website and len(known) == 1 and match["outcome"] in {"IDENTITY_CONTEXT", "PROBABLE"}:
+        target = known[0]
+        if {"NAME", "ORGANIZATION_NUMBER"}.intersection(target["signals"]):
+            data["known_site"] = {"id": target["id"], "stamp": target["stamp"]}
+    return ("PLANNED" if number or data.get("known_site") else "NO_BASIS"), data
+
+
+def next_operation(plan_data, completed):
+    """One deterministic successor. Only actual, allowed logical lookups are scheduled."""
+    level = plan_data["level"]
+    number = plan_data.get("organization_number")
+    if number and 1 not in completed:
+        return 1
+    if number and completed.get(1, {}).get("outcome") == "NOT_FOUND" and 2 not in completed:
+        return 2
+    if any(completed.get(slot, {}).get("outcome") == "CONFLICT" for slot in (1, 2)):
+        return None
+    register = next((completed[slot]["data"].get("values", {}) for slot in (1, 2)
+                     if completed.get(slot, {}).get("outcome") == "FOUND"), {})
+    registered_root = register.get("official_website")
+    submitted_root = plan_data.get("official_root")
+    if registered_root and submitted_root and website_host(registered_root) != website_host(submitted_root):
+        # Competing website identities require review before making an HTTPS request.
+        return None
+    if (registered_root or (submitted_root and plan_data.get("known_site"))) and 3 not in completed:
+        return 3
+    official_links = completed.get(3, {}).get("data", {}).get("official_links", {})
+    for slot, name in ((4, "ABOUT"), (5, "CONTACT"), (6, "MUSIC")):
+        if slot not in completed and name in official_links and (slot == 4 or level == "EXTENDED"):
+            return slot
+    if 7 not in completed and any(value["data"].get("values", {}).get("description") for value in completed.values()):
+        return 7
+    return None
+
+
+def operation_argument(operation, plan_data, completed):
+    if operation in (1, 2):
+        return plan_data["organization_number"]
+    if operation == 3:
+        for slot in (1, 2):
+            site = completed.get(slot, {}).get("data", {}).get("values", {}).get("official_website")
+            if site:
+                return site
+        return plan_data["official_root"]
+    if operation == 7:
+        return [(slot, value["data"].get("values", {})) for slot, value in sorted(completed.items()) if 3 <= slot <= 6]
+    return completed[3]["data"]["official_links"][{4: "ABOUT", 5: "CONTACT", 6: "MUSIC"}[operation]]
+
+
+def compare_source(plan_data, outcome, data):
+    values = data.get("values", {})
+    source_root = values.get("official_website")
+    submitted_root = plan_data.get("official_root")
+    if source_root and submitted_root and website_host(source_root) != website_host(submitted_root):
+        return "CONFLICT", {**data, "problems": ["WEBSITE_IDENTITY_CONFLICT"]}
+    return outcome, data

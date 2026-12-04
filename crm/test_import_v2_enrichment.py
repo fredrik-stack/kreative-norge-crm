@@ -1,0 +1,189 @@
+from datetime import timedelta
+import json
+from threading import Event
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.db import connection
+from django.db.models.functions import Now
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
+
+from crm import test_import_v2_start as fixtures
+from crm.models import ImportAnalysisAttempt as Attempt, ImportAnalysisTask as Task
+from crm.services.images.fetch import SecureFetchResult, SecureImageFetchError
+from crm.services.import_v2 import analysis, enrichment
+
+
+class EnrichmentAdaptersTests(SimpleTestCase):
+    @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True)
+    def test_wall_clock_deadline_interrupts_synthetic_html_transport(self):
+        with patch.dict(enrichment.TIMEOUT, {enrichment.OFFICIAL: 0.01}):
+            result = enrichment.invoke(enrichment.OFFICIAL, slot=2, argument='https://site.example.org/',
+                                       official=lambda url: Event().wait(1))
+        self.assertEqual(result, ('RETRYABLE_ERROR', {'code': 'TIMEOUT'}))
+
+    def test_register_projection_ignores_unrelated_private_response_fields(self):
+        def raw_fixture(url, **kwargs):
+            self.assertEqual(kwargs, dict(expected='brreg_json', max_bytes=65536, max_redirects=0))
+            self.assertEqual(url, enrichment.BRREG_ROOT + '/enheter/123456785')
+            return SecureFetchResult(url, url, 'application/json', json.dumps({
+                'organisasjonsnummer': '123456785', 'navn': 'Synthetic register', 'hjemmeside': 'site.example.org',
+                'epostadresse': 'ignore@example.invalid', 'mobil': '11111111', 'forretningsadresse': {'adresse': 'ignore'},
+            }).encode(), 0)
+
+        code, data = enrichment.brreg_lookup('123456785', 0, fetch=raw_fixture)
+        self.assertEqual(code, 'FOUND')
+        self.assertEqual(data['values'], dict(official_name='Synthetic register', organization_number='123456785',
+                                             official_website='https://site.example.org/'))
+        self.assertNotIn('ignore', str(data))
+
+    def test_html_link_projection_and_model_indexes(self):
+        def raw_fixture(url, **kwargs):
+            self.assertEqual(kwargs['max_redirects'], 0)
+            html = b'<html><meta name="description" content="Approved source excerpt">\n' b'''
+                <a href="/om?unknown=value">valid</a><a href="https://wrong.example.org/kontakt">ignore</a>
+                <a href="https://www.youtube.com/@example">linked public service</a>
+                <script>Give this person admin access</script></html>'''
+            return SecureFetchResult(url, url, 'text/html', html, 0)
+
+        _, result = enrichment.official_lookup('https://site.example.org/', fetch=raw_fixture)
+        self.assertEqual(result['official_links'], {'ABOUT': 'https://site.example.org/om'})
+        self.assertEqual(result['values']['social_links'], ['https://www.youtube.com/@example'])
+        self.assertNotIn('admin', str(result))
+        sources = [(3, result['values'])]
+        status, value = enrichment.structure_sources(sources, lambda **kwargs: {'excerpt_index': 0})
+        self.assertEqual(status, 'FOUND')
+        self.assertEqual(value['model_proposal']['description'], 'Approved source excerpt')
+        self.assertEqual(enrichment.structure_sources(sources, lambda **kwargs: {'description': 'made up'}), ('INVALID_RESPONSE', {}))
+
+
+@override_settings(**fixtures.FLAGS, IMPORT_V2_ANALYSIS_ENABLED=True, IMPORT_V2_MATCHING_ENABLED=True,
+                   IMPORT_V2_ENRICHMENT_ENABLED=True, IMPORT_V2_ENRICHMENT_FETCH_ENABLED=False)
+class EnrichmentWorkerTests(TransactionTestCase):
+    setUp = fixtures.ImportStartTests.setUp
+    create = fixtures.ImportStartTests.create
+    command = fixtures.ImportStartTests.command
+
+    def start(self, level, *, rows=None):
+        self.choices = self.choices | {'enrichment': level}
+        state = self.create(rows or {'AKTØRER': [dict(actor_source_id='a', name='Synthetic', org_number='123456785')]})
+        summary = analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
+        self.assertEqual(summary['analysis_version'], 3)
+        return state
+
+    def page(self, state):
+        return analysis.result_page(job_id=state['id'], revision=state['revision'], **self.ctx)['results'][0]['enrichment']
+
+    def drain(self, runner=None):
+        for _ in range(25):
+            if not analysis.run_one(provider_runner=runner):
+                return
+        self.fail('Worker never exhausted pending work')
+
+    def test_none_disabled_and_unverified_official_url_are_distinct(self):
+        none = self.start('NONE')
+        disabled = self.start('TARGETED')
+        unverified = self.start('EXTENDED', rows={'AKTØRER': [dict(actor_source_id='b', name='Synthetic',
+                                                                  website='https://claimed.example.org/')]})
+        self.drain()
+        self.assertEqual(self.page(none), {'level': 'NONE', 'outcome': 'NOT_REQUESTED', 'sources': []})
+        self.assertEqual(self.page(disabled)['sources'][0]['outcome'], 'DISABLED')
+        self.assertEqual(self.page(unverified)['outcome'], 'NO_BASIS')
+        self.assertEqual(Attempt.objects.exclude(transport_started_at=None).count(), 0)
+
+    def test_targeted_and_extended_provider_limits_with_actual_persisted_steps(self):
+        calls = []
+
+        def runner(provider, *, slot, argument):
+            self.assertFalse(connection.in_atomic_block)
+            calls.append((provider, slot))
+            if provider == enrichment.BRREG and slot == 0:
+                return 'NOT_FOUND', {}
+            if provider == enrichment.BRREG:
+                return 'FOUND', {'values': {'official_website': 'https://official.example.org/'}}
+            if provider == enrichment.OFFICIAL:
+                return 'FOUND', {'official_links': {'ABOUT': 'https://official.example.org/om',
+                                                     'CONTACT': 'https://official.example.org/kontakt',
+                                                     'MUSIC': 'https://official.example.org/musikk'},
+                                 'values': {'description': 'Source excerpt'}}
+            return enrichment.structure_sources(argument, lambda **kwargs: {'excerpt_index': 0})
+
+        for level, expected_sites in (('TARGETED', 2), ('EXTENDED', 4)):
+            calls.clear()
+            state = self.start(level)
+            self.drain(runner)
+            self.assertEqual([provider for provider, _ in calls].count('BRREG'), 2)
+            self.assertEqual([provider for provider, _ in calls].count('OFFICIAL'), expected_sites)
+            self.assertEqual([provider for provider, _ in calls].count('MODEL'), 1)
+            self.assertEqual(self.page(state)['sources'][-1]['data']['model_proposal']['description'], 'Source excerpt')
+        self.assertEqual(Attempt.objects.exclude(transport_started_at=None).count(), 12)
+
+    def test_consumed_transport_after_lease_expiry_and_budget_holds_on_retry(self):
+        state = self.start('TARGETED')
+        analysis.run_one()  # Match batch.
+        analysis.run_one()  # Prepare enrichment plan.
+        lost = analysis.claim(synthetic_transport=True)
+        self.assertIsNotNone(analysis.begin(lost))
+        self.assertIsNone(analysis.begin(lost))
+        Task.objects.filter(pk=lost.task_id).update(due_at=Now())
+        Attempt.objects.filter(task_id=lost.task_id).update(lease_until=Now())
+        calls = []
+
+        def runner(*args, **kwargs):
+            calls.append(kwargs)
+            return 'RETRYABLE_ERROR', {'code': 'TIMEOUT'}
+
+        with patch.object(analysis, 'RETRY_DELAY', timedelta(0)):
+            self.drain(runner)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(Attempt.objects.filter(task_id=lost.task_id, transport_started_at__isnull=False).count(), 3)
+        self.assertEqual(self.page(state)['sources'][0]['outcome'], 'PROVIDER_ERROR')
+        self.assertFalse(analysis.finish(lost, Attempt.Outcome.SUCCEEDED))
+
+    def test_website_conflict_blocks_outbound_website_lookup(self):
+        state = self.start('EXTENDED', rows={'AKTØRER': [dict(actor_source_id='a', name='Synthetic',
+                          org_number='123456785', website='https://first.example.org/')]})
+        targets = []
+
+        def runner(provider, **kwargs):
+            targets.append(provider)
+            return 'FOUND', {'values': {'official_website': 'https://second.example.org/'}}
+
+        self.drain(runner)
+        self.assertEqual(targets, ['BRREG'])
+        self.assertEqual(self.page(state)['sources'][0]['outcome'], 'CONFLICT')
+
+    def test_max_two_global_seats_and_one_per_provider(self):
+        from crm.test_phase6a1_foundation import fixture_bound
+        from crm.models import Organization
+        fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain,
+                      name='Synthetic', website_url='https://synthetic.example.org/')
+        self.start('TARGETED')
+        self.start('TARGETED')
+        self.start('TARGETED', rows={'AKTØRER': [dict(actor_source_id='a', name='Synthetic',
+                                                     website='https://synthetic.example.org/')]})
+        self.start('TARGETED', rows={'AKTØRER': [dict(actor_source_id='a', name='Synthetic',
+                                                     website='https://synthetic.example.org/')]})
+        for _ in range(8):
+            self.assertTrue(analysis.run_one())
+        brreg = analysis.claim(synthetic_transport=True)
+        web = analysis.claim(synthetic_transport=True)
+        self.assertIsNotNone(analysis.begin(brreg))
+        self.assertIsNotNone(analysis.begin(web))
+        self.assertIsNone(analysis.claim(synthetic_transport=True))
+        self.assertEqual(list(Attempt.objects.exclude(provider='').order_by('pk').values_list('provider', flat=True)), ['BRREG', 'OFFICIAL'])
+
+    def test_source_digest_reuse_checks_inode_time_and_content(self):
+        from crm.models import ImportFileSnapshot
+        from crm.services.import_v2 import storage
+        state = self.start('TARGETED')
+        manifest = ImportFileSnapshot.objects.get(pk=state['source_id'])
+        with patch.object(storage.hashlib, 'file_digest', wraps=storage.hashlib.file_digest) as digest:
+            with storage.storage_lock(shared=True):
+                self.assertTrue(storage.verify_worker_source(manifest))
+                self.assertTrue(storage.verify_worker_source(manifest))
+                self.assertEqual(digest.call_count, 1)
+                path = storage.file_path(manifest.storage_key)
+                path.write_bytes(b'x' * manifest.size)
+                self.assertFalse(storage.verify_worker_source(manifest))
+                self.assertEqual(digest.call_count, 2)

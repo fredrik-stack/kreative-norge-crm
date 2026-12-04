@@ -179,3 +179,47 @@ kontaktverdier. Tuple-identitet kan endres ved fysisk vedlikehold og logisk
 restore. I så fall kreves fersk vurdering. Reversering av 0058 sperres etter at
 en matchkjøring eller matchresultat er registrert. Bruk fremoverretting for å
 bevare historikken.
+
+## 7B-C kildeberikelse
+
+Nye kjøringer får analyseversjon 3 når `IMPORT_V2_ENRICHMENT_ENABLED` og
+matchingporten er på. Kjøringen planlegger berikelse etter ferdig matching.
+`NONE` gjør ingen profiloppslag. `TARGETED` trenger en konkret mangel. `EXTENDED`
+kan følge flere relevante lenker fra den samme dokumenterte offisielle siden.
+Personprofiler uten verifisert og tillatt kilde får `NO_BASIS`. En URL i
+importfilen alene gir ingen utgående forespørsel. Registeret kan bekrefte
+offisiell nettside. En eksisterende canonical nettstedidentitet kan støtte
+kildevalget. Motstridende nettstedidentiteter stopper nettstedoppslaget.
+
+BRREG-adapteren leser bare enhet eller underenhet for et validert norsk nummer.
+Den henter ikke roller, personer, telefoner, e-post eller adresser til forslag.
+Den sikre nettfetchen avgrenser responstype, størrelse, HTTPS og adresser.
+Providertransportene i berikelsesløpet følger ikke redirects, slik at ett forsøk
+bruker høyst én HTTP-forespørsel. Kildereferanse, hentetid, avgrensede register-
+eller nettsidefelt, konflikt og utfall lagres separat. Modellgrensesnittet kan
+velge kildebelagte utdrag, med maks 8 000 relevante kildetegn, 1 200 outputtokens
+og 400 tegn i en foreslått beskrivelse. Ingen reell modell er konfigurert.
+
+Per kandidat kan planleggeren reservere inntil to BRREG-operasjoner, to eller
+fire nettsideoperasjoner og én modelloperasjon. Unik nøkkel på analyse, kandidat
+og operasjon, samt eksisterende varige nummererte forsøk, gjør at en mistet lease
+ikke nullstiller budsjettet. Oppstart reserverer maksimalt to transportseter i
+PostgreSQL, ett per provider. Kort transaksjon verifiserer rolle/kilde/lease og
+markerer et mulig sendeforsøk før kall. Nettarbeidet skjer uten holdte DB-låser
+med avgrenset deadline på 5 sekunder for HTML, 10 for BRREG og 20 for modell.
+En lease som går ut etter startet arbeid kan ha brukt ett transportforsøk uten
+registrert svar. Tilbakekalt arbeid holder setet til utløp dersom det rakk å starte.
+
+`IMPORT_V2_ENRICHMENT_ENABLED` og `IMPORT_V2_ENRICHMENT_FETCH_ENABLED` er av som
+standard. Den syntetiske testkjøringen kan erstatte transportene uten reelle kall.
+Resultat-API-et skiller `NOT_REQUESTED`, `NO_GAP`, `NO_BASIS`, `DISABLED`,
+`NOT_FOUND`, `UNAVAILABLE`, `CONFLICT`, `INVALID_RESPONSE`, `PROVIDER_ERROR`
+og faktisk funn. En plan er ikke et kildetreff.
+
+For aktive workeroppgaver gjenbrukes høyst 32 vellykkede kildesjekksummer i samme
+prosess. Hvert steg åpner objektet under den delte lagringslåsen, kontrollerer
+manifest, ordinær fil og dev/inode/ctime/mtime/størrelse/mode/eier/lenketall. Et
+endret objekt hashes på nytt. Oppstart, brukerlesing og backup/restore beholder
+full kontroll. Reversering av 0059 sperres ved registrert berikelseshistorikk.
+
+[Brønnøysundregistrenes Enhetsregister-API](https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/)
