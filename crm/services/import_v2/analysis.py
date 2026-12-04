@@ -172,7 +172,8 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
     with jobs.boundary():
         current, current_draft, current_decision, existing = validate_start(payload=False)
         if existing:
-            replay = _status(existing, current.revision)
+            source_is_available = existing.analysis_version == 1 or current.source.availability == "READY"
+            replay = _status(existing, current.revision, source_available=source_is_available)
             if existing.analysis_version >= 2 and replay["status"] in {"COMPLETED", "FAILED"}:
                 raise AnalysisError("WRITE_OUTCOME_REQUIRES_READBACK")
             return replay
