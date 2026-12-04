@@ -177,9 +177,39 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.assertEqual(locked.status_code, 200, locked.data)
         next_state = self.start(source)
         result = analysis.result_page(job_id=next_state['id'], revision=next_state['revision'], **self.ctx)['results'][0]
-        self.assertEqual(result['image']['outcome'], 'KEEP_AVAILABLE')
+        self.assertEqual(result['image']['outcome'], 'KEEP_CHECK_REQUIRED')
+        scope = self.scope|{'organization_id':actor.pk}
+        self.assertEqual(images.current(**scope)['keep_status'], 'KEEP_AVAILABLE')
+        self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('synthetic deny')
+        self.assertEqual(images.current(**scope)['keep_status'], 'IMAGE_SOURCE_DENIED')
+        self.deny.side_effect = None
         with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('KEEP renders nothing')):
             prepared = images.prepare(operation_id=uuid4(), kind='KEEP', **(self.scope|{'organization_id':actor.pk}))
         self.assertEqual(prepared['rendition_set_id'], seeded.data['rendition_set_id'])
         self.assertEqual(OrganizationImageSelection.objects.count(), 1)
         self.assertEqual(OrganizationImageRelease.objects.count(), 0)
+
+    def test_official_candidate_changed_during_fetch_cannot_create_a_preparation(self):
+        from crm.services.images.fetch import SecureFetchResult
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain,
+                              name='Current site', website_url='https://official.example.org/')
+        source={'AKTØRER':[dict(actor_source_id='a',name='Current site',website='https://official.example.org/')]}
+        image_url='https://official.example.org/synthetic.jpeg'
+        with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True), patch.object(transient_image,'root',return_value=Path(self.tmp.name)):
+            state=self.create(source)
+            analysis.start(job_id=state['id'],expected_revision=state['revision'],operation_id=uuid4(),**self.ctx)
+            def discover(*_args, **_kwargs):
+                return 'FOUND', [dict(url=image_url,provider='OFFICIAL',source_type='open_graph')]
+            while analysis.run_one(provider_runner=discover):
+                pass
+            scope = self.ctx | dict(job_id=state['id'],revision=state['revision'],ordinal=0,organization_id=None)
+            ref=images.current(**scope)['candidates'][0]['ref']
+            def change_source(*_args, **_kwargs):
+                actor.website_url='https://changed.example.org/'
+                actor.save(update_fields=['website_url'])
+                return SecureFetchResult(image_url,image_url,'image/jpeg',self.encoded_image(),0)
+            with patch.object(images.fetch,'fetch_external_resource',side_effect=change_source):
+                with self.assertRaisesMessage(jobs.DraftError,'STALE_REVISION'):
+                    images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
+            self.assertFalse(ImportImagePreparation.objects.exists())
+            self.assertFalse(ImageAsset.objects.exists())

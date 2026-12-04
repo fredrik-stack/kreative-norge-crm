@@ -22,8 +22,19 @@ def root():
     if not configured:
         raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE")
     path = Path(configured)
-    if not path.is_absolute() or path.resolve() != path or len(path.parts) < 3:
+    approved = Path("/run/kreative-norge-import-previews")
+    if path != approved or path.resolve() != path:
         raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE")
+    durable_roots = (
+        settings.BASE_DIR, settings.STATIC_ROOT, settings.MEDIA_ROOT, settings.IMPORT_PRIVATE_ROOT,
+        settings.IMAGE_ORIGINALS_ROOT, settings.IMAGE_RENDITIONS_ROOT, settings.PUBLIC_IMAGE_DELIVERY_ROOT,
+        "/srv/kreative-norge", "/var/lib/kreative-norge-backup",
+    )
+    for configured_root in durable_roots:
+        if configured_root:
+            durable = Path(configured_root).resolve()
+            if path == durable or path in durable.parents or durable in path.parents:
+                raise ImagePreparationError("IMAGE_TRANSIENT_UNAVAILABLE")
     try:
         info = path.stat()
         lines = Path("/proc/self/mountinfo").read_text().splitlines()

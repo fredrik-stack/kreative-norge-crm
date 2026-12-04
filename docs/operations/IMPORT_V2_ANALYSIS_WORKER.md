@@ -246,10 +246,15 @@ eksisterende validering, beskjæring, zoom, logo og renditions. 7B-D oppretter
 ingen midlertidig aktør. Godkjenning kontrollerer revisjon, autorisasjon og
 checksum-deny før den lagrer en separat varig kvittering med godkjenningsversjon.
 Bildevalget kan gjenåpnes uten ny prosessering eller en levende kandidatcache.
+Den valgte offisielle kildens revisjon gjenvalideres ved preparering, godkjenning
+og lesing. Analysen viser at et tidligere låst valg kan kontrolleres. Valg-API-et
+sjekker fortsatt låst bilde og checksum før KEEP blir et tilgjengelig valg.
 
 Uvalgte kandidater transporteres i en dedikert `tmpfs`-katalog. API og worker må
-dele samme mount. Linux-mounttypen, katalogeier og 0700 valideres. Aktiv host-swap
-krever `noswap` på mountet. Filene gis
+dele det dedikerte mountet `/run/kreative-norge-import-previews`. Runtime
+avviser overlapp med privat importroot, bilde-, app-, media- og backupområder.
+Linux-mounttypen, katalogeier og 0700 valideres. Aktiv host-swap krever `noswap`
+på mountet. Filene gis
 absolutt utløp innen 30 minutter. En bakgrunnssweep fjerner utløpte filer.
 Resultatloggen lagrer et ugjennomsiktig cache-ID og antall. Uvalgte URL-er,
 rå providerpayload og minneområdet inngår ikke i persistent importroot, DB,

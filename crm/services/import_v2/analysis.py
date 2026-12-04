@@ -319,6 +319,9 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0):
                 data = stage["data"]
                 outcome = stage["outcome"]
                 count = data.get("candidate_count", 0)
+                if outcome == "KEEP_AVAILABLE":
+                    # The image endpoint rechecks locked selection and checksum before offering KEEP.
+                    outcome = "KEEP_CHECK_REQUIRED"
                 if stage["task__operation"] == 8 and stage["ordinal"] in stale_sites:
                     outcome, count = "CONFLICT", 0
                 elif outcome == "FOUND":

@@ -108,20 +108,36 @@ def _options(options):
                 focus_y=options["focus_y"], zoom=options["zoom"])
 
 
+def _current_provenance(binding, run, ordinal):
+    if binding and analysis._stale_known_sites({ordinal:binding}, run.draft.job.v2_draft.sharing_domain_id):
+        raise ImagePreparationError("STALE_REVISION")
+
+
 def _discovery_cache(run, ordinal):
     result = ImportAnalysisResult.objects.filter(
         task__run=run, task__kind="PROVIDER", task__operation__gte=8, task__status="SUCCEEDED",
         ordinal=ordinal, outcome="FOUND",
     ).order_by("-task__operation").values("task__operation", "data__cache_id").first()
     if not result:
-        return None
+        return None, None
+    binding = None
     if result["task__operation"] == 8:
         plan = ImportAnalysisResult.objects.values_list("data", flat=True).get(
             task__kind="IMAGE_PLAN", task__run=run, ordinal=ordinal,
         )
-        if analysis._stale_known_sites({ordinal:plan}, run.draft.job.v2_draft.sharing_domain_id):
-            return None
-    return result["data__cache_id"]
+        binding = {key:plan[key] for key in ("known_site", "official_root")}
+        _current_provenance(binding, run, ordinal)
+    return result["data__cache_id"], binding
+
+
+def _keep_asset(selection, tenant_id):
+    if selection is None or selection.selection_kind != "asset" or not publication._has_actor_image_approval(selection):
+        raise ImagePreparationError("IMAGE_KEEP_UNAVAILABLE")
+    rendition, asset = selection.rendition_set, selection.rendition_set.asset
+    if asset.tenant_id != tenant_id or rendition.tenant_id != tenant_id:
+        raise ImagePreparationError("IMAGE_HOME_ACCESS_DENIED")
+    _deny_check(tenant_id, asset.checksum_sha256)
+    return asset, rendition
 
 
 def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidate_ref=None, **scope):
@@ -141,6 +157,8 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
             raise ImagePreparationError("OPERATION_CONTENT_CONFLICT")
         if previous and previous.scope_digest != current_scope:
             raise ImagePreparationError("STALE_REVISION")
+        if previous:
+            _current_provenance(previous.provenance.get("official_identity"), run, previous.ordinal)
         return previous
 
     with jobs.boundary():
@@ -153,12 +171,7 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
     asset_id, rendition_id = None, None
     provenance = {"source_type": kind}
     if kind == Preparation.Kind.KEEP:
-        if selection is None or selection.selection_kind != "asset" or not publication._has_actor_image_approval(selection):
-            raise ImagePreparationError("IMAGE_KEEP_UNAVAILABLE")
-        rendition, asset = selection.rendition_set, selection.rendition_set.asset
-        if asset.tenant_id != tenant_id or rendition.tenant_id != tenant_id:
-            raise ImagePreparationError("IMAGE_HOME_ACCESS_DENIED")
-        _deny_check(tenant_id, asset.checksum_sha256)
+        asset, rendition = _keep_asset(selection, tenant_id)
         asset_id, rendition_id = asset.pk, rendition.pk
         provenance["selection_revision"] = selection.revision
     elif kind != Preparation.Kind.FALLBACK:
@@ -168,9 +181,12 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
             if kind == Preparation.Kind.DISCOVERED:
                 from . import transient_image
-                candidate = transient_image.select(run.pk, scope["ordinal"], _discovery_cache(run, scope["ordinal"]), candidate_ref)
+                cache_id, binding = _discovery_cache(run, scope["ordinal"])
+                candidate = transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
                 url = candidate["url"]
                 provenance = {"source_type": candidate["source_type"], "provider": candidate["provider"]}
+                if binding:
+                    provenance["official_identity"] = binding
                 if candidate["provider"] != "BRAVE":
                     provenance["source_page_url"] = enrichment._url(candidate.get("page", ""))
             try:
@@ -192,6 +208,7 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
         _, run, _, current_scope = _scope(**scope)
         if current_scope != initial_scope:
             raise ImagePreparationError("STALE_REVISION")
+        _current_provenance(provenance.get("official_identity"), run, scope["ordinal"])
         previous = replay(run, current_scope)
         if previous:
             return _receipt(previous)
@@ -222,6 +239,7 @@ def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text
         ).first()
         if row is None or row.scope_digest != scope_digest:
             raise ImagePreparationError("STALE_REVISION")
+        _current_provenance(row.provenance.get("official_identity"), run, row.ordinal)
         replay = Approval.objects.select_related("preparation").filter(run=run, operation_id=operation).first()
         if replay:
             if replay.request_digest != digest:
@@ -259,32 +277,57 @@ def current(**scope):
     from . import transient_image
 
     def validate():
-        source, run, _, scope_digest = _scope(**scope)
+        source, run, selection, scope_digest = _scope(**scope)
         latest = Approval.objects.select_related("preparation__asset").filter(run=run, ordinal=scope["ordinal"]).order_by("-revision").first()
         revision = latest.revision if latest else 0
         row = latest if latest and latest.preparation.scope_digest == scope_digest else None
         prepared = Preparation.objects.filter(run=run, ordinal=scope["ordinal"], scope_digest=scope_digest).order_by("-pk").first()
-        return source, scope_digest, run, row, revision, prepared
+        stale_image = False
+        if row:
+            try:
+                _current_provenance(row.preparation.provenance.get("official_identity"), run, scope["ordinal"])
+            except ImagePreparationError:
+                row, stale_image = None, True
+        if prepared:
+            try:
+                _current_provenance(prepared.provenance.get("official_identity"), run, scope["ordinal"])
+            except ImagePreparationError:
+                prepared, stale_image = None, True
+        return source, scope_digest, run, row, revision, prepared, selection, stale_image
 
     with jobs.boundary():
-        source, scope_digest, run, row, revision, prepared = validate()
+        source, scope_digest, run, row, revision, prepared, selection, stale_image = validate()
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     if row and row.preparation.asset_id:
         _deny_check(row.preparation.home_id, row.preparation.asset.checksum_sha256)
+    keep_status = None
+    if selection is not None and selection.selection_kind == "asset":
+        try:
+            _keep_asset(selection, scope["tenant_id"])
+            keep_status = "KEEP_AVAILABLE"
+        except ImagePreparationError as error:
+            keep_status = str(error)
+    binding = None
     try:
-        cache_id = _discovery_cache(run, scope["ordinal"])
+        cache_id, binding = _discovery_cache(run, scope["ordinal"])
         candidates = transient_image.list_candidates(run.pk, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
     except ImagePreparationError:
         candidates = []
     with jobs.boundary():
-        _, confirmed, _, latest, latest_revision, _ = validate()
-        if confirmed != scope_digest or latest_revision != revision or (latest and row and latest.pk != row.pk):
+        _, confirmed, _, latest, latest_revision, confirmed_prepared, _, confirmed_stale = validate()
+        if confirmed != scope_digest or latest_revision != revision or latest != row or confirmed_stale != stale_image:
             raise ImagePreparationError("STALE_REVISION")
+        if candidates:
+            try:
+                _current_provenance(binding, run, scope["ordinal"])
+            except ImagePreparationError:
+                candidates = []
     return {"image": _approved(row) if row else None, "revision": revision,
-            "prepared": _receipt(prepared) if prepared else None,
+            "prepared": _receipt(confirmed_prepared) if confirmed_prepared else None,
+            "stale_image": stale_image,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=urlsplit(c["url"]).hostname) for c in candidates],
-            "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True,
+            "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True, "keep_status": keep_status,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
 
 
@@ -298,6 +341,7 @@ def preview(*, preparation_id, variant, **scope):
                                                   variant=variant).first() if prepared and prepared.rendition_set_id else None
         if rendition is None:
             raise ImagePreparationError("JOB_NOT_FOUND")
+        _current_provenance(prepared.provenance.get("official_identity"), run, scope["ordinal"])
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     _deny_check(prepared.home_id, prepared.asset.checksum_sha256)
