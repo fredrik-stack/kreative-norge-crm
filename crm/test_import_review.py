@@ -423,6 +423,27 @@ class ImportReviewTests(TransactionTestCase):
         actor.categories.clear()
         self.assertEqual(review.detail(**scope)["review"]["status"], "STALE")
 
+    @override_settings(TENANT_NOTE_OVERLAYS_ENABLED=True)
+    def test_field_selected_before_existing_identity_requires_explicit_rebinding(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Synthetic note match")
+        assignment = fixture_assignment(OrganizationTenantAssignment, tenant=self.tenant, organization=actor)
+        OrganizationNoteOverlay.objects.create(assignment=assignment, note="Old synthetic note")
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": actor.name}]})
+        field = {"type": "FIELD", "mode": "VALUE", "field": "tenant_note", "value": "Reviewed note"}
+        review.save(expected_revision=0, operation_id=uuid4(), command=field, **scope)
+        match = review.detail(**scope)["matches"][0]
+        selected = review.save(expected_revision=1, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                               "target_id": match["id"], "target_stamp": match["stamp"]}, **scope)
+        self.assertEqual(selected["review"]["decisions"]["fields"]["tenant_note"]["value"], "Reviewed note")
+        OrganizationNoteOverlay.objects.filter(assignment=assignment).update(note="New synthetic note")
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        self.assertIn("CRM_FIELD_CONTEXT_CHANGED", {p["code"] for p in blocked.exception.problems})
+        current = review.detail(**scope)["crm_field_stamps"]["tenant_note"]
+        review.save(expected_revision=2, operation_id=uuid4(), command=field | {"expected_stamp": current}, **scope)
+        self.assertEqual(review.save(expected_revision=3, operation_id=uuid4(), command={"type": "APPROVE"},
+                                    **scope)["review"]["status"], "APPROVED")
+
     @override_settings(CANONICAL_WRITER_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True)
     def test_private_image_approval_is_not_transferred_to_selected_existing_identity(self):
         from pathlib import Path

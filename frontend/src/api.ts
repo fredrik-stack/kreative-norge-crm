@@ -950,7 +950,7 @@ export type ImportReviewQueue = {
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
-export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown};
+export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
 export type ImportReviewDetail = {
   analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
   review: Omit<ImportReviewRow, "label" | "problem_count"> & {

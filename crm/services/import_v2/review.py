@@ -475,7 +475,11 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
         stamp = choice.get("crm_stamp")
         if stamp and stamp != review_choices.profile_stamp(target_id, {field: raw_existing}):
             structured.append(_problem(kind, "CRM_FIELD_CONTEXT_CHANGED", field=field))
-        elif (not stamp and imported not in ("", None, set()) and existing not in ("", None, set()) and imported != existing
+        elif choice and not stamp and choice["mode"] != "KEEP":
+            selected = review_choices.comparison_value(field, review_choices.effective_value(candidate, decisions, field))
+            if selected != existing:
+                structured.append(_problem(kind, "CRM_FIELD_CONTEXT_CHANGED", field=field))
+        elif (not choice and imported not in ("", None, set()) and existing not in ("", None, set()) and imported != existing
               and not (field == "org_number" and "ORGANIZATION_NUMBER_MISMATCH" in issues)):
             structured.append(_problem(kind, "CRM_FIELD_CONFLICT", field=field))
     for field, choice in used.items():

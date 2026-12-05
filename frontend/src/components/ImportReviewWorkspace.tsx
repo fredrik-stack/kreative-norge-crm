@@ -199,7 +199,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
       activeRef.current = result;
       setActive(result);
       setError("");
-      setSaveState(Object.keys(draftBuffer.current).length ? "draft" : "ready");
+      setSaveState(Object.keys(draftBuffer.current).length ? "failed" : "ready");
       setSkipReason(null);
       setProfile(null);
     } catch {
@@ -399,6 +399,11 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
     for (const [field, entry] of Object.entries(draftBuffer.current)) {
       const current = activeRef.current;
       if (!current || entry.ordinal !== current.review.ordinal || saving.current || pending || saveState === "stale") return false;
+      if (entry.command.expected_stamp !== current.crm_field_stamps[field]) {
+        setSaveState("failed");
+        setError("Feltgrunnlaget er endret. Kontroller den viste CRM-verdien og bekreft feltvalget.");
+        return false;
+      }
       const saved = await send({ordinal:current.review.ordinal,advance:false,draftField:field,request:{
         revision,expected_revision:current.review.revision,operation_id:crypto.randomUUID(),command:entry.command,
       }});
@@ -694,6 +699,13 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     : undefined;
   const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp});
   const selected = typeof effective==="boolean" ? String(effective) : display(effective);
+  const reviewAgain = decision && detail.review.problems.some(problem=>problem.code==="CRM_FIELD_CONTEXT_CHANGED" && problem.field===field);
+  const confirm = () => {
+    if (!decision) return;
+    if (decision.source_id !== undefined) void change({type:"SOURCE",source_id:decision.source_id,field,expected_stamp});
+    else if (decision.mode === "VALUE") void apply(decision.value);
+    else void change({type:"FIELD",field,mode:decision.mode,index:decision.index??null,expected_stamp});
+  };
   return <div className="import-review-field">
     <Field label={fields[field] ?? field}>{options
       ? <select data-review-field={field} disabled={choosingDisabled} value={selected} onChange={event=>{
@@ -712,6 +724,11 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     {display(existing) && <p className="meta">Eksisterende · {display(existing)}</p>}
     {display(value) && <p className="meta">Fra importfilen · {display(value)}</p>}
     <div className="actions">
+      {draft && draft.command.expected_stamp!==expected_stamp &&
+        <button type="button" className="ghost-button" disabled={disabled} data-review-field={field}
+          onClick={()=>stage(field,{text:draft.text,command:{...draft.command,expected_stamp}})}>Bekreft utkast mot vist CRM-verdi</button>}
+      {!draft && reviewAgain && <button type="button" className="ghost-button" disabled={choosingDisabled}
+        data-review-field={field} onClick={confirm}>Bekreft valget mot vist CRM-verdi</button>}
       {conflicts.map((item, index) => <button key={index} type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} aria-pressed={decision?.mode === "SOURCE_OPTION" && decision.index === index}
         onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index,expected_stamp})}>{display(item)}</button>)}
