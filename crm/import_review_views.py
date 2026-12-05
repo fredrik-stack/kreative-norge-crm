@@ -1,0 +1,32 @@
+from rest_framework.response import Response
+
+from crm.import_v2_views import DraftView
+from crm.services.import_v2 import review
+
+
+class ReviewCandidateView(DraftView):
+    def get(self, request, tenant_id, job_id, ordinal):
+        try:
+            revision = int(request.query_params.get("revision", ""))
+        except ValueError:
+            return Response({"code": "INVALID_REVIEW_COMMAND"}, status=400)
+        return Response(review.detail(job_id=job_id, ordinal=ordinal, revision=revision, **self.ctx(request, tenant_id)))
+
+    def put(self, request, tenant_id, job_id, ordinal):
+        command = self.data(request, ("revision", "expected_revision", "operation_id", "command"))
+        return Response(review.save(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+
+    def handle_exception(self, error):
+        if isinstance(error, review.ReviewBlocked):
+            return Response({"code": str(error), "problems": error.problems}, status=409)
+        if isinstance(error, review.ReviewError) and str(error) in ("REVIEW_ANALYSIS_REQUIRED", "REVIEW_CANDIDATE_EXCLUDED"):
+            return Response({"code": str(error)}, status=409)
+        return super().handle_exception(error)
+
+
+class ReviewReadBackView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        command = self.data(request, ("revision", "operation_id"))
+        return Response(review.read_back(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
