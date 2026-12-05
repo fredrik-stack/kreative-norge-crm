@@ -2639,3 +2639,4 @@ from .place_models import GeographicTenantRuleSet, GeographicTenantRule, Geograp
 from .import_v2_models import ImportFileSnapshot
 from .import_v2_models import ImportDraftState, ImportDraftRevision
 from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportImagePreparation, ImportPreparedImageApproval
+from .import_v2_models import ImportReviewRevision

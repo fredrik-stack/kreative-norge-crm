@@ -15,40 +15,57 @@ def category_slug(value):
   if value in (slug,name):return slug
  return None
 
+def _initialize(candidate, settings, excluded):
+ if candidate['key'] in excluded:candidate['excluded']=True
+ if candidate['type'] in schema.PROFILES:
+  candidate['fields'].setdefault('enrichment',settings['enrichment'])
+  candidate['fields'].setdefault('phone_country',settings['phone_country'])
+
+
+def _apply(candidate, rule, has_place):
+ field=rule['field'];value=copy.deepcopy(rule['value'])
+ if field=='place_mode':
+  if candidate['type']=='place' or candidate['type'] in schema.PROFILES and has_place():
+   candidate['fields']['place_mode']=value
+ elif candidate['type'] in schema.PROFILES:
+  if field=='phone_country':
+   if any(number and not number.startswith('+') for number,country in profile_phones(candidate)):
+    candidate['fields'][field]=value
+    for contact in candidate['contacts']:
+     if contact.get('contact_type')=='PHONE' and not str(contact.get('contact_value','')).startswith('+'):contact['contact_country']=value
+  elif field in ('editorial_tags','internal_tags'):
+   existing=candidate['fields'].get(field,[])
+   if isinstance(existing,str):existing=[v.strip() for v in existing.split(';') if v.strip()]
+   candidate['fields'][field]=value if rule['mode']=='REPLACE' else sorted(set(existing+value)) if rule['mode']=='ADD' else [v for v in existing if v not in value]
+  elif field in ('category','subcategory'):
+   old=candidate['fields'].get(field,[])
+   old=old if isinstance(old,list) else [v.strip() for v in str(old).split(';') if v.strip()]
+   if rule['mode']=='REPLACE':candidate['fields'][field]=value
+   elif rule['mode']=='ADD':candidate['fields'][field]=list(dict.fromkeys(old+[value]))
+   else:candidate['fields'][field]=[v for v in old if (category_slug(v) if field=='category' else v)!=value]
+  else:candidate['fields'][field]=value
+
+
+def effective_candidate(candidate, *, settings, excluded, rules, has_place):
+ result=copy.deepcopy(candidate)
+ _initialize(result, settings, excluded)
+ for rule in rules:
+  if result['key'] in rule['target_keys']:
+   _apply(result, rule, lambda: has_place)
+ return result
+
+
 def effective(payload):
  result=copy.deepcopy(payload['candidates']);by_key={c['key']:c for c in result}
  excluded=set(payload.get('excluded_candidate_keys',[]))
  for candidate in result:
-  if candidate['key'] in excluded:candidate['excluded']=True
-  if candidate['type'] in schema.PROFILES:
-   candidate['fields'].setdefault('enrichment',payload['settings']['enrichment'])
-   candidate['fields'].setdefault('phone_country',payload['settings']['phone_country'])
+  _initialize(candidate,payload['settings'],excluded)
  for rule in payload['rules']:
   for key in rule['target_keys']:
-   candidate=by_key[key];field=rule['field'];value=copy.deepcopy(rule['value'])
-   if field=='place_mode':
-    # Profile-specific choice only, never write a common Place candidate.
-    if candidate['type'] in schema.PROFILES and profile_places(candidate,payload):candidate['fields']['place_mode']=value
-    elif candidate['type']=='place':candidate['fields']['place_mode']=value
-   elif candidate['type'] in schema.PROFILES:
-    if field=='phone_country':
-     phones=profile_phones(candidate)
-     if any(number and not number.startswith('+') for number,country in phones):
-      candidate['fields'][field]=value
-      for contact in candidate['contacts']:
-       if contact.get('contact_type')=='PHONE' and not str(contact.get('contact_value','')).startswith('+'):contact['contact_country']=value
-    elif field in ('editorial_tags','internal_tags'):
-     existing=candidate['fields'].get(field,[])
-     if isinstance(existing,str):existing=[v.strip() for v in existing.split(';') if v.strip()]
-     candidate['fields'][field]=value if rule['mode']=='REPLACE' else sorted(set(existing+value)) if rule['mode']=='ADD' else [v for v in existing if v not in value]
-    elif field in ('category','subcategory'):
-     old=candidate['fields'].get(field,[])
-     old=old if isinstance(old,list) else [v.strip() for v in str(old).split(';') if v.strip()]
-     if rule['mode']=='REPLACE':candidate['fields'][field]=value
-     elif rule['mode']=='ADD':candidate['fields'][field]=list(dict.fromkeys(old+[value]))
-     else:candidate['fields'][field]=[v for v in old if (category_slug(v) if field=='category' else v)!=value]
-    else:candidate['fields'][field]=value
+   candidate=by_key[key]
+   _apply(candidate, rule, lambda: bool(profile_places(candidate, payload)))
  return result
+
 
 def profile_phones(candidate):
  fields=candidate['fields']

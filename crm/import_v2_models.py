@@ -203,6 +203,38 @@ class ImportAnalysisResult(models.Model):
         ]
 
 
+class ImportReviewRevision(models.Model):
+    """An append-only candidate decision, separate from the frozen draft."""
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN"
+        APPROVED = "APPROVED"
+        UNRESOLVED = "UNRESOLVED"
+        SKIPPED = "SKIPPED"
+
+    job = models.ForeignKey("ImportJob", on_delete=models.PROTECT, related_name="review_revisions")
+    candidate = models.ForeignKey(ImportAnalysisResult, on_delete=models.PROTECT, related_name="review_revisions")
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    agreement = models.ForeignKey("SharingAgreement", on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    operation_id = models.UUIDField()
+    request_digest = models.CharField(max_length=64)
+    status = models.CharField(max_length=12, choices=Status.choices)
+    decisions = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["candidate", "revision"], name="import_review_candidate_revision"),
+            models.UniqueConstraint(fields=["job", "operation_id"], name="import_review_job_operation"),
+            models.CheckConstraint(condition=models.Q(revision__gte=1), name="import_review_positive_revision"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=["OPEN", "APPROVED", "UNRESOLVED", "SKIPPED"]),
+                name="import_review_valid_status",
+            ),
+        ]
+
+
 class ImportImagePreparation(models.Model):
     class Kind(models.TextChoices):
         UPLOAD = "UPLOAD"
