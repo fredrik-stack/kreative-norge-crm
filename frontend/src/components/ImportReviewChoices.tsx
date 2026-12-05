@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {
   ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
   type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource,
@@ -7,9 +7,11 @@ import {Field} from "./Field";
 
 const placeKinds: Record<string, string> = {LOCALITY:"Tettsted/sted", CITY:"By", MUNICIPALITY:"Kommune", REGION:"Region/fylke", COUNTRY:"Land", TERRITORY:"Territorium", OTHER:"Annet sted"};
 const existingLabels: Record<string, string> = {KEEP:"Behold", REMOVE:"Fjern"};
+type Change = (command:ImportReviewCommand)=>Promise<boolean>;
+type Editing = (key:string,dirty:boolean,saving:boolean)=>void;
 
-export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
-  tenantId:number; detail:ImportReviewDetail; disabled:boolean; change:(command:ImportReviewCommand)=>void;
+export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing}: {
+  tenantId:number; detail:ImportReviewDetail; disabled:boolean; change:Change; onEditing:Editing;
 }) {
   const fields = detail.candidate.fields;
   const [query, setQuery] = useState(String(fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
@@ -27,6 +29,12 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const mounted=useRef(false);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false;onEditing("place",false,false);};
+  },[onEditing]);
+  useEffect(()=>onEditing("place",manual||confirmed,busy),[onEditing,manual,confirmed,busy]);
   useEffect(() => {
     let active = true;
     getPlaceContext(tenantId).then(value => { if(active) {
@@ -55,9 +63,12 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
     } catch { setError("Kunne ikke søke etter steder. Kontroller tilgang og landvalg."); }
     finally { setBusy(false); }
   }
-  function select(record: PlaceRecord) {
-    if (record.revision === undefined) { setError("Stedets gjeldende revisjon mangler. Søk på nytt."); return; }
-    change({type:"PLACE", mode:"SELECT", place_id:record.id, place_revision:record.revision});
+  async function select(record: PlaceRecord) {
+    if (!mounted.current) return false;
+    if (record.revision === undefined) { setError("Stedets gjeldende revisjon mangler. Søk på nytt."); return false; }
+    const saved=await change({type:"PLACE", mode:"SELECT", place_id:record.id, place_revision:record.revision});
+    if (saved && mounted.current) {setManual(false);setConfirmed(false);}
+    return saved;
   }
   async function create(source?: PlaceSource) {
     if (!confirmed || !canCreate) return;
@@ -70,12 +81,12 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
     try {
       const result = await createPlace(tenantId, {...payload, operation_id:operationId});
       setOptions(list => [result.place, ...list.filter(item => item.id !== result.place.id)]);
-      select(result.place);
+      await select(result.place);
     } catch (failure) {
       if (!(failure instanceof ApiError) || failure.status >= 500) {
         try {
           const receipt = await readBackPlace(tenantId, operationId);
-          if (receipt.committed && receipt.current && receipt.place) { select(receipt.place); return; }
+          if (receipt.committed && receipt.current && receipt.place) { await select(receipt.place); return; }
         } catch { /* Keep the confirmed proposal visible for operator read-back. */ }
       }
       setError("Stedet kunne ikke bekreftes. Søk etter et eksisterende sted før du prøver igjen.");
@@ -94,9 +105,11 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
     <div className="actions">
       <button type="button" className="ghost-button" disabled={disabled||busy||!query.trim()} onClick={()=>void search()}>Søk etter steder</button>
       <button type="button" className="ghost-button" disabled={disabled||busy} aria-pressed={place?.mode==="OMIT"}
-        onClick={()=>change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})}>Utelat stedsopplysningen</button>
+        onClick={async ()=>{
+          if(await change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})) {setManual(false);setConfirmed(false);}
+        }}>Utelat stedsopplysningen</button>
       {canCreate && <button type="button" className="ghost-button" disabled={disabled||busy}
-        aria-expanded={manual} onClick={()=>setManual(!manual)}>Nytt felles sted</button>}
+        aria-expanded={manual} onClick={()=>{setManual(!manual);setConfirmed(false);}}>Nytt felles sted</button>}
     </div>
     {place?.mode==="SELECT" && <p role="status">Stedet er valgt for denne kandidaten.</p>}
     {suggestions.length>0&&<p className="meta">Rådgivende Musikkontor · {suggestions.join(", ")}. Jobbens valgte Musikkontor gjelder.</p>}
@@ -124,39 +137,64 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change}: {
   </div>;
 }
 
-export function ReviewContactChoices({detail, context, disabled, change}: {
-  detail:ImportReviewDetail; context:ImportV2Context; disabled:boolean; change:(command:ImportReviewCommand)=>void;
+export function ReviewContactChoices({detail, context, disabled, change, onEditing}: {
+  detail:ImportReviewDetail; context:ImportV2Context; disabled:boolean; change:Change; onEditing:Editing;
 }) {
   const [adding,setAdding]=useState(false);
   return <div className="import-review-fields">
     {detail.candidate.contacts.map(contact=><ReviewContact key={String(contact.contact_source_id)}
-      source={contact} context={context} disabled={disabled} change={change}
+      source={contact} context={context} disabled={disabled} change={change} onEditing={onEditing}
       decision={detail.review.decisions.contacts?.[`source:${String(contact.contact_source_id)}`]}/>)}
     {detail.existing_contacts.map(contact=><ReviewContact key={contact.id} existing={contact} context={context} disabled={disabled}
-      change={change} decision={detail.review.decisions.contacts?.[`existing:${contact.id}`]}/>)}
+      change={change} onEditing={onEditing} decision={detail.review.decisions.contacts?.[`existing:${contact.id}`]}/>)}
+    {Object.entries(detail.review.decisions.contacts??{}).filter(([key])=>key.startsWith("new:")).map(([key,choice])=>
+      <div className="import-review-field" key={key}>
+        <p>Ny kontakt · {choice.raw}{choice.primary?" · Primær":""}</p>
+        <button className="ghost-button" type="button" disabled={disabled}
+          onClick={()=>change({type:"CONTACT_CLEAR",key})}>Fjern ny kontakt fra planen</button>
+      </div>)}
     <button className="ghost-button" type="button" disabled={disabled} onClick={()=>setAdding(!adding)}>{adding?"Lukk nytt kontaktvalg":"Legg til kontakt"}</button>
-    {adding&&<ReviewContact context={context} disabled={disabled} change={change}/>}
+    {adding&&<ReviewContact context={context} disabled={disabled} change={change} onEditing={onEditing} onSaved={()=>setAdding(false)}/>}
   </div>;
 }
 
-function ReviewContact({source,existing,context,disabled,decision,change}: {
+function ReviewContact({source,existing,context,disabled,decision,change,onEditing,onSaved}: {
   source?:Record<string,unknown>; existing?:ImportReviewDetail["existing_contacts"][number]; context:ImportV2Context;
   decision?:NonNullable<ImportReviewDetail["review"]["decisions"]["contacts"]>[string];
-  disabled:boolean; change:(command:ImportReviewCommand)=>void;
+  disabled:boolean; change:Change; onEditing:Editing; onSaved?:()=>void;
 }) {
   const sourceId=source ? String(source.contact_source_id) : null;
   const contactId=existing?.id??null;
-  const [kind,setKind]=useState(String(source?.contact_type??existing?.type??"EMAIL"));
-  const [value,setValue]=useState(String(source?.contact_value??existing?.value??""));
-  const [country,setCountry]=useState(String(source?.contact_country??existing?.normalization_region??""));
-  const [primary,setPrimary]=useState(Boolean(source?.contact_primary??existing?.is_primary));
+  const choiceKey=sourceId!==null?`source:${sourceId}`:contactId!==null?`existing:${contactId}`:"new";
+  const savedKind=String(decision?.kind??source?.contact_type??existing?.type??"EMAIL");
+  const savedValue=String(decision?.raw??source?.contact_value??existing?.value??"");
+  const savedCountry=String(decision?.country??source?.contact_country??existing?.normalization_region??"");
+  const savedPrimary=Boolean(decision?.primary??source?.contact_primary??existing?.is_primary);
+  const [kind,setKind]=useState(savedKind);
+  const [value,setValue]=useState(savedValue);
+  const [country,setCountry]=useState(savedCountry);
+  const [primary,setPrimary]=useState(savedPrimary);
   const [confirmed,setConfirmed]=useState(false);
   const [editing,setEditing]=useState(!existing);
-  function decide(mode:string) {
-    change({type:"CONTACT",source_id:sourceId,contact_id:contactId,mode,kind,
-      value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:true});
+  const dirty=editing&&(kind!==savedKind||value!==savedValue||country!==savedCountry||primary!==savedPrimary||confirmed);
+  useEffect(()=>()=>onEditing(choiceKey,false,false),[onEditing,choiceKey]);
+  useEffect(()=>onEditing(choiceKey,dirty,false),[choiceKey,dirty,onEditing]);
+  function reset() {
+    setKind(savedKind);setValue(savedValue);setCountry(savedCountry);setPrimary(savedPrimary);setConfirmed(false);
   }
-  return <div className="import-review-field">
+  useEffect(()=>{
+    setKind(savedKind);setValue(savedValue);setCountry(savedCountry);setPrimary(savedPrimary);setConfirmed(false);
+  },[savedKind,savedValue,savedCountry,savedPrimary,decision?.mode]);
+  async function decide(mode:string) {
+    const saved=await change({type:"CONTACT",source_id:sourceId,contact_id:contactId,mode,kind,
+      value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:true});
+    if(saved){
+      setConfirmed(false);
+      if(mode!=="USE") reset();
+      onSaved?.();
+    }
+  }
+  return <div className="import-review-field" data-contact-source={sourceId??undefined}>
     {existing&&<p>{existing.value}{existing.is_primary?" · Primær":""}</p>}
     {decision&&<p role="status">{decision.mode==="USE" ? `Valgt · ${decision.raw}${decision.normalized ? ` · ${decision.normalized}` : ""}` : existingLabels[decision.mode]??"Utelatt"}</p>}
     {editing&&<>
@@ -176,6 +214,7 @@ function ReviewContact({source,existing,context,disabled,decision,change}: {
       <button type="button" className="ghost-button" disabled={disabled||!value.trim()||kind==="PHONE"&&!confirmed} onClick={()=>decide("USE")}>
         {existing?"Erstatt kontakt":"Bruk kontakt"}
       </button>
+      {dirty&&<button type="button" className="ghost-button" disabled={disabled} onClick={reset}>Forkast ulagret kontaktendring</button>}
     </>}
     {existing&&<div className="actions">
       <button type="button" className="ghost-button" disabled={disabled} onClick={()=>setEditing(!editing)}>Endre kontakt</button>

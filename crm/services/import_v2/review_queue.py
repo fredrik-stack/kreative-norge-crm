@@ -70,6 +70,7 @@ def snapshot(run, *, tenant_id, domain_id):
         ]
         dependencies = review.dependency_states(
             review_basis.references(candidate), ordinals, planned, matches, latest, changed,
+            by_key if candidate["type"] == "link" else {},
         )
         owner = review_basis.references(candidate)[0] if candidate["type"] == "place" else candidate["key"]
         dependencies += review.place_relations_for_candidate(

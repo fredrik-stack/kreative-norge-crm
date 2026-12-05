@@ -3,8 +3,13 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator, validate_email
+from django.db.models import Prefetch
+from django.utils.crypto import salted_hmac
 
-from crm.models import Organization, OrganizationTenantAssignment, Person, PersonTenantAssignment, Place
+from crm.models import (
+    Category, InternalTag, Organization, OrganizationTenantAssignment, Person, PersonContact,
+    PersonTenantAssignment, Place, SharedOrganizationTag, SharedPersonTag, Subcategory, Tag,
+)
 from crm.services import places, sharing_access
 from crm.services.contact_identity import contact_identity
 from crm.services.phone_normalization import PhoneNormalizationStatus, normalize_phone
@@ -21,6 +26,11 @@ EDITABLE = {
     "place": frozenset({"is_primary", "is_public"}),
 }
 TAG_FIELDS = frozenset({"editorial_tags", "internal_tags"})
+PROFILE_MODELS = {
+    "actor": (Organization, OrganizationTenantAssignment, SharedOrganizationTag, "organization_id",
+              ("name", "org_number", "email", "phone", "description", "website_url", "is_published", "publish_phone")),
+    "person": (Person, PersonTenantAssignment, SharedPersonTag, "person_id", ("full_name",)),
+}
 
 
 def invalid():
@@ -80,6 +90,60 @@ def effective_value(candidate, decisions, field):
     return candidate["fields"].get(field)
 
 
+def invalid_effective_values(candidate, decisions):
+    for field in sorted(EDITABLE[candidate["type"]] - {"category", "subcategory"}):
+        value = effective_value(candidate, decisions, field)
+        if value in (None, ""):
+            continue
+        if field in TAG_FIELDS and isinstance(value, str):
+            value = [tag.strip() for tag in value.split(";") if tag.strip()]
+        try:
+            validated_value(field, value)
+        except jobs.DraftError:
+            yield field
+
+
+def invalid_source_contacts(candidate, resolved):
+    for item in candidate["contacts"]:
+        if item["contact_source_id"] in resolved or not item.get("contact_value") or item.get("contact_type") == "PHONE":
+            continue
+        try:
+            contact_identity(item.get("contact_type"), item["contact_value"])
+        except (ValidationError, PhoneWriteValidationError):
+            yield item
+
+
+def channel_choices(candidate, decisions):
+    edited = {item["source_id"]: (item["mode"], jobs.digest(item))
+              for item in decisions.get("contacts", {}).values() if item["source_id"]}
+    for item in candidate["contacts"]:
+        identifier = item["contact_source_id"]
+        if identifier in edited:
+            continue
+        country = item.get("contact_country") or candidate["fields"].get("phone_country")
+        try:
+            if item.get("conflicts"):
+                raise ValidationError("CONTACT_VALUE_CONFLICT")
+            identity = contact_identity(item.get("contact_type"), item.get("contact_value"), region=country or None)
+        except (ValidationError, PhoneWriteValidationError):
+            edited[identifier] = ("UNAVAILABLE", "")
+        else:
+            edited[identifier] = ("SOURCE", jobs.digest(identity))
+    return edited
+
+
+def ambiguous_primary_contacts(candidate, decisions):
+    choices = decisions.get("contacts", {}).values()
+    resolved = {item["source_id"] for item in choices}
+    primaries = {item["kind"] for item in choices if item.get("primary")}
+    by_kind = {}
+    for item in candidate["contacts"]:
+        kind = item.get("contact_type")
+        if item["contact_source_id"] not in resolved and item.get("contact_primary") is True and kind not in primaries:
+            by_kind.setdefault(kind, []).append(item)
+    return [items for items in by_kind.values() if len(items) > 1]
+
+
 def contact(command, candidate, known_contacts):
     if candidate["type"] != "person" or set(command) != {"type", "source_id", "contact_id", "mode", "kind", "value", "country", "primary", "confirmed"}:
         raise invalid()
@@ -112,7 +176,7 @@ def contact(command, candidate, known_contacts):
     else:
         choice = {"mode": mode}
     key = f"existing:{contact_id}" if existing is not None else f"source:{source_id}" if source is not None else f"new:{jobs.digest(choice)}"
-    return key, choice | {"source_id": source_id, "contact_id": contact_id}
+    return key, choice | {"source_id": source_id, "contact_id": contact_id, "existing_stamp": existing["stamp"] if existing else None}
 
 
 def channel(command, candidate, available):
@@ -154,25 +218,89 @@ def current_places(choice_sets):
     return dict(Place.objects.filter(pk__in=ids, status=Place.Status.ACTIVE).values_list("pk", "revision")) if ids else {}
 
 
+CONTACT_FIELDS = ("id", "person_id", "type", "value", "is_primary", "normalization_region", "normalized_value", "comparison_key")
+
+
+def contact_stamp(row):
+    return jobs.digest([row[field] for field in CONTACT_FIELDS])
+
+
+def current_contacts(records, *, tenant_id, domain_id):
+    ids, people = set(), set()
+    for _, _, decisions in records:
+        identity = decisions.get("identity", {})
+        if identity.get("mode") != "EXISTING":
+            continue
+        for value in decisions.get("contacts", {}).values():
+            if value["contact_id"] is not None:
+                ids.add(value["contact_id"])
+                people.add(identity["target_id"])
+    if not ids:
+        return {}
+    assigned = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
+    rows = PersonContact.objects.filter(pk__in=ids, tenant_id=tenant_id, person_id__in=people,
+                                        person__sharing_domain_id=domain_id).filter(person_id__in=assigned).values(*CONTACT_FIELDS)
+    return {row["id"]: (row["person_id"], contact_stamp(row)) for row in rows}
+
+
+def _profile_rows(kind, ids, *, tenant_id, domain_id):
+    model, assignment, shared_tag, target, fields = PROFILE_MODELS[kind]
+    assignments = assignment.objects.filter(tenant_id=tenant_id, tenant__sharing_domain_id=domain_id)
+    assigned = dict(assignments.filter(**{f"{target}__in": ids}).values_list(target, "pk"))
+    records = model.objects.filter(pk__in=assigned, sharing_domain_id=domain_id).only(*fields).prefetch_related(
+        Prefetch("categories", queryset=Category.objects.only("name", "slug")),
+        Prefetch("subcategories", queryset=Subcategory.objects.only("name")),
+        Prefetch("tags", queryset=Tag.objects.filter(tenant_id=tenant_id).only("name")),
+        Prefetch("internal_tags", queryset=InternalTag.objects.filter(tenant_id=tenant_id).only("name")),
+    )
+    shared_tags, notes = {}, {}
+    if assigned and settings.SHARED_EDITORIAL_TAGS_ENABLED is True:
+        for entity_id, name in shared_tag.objects.filter(**{f"{target}__in": assigned}, tag__sharing_domain_id=domain_id).values_list(target, "tag__name"):
+            shared_tags.setdefault(entity_id, set()).add(name)
+    if assigned and settings.TENANT_NOTE_OVERLAYS_ENABLED is True:
+        overlay = assignment._meta.get_field("note_overlay").related_model
+        notes = dict(overlay.objects.filter(assignment_id__in=assigned.values(), is_deleted=False).values_list("assignment_id", "note"))
+    for record in records:
+        row = {field: getattr(record, field) for field in fields}
+        if "website_url" in row:
+            row["website"] = row.pop("website_url")
+        row["category"] = [value.slug for value in record.categories.all()]
+        row["subcategory"] = [value.name for value in record.subcategories.all()]
+        row["editorial_tags"] = sorted({value.name for value in record.tags.all()} | shared_tags.get(record.pk, set()))
+        row["internal_tags"] = [value.name for value in record.internal_tags.all()]
+        row["tenant_note"] = notes.get(assigned[record.pk])
+        yield record.pk, row
+
+
 def current_profiles(choices, *, tenant_id, domain_id):
-    actor_ids, person_ids = set(), set()
+    ids = {"actor": set(), "person": set()}
     for kind, decision in choices:
         identity = decision.get("identity", {})
-        if identity.get("mode") == "EXISTING":
-            (actor_ids if kind == "actor" else person_ids).add(identity["target_id"])
-    profiles = {}
-    if actor_ids:
-        assigned = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
-        for row in Organization.objects.filter(pk__in=actor_ids, sharing_domain_id=domain_id).filter(pk__in=assigned).values(
-            "pk", "name", "org_number", "email", "phone", "description", "website_url", "is_published", "publish_phone",
-        ):
-            row["website"] = row.pop("website_url")
-            profiles[("actor", row.pop("pk"))] = row
-    if person_ids:
-        assigned = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
-        for row in Person.objects.filter(pk__in=person_ids, sharing_domain_id=domain_id).filter(pk__in=assigned).values("pk", "full_name"):
-            profiles[("person", row.pop("pk"))] = row
-    return profiles
+        if identity.get("mode") == "EXISTING" and kind in ids:
+            ids[kind].add(identity["target_id"])
+    return {
+        (kind, entity_id): record
+        for kind, targets in ids.items() if targets
+        for entity_id, record in _profile_rows(kind, targets, tenant_id=tenant_id, domain_id=domain_id)
+    }
+
+
+def comparison_value(field, value):
+    if field == "category":
+        items = value if isinstance(value, list) else [value]
+        return {rules.category_slug(item) or item for item in items if item}
+    if field in TAG_FIELDS or field == "subcategory":
+        items = value if isinstance(value, list) else str(value or "").split(";")
+        return {str(item).strip().casefold() for item in items if str(item).strip()}
+    if field == "org_number":
+        return matching.organization_number(value) if isinstance(value, str) else None
+    if isinstance(value, str):
+        return value.strip().casefold() if field == "email" else value.strip()
+    return value
+
+
+def profile_stamp(target_id, values):
+    return salted_hmac("crm.import-v2.review-profile", jobs.digest([target_id, values]), algorithm="sha256").hexdigest()
 
 
 def phone_problems(candidate, decisions):

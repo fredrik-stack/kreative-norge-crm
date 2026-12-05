@@ -100,7 +100,23 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.getByRole("button",{name:"https://nordlys.example.invalid",exact:true}).click();
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
   measurements.fieldSave=performance.now()-start;
+  await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await section(page,"Identitet og matching");
+  await section(page,"Kjerneopplysninger");
+  const title=page.getByRole("textbox",{name:"Navn",exact:true});
+  const description=page.getByRole("textbox",{name:"Beskrivelse",exact:true});
+  await title.fill("Nordlys Verksted – syntetisk navnevalg");
+  await description.fill("Syntetisk beskrivelse i samme lagringspause.");
+  await expect(page.getByRole("button",{name:"Neste",exact:true})).toBeDisabled();
+  await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
+  await open(page,1);
+  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
+  await section(page,"Identitet og matching");
+  await section(page,"Kjerneopplysninger");
+  await expect(title).toHaveValue("Nordlys Verksted – syntetisk navnevalg");
+  await expect(description).toHaveValue("Syntetisk beskrivelse i samme lagringspause.");
+  await section(page,"Velg riktig nettside");
+  await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await screenshot(page,"7c-identitet-kilder.png");
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
   await expect(page.getByRole("button",{name:"Opprett ny aktør",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -112,6 +128,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.getByRole("button",{name:"Nytt felles sted",exact:true}).click();
   await page.getByRole("textbox",{name:"Region",exact:true}).fill("Nordland");
   await page.getByRole("textbox",{name:"Kommune",exact:true}).fill("Sortland");
+  await expect(page.getByRole("button",{name:"Tilbake til opprinnelig kandidat",exact:true})).toBeDisabled();
   await page.getByRole("checkbox",{name:/Jeg bekrefter at stedet lagres/}).check();
   await page.getByRole("button",{name:"Opprett eller gjenbruk felles sted",exact:true}).click();
   await expect(page.getByText("Stedet er valgt for denne kandidaten.",{exact:true})).toBeVisible();
@@ -126,9 +143,11 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.locator("[data-section=contacts]").getByRole("button",{name:/Velg telefonland/}).click();
   const phone = page.locator("[data-section=contacts]");
   await phone.getByLabel("Telefonland",{exact:true}).selectOption("NO");
+  await expect(page.getByLabel("Søk oppføring",{exact:true})).toBeDisabled();
   await phone.getByRole("checkbox",{name:/nummeret tilhører denne personen/}).check();
   await phone.getByRole("button",{name:"Bruk kontakt",exact:true}).first().click();
   await expect(phone.getByText(/41234567.*\+4741234567/)).toBeVisible();
+  await expect(page.getByLabel("Søk oppføring",{exact:true})).toBeEnabled();
   await screenshot(page,"7c-person-kontakter.png");
 
   const jpg = process.env.IMPORT_REVIEW_E2E_IMAGE;
@@ -150,8 +169,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await imgSection.click();
   await screenshot(page,"7c-aktorbilde-sammenfoldet.png");
   start=performance.now();
-  await page.reload();
-  await expect(page.getByRole("heading",{name:"Gjennomgang",exact:true})).toBeVisible();
+  await open(page,1);
   await search(page,"Bildeverkstedet");
   await expect(page.getByRole("img",{name:"Privat godkjent aktørbilde"})).toBeVisible();
   measurements.reopenApprovedImage=performance.now()-start;

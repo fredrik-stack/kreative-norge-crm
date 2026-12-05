@@ -936,6 +936,8 @@ export type ImportReviewProblem = {
   field: string | null;
   refs: {sheet: string; row: number; column?: string}[];
   dependency: {key: string; ordinal: number | null} | null;
+  contact_choice_key?: string;
+  contact_source_id?: string;
   severity: "BLOCKING" | "REQUIRED" | "ADVISORY";
 };
 export type ImportReviewRow = {
@@ -950,13 +952,14 @@ export type ImportReviewQueue = {
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown};
 export type ImportReviewDetail = {
-  analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate;
+  analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
   review: Omit<ImportReviewRow, "label" | "problem_count"> & {
     problems: ImportReviewProblem[];
     decisions: {identity?: {mode: "CREATE" | "EXISTING"; target_id?: number; stamp?: string};
       fields?: Record<string, ImportReviewFieldChoice>; skip_reason?: string;
       place?: {mode: "SELECT" | "OMIT"; place_id?: number; revision?: number};
-      contacts?: Record<string, {mode: string; source_id: string | null; contact_id: number | null; raw?: string; normalized?: string; primary?: boolean}>;
+      contacts?: Record<string, {mode: string; source_id: string | null; contact_id: number | null; kind?:string; country?:string|null;
+        raw?: string; normalized?: string; primary?: boolean}>;
       channels?: Record<string, boolean>};
   };
   proposed_identity: "CREATE" | null;

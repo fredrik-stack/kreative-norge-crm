@@ -7,9 +7,13 @@ from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from crm import test_import_v2_start as fixtures
-from crm.models import ImportDraftState, ImportReviewRevision, Organization, Person, OrganizationPerson
+from crm.models import (
+    Category, ImportDraftState, ImportReviewRevision, InternalTag, Organization, OrganizationNoteOverlay,
+    OrganizationPerson, OrganizationTenantAssignment, Person, PersonContact, PersonPlace, PersonTenantAssignment,
+    SharedEditorialTag, SharedOrganizationTag, Subcategory, Tag, Tenant,
+)
 from crm.services.import_v2 import analysis, jobs, review, review_queue, storage
-from crm.test_phase6a1_foundation import fixture_bound
+from crm.test_phase6a1_foundation import fixture_assignment, fixture_bound
 
 
 @override_settings(
@@ -270,6 +274,144 @@ class ImportReviewTests(TransactionTestCase):
         }, **{key:value for key,value in scope.items() if key!="ordinal"})
         self.assertIs(relation["review"]["decisions"]["channels"]["phone"],False)
         self.assertFalse(Organization.objects.exists() or Person.objects.exists() or OrganizationPerson.objects.exists())
+
+    def test_import_choice_cannot_approve_invalid_contact_or_field_value(self):
+        _, scope = self.ready({
+            "AKTØRER": [
+                {"actor_source_id": "a", "name": "Synthetic actor", "email": "wrong", "website": "wrong site"},
+                {"actor_source_id": "a", "name": "Synthetic actor", "website": "https://example.test"},
+            ],
+            "PERSONER": [{"person_source_id": "p", "full_name": "Synthetic person", "contact_source_id": "email",
+                          "contact_type": "EMAIL", "contact_value": "invalid source email"}],
+        })
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "FIELD", "field": "email",
+                    "mode": "IMPORT", "index": None}, **scope)
+        candidate = review.detail(**scope)["candidate"]
+        bad_index = candidate["conflicts"]["website"].index("wrong site")
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type": "FIELD", "field": "website",
+                    "mode": "SOURCE_OPTION", "index": bad_index}, **scope)
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        self.assertEqual({p["field"] for p in blocked.exception.problems if p["code"] == "INVALID_FIELD_VALUE"},
+                         {"email", "website"})
+        person = scope | {"ordinal": 1}
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **person)
+        self.assertIn("INVALID_CONTACT_VALUE", {p["code"] for p in blocked.exception.problems})
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "CONTACT", "source_id": "email",
+                    "contact_id": None, "mode": "USE", "kind": "EMAIL", "value": "valid@example.test",
+                    "country": "", "primary": False, "confirmed": True}, **person)
+        self.assertEqual(review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"},
+                                    **person)["review"]["status"], "APPROVED")
+
+    def test_existing_contact_edit_makes_name_matched_removal_stale(self):
+        person = fixture_bound(Person, tenant=self.tenant, sharing_domain=self.domain, full_name="Existing synthetic person")
+        fixture_assignment(PersonTenantAssignment, person=person, tenant=self.tenant)
+        contact = PersonContact.objects.create(person=person, tenant=self.tenant, type="EMAIL", value="old@example.test")
+        _, scope = self.ready({"PERSONER": [{"person_source_id": "p", "full_name": person.full_name}]})
+        target = review.detail(**scope)["matches"][0]
+        self.assertIn("NAME", target["signals"])
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                    "target_id": target["id"], "target_stamp": target["stamp"]}, **scope)
+        removal = {"type": "CONTACT", "source_id": None, "contact_id": contact.pk, "mode": "REMOVE",
+                   "kind": "EMAIL", "value": "", "country": "", "primary": False, "confirmed": True}
+        review.save(expected_revision=1, operation_id=uuid4(), command=removal, **scope)
+        PersonContact.objects.filter(pk=contact.pk).update(value="new@example.test")
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        problem = next(p for p in blocked.exception.problems if p["code"] == "CONTACT_CONTEXT_CHANGED")
+        key = problem["contact_choice_key"]
+        review.save(expected_revision=2, operation_id=uuid4(), command={"type": "CONTACT_CLEAR", "key": key}, **scope)
+        self.assertEqual(review.save(expected_revision=3, operation_id=uuid4(), command={"type": "APPROVE"},
+                                    **scope)["review"]["status"], "APPROVED")
+        contact.refresh_from_db()
+        self.assertEqual(contact.value, "new@example.test")
+
+    def test_omitted_person_contact_invalidates_link_public_channel_in_queue_and_detail(self):
+        _, scope = self.ready({
+            "AKTØRER": [{"actor_source_id": "a", "name": "Synthetic actor"}],
+            "PERSONER": [{"person_source_id": "p", "full_name": "Synthetic person", "contact_source_id": "email",
+                          "contact_type": "EMAIL", "contact_value": "public@example.test"}],
+            "KOBLINGER": [{"link_source_id": "l", "actor_source_id": "a", "person_source_id": "p",
+                           "role": "Musiker", "status": "ACTIVE", "contact_source_id": "email", "publish_contact": "true"}],
+        })
+        for ordinal in (0, 1, 2):
+            self.assertEqual(review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"},
+                                        **(scope | {"ordinal": ordinal}))["review"]["status"], "APPROVED")
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type": "CONTACT", "source_id": "email",
+                    "contact_id": None, "mode": "OMIT", "kind": "EMAIL", "value": "", "country": "",
+                    "primary": False, "confirmed": True}, **(scope | {"ordinal": 1}))
+        link = scope | {"ordinal": 2}
+        self.assertEqual(review.detail(**link)["review"]["status"], "STALE")
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
+        self.assertIn("CONTACT_CHANNEL_UNAVAILABLE", {p["code"] for p in blocked.exception.problems})
+        queue = review_queue.page(**{key: value for key, value in scope.items() if key != "ordinal"})
+        self.assertEqual(queue["rows"][2]["status"], "STALE")
+
+    @override_settings(CANONICAL_WRITER_ENABLED=True, PLACE_READ_ENABLED=True, PLACE_WRITE_ENABLED=True)
+    def test_person_place_source_cannot_implicitly_approve_public_visibility(self):
+        from crm.services import places
+        place = places.create(operation_id=str(uuid4()), sharing_domain_id=self.domain.pk, manual={
+            "name": "Synthetic locality", "country_code": "NO", "kind": "LOCALITY", "region": "Nordland",
+            "municipality": "Bodø", "locality": "", "confirmed": True,
+        }, **self.ctx)["place"]
+        _, scope = self.ready({
+            "PERSONER": [{"person_source_id": "p", "full_name": "Synthetic person"}],
+            "STEDER": [{"place_assignment_source_id": "x", "entity_type": "person", "entity_source_id": "p",
+                        "original_place_value": "Synthetic locality", "country_code": "NO", "is_public": "true"}],
+        })
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "CREATE",
+                    "target_id": None, "target_stamp": None}, **scope)
+        candidate = scope | {"ordinal": 1}
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "PLACE", "mode": "SELECT",
+                    "place_id": place["id"], "place_revision": place["revision"]}, **candidate)
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **candidate)
+        self.assertIn("PERSON_PLACE_PUBLIC_REQUIRES_RELATION", {p["code"] for p in blocked.exception.problems})
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type": "FIELD", "field": "is_public",
+                    "mode": "VALUE", "value": False}, **candidate)
+        self.assertEqual(review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"},
+                                    **candidate)["review"]["status"], "APPROVED")
+        self.assertFalse(PersonPlace.objects.exists())
+
+    @override_settings(SHARED_EDITORIAL_TAGS_ENABLED=True, TENANT_NOTE_OVERLAYS_ENABLED=True)
+    def test_crm_classification_conflicts_and_private_projection_follow_exact_tenant(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Synthetic category match")
+        other = fixture_bound(Tenant, name="Other synthetic", slug="other-synthetic", sharing_domain=self.domain)
+        own = fixture_assignment(OrganizationTenantAssignment, tenant=self.tenant, organization=actor)
+        foreign = fixture_assignment(OrganizationTenantAssignment, tenant=other, organization=actor)
+        music, _ = Category.objects.get_or_create(slug="musikk", defaults={"name": "Musikk"})
+        artist, _ = Subcategory.objects.get_or_create(category=music, slug="musikere", defaults={"name":"Musikere"})
+        actor.categories.add(music)
+        actor.subcategories.add(artist)
+        actor.tags.add(Tag.objects.create(tenant=self.tenant, name="Own editorial"), Tag.objects.create(tenant=other, name="Other editorial"))
+        actor.internal_tags.add(InternalTag.objects.create(tenant=self.tenant, name="Own private"),
+                                InternalTag.objects.create(tenant=other, name="Other private"))
+        OrganizationNoteOverlay.objects.create(assignment=own, note="Own note")
+        OrganizationNoteOverlay.objects.create(assignment=foreign, note="Other note")
+        shared = fixture_bound(SharedEditorialTag, sharing_domain=self.domain, name="Domain editorial", slug="domain-editorial")
+        SharedOrganizationTag.objects.create(organization=actor, tag=shared)
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": actor.name, "category":"film",
+                                          "editorial_tags":"Imported editorial", "internal_tags":"Imported private"}]})
+        match = review.detail(**scope)["matches"][0]
+        profile = match["profile"]
+        self.assertEqual(profile["category"], ["musikk"])
+        self.assertEqual(profile["subcategory"], ["Musikere"])
+        self.assertEqual(profile["editorial_tags"], ["Domain editorial", "Own editorial"])
+        self.assertEqual(profile["internal_tags"], ["Own private"])
+        self.assertEqual(profile["tenant_note"], "Own note")
+        result = review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                             "target_id": match["id"], "target_stamp": match["stamp"]}, **scope)
+        self.assertEqual({p["field"] for p in result["review"]["problems"] if p["code"] == "CRM_FIELD_CONFLICT"},
+                         {"category", "editorial_tags", "internal_tags"})
+        for revision, field in enumerate(("category", "editorial_tags", "internal_tags"), 1):
+            review.save(expected_revision=revision, operation_id=uuid4(), command={"type": "FIELD", "mode": "KEEP",
+                        "index": None, "field": field}, **scope)
+        self.assertEqual(review.save(expected_revision=4, operation_id=uuid4(), command={"type": "APPROVE"},
+                                    **scope)["review"]["status"], "APPROVED")
+        actor.categories.clear()
+        self.assertEqual(review.detail(**scope)["review"]["status"], "STALE")
 
     @override_settings(CANONICAL_WRITER_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True)
     def test_private_image_approval_is_not_transferred_to_selected_existing_identity(self):
