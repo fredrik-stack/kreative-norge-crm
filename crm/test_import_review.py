@@ -142,3 +142,60 @@ class ImportReviewTests(TransactionTestCase):
             result = list(pool.map(invoke, (uuid4(), uuid4())))
         self.assertCountEqual(result, [1, "STALE_REVISION"])
         self.assertEqual(ImportReviewRevision.objects.count(), 1)
+
+    def test_dependent_approval_uses_semantic_target_identity(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Synthetic actor")
+        _, scope = self.ready({
+            "AKTØRER": [{"actor_source_id": "a", "name": actor.name, "description": "Source description"}],
+            "PERSONER": [{"person_source_id": "p", "full_name": "Synthetic person"}],
+            "KOBLINGER": [{"link_source_id": "l", "actor_source_id": "a", "person_source_id": "p", "role": "Artist", "status": "ACTIVE"}],
+            "STEDER": [{"place_assignment_source_id": "s", "entity_type": "actor", "entity_source_id": "a",
+                        "original_place_value": "Bodø", "municipality": "Bodø", "country_code": "NO"}],
+        })
+
+        def save(ordinal, expected_revision, command):
+            return review.save(expected_revision=expected_revision, operation_id=uuid4(), command=command,
+                               **(scope | {"ordinal": ordinal}))
+
+        match = review.detail(**scope)["matches"][0]
+        save(0, 0, {"type": "IDENTITY", "mode": "CREATE", "target_id": None, "target_stamp": None})
+        for ordinal in (1, 2, 3):
+            save(ordinal, 0, {"type": "APPROVE"})
+        save(0, 1, {"type": "FIELD", "field": "description", "mode": "IMPORT", "index": None})
+        self.assertTrue(all(review.detail(**(scope | {"ordinal": i}))["review"]["status"] == "APPROVED" for i in (2, 3)))
+        save(0, 2, {"type": "IDENTITY", "mode": "EXISTING", "target_id": match["id"], "target_stamp": match["stamp"]})
+        for ordinal in (2, 3):
+            result = review.detail(**(scope | {"ordinal": ordinal}))["review"]
+            self.assertEqual(result["status"], "STALE")
+            self.assertIn("DEPENDENCY_CHANGED", {problem["code"] for problem in result["problems"]})
+
+    def test_organization_number_mismatch_requires_a_separate_field_decision(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Same actor name", org_number="123456785")
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": actor.name, "org_number": "987654325"}]})
+        match = review.detail(**scope)["matches"][0]
+        self.assertEqual(match["conflicts"], ["ORGANIZATION_NUMBER_MISMATCH"])
+        action = {"type": "IDENTITY", "mode": "EXISTING", "target_id": match["id"], "target_stamp": match["stamp"]}
+        review.save(expected_revision=0, operation_id=uuid4(), command=action, **scope)
+        with self.assertRaises(review.ReviewBlocked) as blocked:
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        mismatch = next(item for item in blocked.exception.problems if item["code"] == "ORGANIZATION_NUMBER_MISMATCH")
+        self.assertEqual((mismatch["field"], mismatch["section"]), ("org_number", "identity"))
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type": "FIELD", "field": "org_number", "mode": "KEEP", "index": None}, **scope)
+        saved = review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        self.assertEqual(saved["review"]["status"], "APPROVED")
+
+    def test_problem_keeps_source_field_and_location(self):
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": "Synthetic actor", "is_published": "maybe"}]})
+        problem = next(x for x in review.detail(**scope)["review"]["problems"] if x["code"] == "INVALID_BOOLEAN")
+        self.assertEqual((problem["field"], problem["section"]), ("is_published", "visibility"))
+        self.assertEqual(problem["refs"][0], {"sheet": "AKTØRER", "row": 2, "column": "is_published"})
+
+    def test_reverse_guard_rejects_an_old_transaction_snapshot(self):
+        from importlib import import_module
+        from django.db import connection
+
+        migration = import_module("crm.migrations.0062_import_review_revisions")
+        with self.assertRaisesMessage(DatabaseError, "requires READ COMMITTED"), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                cursor.execute(migration.REVERSE_REVIEW_GUARD)

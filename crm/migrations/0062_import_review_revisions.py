@@ -38,9 +38,12 @@ FOR EACH ROW EXECUTE FUNCTION crm_import_review_revision_guard();
 
 
 REVERSE_REVIEW_GUARD = """
-LOCK TABLE crm_importreviewrevision IN ACCESS EXCLUSIVE MODE;
 DO $$
 BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Import review reverse requires READ COMMITTED';
+    END IF;
+    LOCK TABLE crm_importreviewrevision IN ACCESS EXCLUSIVE MODE;
     IF EXISTS (SELECT 1 FROM crm_importreviewrevision) THEN
         RAISE EXCEPTION 'Preserve review history and apply a forward fix';
     END IF;

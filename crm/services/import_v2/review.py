@@ -99,18 +99,28 @@ def _candidate(run, ordinal):
                        WHERE related.value->>'type' = 'place'
                          AND related.value->'fields'->>'entity_type' = active.value->>'type'
                          AND related.value->'fields'->>'entity_source_id' = active.value->>'source_id'
-                   )
+                   ),
+                   (SELECT jsonb_agg(issue.value)::text
+                    FROM jsonb_array_elements(draft.payload->'source_problems') AS issue(value)
+                    WHERE EXISTS (
+                        SELECT FROM jsonb_array_elements(issue.value->'refs') AS source(ref)
+                        JOIN jsonb_array_elements(active.value->'refs') AS target(ref)
+                          ON source.ref->>'sheet' = target.ref->>'sheet'
+                         AND source.ref->>'row' = target.ref->>'row'
+                    ))
             FROM crm_importdraftrevision AS draft
             CROSS JOIN LATERAL (SELECT draft.payload->'candidates'->%s AS value) AS active
             WHERE draft.id = %s
             """,
             (ordinal, run.draft_id),
         )
-        raw, settings_value, excluded, rule_data, has_place = cursor.fetchone()
+        raw, settings_value, excluded, rule_data, has_place, source_problems = cursor.fetchone()
     if raw is None:
         raise ReviewError("REVIEW_ANALYSIS_REQUIRED")
+    candidate = json.loads(raw)
+    candidate["source_problems"] = json.loads(source_problems or "[]")
     return rules.effective_candidate(
-        json.loads(raw), settings=json.loads(settings_value), excluded=json.loads(excluded or "[]"),
+        candidate, settings=json.loads(settings_value), excluded=json.loads(excluded or "[]"),
         rules=json.loads(rule_data), has_place=has_place,
     )
 
@@ -183,6 +193,7 @@ def _dependencies(candidate, run, state):
     for key in dict.fromkeys(keys):
         ordinal = ordinals.get(key)
         result = basis.get(ordinal)
+        identity_digest = None
         if result is None:
             problem = "INVALID_REFERENCE"
         else:
@@ -195,8 +206,10 @@ def _dependencies(candidate, run, state):
                     identity.get("mode") == "EXISTING" and ordinal in matches
                     and (result.candidate_kind, identity["target_id"]) not in changed
                 )
+                if resolved:
+                    identity_digest = jobs.digest(identity)
                 problem = None if resolved else "DEPENDENCY_REQUIRED"
-        dependencies.append({"key": key, "ordinal": ordinal, "problem": problem})
+        dependencies.append({"key": key, "ordinal": ordinal, "problem": problem, "identity_digest": identity_digest})
     return dependencies
 
 
@@ -211,20 +224,21 @@ def _section(kind, code, field=None):
         return "contacts" if kind == "person" else "relationships"
     if kind == "place" or code == "PLACE_REQUIRES_CHOICE":
         return "places"
-    if kind == "link" or code in ("INVALID_REFERENCE", "DEPENDENCY_EXCLUDED", "DEPENDENCY_REQUIRED"):
+    if kind == "link" or code in ("INVALID_REFERENCE", "DEPENDENCY_EXCLUDED", "DEPENDENCY_REQUIRED", "DEPENDENCY_CHANGED"):
         return "relationships"
     if field in schema.BOOLS:
         return "visibility"
     return "core"
 
 
-def _problem(kind, code, *, field=None, dependency=None):
+def _problem(kind, code, *, field=None, dependency=None, refs=()):
     return {
         "id": f"{code}:{field or ''}:{dependency['key'] if dependency else ''}",
         "code": code,
         "section": _section(kind, code, field),
         "field": field,
-        "dependency": dependency,
+        "refs": list(refs),
+        "dependency": {key: dependency[key] for key in ("key", "ordinal")} if dependency else None,
         "severity": "ADVISORY" if code in ADVISORY else "BLOCKING" if code in review_basis.HARD_PROBLEMS or code == "DEPENDENCY_REQUIRED" else "REQUIRED",
     }
 
@@ -246,6 +260,9 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
                 issues.add("STALE_MATCH_CONTEXT")
             else:
                 issues.difference_update(IDENTITY_PROBLEMS)
+                chosen = next(target for target in targets if target["id"] == identity["target_id"])
+                if "ORGANIZATION_NUMBER_MISMATCH" in chosen.get("conflicts", ()) and used.get("org_number", {}).get("mode") != "KEEP":
+                    issues.add("ORGANIZATION_NUMBER_MISMATCH")
         elif identity.get("mode") == "CREATE":
             issues.difference_update(IDENTITY_PROBLEMS)
         elif changed:
@@ -254,12 +271,22 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
             issues.discard("IDENTITY_REQUIRES_CHOICE")
         else:
             issues.add("IDENTITY_REQUIRES_CHOICE")
+    evidence = {}
+    for item in candidate["problems"] + candidate.get("source_problems", []):
+        refs = evidence.setdefault(item["code"], {}).setdefault(item.get("field"), [])
+        refs.extend(ref for ref in item["refs"] if ref not in refs)
+    inferred_fields = {
+        "NAME_REQUIRES_REVIEW": "full_name" if kind == "person" else "name",
+        "INVALID_ORGANIZATION_NUMBER": "org_number",
+        "ORGANIZATION_NUMBER_MISMATCH": "org_number",
+    }
     structured = []
     for code in sorted(issues - {"INVALID_REFERENCE", "DEPENDENCY_EXCLUDED"}):
+        fields = evidence.get(code, {None: []})
         if code == "CONFLICTING_SOURCE_VALUES":
-            structured.extend(_problem(kind, code, field=field) for field in sorted(candidate["conflicts"].keys() - used.keys()))
-        else:
-            structured.append(_problem(kind, code))
+            fields = {field: fields.get(field, []) for field in sorted(candidate["conflicts"].keys() - used.keys())}
+        for field, refs in fields.items():
+            structured.append(_problem(kind, code, field=field or inferred_fields.get(code), refs=refs))
     structured.extend(_problem(kind, item["problem"], dependency=item) for item in dependencies if item["problem"])
     return sorted(structured, key=lambda item: SECTIONS.index(item["section"]))
 
@@ -271,6 +298,13 @@ def _candidate_state(candidate, result, match, targets, changed, latest, depende
         group, problems, status = "SKIPPED", [], ImportReviewRevision.Status.SKIPPED
     else:
         problems = _problems(candidate, result, match, targets, changed, decisions, dependencies)
+        if status == ImportReviewRevision.Status.APPROVED:
+            approved_dependencies = decisions.get("approval_dependencies", {})
+            problems.extend(
+                _problem(candidate["type"], "DEPENDENCY_CHANGED", dependency=item)
+                for item in dependencies
+                if not item["problem"] and approved_dependencies.get(item["key"]) != item["identity_digest"]
+            )
         severities = {item["severity"] for item in problems}
         group = "BLOCKED" if "BLOCKING" in severities else "NEEDS_CHOICE" if "REQUIRED" in severities else "READY"
         if status == ImportReviewRevision.Status.APPROVED and group != "READY":
@@ -300,7 +334,7 @@ def _detail(state, run, ordinal):
         "candidate": candidate,
         "review": review,
         "proposed_identity": "CREATE" if _proposes_create(match) else None,
-        "matches": [{key: target[key] for key in ("id", "stamp", "signals")} for target in targets],
+        "matches": [{key: target[key] for key in ("id", "stamp", "signals")} | {"conflicts": target.get("conflicts", [])} for target in targets],
     }
 
 
@@ -375,6 +409,10 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
         kind = command.get("type")
         if kind == "IDENTITY":
             identity = _identity(command, candidate, state, run, scope["user_id"], targets)
+            if decisions.get("identity") != identity and "fields" in decisions:
+                decisions["fields"] = {
+                    field: choice for field, choice in decisions["fields"].items() if choice["mode"] != "KEEP"
+                }
             decisions["identity"] = identity
         elif kind == "FIELD":
             field, decision = _field_decision(command, candidate)
@@ -387,9 +425,12 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
         elif kind == "APPROVE" and set(command) == {"type"}:
             if candidate["type"] in schema.PROFILES and "identity" not in decisions and _proposes_create(match):
                 decisions["identity"] = _new_identity(state, scope["user_id"], candidate["type"], run.agreement_id)
-            problems = _problems(candidate, result, match, targets, changed, decisions, _dependencies(candidate, run, state))
+            dependencies = _dependencies(candidate, run, state)
+            problems = _problems(candidate, result, match, targets, changed, decisions, dependencies)
             if any(item["severity"] != "ADVISORY" for item in problems):
                 raise ReviewBlocked(problems)
+            if dependencies:
+                decisions["approval_dependencies"] = {item["key"]: item["identity_digest"] for item in dependencies}
             status = ImportReviewRevision.Status.APPROVED
         else:
             raise ReviewError("INVALID_REVIEW_COMMAND")
