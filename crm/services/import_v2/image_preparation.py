@@ -44,6 +44,16 @@ def _scope(*, job_id, tenant_id, user_id, revision, ordinal, organization_id):
                                                 ordinal=ordinal, candidate_kind="actor").first()
     if match is None:
         raise ImagePreparationError("JOB_NOT_FOUND")
+    review = None
+    if settings.IMPORT_V2_REVIEW_ENABLED is True and run.analysis_version >= 5:
+        from crm.models import ImportReviewRevision
+        review = ImportReviewRevision.objects.filter(
+            candidate__task__run=run, candidate__ordinal=ordinal,
+        ).order_by("-revision").values("decisions", "status").first()
+        if review is not None:
+            identity = review["decisions"].get("identity")
+            if review["status"] == "SKIPPED" or identity and identity.get("target_id") != organization_id:
+                raise ImagePreparationError("STALE_REVISION")
     context = dict(user_id=user_id, tenant_id=tenant_id, sharing_domain_id=state.sharing_domain_id)
     if organization_id is None:
         allowed = access.assess_access(**context, capability=access.Capability.CREATE_SHARED_ORGANIZATION)
@@ -52,7 +62,9 @@ def _scope(*, job_id, tenant_id, user_id, revision, ordinal, organization_id):
         home = {"tenant_id": tenant_id}
         selection = None
     else:
-        visible = next((target for target in match.data["targets"] if target["id"] == organization_id and not target.get("conflicts")), None)
+        reviewed_registration = review and review["decisions"].get("fields", {}).get("org_number", {}).get("mode") == "KEEP"
+        visible = next((target for target in match.data["targets"] if target["id"] == organization_id
+                        and (not target.get("conflicts") or reviewed_registration)), None)
         if visible is None:
             raise ImagePreparationError("ACCESS_DENIED")
         image_home = OrganizationImageHome.objects.select_related("assignment", "organization").filter(

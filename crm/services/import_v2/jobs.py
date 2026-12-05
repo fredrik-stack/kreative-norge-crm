@@ -79,9 +79,12 @@ def _state(job_id,user_id,tenant_id):
 
 def serialize(state,last):
  payload=copy.deepcopy(last.payload)
- return {'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
+ value={'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
   'source_availability':storage.verify(state.source),'source_version':state.source.version,'source_format':state.source.source['format'],
   'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':'DRAFT'}
+ if settings.IMPORT_V2_REVIEW_ENABLED is True:
+  value['review_started']=state.job.review_revisions.filter(candidate__task__run__draft=last).exists()
+ return value
 
 def _append(state,*,payload,operation_id,request_digest,user_id,agreement_id):
  state.revision+=1;state.save(update_fields=['revision'])

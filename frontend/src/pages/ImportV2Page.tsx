@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
+import {ImportReviewWorkspace,emptyReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
 import {ImportAnalysisPanel} from "../components/ImportAnalysisPanel";
 import {Field} from "../components/Field";
 import {useEditor} from "../context/EditorContext";
@@ -23,6 +24,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const [jobOffice,setJobOffice]=useState(0);
  const [file,setFile]=useState<File|null>(null);const [branch,setBranch]=useState("PACKAGE");const [format,setFormat]=useState("XLSX");
  const [status,setStatus]=useState<SaveStatus>("idle");const [error,setError]=useState<string|null>(null);const [busy,setBusy]=useState(false);const writing=useRef(false);
+ const positions=useRef<Record<number,ImportReviewPosition>>({});
+ const [reviewForm,setReviewForm]=useState<ManagedForm|null>(null);
  const [step,setStep]=useState(0);const [page,setPage]=useState(0);const [mapping,setMapping]=useState<Record<string,Record<string,string>>>({});const [selectedSheets,setSelectedSheets]=useState<string[]>([]);
  const [manual,setManual]=useState<string[]>([]);const [mappingDirty,setMappingDirty]=useState(false);const [settingsDirty,setSettingsDirty]=useState(false);
  const [pendingTags,setPendingTags]=useState<Record<string,{text:string;mode:string}>>({});
@@ -35,7 +38,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const next={id:value.id,name:value.payload.settings.name,revision:value.revision,status:existing?.revision===value.revision?existing.status:"DRAFT"};
  return [next,...previous.filter(job=>job.id!==value.id)].sort((left,right)=>right.id-left.id);
  });setState(value);stateRef.current=value;setChoices(value.payload.settings);setJobOffice(tenantId);setSettingsDirty(false);setStatus("saved");setError(null);setPending(null);},[tenantId]);
- const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setFile(null);setPending(null);setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const [value,details]=await Promise.all([readImportV2(tenantId,id),importV2Source(tenantId,id)]);if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(routeStep.current==="analysis"&&value.payload.mapping_complete?3:1);setPage(0);
+ const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setFile(null);setPending(null);setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const [value,details]=await Promise.all([readImportV2(tenantId,id),importV2Source(tenantId,id)]);if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(value.payload.mapping_complete&&routeStep.current==="review"?4:routeStep.current==="analysis"&&value.payload.mapping_complete?3:1);setPage(0);
   const choices:Record<string,Record<string,string>>={};for(const [sheet,rows]of Object.entries(details.suggestions)){choices[sheet]={};for(const row of rows)choices[sheet][row.column]=row.target?row.target.join("."):"";}
   for(const [sheet,saved]of Object.entries(value.payload.mapping)){choices[sheet]={};for(const [target,fields]of Object.entries(saved.entities))for(const [field,column]of Object.entries(fields))choices[sheet][column]=target+"."+field;for(const column of saved.ignored)choices[sheet][column]="IGNORE";for(const column of saved.deferred)choices[sheet][column]="DEFER";}
   setMapping(choices);setManual(value.payload.selection.scope==="MANUAL"?value.payload.selection.target_keys??[]:[]);if(Object.keys(value.payload.mapping).length)setSelectedSheets(Object.keys(value.payload.mapping));
@@ -71,7 +74,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   return status!=="unknown"&&status!=="stale";
  };
  const discard=useRef(()=>{});discard.current=()=>{if(state)void load(state.id);else{setFile(null);setJobOffice(0);setChoices({name:"",reviewer_id:0,phone_country:"",enrichment:"NONE"});setStatus("idle");}setMappingDirty(false);setSettingsDirty(false);setPendingTags({});};
- useEffect(()=>{register({dirty,saving:busy,save:()=>savePending.current(),discard:()=>discard.current()});return()=>register(null);},[register,dirty,busy]);
+ useEffect(()=>{register(step===4?reviewForm:{dirty,saving:busy,save:()=>savePending.current(),discard:()=>discard.current()});return()=>register(null);},[register,dirty,busy,step,reviewForm]);
  const activeCandidates=state?.payload.candidates??[];const selectedKeys=state?.payload.selection.target_keys??[];
  const selectionScope=state?.payload.selection.scope;
  const listedCandidates=selectionScope==="FILTERED"||selectionScope==="TYPE"?activeCandidates.filter(c=>selectedKeys.includes(c.key)):activeCandidates;
@@ -99,12 +102,18 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  if(context?.enabled===false)return <p role="status">Import 2.0 er ikke aktivert. Legacyimporten er fortsatt tilgjengelig fra Import.</p>;
  if(jobId&&!state&&error)return <p role="alert">Kunne ikke åpne valgt importjobb: {error}</p>;
  if(!context)return <p role="status">{error??"Kontrollerer importtilgang …"}</p>;
+ if(step===4&&context.review_available&&state?.payload.settings.reviewer_id===userId&&state){
+  const position=positions.current[state.id]??(positions.current[state.id]=emptyReviewPosition());
+  return <ImportReviewWorkspace key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
+    revision={state.revision} office={tenantName} position={position} context={context} register={setReviewForm}
+    onBack={()=>{setStep(3);setParams({job:String(state.id),step:"analysis"});}}/>;
+ }
  return <section className="import-v2" aria-label="Import 2.0">
   <header className="profile-header"><div><h1>Import 2.0</h1><p className="meta">Kilde og jobb → Kontroll eller mapping → Jobbregler → Analyse → Review → Sluttkontroll → Resultat</p></div><span role="status" className="save-status">{statusText[status==="saved"&&Object.keys(pendingTags).length?"idle":status]}</span></header>
   {error?<p role="alert" className="form-error">{error}</p>:null}
   {status==="unknown"&&pending?<button className="ghost-button" disabled={busy} onClick={()=>void reconcile(pending.id,pending.op)}>Kontroller lagret status</button>:null}
   {status==="stale"&&state?<button className="ghost-button" onClick={()=>void load(state.id)}>Hent siste lagrede utkast</button>:null}
-  <nav className="actions" aria-label="Importsteg"><button className="ghost-button" disabled={disabled||mappingDirty} aria-current={step===0?"step":undefined} onClick={()=>setStep(0)}>Kilde og jobb</button><button className="ghost-button" disabled={!state||disabled} aria-current={step===1?"step":undefined} onClick={()=>setStep(1)}>{state?.payload.branch==="PACKAGE"?"Kontroll":"Mapping"}</button><button className="ghost-button" disabled={!state?.payload.mapping_complete||disabled||mappingDirty} aria-current={step===2?"step":undefined} onClick={()=>setStep(2)}>Jobbregler</button>{context.analysis_dashboard&&<button type="button" className="ghost-button"
+  <nav className="actions" aria-label="Importsteg"><button className="ghost-button" disabled={disabled||mappingDirty} aria-current={step===0?"step":undefined} onClick={()=>setStep(0)}>Kilde og jobb</button><button className="ghost-button" disabled={!state||disabled} aria-current={step===1?"step":undefined} onClick={()=>setStep(1)}>{state?.payload.branch==="PACKAGE"?"Kontroll":"Mapping"}</button><button className="ghost-button" disabled={!state?.payload.mapping_complete||disabled||mappingDirty||Boolean(context.review_available&&state&&(state.review_started||positions.current[state.id]))} aria-current={step===2?"step":undefined} onClick={()=>setStep(2)}>Jobbregler</button>{context.analysis_dashboard&&<button type="button" className="ghost-button"
    disabled={!state?.payload.mapping_complete||disabled||dirty} aria-current={step===3?"step":undefined}
    onClick={()=>{setStep(3);setParams({job:String(state?.id),step:"analysis"},{replace:true});}}>Analyse</button>}</nav>
   {step===0?<div className="panel"><h2>Jobb og fil</h2><div className="import-v2-fields">
@@ -145,6 +154,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
       setJobs(previous=>previous.map(job=>job.id===state.id?{...job,status:"ANALYSIS_RECORDED"}:job));
       setStep(3);setParams({job:String(state.id),step:"analysis"},{replace:true});
     }}}
+    onOpenReview={context.review_available&&state.payload.settings.reviewer_id===userId&&!dirty&&!disabled
+      ?()=>{setStep(4);setParams({job:String(state.id),step:"review"});} : undefined}
+    reviewMode={context.review_available}
     canStart={(step===2||step===3)&&!disabled&&!dirty&&state.source_availability==="READY"&&state.payload.candidates.length>0}/>}
  </section>;
 }

@@ -187,6 +187,7 @@ def _dashboard(run, context):
         grouped[key][status] = count
     result_rows = run.tasks.filter(kind=Task.Kind.REVIEW_PREP, status=Task.Status.SUCCEEDED)
     groups = {}
+    review_counts = {}
     provider_outcomes = {}
     if context is not None:
         groups = dict(result_rows.values("results__outcome").annotate(count=Count("results__id"))
@@ -196,6 +197,10 @@ def _dashboard(run, context):
             moved = Result.objects.filter(task__in=result_rows, outcome="READY", ordinal__in=stale).count()
             groups["READY"] -= moved
             groups["NEEDS_CHOICE"] = groups.get("NEEDS_CHOICE", 0) + moved
+        if settings.IMPORT_V2_REVIEW_ENABLED is True and result_rows.exists():
+            from . import review_queue
+            review_counts = review_queue.summary(review_queue.snapshot(run, **context))
+            groups = review_counts.pop("candidate_groups")
         provider_steps = run.tasks.filter(
             kind=Task.Kind.PROVIDER, operation__lte=7, status=Task.Status.SUCCEEDED, results__isnull=False,
         )
@@ -209,7 +214,7 @@ def _dashboard(run, context):
         "source_rows": run.source_row_count, "source_issues": run.source_issue_count, "candidates": run.candidate_count,
         "candidate_groups": {key: groups.get(key, 0) for key in review_basis.GROUPS},
         "proposed_review_actions": sum(groups.get(key, 0) for key in ("READY", "NEEDS_CHOICE")),
-        "stages": dict(grouped), "enrichment_outcomes": provider_outcomes,
+        "stages": dict(grouped), "enrichment_outcomes": provider_outcomes, **review_counts,
     }
 
 

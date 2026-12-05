@@ -50,3 +50,62 @@ Reell import er HOLD. Reviewdata, valgrevisjoner og kilde-/bildereferanser
 inngår i senere [retensjon](IMPORT_V2_RETENTION.md). Worker og providers
 følger eksisterende aktiveringsporter. Samlet teknisk stagingdeploy
 forutsetter grønn review og CI, fersk backuphelse og bekreftet skrivevindu.
+
+## 7C-B–D – kø og redaksjonell arbeidsflate
+
+`GET /api/tenants/{tenant}/import-v2/jobs/{job}/review/?revision=N` avgrenser
+søk og reviewstatus på serveren. Svaret gir inntil 50 konsoliderte kandidater,
+nærmeste nabo for valgt anker og separat gjennomgått-/godkjentstatus.
+Kandidatdetaljen og godkjenning bruker samme serverberegnede problemer som
+køen og dashboardet. Et feltvalg kan gjøre at kandidaten faller ut av
+«Trenger valg» mens den fortsatt står åpen. Den fryste kandidatordren
+bestemmer neste eller forrige innenfor gjeldende utvalg. Et avhengighetshopp
+kan gå utenfor utvalget og beholder en eksplisitt retur.
+
+Kandidatens profilvalg, kildevalg, kontaktvalg, stedsvalg og offentlige
+feltplan lagres som reviewrevisjoner. Eksisterende profilverdier utleveres
+bare ved godkjent objektscope. Kontaktkanaler på koblinger har egne valg.
+Nasjonale telefonnumre krever avklart land. Valg som ikke har endret
+kildegrunnlag kan gjenbrukes uttrykkelig fra en tidligere analyse for
+samme reviewer, jobb og kilde. Godkjenning følger gjeldende analyse.
+
+Eksisterende sted kan velges, eller stedsopplysningen kan utelates.
+Uttrykkelig opprettelse og gjenbruk av et felles sted går gjennom det
+eksisterende 6C-API-et og autorisasjonen der. Reviewet lagrer valgt
+Place-ID og revisjon. Rått «Vik» skal gjennom stedsavklaring før det får en
+strukturert identitet. Geografiske forslag er rådgivende, og jobbens valgte
+Musikkontor gjelder. Opprettelse av en global Place og lagring av planlagt
+tilknytning er separate operasjoner.
+
+Privat bildevalg bruker 7B-Ds bearbeiding, immutable assets og eksisterende
+checksum- og image-home-vern. Et endret reviewmål endrer scope for nye
+bildehandlinger. Et tidligere valg på et annet scope skal avvises og beholdes
+i historikken. Gjeldende bildevisning henter bare godkjent privat grunnlag
+etter scopekontrollen. Den starter ingen ny bildeprosessering.
+
+På desktop ruller kø, aktiv kandidat og kildepanelet hver for seg i Editor.
+Smal skjerm viser desktopgrensen. Eksisterende mobil-Editor er tilgjengelig.
+
+## Syntetisk visuell gjennomgang
+
+Bruk en lokal, dedikert PostgreSQL 16-database med navn `kn_7c_browser` på
+`127.0.0.1:55436`. Opprett nye, private lokale filområder. Sett
+`IMPORT_REVIEW_E2E=synthetic-only` og aktiver import-, analyse-, matching-,
+berikelses-, bildeklargjørings-, dashboard- og reviewgatene i den lokale
+prosessen. Providertransport skal være av. Lokal stedsopprettelse bruker de
+eksisterende Place- og canonical-writer-gatene. Kjør migrasjoner og
+`PYTHONPATH=. python scripts/import_review_e2e_fixture.py` mot den tomme
+testdatabasen. Kommandoen oppgir den syntetiske revieweren og jobb-ID-er.
+
+Kjør Django på lokal port 8000 og Editor på lokal port 4173 med eksisterende
+Vite-proxy. Bruk `place-synthetic` og det syntetiske testpassordet fra
+fixturen. Åpne Import 2.0 på loopback og velg 100- eller 500-kandidatjobben.
+For bildeupload kan det eksisterende lokale testsocketet fra
+`scripts/public_image_e2e_fixture.py serve` brukes med en syntetisk JPEG.
+Hold disse testgatene og fixturene i loopback-miljøet.
+
+Kontroller trekolonneflaten, gule avklaringsinnganger, nabo etter
+godkjenning, tilbakekomst fra Vik til Nordlys Verksted, Saga Lunds
+kontaktvalg og gjenåpning av lagret bilde. Sammenhold lesbarheten med
+ordinær Editor. Teknisk browserverifikasjon og visuell eiergodkjenning er
+egne kontrollresultater.

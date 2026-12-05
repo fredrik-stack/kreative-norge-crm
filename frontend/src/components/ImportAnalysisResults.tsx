@@ -31,9 +31,9 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
   return String(candidate?.fields.name??candidate?.fields.full_name??candidate?.fields.original_place_value??candidate?.source_id??`Kandidat ${ordinal+1}`);
 }
 
-export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages}: {
+export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,onOpenReview}: {
   status:ImportAnalysisStatus;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;
+  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;onOpenReview?:()=>void;
 }) {
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
   const [offset,setOffset]=useState(0);
@@ -43,10 +43,10 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
   useEffect(()=>{
     const abort=new AbortController();
     setPage(null);setError(false);
-    if (completed) void getImportAnalysisResults(tenantId,jobId,revision,offset,group,abort.signal)
+    if (completed && !reviewMode) void getImportAnalysisResults(tenantId,jobId,revision,offset,group,abort.signal)
       .then(setPage).catch(()=>{if(!abort.signal.aborted)setError(true);});
     return ()=>abort.abort();
-  },[tenantId,jobId,revision,group,offset,completed,refreshKey]);
+  },[tenantId,jobId,revision,group,offset,completed,refreshKey,reviewMode]);
   const stages=status.stages??{};
   function progress(keys:string[], units?:number) {
     const stats=keys.flatMap(key=>Object.entries(stages[key]??{}));
@@ -66,10 +66,14 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
     {Boolean(status.source_issues) && <p>{status.source_issues} avklaringer i kilden</p>}
     <div className="import-analysis-cards" aria-label="Status for kandidater">
       {(Object.entries(groupLabels) as [ImportAnalysisGroup,string][]).map(([code,label])=><button type="button" key={code}
-        className={`import-analysis-card status-${code.toLowerCase()}`} aria-pressed={group===code} disabled={!completed}
+        className={`import-analysis-card status-${code.toLowerCase()}`} aria-pressed={group===code} disabled={!completed||reviewMode}
         onClick={()=>{setGroup(group===code?"":code);setOffset(0);}}><strong>{status.candidate_groups?.[code]??0}</strong><span>{label}</span></button>)}
     </div>
-    {completed && <>
+    {completed && reviewMode && <>
+      <p>{status.reviewed??0} gjennomgått · {status.approved??0} godkjent</p>
+      {onOpenReview && <button type="button" className="primary-button" onClick={onOpenReview}>Start gjennomgang</button>}
+    </>}
+    {completed && !reviewMode && <>
       <p>{status.proposed_review_actions??0} forslag til gjennomgang</p>
       <p className="meta">Gjennomgang og fullføring blir tilgjengelig i senere etapper.</p>
       <button type="button" className="ghost-button" onClick={onRefresh}>Oppdater analysestatus</button>

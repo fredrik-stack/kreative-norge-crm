@@ -20,8 +20,10 @@ function errorText(error: unknown) {
   return "Kunne ikke fullføre bildevalget. Kontroller lagret status før du fortsetter.";
 }
 
-export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organizationId}: {
+export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEditing}: {
   tenantId:number;jobId:number;revision:number;ordinal:number;organizationId:number|null;
+  onState?:(state:ImportImageState)=>void;
+  onEditing?:(dirty:boolean,saving:boolean)=>void;
 }) {
   const scope: ImportImageScope = {revision,organization_id:organizationId};
   const [state,setState] = useState<ImportImageState|null>(null);
@@ -43,6 +45,11 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [previewFailed,setPreviewFailed] = useState(false);
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const editingLocked=busy||pendingApproval!==null;
+  useEffect(()=>{if(state) onState?.(state);},[state,onState]);
+  useEffect(()=>{
+    onEditing?.(Boolean(editedPreparation||pendingApproval),busy);
+    return ()=>onEditing?.(false,false);
+  },[editedPreparation,pendingApproval,busy,onEditing]);
 
   function changePreparationInput(update:()=>void) {
     update();

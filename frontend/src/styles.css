@@ -2652,3 +2652,82 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 }
 
 .import-image-prep input[type="range"] { accent-color: var(--accent); }
+
+.import-review {
+  height: var(--review-height, calc(100dvh - 160px));
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.import-review-header { margin: 0; }
+.import-review-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 218px) minmax(0, 1fr) minmax(230px, 285px);
+  min-width: 0;
+  min-height: 0;
+  gap: 12px;
+}
+.import-review .import-review-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: hidden;
+}
+.import-review-scroll { overflow: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
+.import-review-controls, .import-review-fields { display: grid; gap: 8px; }
+.import-review-controls h2, .import-review-controls p { margin: 0; }
+.import-review .import-review-row {
+  display: block;
+  text-align: start;
+  width: 100%;
+  margin-block: 0 4px;
+}
+.import-review-row > :is(strong,small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-review-row[aria-current="true"] { border-color: currentColor; }
+.import-review-candidate { padding-inline-end: 4px; overflow-wrap: anywhere; }
+.import-review-section, .import-review-field, .import-review-source { margin-block: 8px; }
+.import-review-section-heading { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.import-review-section-heading > :first-child { font-weight: 600; }
+.import-review-warnings, .import-review-needed {
+  background: #fff3cf;
+  color: #5b3800;
+}
+.import-review-warnings { padding: 8px 12px; border-radius: 8px; }
+.import-review-warnings ul { margin: 4px 0 0; }
+.import-review-fields { margin: 8px 0 12px; }
+.import-review-field p { margin: 4px 0; }
+.import-review-actions, .import-review-pages { flex: 0 0 auto; }
+.import-review-pages { justify-content: space-between; }
+.import-review-desktop-note { display: none; }
+@media (max-width: 760px) {
+  .import-review { height: auto; }
+  .import-review-grid { display: none; }
+  .import-review-desktop-note { display: block; }
+}
+.import-review-image {
+  width: min(100%, 208px);
+  aspect-ratio: 1;
+  display: grid;
+  align-content: end;
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-muted, #f3efe7);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.import-review-image img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.import-review-image .ghost-button { position: relative; justify-self: start; margin: 6px; background: var(--surface, #fff); }
+.import-review-profile { display: flex; gap: 16px; align-items: start; padding-block: 0 14px; border-bottom: 1px solid var(--line); }
+.import-review-profile > div:last-child { min-width: 0; }
+.import-review-plan { color: var(--accent); font-weight: 600; }
+.import-review-image { width: 116px; flex: 0 0 116px; margin: 0; }
+.import-review-image > .editor-icon { position: absolute; inset: 25px 0 auto; margin-inline: auto; color: var(--muted); width: 28px; height: 28px; }
+.import-review-image .ghost-button { margin: 4px; padding-inline: 6px; text-align: left; }
+.import-review-section { border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; background: var(--panel); }
+.import-review-section-heading { flex-wrap: nowrap; }
+.import-review-section-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: rgba(12,122,91,0.1); color: var(--accent); }
+.import-review-section-icon .editor-icon { width: 15px; height: 15px; }
+.import-review-section-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: start; flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font-weight: 600; padding: 7px 0; cursor: pointer; }
+.import-review-section-summary { margin: 0 0 2px 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.import-review-source { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

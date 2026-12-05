@@ -16,7 +16,8 @@ class ReviewQueueView(DraftView):
             return Response({"code": "INVALID_REVIEW_FILTER"}, status=400)
         return Response(review_queue.page(
             job_id=job_id, revision=revision, offset=offset, anchor=anchor, locate=locate,
-            query=params.get("q", ""), filter_name=params.get("filter", "ALL"), **self.ctx(request, tenant_id),
+            direction=params.get("direction"), query=params.get("q", ""), filter_name=params.get("filter", "ALL"),
+            **self.ctx(request, tenant_id),
         ))
 
 

@@ -14,7 +14,7 @@ from crm.services.import_v2 import storage
 from ops.backup.import_files import verify_chain
 
 name=connection.settings_dict['NAME']
-if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3','kn_7b_live_final','kn_7b_integrated'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
+if os.getenv('IMPORT_V2_RESTORE_TEST')!='synthetic-only' or connection.settings_dict['HOST']!='127.0.0.1' or name not in {'kn_7_e2e','kn_7_e2e_r2','kn_7_e2e_r3','kn_7b_live_final','kn_7b_integrated','kn_7c_browser'}:raise RuntimeError('Requires explicit isolated local synthetic database.')
 SOURCE_CONTAINER='kn-6b-pg16'
 
 def run(args,**kw):
@@ -57,8 +57,9 @@ SELECT json_build_object(
             SELECT 1 FROM crm_importanalysisattempt a WHERE a.task_id = t.id AND a.outcome = 'SUCCEEDED'))
 )
 """
-restore_integrated = name == 'kn_7b_integrated'
-restore_analysis = name in {'kn_7b_live_final','kn_7b_integrated'}
+restore_review = name == 'kn_7c_browser'
+restore_integrated = name == 'kn_7b_integrated' or restore_review
+restore_analysis = name == 'kn_7b_live_final' or restore_integrated
 
 integrated_query = """
 SELECT json_build_object(
@@ -77,6 +78,21 @@ SELECT json_build_object(
    JOIN crm_importanalysisrun a ON a.id=t.run_id WHERE r.ordinal>=a.candidate_count OR t.status<>'SUCCEEDED')
  + (SELECT count(*) FROM crm_importpreparedimageapproval a JOIN crm_importimagepreparation p ON p.id=a.preparation_id
    WHERE p.ordinal<>a.ordinal OR p.run_id<>a.run_id))
+"""
+
+review_query = """
+SELECT json_build_object(
+ 'review_revisions', (SELECT count(*) FROM crm_importreviewrevision),
+ 'approved', (SELECT count(*) FROM crm_importreviewrevision WHERE status='APPROVED'),
+ 'broken_chains', (SELECT count(*) FROM crm_importreviewrevision v
+   JOIN crm_importanalysisresult r ON r.id=v.candidate_id
+   JOIN crm_importanalysistask t ON t.id=r.task_id
+   JOIN crm_importanalysisrun a ON a.id=t.run_id
+   JOIN crm_importdraftrevision d ON d.id=a.draft_id
+   JOIN crm_importfilesnapshot f ON f.id=d.source_id
+   WHERE v.job_id<>d.job_id OR f.job_id<>d.job_id OR a.agreement_id<>v.agreement_id
+      OR t.kind<>'REVIEW_PREP' OR t.status<>'SUCCEEDED'
+      OR (d.payload->'settings'->>'reviewer_id')<>v.reviewer_id::text))
 """
 
 
@@ -103,13 +119,17 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
   if not before['jobs'] or before['broken_chains']:raise RuntimeError('Synthetic draft chain required')
   if restore_analysis:
    analysis_before = json.loads(sql(SOURCE_CONTAINER, name, analysis_query))
-   if not analysis_before['active'] or not analysis_before['successful'] or analysis_before['broken_chains']:
+   if (not restore_review and not analysis_before['active']) or not analysis_before['successful'] or analysis_before['broken_chains']:
     raise RuntimeError('Requires a coherent analysis fixture with an active lease and a committed result.')
   if restore_integrated:
    integrated_before=json.loads(sql(SOURCE_CONTAINER,name,integrated_query))
    if integrated_before['broken_chains'] or not all(integrated_before[key] for key in ('results','review_results','preparations','approvals','sources')):
     raise RuntimeError('Expected the complete synthetic analysis and private image chain')
    verify_image_bundle(integrated_before['sources'],folder/'private-images')
+  if restore_review:
+   review_before=json.loads(sql(SOURCE_CONTAINER,name,review_query))
+   if not review_before['approved'] or review_before['broken_chains']:
+    raise RuntimeError('Expected a synthetic approved review chain')
   dump=run(['docker','exec',SOURCE_CONTAINER,'pg_dump','-U','crm','-d',name,'-Fc','--no-owner','--no-acl'])
   for item in before['files']:
    if item['availability']=='DELETED':continue
@@ -147,6 +167,11 @@ with tempfile.TemporaryDirectory(prefix='kn7-isolated-restore-',dir='/private/tm
    if integrated_before!=integrated_after:raise RuntimeError('Restored private image or analysis chain differs')
    images=verify_image_bundle(integrated_after.pop('sources'),folder/'private-images',frozen=True)
    analysis_evidence['integrated']=integrated_after|{'image_files_verified':images,'provider_transient_included':False}
+  if restore_review:
+   review_after=json.loads(sql(container,'restore_import',review_query))
+   if review_before!=review_after:
+    raise RuntimeError('Restored review decisions differ')
+   analysis_evidence['review']=review_after
   # Every restored DB table/column row is compared, not only selected counts.
   tables=sql(SOURCE_CONTAINER,name,"SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
   for table in tables:

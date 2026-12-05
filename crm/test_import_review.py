@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from crm import test_import_v2_start as fixtures
 from crm.models import ImportDraftState, ImportReviewRevision, Organization, Person, OrganizationPerson
-from crm.services.import_v2 import analysis, jobs, review, storage
+from crm.services.import_v2 import analysis, jobs, review, review_queue, storage
 from crm.test_phase6a1_foundation import fixture_bound
 
 
@@ -113,15 +113,18 @@ class ImportReviewTests(TransactionTestCase):
         self.assertEqual(dependency["section"], "relationships")
         with self.assertRaises(review.ReviewBlocked):
             review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
+        self.assertIn("PLACE_REQUIRES_CHOICE", {
+            item["code"] for item in review.detail(**(scope | {"ordinal": 3}))["review"]["problems"]
+        })
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type":"PLACE","mode":"OMIT","place_id":None,"place_revision":None},
+                    **(scope | {"ordinal":3}))
         for ordinal in (0, 1):
             review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **(scope | {"ordinal": ordinal}))
         saved = review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
         self.assertEqual(saved["review"]["status"], "APPROVED")
         self.assertIs(saved["candidate"]["fields"]["publish_person"], False)
         self.assertFalse(Organization.objects.exists() or Person.objects.exists() or OrganizationPerson.objects.exists())
-        self.assertIn("PLACE_REQUIRES_CHOICE", {
-            item["code"] for item in review.detail(**(scope | {"ordinal": 3}))["review"]["problems"]
-        })
+        self.assertEqual(review.detail(**(scope | {"ordinal":3}))["review"]["decisions"]["place"]["mode"], "OMIT")
 
     def test_concurrent_fanout_and_rollback_keep_a_single_receipt(self):
         _, scope = self.ready()
@@ -159,8 +162,10 @@ class ImportReviewTests(TransactionTestCase):
 
         match = review.detail(**scope)["matches"][0]
         save(0, 0, {"type": "IDENTITY", "mode": "CREATE", "target_id": None, "target_stamp": None})
-        for ordinal in (1, 2, 3):
+        for ordinal in (1, 2):
             save(ordinal, 0, {"type": "APPROVE"})
+        save(3, 0, {"type":"PLACE","mode":"OMIT","place_id":None,"place_revision":None})
+        save(3, 1, {"type": "APPROVE"})
         save(0, 1, {"type": "FIELD", "field": "description", "mode": "IMPORT", "index": None})
         self.assertTrue(all(review.detail(**(scope | {"ordinal": i}))["review"]["status"] == "APPROVED" for i in (2, 3)))
         save(0, 2, {"type": "IDENTITY", "mode": "EXISTING", "target_id": match["id"], "target_stamp": match["stamp"]})
@@ -199,3 +204,113 @@ class ImportReviewTests(TransactionTestCase):
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
                 cursor.execute(migration.REVERSE_REVIEW_GUARD)
+
+    def test_review_queue_next_neighbour_across_pages_after_approval(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        query_counts = []
+        for count in (100, 500):
+            state, scope = self.ready({"AKTØRER": [
+                {"actor_source_id": str(i), "name": f"Synthetic candidate {i:03d}"} for i in range(count)
+            ]})
+            scope.pop("ordinal")
+            with CaptureQueriesContext(connection) as queries:
+                first = review_queue.page(**scope, filter_name="NOT_REVIEWED", query="Synthetic", anchor=49)
+            query_counts.append(len(queries))
+            self.assertEqual((first["total"], len(first["rows"]), first["next"], first["next_offset"]), (count,50,50,50))
+            review.save(expected_revision=0, operation_id=uuid4(), command={"type":"APPROVE"}, ordinal=49, **scope)
+            remaining = review_queue.page(**scope, filter_name="NOT_REVIEWED", query="Synthetic", anchor=49, locate=50)
+            self.assertFalse(remaining["anchor_in_filter"])
+            self.assertEqual((remaining["previous"],remaining["next"],remaining["total"]), (48,50,count-1))
+            self.assertEqual(remaining["rows"][-1]["ordinal"], 50)
+            self.assertEqual(review_queue.page(**scope, query="missing")["rows"], [])
+            dashboard = analysis.status(job_id=state["id"], **self.ctx)["analysis"]
+            self.assertEqual((dashboard["approved"], dashboard["candidate_groups"]), (1, remaining["candidate_groups"]))
+        self.assertEqual(query_counts[0], query_counts[1])
+
+    def test_unaffected_source_choices_can_be_reused_on_new_analysis_without_approval(self):
+        state, scope = self.ready({"AKTØRER": [{"actor_source_id":"a","name":"Synthetic actor","description":"Source description"}]})
+        review.save(expected_revision=0, operation_id=uuid4(),
+                    command={"type":"FIELD","field":"description","mode":"IMPORT","index":None}, **scope)
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type":"APPROVE"}, **scope)
+        choices = state["payload"]["settings"] | {"name":"Renamed synthetic job"}
+        revised = self.command(state, {"kind":"SETTINGS","settings":choices})
+        analysis.start(job_id=state["id"], expected_revision=revised["revision"], operation_id=uuid4(), **self.ctx)
+        while analysis.run_one():
+            pass
+        live_scope = scope | {"revision":revised["revision"]}
+        current = review.detail(**live_scope)
+        self.assertEqual((current["review"]["revision"], current["review"]["status"], current["can_reuse_fields"]), (0,"OPEN",["description"]))
+        recovered = review.save(expected_revision=0, operation_id=uuid4(), command={"type":"REUSE_FIELDS"}, **live_scope)
+        self.assertEqual(recovered["review"]["status"], "OPEN")
+        self.assertNotIn("identity",recovered["review"]["decisions"])
+        self.assertEqual(recovered["review"]["decisions"]["fields"], {"description":{"mode":"IMPORT"}})
+        self.assertEqual(ImportReviewRevision.objects.count(),3)
+
+    def test_typed_phone_and_channel_choices_never_write_crm(self):
+        _, scope = self.ready({
+            "AKTØRER":[{"actor_source_id":"a","name":"Synthetic actor"}],
+            "PERSONER":[{"person_source_id":"p","full_name":"Synthetic person","contact_source_id":"phone",
+                        "contact_type":"PHONE","contact_value":"41234567"}],
+            "KOBLINGER":[{"link_source_id":"l","actor_source_id":"a","person_source_id":"p","role":"Musiker",
+                          "status":"ACTIVE","contact_source_id":"phone","publish_person":"false","publish_contact":"false"}],
+        })
+        person = scope | {"ordinal":1}
+        self.assertIn("PHONE_COUNTRY_REQUIRED", {item["code"] for item in review.detail(**person)["review"]["problems"]})
+        contact = {"type":"CONTACT","source_id":"phone","contact_id":None,"mode":"USE","kind":"PHONE",
+                   "value":"41234567","country":"","primary":True,"confirmed":True}
+        with self.assertRaisesMessage(jobs.DraftError,"INVALID_REVIEW_COMMAND"):
+            review.save(expected_revision=0, operation_id=uuid4(), command=contact, **person)
+        focused = review.save(expected_revision=0, operation_id=uuid4(), command=contact | {"country":"NO"}, **person)
+        self.assertEqual(focused["review"]["group"], "READY")
+        self.assertEqual(focused["review"]["decisions"]["contacts"]["source:phone"]["normalized"], "+4741234567")
+        relation = review.save(expected_revision=0, operation_id=uuid4(), ordinal=2, command={
+            "type":"CHANNEL","source_id":"phone","public":False,
+        }, **{key:value for key,value in scope.items() if key!="ordinal"})
+        self.assertIs(relation["review"]["decisions"]["channels"]["phone"],False)
+        self.assertFalse(Organization.objects.exists() or Person.objects.exists() or OrganizationPerson.objects.exists())
+
+    @override_settings(CANONICAL_WRITER_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True)
+    def test_private_image_approval_is_not_transferred_to_selected_existing_identity(self):
+        from pathlib import Path
+        from django.conf import settings
+        from crm.models import ImportPreparedImageApproval, OrganizationImageRelease, OrganizationImageSelection, OrganizationTenantAssignment
+        from crm.services import image_home
+        from crm.services.import_v2 import image_preparation
+        from crm.test_import_v2_image_preparation import PrivateImagePreparationTests
+        from crm.test_phase6a1_foundation import fixture_assignment
+
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Test image identity", org_number="123456785")
+        assignment = fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        actor.refresh_from_db()
+        self.user.is_superuser = self.user.is_staff = True
+        self.user.save()
+        image_home.establish_legacy_home(
+            expected_stamp=str(actor.canonical_write_stamp), operation_id=str(uuid4()), approval_reference="Synthetic only",
+            code_baseline="a"*40, sharing_domain_id=self.domain.pk, entity_type="organization", entity_id=actor.pk,
+            assignment_id=assignment.pk, **self.ctx,
+        )
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        _, scope = self.ready({"AKTØRER":[{"actor_source_id":"a","name":actor.name,"org_number":actor.org_number}]})
+        target = review.detail(**scope)["matches"][0]
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type":"IDENTITY","mode":"CREATE","target_id":None,"target_stamp":None}, **scope)
+        media = settings.STORAGES.copy()
+        for key in ("image_originals_private","image_renditions_public","public_image_delivery"):
+            media[key]={"BACKEND":"django.core.files.storage.FileSystemStorage","OPTIONS":{"location":str(Path(self.tmp.name)/key)}}
+        new_scope = scope | {"organization_id":None}
+        with override_settings(STORAGES=media), patch.object(image_preparation.safety_guards,"require_source_checksum_allowed",return_value=1):
+            draft = image_preparation.prepare(operation_id=uuid4(),kind="UPLOAD",
+                upload=PrivateImagePreparationTests.encoded_image(self),
+                options={"image_kind":"photo","focus_x":0.5,"focus_y":0.5,"zoom":1},**new_scope)
+            chosen = image_preparation.approve(preparation_id=draft["id"],operation_id=uuid4(),expected_revision=0,
+                                               rights=True,alt_text="",credit="",**new_scope)
+            review.save(expected_revision=1,operation_id=uuid4(),command={
+                "type":"IDENTITY","mode":"EXISTING","target_id":target["id"],"target_stamp":target["stamp"],
+            },**scope)
+            with self.assertRaisesMessage(jobs.DraftError,"STALE_REVISION"):
+                image_preparation.current(**new_scope)
+            self.assertIsNone(image_preparation.current(**(scope | {"organization_id":actor.pk}))["image"])
+        self.assertIsNone(ImportPreparedImageApproval.objects.get(pk=chosen["id"]).preparation.organization_id)
+        self.assertFalse(OrganizationImageSelection.objects.exists() or OrganizationImageRelease.objects.exists())
