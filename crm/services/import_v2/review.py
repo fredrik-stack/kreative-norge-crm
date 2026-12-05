@@ -188,7 +188,10 @@ def _dependencies(candidate, run, state):
         [{"candidate_kind": row.candidate_kind, "data": row.data} for row in matches.values()],
         tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
     )
+    return dependency_states(keys, ordinals, basis, matches, latest, changed)
 
+
+def dependency_states(keys, ordinals, basis, matches, latest, changed):
     dependencies = []
     for key in dict.fromkeys(keys):
         ordinal = ordinals.get(key)
