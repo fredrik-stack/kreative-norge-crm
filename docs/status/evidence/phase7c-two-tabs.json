@@ -1,0 +1,11 @@
+{
+  "synthetic_only": true,
+  "two_authenticated_tabs": true,
+  "stale_conflict_detected": true,
+  "explicit_reload": true,
+  "draft_preserved": true,
+  "explicit_retry_confirmed": true,
+  "reopened_expected_value": true,
+  "sign_in_after_reopen": false,
+  "synthetic_authorization_responses": []
+}

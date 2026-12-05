@@ -1,0 +1,41 @@
+{
+  "synthetic_only": true,
+  "panels": {
+    "390": {
+      "noticeVisible": true,
+      "overflow": false
+    },
+    "1366": {
+      "columns": [
+        218,
+        567,
+        285
+      ],
+      "bottom": 752,
+      "overflow": false
+    },
+    "1440": {
+      "columns": [
+        218,
+        641,
+        285
+      ],
+      "bottom": 884,
+      "overflow": false
+    },
+    "1920": {
+      "columns": [
+        218,
+        1121,
+        285
+      ],
+      "bottom": 1064,
+      "overflow": false
+    }
+  },
+  "renderedFonts": [
+    "Avenir Next"
+  ],
+  "approvedImageReopened": true,
+  "errors": 0
+}

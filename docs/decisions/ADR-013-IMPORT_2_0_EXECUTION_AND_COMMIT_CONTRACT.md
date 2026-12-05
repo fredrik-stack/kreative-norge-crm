@@ -1,5 +1,17 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 7C – gjennomføring av versjonert redaksjonell gjennomgang
+
+0062 etablerer append-only `ImportReviewRevision`, bundet til ferdig
+`REVIEW_PREP`, analysekjøring, fryst kilde, reviewer, avtale og jobb.
+Operasjons-ID og forventet revisjon styrer idempotens og read-back.
+Observerte CRM-stempler binder eksisterende felt, kontakter og koblinger
+som skal endres. Kø, detalj og godkjenning bruker den delte problemkontrakten.
+7C gir et varig grunnlag for 7D. Planvalg, privat bildevalg og separat
+uttrykkelig Place-create følger de vedtatte grensene.
+[API og arbeidskontrakt](../operations/IMPORT_V2_REVIEW.md).
+[Stagingverifikasjon med gate av](../operations/PHASE7C_STAGING_VERIFICATION.md).
+
 ## 7B-B–E – gjennomføring av §4
 
 Arbeidsflyt 2–5 bygger videre på samme PostgreSQL-worker med typed avhengigheter,

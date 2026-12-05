@@ -1,5 +1,17 @@
 # API
 
+## 7C – redaksjonell gjennomgang
+
+Under `/api/tenants/{tenant_id}/import-v2/jobs/{job_id}/` leverer
+`GET review/` filtrert kø med opptil 50 kandidater og scoped nabonavigasjon.
+`GET review/{ordinal}/` leverer den fryste kandidatens grunnlag og gjeldende
+problemer. `PUT review/{ordinal}/` tar expected review-revisjon, UUID og en
+uttrykkelig kommando. `POST review/{ordinal}/read-back/` avstemmer tapt svar.
+Privat no-store, reviewer-, tenant-, avtale-, kilde- og objektscope gjelder.
+Observerte felt- og kontaktstempler blir kontrollert før eksisterende
+CRM-grunnlag kan inngå i en ny beslutning.
+[Status, felter og gater](../operations/IMPORT_V2_REVIEW.md).
+
 ## 7B – privat analyse og klargjøring
 
 Under `/api/tenants/{tenant_id}/import-v2/jobs/{job_id}/` starter og leser

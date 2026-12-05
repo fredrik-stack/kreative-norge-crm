@@ -109,3 +109,8 @@ godkjenning, tilbakekomst fra Vik til Nordlys Verksted, Saga Lunds
 kontaktvalg og gjenåpning av lagret bilde. Sammenhold lesbarheten med
 ordinær Editor. Teknisk browserverifikasjon og visuell eiergodkjenning er
 egne kontrollresultater.
+
+## Teknisk stagingstatus
+
+Migrasjon 0062 og stengte gater er verifisert på den samlede kodeleveransen.
+[Stagingrapport med syntetisk funksjonsreise og separate aktiveringsporter](PHASE7C_STAGING_VERIFICATION.md).

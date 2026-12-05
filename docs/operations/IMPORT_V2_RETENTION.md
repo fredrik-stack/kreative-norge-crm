@@ -106,3 +106,14 @@ bilder. En framtidig retensjonsoperasjon må rydde jobbens historikk og bare
 frigjøre et bildegrunnlag når gyldige referanser fra andre valg, analysejobber,
 profiler og releases er kontrollert. Uvalgte providerresultater blir i tmpfs og
 kan utløpe uten at det varige godkjente valget forsvinner.
+
+## Reviewdata fra 7C
+
+Append-only `ImportReviewRevision` kan inneholde redaksjonelle feltvalg,
+kontaktopplysninger, private notater, valgte CRM-mål og kilde- eller
+bildereferanser. De følger jobbens arbeidsretensjon også i gamle
+revisjoner. En senere kontrollert purge må håndtere reviewreferansene før
+analyse og kilde, respektere bevaringsplikt og validere alle gjenværende
+bildehenvisninger. Ved restore må senere slettingsbeslutninger avstemmes før
+tilgang åpnes. Stagingverifikasjon av migrasjon 0062 åpner ingen retensjons-
+eller importgate. [Staging- og restorestatus](PHASE7C_STAGING_VERIFICATION.md).

@@ -1,5 +1,16 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Fase 7C – samlet teknisk stagingverifisert – 2026-12-05
+
+PR #161–162 er ordinært merget med grønne PR- og main-kontroller. Staging
+kjører API og web på `265959f7` med 0062, 94 tabeller og tom migrasjonsplan.
+Alle 93 gamle tabeller er bevart. Pre- og postbackup ble fullverifisert og
+prøvd i hver sin nettverksisolerte PostgreSQL 16. Drift er tilbake.
+
+Gjennomgang har varige planvalg og en syntetisk verifisert Editor-reise.
+Alle 24 funksjonsgater er av. Reell import er HOLD. 7D følger ved egen bestilling.
+[Staging, syntetisk verifikasjon og åpne porter](operations/PHASE7C_STAGING_VERIFICATION.md).
+
 ## Fase 7B – samlet teknisk stagingverifisert – 2026-12-05
 
 7B-A–E er teknisk levert. Staging kjører API og web på `4238b28b`
