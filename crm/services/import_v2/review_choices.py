@@ -3,11 +3,11 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator, validate_email
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils.crypto import salted_hmac
 
 from crm.models import (
-    Category, InternalTag, Organization, OrganizationTenantAssignment, Person, PersonContact,
+    Category, InternalTag, Organization, OrganizationPerson, OrganizationTenantAssignment, Person, PersonContact,
     PersonTenantAssignment, Place, SharedOrganizationTag, SharedPersonTag, Subcategory, Tag,
 )
 from crm.services import places, sharing_access
@@ -289,6 +289,20 @@ def current_profiles(choices, *, tenant_id, domain_id):
         for kind, targets in ids.items() if targets
         for entity_id, record in _profile_rows(kind, targets, tenant_id=tenant_id, domain_id=domain_id)
     }
+
+
+def current_links(pairs, *, tenant_id, domain_id):
+    pairs = {pair for pair in pairs if pair is not None}
+    if not pairs:
+        return {}
+    exact_pairs = Q(*(Q(organization_id=actor, person_id=person) for actor, person in pairs), _connector=Q.OR)
+    own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
+    own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
+    rows = OrganizationPerson.objects.filter(
+        exact_pairs, sharing_domain_id=domain_id, organization__sharing_domain_id=domain_id, person__sharing_domain_id=domain_id,
+        organization_id__in=own_actors, person_id__in=own_people,
+    ).values("id", "organization_id", "person_id", "role", "title", "status", "publish_person")
+    return {(row.pop("organization_id"), row.pop("person_id")): (row.pop("id"), row) for row in rows}
 
 
 def comparison_value(field, value):

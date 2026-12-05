@@ -46,10 +46,6 @@ def snapshot(run, *, tenant_id, domain_id):
     latest = {row.candidate_id: row for row in ImportReviewRevision.objects.filter(
         candidate__task__run=run,
     ).order_by("candidate_id", "-revision").distinct("candidate_id")}
-    facts = review.decision_facts(
-        run, ((result.candidate_kind, result.ordinal, latest[result.pk].decisions) for result in planned.values() if result.pk in latest),
-        tenant_id=tenant_id, domain_id=domain_id,
-    )
     related_places = defaultdict(list)
     for ordinal, candidate in enumerate(candidates):
         if candidate["type"] == "place":
@@ -57,6 +53,14 @@ def snapshot(run, *, tenant_id, domain_id):
     changed = matching.changed_targets(
         [{"candidate_kind": match.candidate_kind, "data": match.data} for match in matches.values()],
         tenant_id=tenant_id, domain_id=domain_id,
+    )
+    link_dependencies = {
+        ordinal: review.dependency_states(review_basis.references(candidate), ordinals, planned, matches, latest, changed, by_key)
+        for ordinal, candidate in enumerate(candidates) if candidate["type"] == "link"
+    }
+    facts = review.decision_facts(
+        run, ((result.candidate_kind, result.ordinal, latest[result.pk].decisions) for result in planned.values() if result.pk in latest),
+        tenant_id=tenant_id, domain_id=domain_id, pairs=map(review.link_pair, link_dependencies.values()),
     )
     views = []
     for ordinal, candidate in enumerate(candidates):
@@ -68,9 +72,8 @@ def snapshot(run, *, tenant_id, domain_id):
         active_targets = [
             target for target in match.data["targets"] if (match.candidate_kind, target["id"]) not in changed
         ]
-        dependencies = review.dependency_states(
-            review_basis.references(candidate), ordinals, planned, matches, latest, changed,
-            by_key if candidate["type"] == "link" else {},
+        dependencies = list(link_dependencies[ordinal]) if ordinal in link_dependencies else review.dependency_states(
+            review_basis.references(candidate), ordinals, planned, matches, latest, changed, {},
         )
         owner = review_basis.references(candidate)[0] if candidate["type"] == "place" else candidate["key"]
         dependencies += review.place_relations_for_candidate(

@@ -83,11 +83,13 @@ function selectedValue(detail: ImportReviewDetail, field: string) {
   const choice = detail.review.decisions.fields?.[field];
   if (choice?.mode === "VALUE") return choice.value;
   if (choice?.mode === "SOURCE_OPTION") return detail.candidate.conflicts[field]?.[choice.index ?? -1];
-  if (choice?.mode === "KEEP") {
-    const target = detail.review.decisions.identity?.target_id;
-    return detail.matches.find(match => match.id === target)?.profile?.[field];
-  }
+  if (choice?.mode === "KEEP") return existingValue(detail,field);
   return detail.candidate.fields[field];
+}
+function existingValue(detail: ImportReviewDetail, field: string) {
+  if (detail.candidate.type === "link") return detail.crm_link?.[field];
+  const target = detail.review.decisions.identity?.target_id;
+  return detail.matches.find(match => match.id === target)?.profile?.[field];
 }
 type SaveState = "ready" | "draft" | "saving" | "saved" | "failed" | "unknown" | "stale";
 type Pending = {ordinal: number; request: ImportReviewWrite; advance: boolean; draftField?: string};
@@ -683,8 +685,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
   const value = detail.candidate.fields[field];
   const conflicts = detail.candidate.conflicts[field] ?? [];
   const decision = detail.review.decisions.fields?.[field];
-  const identity = detail.review.decisions.identity;
-  const existing = detail.matches.find(match=>match.id===identity?.target_id)?.profile?.[field];
+  const existing = existingValue(detail,field);
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
   const category = selectedValue(detail,"category");
   const isTag = field==="editorial_tags" || field==="internal_tags";

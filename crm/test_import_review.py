@@ -444,6 +444,45 @@ class ImportReviewTests(TransactionTestCase):
         self.assertEqual(review.save(expected_revision=3, operation_id=uuid4(), command={"type": "APPROVE"},
                                     **scope)["review"]["status"], "APPROVED")
 
+    def test_existing_link_conflicts_bind_to_the_authorized_canonical_edge(self):
+        from crm.services.import_v2 import review_choices
+
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Existing synthetic actor")
+        person = fixture_bound(Person, tenant=self.tenant, sharing_domain=self.domain, full_name="Existing synthetic contact")
+        fixture_assignment(OrganizationTenantAssignment, tenant=self.tenant, organization=actor)
+        fixture_assignment(PersonTenantAssignment, tenant=self.tenant, person=person)
+        other = fixture_bound(Tenant, name="Synthetic sibling", slug="synthetic-sibling", sharing_domain=self.domain)
+        fixture_assignment(OrganizationTenantAssignment, tenant=other, organization=actor)
+        edge = OrganizationPerson.objects.create(tenant=self.tenant, sharing_domain=self.domain, organization=actor, person=person,
+                                                role="Existing role", status="ACTIVE", publish_person=True)
+        self.assertEqual(review_choices.current_links([(actor.pk, person.pk)], tenant_id=other.pk, domain_id=self.domain.pk), {})
+        _, scope = self.ready({
+            "AKTØRER": [{"actor_source_id": "a", "name": actor.name}],
+            "PERSONER": [{"person_source_id": "p", "full_name": person.full_name}],
+            "KOBLINGER": [{"link_source_id": "l", "actor_source_id": "a", "person_source_id": "p",
+                           "role": "Imported role", "publish_person": "false"}],
+        })
+        for ordinal in (0, 1):
+            target_scope = scope | {"ordinal": ordinal}
+            target = review.detail(**target_scope)["matches"][0]
+            review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                        "target_id": target["id"], "target_stamp": target["stamp"]}, **target_scope)
+        link = scope | {"ordinal": 2}
+        shown = review.detail(**link)
+        self.assertEqual(shown["crm_link"], {"role": "Existing role", "title": None, "status": "ACTIVE", "publish_person": True})
+        self.assertEqual({p["field"] for p in shown["review"]["problems"] if p["code"] == "CRM_FIELD_CONFLICT"},
+                         {"role", "publish_person"})
+        for revision, field in enumerate(("role", "publish_person")):
+            review.save(expected_revision=revision, operation_id=uuid4(), command={"type": "FIELD", "mode": "KEEP",
+                        "index": None, "field": field, "expected_stamp": shown["crm_field_stamps"][field]}, **link)
+        approved = review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
+        self.assertEqual(approved["review"]["status"], "APPROVED")
+        edge.refresh_from_db()
+        self.assertEqual((edge.role, edge.status, edge.publish_person), ("Existing role", "ACTIVE", True))
+        OrganizationPerson.objects.filter(pk=edge.pk).update(role="Changed CRM role")
+        queue = review_queue.page(**{key: value for key, value in scope.items() if key != "ordinal"})
+        self.assertEqual(queue["rows"][2]["status"], "STALE")
+
     @override_settings(CANONICAL_WRITER_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True)
     def test_private_image_approval_is_not_transferred_to_selected_existing_identity(self):
         from pathlib import Path

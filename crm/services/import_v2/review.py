@@ -204,6 +204,7 @@ def dependency_states(keys, ordinals, basis, matches, latest, changed, people):
         ordinal = ordinals.get(key)
         result = basis.get(ordinal)
         identity_digest = None
+        target_id = None
         channel_choices = {}
         if result is None:
             problem = "INVALID_REFERENCE"
@@ -221,9 +222,10 @@ def dependency_states(keys, ordinals, basis, matches, latest, changed, people):
                 )
                 if resolved:
                     identity_digest = jobs.digest(identity)
+                    target_id = identity.get("target_id")
                 problem = None if resolved else "DEPENDENCY_REQUIRED"
         dependencies.append({"key": key, "ordinal": ordinal, "problem": problem, "identity_digest": identity_digest,
-                             "channel_choices": channel_choices})
+                             "channel_choices": channel_choices, "target_id": target_id})
     return dependencies
 
 
@@ -323,7 +325,14 @@ def _problem(kind, code, *, field=None, dependency=None, refs=()):
     }
 
 
-def decision_facts(run, records, *, tenant_id, domain_id):
+def link_pair(dependencies):
+    targets = {value["key"].split(":", 1)[0]: value.get("target_id") for value in dependencies}
+    if targets.get("actor") is not None and targets.get("person") is not None:
+        return targets["actor"], targets["person"]
+    return None
+
+
+def decision_facts(run, records, *, tenant_id, domain_id, pairs=()):
     records = list(records)
     selected_sources = {
         field["source_id"]: ordinal
@@ -342,8 +351,16 @@ def decision_facts(run, records, *, tenant_id, domain_id):
         "profiles": review_choices.current_profiles(((kind, decisions) for kind, _, decisions in records),
                                                     tenant_id=tenant_id, domain_id=domain_id),
         "contacts": review_choices.current_contacts(records, tenant_id=tenant_id, domain_id=domain_id),
+        "links": review_choices.current_links(pairs, tenant_id=tenant_id, domain_id=domain_id),
         "sources": source_ids,
     }
+
+
+def _crm_context(kind, decisions, dependencies, facts):
+    if kind == "link":
+        return facts["links"].get(link_pair(dependencies), (None, {}))
+    target = decisions.get("identity", {}).get("target_id")
+    return target, facts["profiles"].get((kind, target), {})
 
 
 def _public_channels(candidate, decisions, dependencies):
@@ -363,8 +380,7 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
     kind = candidate["type"]
     issues = set(result.data["problems"])
     used = decisions.get("fields", {})
-    target_id = decisions.get("identity", {}).get("target_id")
-    profile = facts["profiles"].get((kind, target_id), {})
+    target_id, profile = _crm_context(kind, decisions, dependencies, facts)
     if candidate["conflicts"].keys() <= used.keys():
         issues.discard("CONFLICTING_SOURCE_VALUES")
     resolved_contacts = {item["source_id"] for item in decisions.get("contacts", {}).values()}
@@ -386,7 +402,8 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
     phone_issues = review_choices.phone_problems(candidate, decisions)
     if kind == "link":
         for field in ("role", "status"):
-            if not review_choices.effective_value(candidate, decisions, field):
+            effective = review_choices.effective_value(candidate, decisions, field)
+            if not effective and not profile.get(field):
                 issues.add("LINK_FIELD_REQUIRED_" + field.upper())
         status = review_choices.effective_value(candidate, decisions, "status")
         if status not in (None, "ACTIVE", "INACTIVE"):
@@ -524,15 +541,16 @@ def _candidate_state(candidate, result, match, targets, changed, latest, depende
             channels = _public_channels(candidate, decisions, dependencies)
             if channels and jobs.digest(channels) != decisions.get("approval_channels"):
                 problems.append(_problem(candidate["type"], "CONTACT_CHANNEL_CHANGED", field="publish_contact"))
-            target_id = decisions.get("identity", {}).get("target_id")
+            target_id, profile = _crm_context(candidate["type"], decisions, dependencies, facts)
             if target_id is not None:
-                profile = facts["profiles"].get((candidate["type"], target_id), {})
                 changed_fields = {
                     field: value for field, value in profile.items()
                     if field in candidate["fields"] or field in decisions.get("fields", {})
                 }
                 if review_choices.profile_stamp(target_id, changed_fields) != decisions.get("approval_profile"):
                     problems.append(_problem(candidate["type"], "CRM_PROFILE_CONTEXT_CHANGED"))
+            elif "approval_profile" in decisions and candidate["type"] == "link":
+                problems.append(_problem(candidate["type"], "CRM_PROFILE_CONTEXT_CHANGED"))
         severities = {item["severity"] for item in problems}
         group = "BLOCKED" if "BLOCKING" in severities else "NEEDS_CHOICE" if "REQUIRED" in severities else "READY"
         if status == ImportReviewRevision.Status.APPROVED and group != "READY":
@@ -650,11 +668,13 @@ def _detail(state, run, ordinal, user_id):
     dependencies = _dependencies(candidate, run, state)
     dependencies += _place_context(candidate, run, ordinal)
     decisions = latest.decisions if latest else {}
-    facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id)
+    pair = link_pair(dependencies) if candidate["type"] == "link" else None
+    facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id,
+                           domain_id=state.sharing_domain_id, pairs=(pair,))
     review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
-    target_id = decisions.get("identity", {}).get("target_id")
+    target_id, current = _crm_context(candidate["type"], decisions, dependencies, facts)
     field_stamps = {field: review_choices.profile_stamp(target_id, {field: value})
-                    for field, value in facts["profiles"].get((candidate["type"], target_id), {}).items()}
+                    for field, value in current.items()}
     visible_matches = []
     for target in targets:
         label, profile = _visible_profile(candidate["type"], target["id"], state, user_id)
@@ -670,6 +690,7 @@ def _detail(state, run, ordinal, user_id):
         "label": " · ".join(item["label"] for item in dependencies if item.get("label")) if candidate["type"] == "link" else "",
         "review": review,
         "crm_field_stamps": field_stamps,
+        "crm_link": current if candidate["type"] == "link" else None,
         "proposed_identity": "CREATE" if _proposes_create(match) else None,
         "matches": visible_matches,
         "existing_contacts": _known_contacts(candidate, decisions, state, user_id),
@@ -728,18 +749,25 @@ def _field_decision(command, candidate):
     raise ReviewError("INVALID_REVIEW_COMMAND")
 
 
-def _bind_field(state, candidate, decisions, field, choice, expected_stamp):
+def _bind_field(state, run, candidate, decisions, field, choice, expected_stamp):
     identity = decisions.get("identity", {})
     target_id = identity.get("target_id")
-    if target_id is not None:
+    if candidate["type"] == "link":
+        pair = link_pair(_dependencies(candidate, run, state))
+        target_id, profile = review_choices.current_links(
+            (pair,), tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
+        ).get(pair, (None, {}))
+    elif target_id is not None:
         profile = review_choices.current_profiles(
             [(candidate["type"], decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
         ).get((candidate["type"], target_id), {})
-        if field in profile:
-            current = review_choices.profile_stamp(target_id, {field: profile[field]})
-            if expected_stamp != current:
-                raise ReviewError("STALE_REVISION")
-            return choice | {"crm_stamp": current}
+    else:
+        profile = {}
+    if field in profile:
+        current = review_choices.profile_stamp(target_id, {field: profile[field]})
+        if expected_stamp != current:
+            raise ReviewError("STALE_REVISION")
+        return choice | {"crm_stamp": current}
     if expected_stamp is not None:
         raise ReviewError("STALE_REVISION")
     return choice
@@ -786,7 +814,7 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
             if candidate["type"] == "place" and field == "is_public" and candidate["fields"].get("entity_type") != "actor":
                 if decision["mode"] != "KEEP" and not (decision["mode"] == "VALUE" and decision["value"] is False):
                     raise ReviewError("INVALID_REVIEW_COMMAND")
-            decisions.setdefault("fields", {})[field] = _bind_field(state, candidate, decisions, field, decision, command.get("expected_stamp"))
+            decisions.setdefault("fields", {})[field] = _bind_field(state, run, candidate, decisions, field, decision, command.get("expected_stamp"))
         elif (kind == "SOURCE" and {"type", "source_id", "field"} <= command.keys() <= {"type", "source_id", "field", "expected_stamp"}
               and candidate["type"] == "actor"):
             source = next((offer for offer in _source_offers(run, state, ordinal) if offer["id"] == command["source_id"]), None)
@@ -795,7 +823,7 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
                 raise ReviewError("STALE_REVISION")
             value = review_choices.validated_value(field, source["fields"][field])
             decisions.setdefault("fields", {})[field] = _bind_field(
-                state, candidate, decisions, field, {"mode": "VALUE", "value": value, "source_id": source["id"]}, command.get("expected_stamp"),
+                state, run, candidate, decisions, field, {"mode": "VALUE", "value": value, "source_id": source["id"]}, command.get("expected_stamp"),
             )
         elif kind == "CONTACT":
             key, decision = review_choices.contact(command, candidate, _known_contacts(candidate, decisions, state, scope["user_id"]))
@@ -828,7 +856,9 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
                 decisions["identity"] = _new_identity(state, scope["user_id"], candidate["type"], run.agreement_id)
             dependencies = _dependencies(candidate, run, state)
             dependencies += _place_context(candidate, run, ordinal)
-            facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id)
+            pair = link_pair(dependencies) if candidate["type"] == "link" else None
+            facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id,
+                                   domain_id=state.sharing_domain_id, pairs=(pair,))
             problems = _problems(candidate, result, match, targets, changed, decisions, dependencies, facts)
             if any(item["severity"] != "ADVISORY" for item in problems):
                 raise ReviewBlocked(problems)
@@ -837,13 +867,14 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
             channels = _public_channels(candidate, decisions, dependencies)
             if channels:
                 decisions["approval_channels"] = jobs.digest(channels)
-            target_id = decisions.get("identity", {}).get("target_id")
+            target_id, profile = _crm_context(candidate["type"], decisions, dependencies, facts)
             if target_id is not None:
-                profile = facts["profiles"].get((candidate["type"], target_id), {})
                 decisions["approval_profile"] = review_choices.profile_stamp(target_id, {
                     field: value for field, value in profile.items()
                     if field in candidate["fields"] or field in decisions.get("fields", {})
                 })
+            else:
+                decisions.pop("approval_profile", None)
             status = ImportReviewRevision.Status.APPROVED
         else:
             raise ReviewError("INVALID_REVIEW_COMMAND")

@@ -964,6 +964,7 @@ export type ImportReviewDetail = {
   };
   proposed_identity: "CREATE" | null;
   crm_field_stamps: Record<string,string>;
+  crm_link: Record<string, unknown>|null;
   matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
   existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
