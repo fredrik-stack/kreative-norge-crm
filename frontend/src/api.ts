@@ -811,7 +811,7 @@ export const readBackContactCreation=(tenant:number,operation_id:string)=>reques
 export const previewNewContact=(tenant:number,actor:number,payload:unknown)=>request<ContactPreview>(`/api/tenants/${tenant}/contact-persons/at/${actor}/preview/`,{method:"POST",body:JSON.stringify(payload)});
 export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:number;person__full_name:string;title:string|null;role:string|null;status:string;publish_person:boolean}[]>(`/api/tenants/${tenant}/contact-actors/${actor}/`,undefined,{forbiddenIsLocal:true});
 
-export type PlaceRecord={id:number;name:string;country_code:string;kind:string;region:string;municipality:string;locality:string;status:string;revision_token?:string};
+export type PlaceRecord={id:number;name:string;country_code:string;kind:string;region:string;municipality:string;locality:string;status:string;revision?:number;revision_token?:string};
 export type PlaceSource={key?:string;confirmation_token?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
 export type PlaceContext={enabled:boolean;can_create:boolean;provider_lookup?:boolean;geographic_suggestions?:boolean};
 export type PlaceDraftRow={key:string;id:number|null;place_id:number;role:string;is_primary:boolean;is_public:boolean;active:boolean;raw_text:string;action:"SET"|"KEEP"|"REMOVE"};
@@ -829,12 +829,12 @@ export const savePlaceProfile=(tenant:number,kind:string,id:number,payload:{revi
 export const readBackPlaceProfile=(tenant:number,kind:string,id:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(placeProfilePath(tenant,kind,id)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})},{forbiddenIsLocal:true});
 export const getPlaceAdvice=(tenant:number,place_ids:number[],chosen_tenant_id?:number)=>request<PlaceAdvice>(placesPath(tenant)+"geography/suggestions/",{method:"POST",body:JSON.stringify({place_ids,...(chosen_tenant_id?{chosen_tenant_id}:{})})},{forbiddenIsLocal:true});
 
-export type ImportV2Candidate = {key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];refs:unknown[];problems:{code:string;field?:string}[]};
+export type ImportV2Candidate = {key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
 export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:string;enrichment:string};
 export type ImportV2Mapping = Record<string,{entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
-export type ImportV2State = {id:number;revision:number;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
-export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
+export type ImportV2State = {id:number;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
+export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
 export type ImportV2Source = {suggestions:Record<string,{column:string;target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
@@ -858,6 +858,8 @@ export type ImportAnalysisStatus = {
   proposed_review_actions?: number;
   enrichment_outcomes?: Record<string,number>;
   candidates?: number;
+  reviewed?: number;
+  approved?: number;
   candidate_groups?: Record<ImportAnalysisGroup,number>;
   stages?: Record<string,Partial<Record<"WAITING"|"LEASED"|"SUCCEEDED"|"FAILED"|"STOPPED",number>>>;
   status: "WAITING" | "RUNNING" | "COMPLETED" | "FAILED" | "STALE" | "ACCESS_REVOKED" | "SOURCE_UNAVAILABLE";
@@ -924,3 +926,68 @@ export function importJobStatusLabel(code:string) {
     STALE:"Utdatert",ACCESS_REVOKED:"Tilgang endret",SOURCE_UNAVAILABLE:"Kilde utilgjengelig"};
   return labels[code]??"Ukjent status";
 }
+
+export type ImportReviewFilter = "ALL" | "NEEDS_CHOICE" | "NOT_REVIEWED" | "REVIEWED";
+export type ImportReviewStatus = "OPEN" | "APPROVED" | "UNRESOLVED" | "SKIPPED" | "STALE";
+export type ImportReviewProblem = {
+  id: string;
+  code: string;
+  section: string;
+  field: string | null;
+  refs: {sheet: string; row: number; column?: string}[];
+  dependency: {key: string; ordinal: number | null} | null;
+  contact_choice_key?: string;
+  contact_source_id?: string;
+  severity: "BLOCKING" | "REQUIRED" | "ADVISORY";
+};
+export type ImportReviewRow = {
+  ordinal: number; kind: string; label: string; status: ImportReviewStatus; group: ImportAnalysisGroup;
+  revision: number; problem_count: number;
+};
+export type ImportReviewQueue = {
+  analysis_id: number; analysis_revision: number; total: number; offset: number;
+  next_offset: number | null; previous_offset: number | null; previous: number | null; next: number | null; anchor: number | null;
+  anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
+  candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
+};
+export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
+export type ImportReviewDetail = {
+  analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
+  review: Omit<ImportReviewRow, "label" | "problem_count"> & {
+    problems: ImportReviewProblem[];
+    decisions: {identity?: {mode: "CREATE" | "EXISTING"; target_id?: number; stamp?: string};
+      fields?: Record<string, ImportReviewFieldChoice>; skip_reason?: string;
+      place?: {mode: "SELECT" | "OMIT"; place_id?: number; revision?: number};
+      contacts?: Record<string, {mode: string; source_id: string | null; contact_id: number | null; kind?:string; country?:string|null;
+        raw?: string; normalized?: string; primary?: boolean}>;
+      channels?: Record<string, boolean>};
+  };
+  proposed_identity: "CREATE" | null;
+  crm_field_stamps: Record<string,string>;
+  crm_link: Record<string, unknown>|null;
+  matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
+    profile?: Record<string, unknown>}[];
+  existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
+  sources: {id:number;provider:string;url:string;fields:Record<string,string>}[];
+  related_places: {ordinal:number;label:string}[];
+  can_reuse_fields: string[];
+};
+export type ImportReviewCommand = {type: string; [key: string]: unknown};
+export type ImportReviewWrite = {revision: number; expected_revision: number; operation_id: string; command: ImportReviewCommand};
+export type ImportReviewReceipt = ImportReviewDetail & {committed_revision: number | null; committed?: boolean};
+
+const importReviewPath = (tenant: number, job: number) => importV2Path(tenant) + `jobs/${job}/review/`;
+export const getImportReviewQueue = (tenant: number, job: number, options: {
+  revision: number; filter: ImportReviewFilter; q: string; offset: number; anchor?: number; locate?: number; direction?:"previous"|"next";
+}, signal?: AbortSignal) => {
+  const query = new URLSearchParams();
+  Object.entries(options).forEach(([key, value]) => { if (value !== undefined) query.set(key, String(value)); });
+  return request<ImportReviewQueue>(`${importReviewPath(tenant, job)}?${query}`, {signal}, {forbiddenIsLocal: true});
+};
+export const getImportReviewDetail = (tenant: number, job: number, revision: number, ordinal: number, signal?: AbortSignal) =>
+  request<ImportReviewDetail>(`${importReviewPath(tenant, job)}${ordinal}/?revision=${revision}`, {signal}, {forbiddenIsLocal: true});
+export const saveImportReview = (tenant: number, job: number, ordinal: number, command: ImportReviewWrite) =>
+  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/`, {method: "PUT", body: JSON.stringify(command)}, {forbiddenIsLocal: true});
+export const readBackImportReview = (tenant: number, job: number, revision: number, ordinal: number, operationId: string) =>
+  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/read-back/`,
+    {method: "POST", body: JSON.stringify({revision, operation_id: operationId})}, {forbiddenIsLocal: true});

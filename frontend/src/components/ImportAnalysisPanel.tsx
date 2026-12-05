@@ -16,10 +16,10 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   SOURCE_UNAVAILABLE: "Kjøringen ble stoppet fordi kilden er utilgjengelig.",
 };
 
-export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false}: {
+export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,onOpenReview}: {
   tenantId:number; jobId:number; revision:number; canStart:boolean; dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
-  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean;
+  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; onOpenReview?:()=>void;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -127,7 +127,7 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
       {result && !statusError && result.mode==="INTEGRATED"&&result.revision===revision&&dashboard&&result.candidate_groups&&
         <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
           status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey}
-          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages}/></Suspense>}
+          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages} reviewMode={reviewMode} onOpenReview={onOpenReview}/></Suspense>}
       {result && !statusError && result.mode!=="INTEGRATED" &&
         <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>}
       {commandError && <p role="alert" className="form-error">{commandError}</p>}

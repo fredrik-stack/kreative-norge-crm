@@ -1,7 +1,24 @@
 from rest_framework.response import Response
 
 from crm.import_v2_views import DraftView
-from crm.services.import_v2 import review
+from crm.services.import_v2 import review, review_queue
+
+
+class ReviewQueueView(DraftView):
+    def get(self, request, tenant_id, job_id):
+        params = request.query_params
+        try:
+            revision = int(params.get("revision", ""))
+            offset = int(params.get("offset", "0"))
+            anchor = int(params["anchor"]) if "anchor" in params else None
+            locate = int(params["locate"]) if "locate" in params else None
+        except ValueError:
+            return Response({"code": "INVALID_REVIEW_FILTER"}, status=400)
+        return Response(review_queue.page(
+            job_id=job_id, revision=revision, offset=offset, anchor=anchor, locate=locate,
+            direction=params.get("direction"), query=params.get("q", ""), filter_name=params.get("filter", "ALL"),
+            **self.ctx(request, tenant_id),
+        ))
 
 
 class ReviewCandidateView(DraftView):
