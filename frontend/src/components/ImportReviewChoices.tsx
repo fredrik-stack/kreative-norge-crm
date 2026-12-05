@@ -187,6 +187,7 @@ function ReviewContact({source,existing,context,disabled,decision,change,onEditi
   },[savedKind,savedValue,savedCountry,savedPrimary,decision?.mode]);
   async function decide(mode:string) {
     const saved=await change({type:"CONTACT",source_id:sourceId,contact_id:contactId,mode,kind,
+      expected_stamp:existing?.stamp,
       value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:true});
     if(saved){
       setConfirmed(false);

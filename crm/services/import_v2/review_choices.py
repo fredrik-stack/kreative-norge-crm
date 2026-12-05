@@ -145,12 +145,17 @@ def ambiguous_primary_contacts(candidate, decisions):
 
 
 def contact(command, candidate, known_contacts):
-    if candidate["type"] != "person" or set(command) != {"type", "source_id", "contact_id", "mode", "kind", "value", "country", "primary", "confirmed"}:
+    required = {"type", "source_id", "contact_id", "mode", "kind", "value", "country", "primary", "confirmed"}
+    if candidate["type"] != "person" or not required <= command.keys() <= required | {"expected_stamp"}:
         raise invalid()
     source_id, contact_id = command["source_id"], command["contact_id"]
     source = next((item for item in candidate["contacts"] if item["contact_source_id"] == source_id), None)
     existing = next((item for item in known_contacts if item["id"] == contact_id), None)
-    if source_id is not None and source is None or contact_id is not None and existing is None:
+    if source_id is not None and source is None:
+        raise invalid()
+    if contact_id is not None and (existing is None or command.get("expected_stamp") != existing["stamp"]):
+        raise jobs.DraftError("STALE_REVISION")
+    if contact_id is None and command.get("expected_stamp") is not None:
         raise invalid()
     mode = command["mode"]
     if not isinstance(mode, str) or mode not in ("USE", "OMIT", "KEEP", "REMOVE") or command["confirmed"] is not True:
@@ -222,7 +227,8 @@ CONTACT_FIELDS = ("id", "person_id", "type", "value", "is_primary", "normalizati
 
 
 def contact_stamp(row):
-    return jobs.digest([row[field] for field in CONTACT_FIELDS])
+    return salted_hmac("crm.import-v2.review-contact", jobs.digest([row[field] for field in CONTACT_FIELDS]),
+                       algorithm="sha256").hexdigest()
 
 
 def current_contacts(records, *, tenant_id, domain_id):

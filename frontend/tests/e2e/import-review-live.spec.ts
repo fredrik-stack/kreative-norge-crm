@@ -105,16 +105,33 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await section(page,"Kjerneopplysninger");
   const title=page.getByRole("textbox",{name:"Navn",exact:true});
   const description=page.getByRole("textbox",{name:"Beskrivelse",exact:true});
-  await title.fill("Nordlys Verksted – syntetisk navnevalg");
-  await description.fill("Syntetisk beskrivelse i samme lagringspause.");
-  await expect(page.getByRole("button",{name:"Neste",exact:true})).toBeDisabled();
+  const neighbor = /\/review\/\?.*direction=next/;
+  let releaseNeighbor:()=>void = ()=>{};
+  let markNeighborRequested:()=>void = ()=>{};
+  const heldNeighbor = new Promise<void>(resolve=>{releaseNeighbor=resolve;});
+  const neighborRequested = new Promise<void>(resolve=>{markNeighborRequested=resolve;});
+  await page.route(neighbor, async route=>{
+    markNeighborRequested();
+    await heldNeighbor;
+    await route.continue();
+  },{times:1});
+  await page.getByRole("button",{name:"Neste",exact:true}).click();
+  await neighborRequested;
+  const revisedName = `Nordlys Verksted – syntetisk navnevalg ${jobIds[1]}`;
+  const revisedDescription = `Syntetisk beskrivelse i samme lagringspause ${jobIds[1]}.`;
+  try {
+    await title.fill(revisedName);
+    await description.fill(revisedDescription);
+    await expect(page.getByRole("button",{name:"Neste",exact:true})).toBeDisabled();
+  } finally { releaseNeighbor(); }
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
   await open(page,1);
   await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
   await section(page,"Identitet og matching");
   await section(page,"Kjerneopplysninger");
-  await expect(title).toHaveValue("Nordlys Verksted – syntetisk navnevalg");
-  await expect(description).toHaveValue("Syntetisk beskrivelse i samme lagringspause.");
+  await expect(title).toHaveValue(revisedName);
+  await expect(description).toHaveValue(revisedDescription);
   await section(page,"Velg riktig nettside");
   await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await screenshot(page,"7c-identitet-kilder.png");

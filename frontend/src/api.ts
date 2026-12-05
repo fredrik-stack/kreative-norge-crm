@@ -963,9 +963,10 @@ export type ImportReviewDetail = {
       channels?: Record<string, boolean>};
   };
   proposed_identity: "CREATE" | null;
+  crm_field_stamps: Record<string,string>;
   matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
-  existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null}[];
+  existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
   sources: {id:number;provider:string;url:string;fields:Record<string,string>}[];
   related_places: {ordinal:number;label:string}[];
   can_reuse_fields: string[];

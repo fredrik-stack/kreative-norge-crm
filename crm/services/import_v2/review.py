@@ -648,6 +648,9 @@ def _detail(state, run, ordinal, user_id):
     decisions = latest.decisions if latest else {}
     facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id)
     review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
+    target_id = decisions.get("identity", {}).get("target_id")
+    field_stamps = {field: review_choices.profile_stamp(target_id, {field: value})
+                    for field, value in facts["profiles"].get((candidate["type"], target_id), {}).items()}
     visible_matches = []
     for target in targets:
         label, profile = _visible_profile(candidate["type"], target["id"], state, user_id)
@@ -662,6 +665,7 @@ def _detail(state, run, ordinal, user_id):
         "candidate": candidate,
         "label": " · ".join(item["label"] for item in dependencies if item.get("label")) if candidate["type"] == "link" else "",
         "review": review,
+        "crm_field_stamps": field_stamps,
         "proposed_identity": "CREATE" if _proposes_create(match) else None,
         "matches": visible_matches,
         "existing_contacts": _known_contacts(candidate, decisions, state, user_id),
@@ -720,7 +724,7 @@ def _field_decision(command, candidate):
     raise ReviewError("INVALID_REVIEW_COMMAND")
 
 
-def _bind_field(state, candidate, decisions, field, choice):
+def _bind_field(state, candidate, decisions, field, choice, expected_stamp):
     identity = decisions.get("identity", {})
     target_id = identity.get("target_id")
     if target_id is not None:
@@ -728,7 +732,12 @@ def _bind_field(state, candidate, decisions, field, choice):
             [(candidate["type"], decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
         ).get((candidate["type"], target_id), {})
         if field in profile:
-            return choice | {"crm_stamp": review_choices.profile_stamp(target_id, {field: profile[field]})}
+            current = review_choices.profile_stamp(target_id, {field: profile[field]})
+            if expected_stamp != current:
+                raise ReviewError("STALE_REVISION")
+            return choice | {"crm_stamp": current}
+    if expected_stamp is not None:
+        raise ReviewError("STALE_REVISION")
     return choice
 
 
@@ -769,19 +778,20 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
                     }
             decisions["identity"] = identity
         elif kind == "FIELD":
-            field, decision = _field_decision(command, candidate)
+            field, decision = _field_decision({key: value for key, value in command.items() if key != "expected_stamp"}, candidate)
             if candidate["type"] == "place" and field == "is_public" and candidate["fields"].get("entity_type") != "actor":
                 if decision["mode"] != "KEEP" and not (decision["mode"] == "VALUE" and decision["value"] is False):
                     raise ReviewError("INVALID_REVIEW_COMMAND")
-            decisions.setdefault("fields", {})[field] = _bind_field(state, candidate, decisions, field, decision)
-        elif kind == "SOURCE" and set(command) == {"type", "source_id", "field"} and candidate["type"] == "actor":
+            decisions.setdefault("fields", {})[field] = _bind_field(state, candidate, decisions, field, decision, command.get("expected_stamp"))
+        elif (kind == "SOURCE" and {"type", "source_id", "field"} <= command.keys() <= {"type", "source_id", "field", "expected_stamp"}
+              and candidate["type"] == "actor"):
             source = next((offer for offer in _source_offers(run, state, ordinal) if offer["id"] == command["source_id"]), None)
             field = command["field"]
             if not isinstance(field, str) or source is None or field not in source["fields"]:
                 raise ReviewError("STALE_REVISION")
             value = review_choices.validated_value(field, source["fields"][field])
             decisions.setdefault("fields", {})[field] = _bind_field(
-                state, candidate, decisions, field, {"mode": "VALUE", "value": value, "source_id": source["id"]},
+                state, candidate, decisions, field, {"mode": "VALUE", "value": value, "source_id": source["id"]}, command.get("expected_stamp"),
             )
         elif kind == "CONTACT":
             key, decision = review_choices.contact(command, candidate, _known_contacts(candidate, decisions, state, scope["user_id"]))

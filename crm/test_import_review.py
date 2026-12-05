@@ -311,11 +311,16 @@ class ImportReviewTests(TransactionTestCase):
         _, scope = self.ready({"PERSONER": [{"person_source_id": "p", "full_name": person.full_name}]})
         target = review.detail(**scope)["matches"][0]
         self.assertIn("NAME", target["signals"])
-        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
-                    "target_id": target["id"], "target_stamp": target["stamp"]}, **scope)
+        selected = review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                               "target_id": target["id"], "target_stamp": target["stamp"]}, **scope)
         removal = {"type": "CONTACT", "source_id": None, "contact_id": contact.pk, "mode": "REMOVE",
                    "kind": "EMAIL", "value": "", "country": "", "primary": False, "confirmed": True}
-        review.save(expected_revision=1, operation_id=uuid4(), command=removal, **scope)
+        stamp = selected["existing_contacts"][0]["stamp"]
+        PersonContact.objects.filter(pk=contact.pk).update(value="concurrent@example.test")
+        with self.assertRaisesMessage(jobs.DraftError, "STALE_REVISION"):
+            review.save(expected_revision=1, operation_id=uuid4(), command=removal | {"expected_stamp": stamp}, **scope)
+        stamp = review.detail(**scope)["existing_contacts"][0]["stamp"]
+        review.save(expected_revision=1, operation_id=uuid4(), command=removal | {"expected_stamp": stamp}, **scope)
         PersonContact.objects.filter(pk=contact.pk).update(value="new@example.test")
         with self.assertRaises(review.ReviewBlocked) as blocked:
             review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
@@ -405,9 +410,14 @@ class ImportReviewTests(TransactionTestCase):
                              "target_id": match["id"], "target_stamp": match["stamp"]}, **scope)
         self.assertEqual({p["field"] for p in result["review"]["problems"] if p["code"] == "CRM_FIELD_CONFLICT"},
                          {"category", "editorial_tags", "internal_tags"})
+        old_stamp = result["crm_field_stamps"]["tenant_note"]
+        OrganizationNoteOverlay.objects.filter(assignment=own).update(note="New own note")
+        with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "FIELD", "mode": "VALUE",
+                        "field": "tenant_note", "value": "Edited own note", "expected_stamp": old_stamp}, **scope)
         for revision, field in enumerate(("category", "editorial_tags", "internal_tags"), 1):
             review.save(expected_revision=revision, operation_id=uuid4(), command={"type": "FIELD", "mode": "KEEP",
-                        "index": None, "field": field}, **scope)
+                        "index": None, "field": field, "expected_stamp": result["crm_field_stamps"][field]}, **scope)
         self.assertEqual(review.save(expected_revision=4, operation_id=uuid4(), command={"type": "APPROVE"},
                                     **scope)["review"]["status"], "APPROVED")
         actor.categories.clear()

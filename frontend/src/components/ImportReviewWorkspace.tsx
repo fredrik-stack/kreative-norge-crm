@@ -91,7 +91,7 @@ function selectedValue(detail: ImportReviewDetail, field: string) {
 }
 type SaveState = "ready" | "draft" | "saving" | "saved" | "failed" | "unknown" | "stale";
 type Pending = {ordinal: number; request: ImportReviewWrite; advance: boolean; draftField?: string};
-type FieldDraft = {text: string; command: ImportReviewCommand};
+type FieldDraft = {ordinal: number; text: string; command: ImportReviewCommand};
 export type ImportReviewPosition = {
   query: string; filter: ImportReviewFilter; offset: number; ordinal: number | null;
   queueScroll: number; candidates: Record<number, {sections: string[]; scroll: number; field?: string}>;
@@ -148,6 +148,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
   const activeOrdinal = active?.review.ordinal ?? null;
   const activeRef = useRef(active);
   activeRef.current = active;
+  const candidateLocked = useRef(false);
+  candidateLocked.current = Boolean(pending || imageEditing.dirty || imageEditing.saving || choiceDirty || choiceSaving || skipReason?.trim());
+  const canLeaveCandidate = useCallback(() => !saving.current && !candidateLocked.current && !Object.keys(draftBuffer.current).length, []);
   const selection = active?.review.decisions.identity;
   const imageAllowed = active?.candidate.type === "actor" && Boolean(selection || active.proposed_identity);
   const organizationId = selection?.target_id ?? null;
@@ -182,7 +185,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
   }, [opened, position]);
 
   const select = useCallback(async (ordinal: number, options: {rememberOld?: boolean;reload?:boolean;afterWrite?:boolean} = {}) => {
-    if (saving.current && !options.afterWrite) return;
+    if (!options.afterWrite && (options.reload ? saving.current : !canLeaveCandidate())) return;
     if(!options.reload&&(loadingOrdinal.current===ordinal||activeRef.current?.review.ordinal===ordinal))return;
     if (options.rememberOld !== false) remember();
     loadingOrdinal.current=ordinal;
@@ -207,7 +210,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
         setLoadingCandidate(false);
       }
     }
-  }, [tenantId, jobId, revision, position, remember]);
+  }, [tenantId, jobId, revision, position, remember, canLeaveCandidate]);
 
   const loadQueue = useCallback(async (options: {offset?: number; anchor?: number; locate?: number; direction?:"previous"|"next"; choose?: boolean; resetActive?: boolean; signal?: AbortSignal} = {}) => {
     try {
@@ -217,8 +220,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
       if (options.signal?.aborted) return;
       position.offset = result.offset;
       setQueue(result);
-      if (options.resetActive && !result.anchor_in_filter && !result.rows.length) {
+      if (options.resetActive && !result.anchor_in_filter && !result.rows.length && canLeaveCandidate()) {
         remember();
+        activeRef.current = null;
         setActive(null);
         position.ordinal = null;
       }
@@ -229,7 +233,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
     } catch {
       if (!options.signal?.aborted) setError("Kunne ikke hente gjennomgangskøen.");
     }
-  }, [tenantId, jobId, revision, filter, query, position, select, remember]);
+  }, [tenantId, jobId, revision, filter, query, position, select, remember, canLeaveCandidate]);
   const loadQueueRef = useRef(loadQueue);
   loadQueueRef.current = loadQueue;
 
@@ -286,7 +290,8 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
     if (saving.current || loadingOrdinal.current!==null || pending || draft || choiceDirty || choiceSaving || imageEditing.dirty || imageEditing.saving || dependencyOrigin !== null || activeOrdinal === null) return;
     const page = await loadQueue({anchor:activeOrdinal,direction});
     const destination = page?.focus;
-    if (destination === null || destination === undefined) return;
+    if (destination === null || destination === undefined || activeRef.current?.review.ordinal !== activeOrdinal
+        || !canLeaveCandidate()) return;
     remember();
     await select(destination, {rememberOld: false});
   }
@@ -329,6 +334,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
           await select(page.focus, {rememberOld: false, afterWrite:true});
         } else if (!page.total) {
           position.ordinal = null;
+          activeRef.current = null;
           setActive(null);
         }
       }
@@ -392,7 +398,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
   draftSaver.current = async () => {
     for (const [field, entry] of Object.entries(draftBuffer.current)) {
       const current = activeRef.current;
-      if (!current || saving.current || pending || saveState === "stale") return false;
+      if (!current || entry.ordinal !== current.review.ordinal || saving.current || pending || saveState === "stale") return false;
       const saved = await send({ordinal:current.review.ordinal,advance:false,draftField:field,request:{
         revision,expected_revision:current.review.revision,operation_id:crypto.randomUUID(),command:entry.command,
       }});
@@ -405,9 +411,10 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
     const timer=window.setTimeout(()=>void draftSaver.current(),450);
     return ()=>clearTimeout(timer);
   },[draft,drafts,saveState]);
-  function stage(field:string, entry:FieldDraft|null) {
+  function stage(field:string, entry:Omit<FieldDraft,"ordinal">|null) {
+    if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
     const next = {...draftBuffer.current};
-    if (entry) next[field] = entry;
+    if (entry) next[field] = {...entry,ordinal:activeOrdinal};
     else delete next[field];
     updateDrafts(next);
     setSaveState(Object.keys(next).length ? "draft" : "ready");
@@ -600,7 +607,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
                     <div key={source.id}><strong>Brønnøysundregistrene</strong>
                       {Object.entries(source.fields).filter(([field])=>section==="sources"?field==="website":field!=="website").map(([field,value])=>
                         <button key={field} type="button" className="ghost-button" disabled={navigationDisabled}
-                          onClick={()=>change({type:"SOURCE",source_id:source.id,field})}>Bruk BRREG-data · {fields[field]} · {value}</button>)}
+                          onClick={()=>change({type:"SOURCE",source_id:source.id,field,expected_stamp:active.crm_field_stamps[field]})}>
+                          Bruk BRREG-data · {fields[field]} · {value}
+                        </button>)}
                     </div>)}
                   {problems.filter(problem => problem.dependency?.ordinal != null && !active.related_places.some(place=>place.ordinal===problem.dependency?.ordinal)).map(problem =>
                     <button type="button" key={problem.id} className="ghost-button" disabled={disabled} onClick={() => jump(problem.dependency?.ordinal)}>Åpne tilknyttet kandidat</button>)}
@@ -664,7 +673,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, positi
 function ReviewField({detail, field, context, disabled, choosingDisabled, draft, change, stage}: {
   detail: ImportReviewDetail; field: string; context:ImportV2Context; disabled: boolean; draft?:FieldDraft;
   choosingDisabled:boolean;
-  change: (command: ImportReviewCommand) => Promise<boolean>; stage:(field:string,entry:FieldDraft|null)=>void;
+  change: (command: ImportReviewCommand) => Promise<boolean>; stage:(field:string,entry:Omit<FieldDraft,"ordinal">|null)=>void;
 }) {
   const value = detail.candidate.fields[field];
   const conflicts = detail.candidate.conflicts[field] ?? [];
@@ -674,6 +683,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
   const category = selectedValue(detail,"category");
   const isTag = field==="editorial_tags" || field==="internal_tags";
+  const expected_stamp = detail.crm_field_stamps[field];
   const effective = selectedValue(detail,field);
   const text = isTag && Array.isArray(effective) ? effective.join("; ") : display(effective);
   const options: [string,string][] | undefined = booleanField ? [["true","Ja"],["false","Nei"]]
@@ -682,7 +692,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     : field==="status" ? [["ACTIVE","Aktiv"],["INACTIVE","Sluttet"]]
     : field==="phone_country" ? (context.countries??[]).map(code=>[code,code])
     : undefined;
-  const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value});
+  const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp});
   const selected = typeof effective==="boolean" ? String(effective) : display(effective);
   return <div className="import-review-field">
     <Field label={fields[field] ?? field}>{options
@@ -695,7 +705,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
       : <input data-review-field={field} value={draft?.text ?? text} readOnly={disabled} maxLength={field==="tenant_note"||field==="description"?4000:field==="website"?2048:255}
         onChange={event=>{
           const next=event.target.value;
-          stage(field,next === text ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",
+          stage(field,next === text ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
             value:isTag?next.split(";").map(tag=>tag.trim()).filter(Boolean):next}});
         }}/>}
     </Field>
@@ -704,11 +714,11 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     <div className="actions">
       {conflicts.map((item, index) => <button key={index} type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} aria-pressed={decision?.mode === "SOURCE_OPTION" && decision.index === index}
-        onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index})}>{display(item)}</button>)}
+        onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index,expected_stamp})}>{display(item)}</button>)}
       {display(value) && field!=="publish_phone" && field!=="tenant_note" && <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
-        aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null})}>Bruk kildeverdi</button>}
+        aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null,expected_stamp})}>Bruk kildeverdi</button>}
       <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
-        aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null})}>Behold eksisterende</button>
+        aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null,expected_stamp})}>Behold eksisterende</button>
     </div>
   </div>;
 }
