@@ -1,5 +1,15 @@
 # Editor
 
+## 7C – redaksjonell gjennomgang
+
+Gjennomgang bruker eksisterende Editor-shell og typografi. På desktop og
+laptop har kø, aktiv kandidat og Matcher og kilder egen rulling. O-21 og
+O-22 bruker serverens problem- og køkontrakt til avklaring og navigasjon.
+Feltautosave beholdes per kandidat, med eksplisitt gjenvalg ved endret
+CRM-grunnlag. Bildevalget vises når serveren har kvittert for privat lagring.
+Smal skjerm beholder Editor og viser reviewets desktopgrense.
+[Syntetisk nettleserbevis og status](../operations/PHASE7C_STAGING_VERIFICATION.md).
+
 ## 7B – analyse og privat bildevalg
 
 Analysetabben viser serverberegnet fremdrift, nylige jobber og de fire gruppene

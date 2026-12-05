@@ -1,0 +1,11 @@
+{
+  "synthetic_only": true,
+  "measurements_ms": {
+    "open500": 125.31266700000015,
+    "approveNextLostResponse": 373.0625839999998,
+    "searchEmpty": 371.36879199999976,
+    "fieldSave": 141.93104200000016,
+    "imageApproval": 136.55633399999897,
+    "reopenApprovedImage": 697.7924579999999
+  }
+}

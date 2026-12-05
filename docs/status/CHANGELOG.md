@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 – fase 7C, redaksjonell gjennomgang
+
+- PR #161–162 leverer append-only reviewrevisjoner, serverfiltrert kø,
+  feltvalg, avklaringer og privat bildevalg. O-21/O-22 er syntetisk verifisert.
+- Staging på `265959f7` kjører 0062 med én tom reviewtabell og 24 gater av.
+  Pre- og postbackup, isolerte PG16-restorer og databevaring besto.
+- [Rapport og skjermbevis](../operations/PHASE7C_STAGING_VERIFICATION.md).
+
 ## 2026-12-05 – samlet teknisk stagingverifikasjon av fase 7B
 
 - PR #156–159 leverer matching, berikelse, privat bildeforberedelse og

@@ -1,0 +1,21 @@
+{
+  "scope": "read-only observations before phase 7C deployment",
+  "staging_commit": "4238b28b182a3e9fa85fb10a5239cba4f3795448",
+  "staging_schema": "0061_import_analysis_dashboard",
+  "staging_tables": 93,
+  "ordinary_backup_first_trigger_after_drop_in": "2026-12-05T01:35:45Z",
+  "ordinary_backup_finished": "2026-12-05T01:36:08Z",
+  "backup_service_result": "success",
+  "backup_service_exit_status": 0,
+  "archive": "kreative-norge-staging-20261205T013550Z",
+  "repository_verification": "passed",
+  "last_error": null,
+  "last_restored_archive": "kreative-norge-staging-20261204T230728Z",
+  "last_restore_state": "passed",
+  "approved_drop_in_sha256": "d434e04969d8a2aee76ed8b3ca7534b08369290e6cef9f8f198a701874b2fb60",
+  "protect_system": "strict",
+  "protect_home": "read-only",
+  "private_tmp": true,
+  "no_new_privileges": true,
+  "timer_active_after_finish": true
+}

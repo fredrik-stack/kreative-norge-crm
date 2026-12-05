@@ -3,7 +3,7 @@
 ## Fase 7B – samlet teknisk stagingverifisert – 2026-12-05
 
 7B-A–E er teknisk levert med 0061 og 23 funksjonsgater av i staging.
-Neste etappe ved separat bestilling er 7C for samlet gjennomgang.
+7C er teknisk stagingverifisert med reviewgaten av. Neste etappe ved separat bestilling er 7D.
 Reell import og providerarbeid i Import 2.0 forblir HOLD.
 
 [Samlet verifikasjon og porter](../operations/PHASE7B_INTEGRATED_VERIFICATION.md).
@@ -979,6 +979,8 @@ skal implementeres/måles, ikke omtales som oppnådde garantier. Brave/provider-
 gatene består; godkjent bildegrunnlag er varig, uvalgte treff transient.
 
 ### 7C – Gjennomgang
+
+**Teknisk stagingverifisert med gate av.** [Verifikasjon og gjenstående porter](../operations/PHASE7C_STAGING_VERIFICATION.md).
 
 Konsoliderte kandidater, serverfiltrert kø i puljer på 50, én detaljflate,
 Matcher og kilder, strukturert problemliste/gule innganger, alle godkjente

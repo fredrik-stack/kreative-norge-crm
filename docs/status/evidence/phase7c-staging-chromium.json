@@ -1,0 +1,1473 @@
+{
+  "anonymous_only": true,
+  "read_only": true,
+  "pre": {
+    "phase": "pre",
+    "expected_deployed_head": "4238b28b182a3e9fa85fb10a5239cba4f3795448",
+    "timestamp_utc": "2026-12-05T10:09:43.282Z",
+    "anonymous_only": true,
+    "authenticated_workflows_tested": false,
+    "provider_or_job_actions": false,
+    "results": [
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-4u12CIzX.css",
+            "sha256": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "actual": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "match": true
+          },
+          {
+            "path": "assets/index-S1WQk-9G.js",
+            "sha256": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "actual": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "b902a77bce5616a7858d544300fcc210dc132ebf5fba11b61c9b2f2e848dacc5",
+          "expected": "2784d947e52ecf460ccc673317140e8e4042c395ee9cb18d9234f4ae920e10fd",
+          "match": false
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "56px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "27f63d62634cda0a753129b31fa97a26b5f7b25bc607329491ab746645849842",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 1,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "43.2px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-4u12CIzX.css",
+            "sha256": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "actual": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "match": true
+          },
+          {
+            "path": "assets/index-S1WQk-9G.js",
+            "sha256": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "actual": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "7e0a5649d62c6a26838790657052322fa001670005a221328120d738189a85db",
+          "expected": "2784d947e52ecf460ccc673317140e8e4042c395ee9cb18d9234f4ae920e10fd",
+          "match": false
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "54.64px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "bdd55954d3bac7cfcbd61465728e8fbeab5d92373e6c5178f80a348aea86b780",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "40.98px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-4u12CIzX.css",
+            "sha256": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "actual": "b1b9cd6dba2bcca76390452db26e22924233abc46440ceec91bdfe7b698088c5",
+            "match": true
+          },
+          {
+            "path": "assets/index-S1WQk-9G.js",
+            "sha256": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "actual": "bb9cbbd90b6e29f1bd7b16b9b3e520447ee48a56b8b71e8c7927a9a148ee89e0",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "be5d9a503a532da887cd888f59238110a8c73286f685ba5a76a744ec8c8c705e",
+          "expected": "2784d947e52ecf460ccc673317140e8e4042c395ee9cb18d9234f4ae920e10fd",
+          "match": false
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "38.4px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "e8d4479c9dcff2b6524c07531a6ec6f0b6c3a8edf3e2d927ad4fa630999f206f",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "failedRequests": 0,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "28.8px"
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      }
+    ],
+    "httpsAssets": []
+  },
+  "post": {
+    "phase": "post",
+    "expected_deployed_head": "265959f7b37276e6519625d3cc4450055c4006bb",
+    "timestamp_utc": "2026-12-05T10:14:44.742Z",
+    "baseline_producer": "operator",
+    "post_producer": "independent_ui_reviewer",
+    "anonymous_only": true,
+    "authenticated_workflows_tested": false,
+    "provider_or_job_actions": false,
+    "results": [
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "96c1a38cf4f04a27ebab8f8870abf24fa6d652471501e8d96768c1f252263dca",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-Cx_LD_ni.js",
+            "sha256": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "actual": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "match": true
+          },
+          {
+            "path": "assets/index-DxZvGlHL.css",
+            "sha256": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "actual": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "3d74d11017aa70c8c84f6bec129988edf6f68e276f8cf010b76df7941e6684c3",
+          "expected": "dd5eb18b591e8a480855941364ba8dc4ab9888a4d831043eb087bc7d95ffda9c",
+          "match": false,
+          "normalized": {
+            "target_local_bytes_match_manifest": true,
+            "cloudflare_challenge_scripts_removed": 1,
+            "match_after_removing_only_recognized_challenge_and_intertag_whitespace": true
+          }
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "56px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "24fa2114a838054dd7cc4f771b10efacf735b4c1119fc69bcc850eb44ab1006f",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "3e2240303f651d01dd5f88fbd945634854fc78b186333f0ea9d49354ee870a9d",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 1440,
+        "bodyWidth": 1440,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "43.2px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "0d3e3f007fd53a65fe910ed9547133a7f1c8e64a0cd578b13f50b4e60a282039",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "1dac2d13aa31aa005b4747c035eefee176a0df0840f3d759df621e366836f02b",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-Cx_LD_ni.js",
+            "sha256": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "actual": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "match": true
+          },
+          {
+            "path": "assets/index-DxZvGlHL.css",
+            "sha256": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "actual": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "97fd510fe6d71c4ad08e365e5fb63a5206c48921d5093f29aa84834874a55024",
+          "expected": "dd5eb18b591e8a480855941364ba8dc4ab9888a4d831043eb087bc7d95ffda9c",
+          "match": false,
+          "normalized": {
+            "target_local_bytes_match_manifest": true,
+            "cloudflare_challenge_scripts_removed": 1,
+            "match_after_removing_only_recognized_challenge_and_intertag_whitespace": true
+          }
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "54.64px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "17edf3092fc09636d1aed7f68f30f7fa207aef98cffc32ae0f178a36d4147316",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "99eca127e793415bc5b10b8d63e0b47bb4373a4dca7101188a1bfbf46987b0f1",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 1366,
+        "bodyWidth": 1366,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "40.98px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "a87bd0da0fd8fac31a13598a408bbbdd6d274e3657e5b115cdf82ebf549cba5f",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "login",
+        "status": 200,
+        "routeHash": "8ef2dcc37f7d19856f08ed8b09b914da1daecc3d2354c7f1148ad3aa2554becd",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": true,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "32px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "label",
+            "fontFamily": "\"IBM Plex Sans\", \"Avenir Next\", \"Segoe UI\", sans-serif",
+            "fontSize": "16px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "467226e2dfc06188379aaab33f98ee011196eaa80e931a2680086825a2c5e8d1",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [
+          {
+            "path": "assets/index-Cx_LD_ni.js",
+            "sha256": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "actual": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+            "match": true
+          },
+          {
+            "path": "assets/index-DxZvGlHL.css",
+            "sha256": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "actual": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+            "match": true
+          }
+        ],
+        "entrypoint": {
+          "actual": "a9fe6e2bcba74120e11995be828ac536eaac7d498fc961003b777829bec6b2e6",
+          "expected": "dd5eb18b591e8a480855941364ba8dc4ab9888a4d831043eb087bc7d95ffda9c",
+          "match": false,
+          "normalized": {
+            "target_local_bytes_match_manifest": true,
+            "cloudflare_challenge_scripts_removed": 1,
+            "match_after_removing_only_recognized_challenge_and_intertag_whitespace": true
+          }
+        },
+        "publicTextHash": null,
+        "cardRoutesHash": null,
+        "sampledImages": [],
+        "observedImages": []
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "public_index",
+        "status": 200,
+        "routeHash": "79097529c59b7d6178341f868baa39033a2453431f8f12f4a004faa06ed7bd87",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 122,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "38.4px"
+          },
+          {
+            "selector": "button",
+            "fontFamily": "Arial",
+            "fontSize": "14px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "598f8657b0632d6ebc88c650aaf4b36493d13675924db17f3a50c6fe08712f94",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "ffc1ccaaf01bc6508e1d04965091afb89ba857bad2b33074b2f3036d4a9bdf3a",
+        "cardRoutesHash": "43c4405686ff4c80a256c0c6e6c6fa6ccd6737482bfb0b2812fac1eef3c29f3d",
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          },
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "7dae1520325e2d36f51b8e3387cd8d70b66321082042450f266614a5af26b1b4",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "614b379fb9d5cb94879be3804d0ff5f42f3ec464c627bfe1e130d8cf7eaca228",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "fe904f76b1077e6075e38dfeebe8000df042847492ad267be7d89e2c94b8e4ad",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "39b431662479c1fb9657de732c85660746bc242bf7ebcc60a48c2872f0295bed",
+            "width": 512,
+            "height": 512
+          },
+          {
+            "sourceHash": "398c2a248cfdb0ac447152cca4bda1f861bd05f70b86792222a784665ad7b49c",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "kind": "public_detail",
+        "status": 200,
+        "routeHash": "9e08b69a7dde19ec595ae61ca4422abb232f9852b2d19c072d77266046c1de86",
+        "documentWidth": 390,
+        "bodyWidth": 390,
+        "overflow": false,
+        "loginForm": false,
+        "cardCount": 0,
+        "pageErrors": 0,
+        "consoleErrors": 1,
+        "failedRequests": 1,
+        "abortedRequests": 0,
+        "httpErrors": {},
+        "fonts": [
+          {
+            "selector": "h1",
+            "fontFamily": "ui-serif, Georgia, Cambria, \"Times New Roman\", serif",
+            "fontSize": "28.8px"
+          }
+        ],
+        "intentionallyBlockedConsoleErrors": 1,
+        "intentionallyBlockedRequestFailures": 1,
+        "unexpectedConsoleErrors": 0,
+        "unexpectedRequestFailures": 0,
+        "blocked_non_get": [
+          {
+            "method": "POST",
+            "path_hash": "b2370267bcdc3e38aa6471dad4fcffa98be0ab02d5439dfa401e7d291ca2161b",
+            "origin_is_staging": true,
+            "cloudflare_challenge": true
+          }
+        ],
+        "bundles": [],
+        "entrypoint": null,
+        "publicTextHash": "607b14e8799a412aada8d47af0d5fd5a9993f8d0f83ad7678646edc566f09999",
+        "cardRoutesHash": null,
+        "sampledImages": [
+          {
+            "complete": true,
+            "loaded": true
+          }
+        ],
+        "observedImages": [
+          {
+            "sourceHash": "faa691e15e552fa68747fb4ca19271fe523e4801f2673ba9c72579a3bdb0968b",
+            "width": 512,
+            "height": 512
+          }
+        ]
+      }
+    ],
+    "httpsAssets": [
+      {
+        "path": "assets/ImportAnalysisResults-D2t-gitn.js",
+        "status": 200,
+        "expected": "803de6ce75566e6969673f85c9483b7c0927c499eecdc5f783a4c1e140e52dcb",
+        "actual": "803de6ce75566e6969673f85c9483b7c0927c499eecdc5f783a4c1e140e52dcb",
+        "match": true,
+        "safe_get_only": true,
+        "lazy_import_asset": true
+      },
+      {
+        "path": "assets/ImportV2Page-BukIgnxM.js",
+        "status": 200,
+        "expected": "38f6b5674414e288c94e96210503f62803bc9dacd37370201549ca5871ae156d",
+        "actual": "38f6b5674414e288c94e96210503f62803bc9dacd37370201549ca5871ae156d",
+        "match": true,
+        "safe_get_only": true,
+        "lazy_import_asset": true
+      },
+      {
+        "path": "assets/index-Cx_LD_ni.js",
+        "status": 200,
+        "expected": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+        "actual": "5b297aeba55c969ecae353aaed58ab6fee4b6f10b4d89123301d4aea736d4a02",
+        "match": true,
+        "safe_get_only": true,
+        "lazy_import_asset": false
+      },
+      {
+        "path": "assets/index-DxZvGlHL.css",
+        "status": 200,
+        "expected": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+        "actual": "047e1bb1673dacdf125616c70d32035b32e0cfd8b974deb8d203698b72906912",
+        "match": true,
+        "safe_get_only": true,
+        "lazy_import_asset": false
+      },
+      {
+        "path": "index.html",
+        "status": 200,
+        "expected": "dd5eb18b591e8a480855941364ba8dc4ab9888a4d831043eb087bc7d95ffda9c",
+        "actual": "c55eadae56946a11cfef645be7d9b68e1f8a242f910cbafc4b3a765d28d1c394",
+        "match": false,
+        "safe_get_only": true,
+        "lazy_import_asset": false
+      }
+    ]
+  },
+  "comparisons": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "kind": "login",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": null,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "kind": "public_index",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": false,
+      "public_card_routes_unchanged": true,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "kind": "public_detail",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": true,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "kind": "login",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": null,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "kind": "public_index",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": false,
+      "public_card_routes_unchanged": true,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "kind": "public_detail",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": true,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "kind": "login",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": null,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "kind": "public_index",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": false,
+      "public_card_routes_unchanged": true,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "kind": "public_detail",
+      "baseline_found": true,
+      "route_unchanged": true,
+      "status_unchanged": true,
+      "card_count_unchanged": true,
+      "public_text_unchanged": true,
+      "public_card_routes_unchanged": null,
+      "observed_image_sources_and_dimensions_unchanged": true,
+      "computed_font_styles_unchanged": true
+    }
+  ],
+  "limitations": [
+    "No login, real import/provider/job or private application workflow was exercised.",
+    "PUBLIC text and route identities are compared through hashes only; no names, contacts, profile IDs or raw URLs are exported.",
+    "Sampled PUBLIC images were checked for successful loading and dimensions; no full image inventory or image-byte parity claim.",
+    "Lazy import asset bodies were verified through safe anonymous HTTPS GETs; authenticated import UI was not executed.",
+    "Expected deployment identities and pre baseline were provided by the operator; independent post browser proof binds the HTTPS frontend to the target manifest.",
+    "Raw PUBLIC index text hashes can differ due to tag order; do not infer content parity from card count or route hashes alone.",
+    "Computed CSS font stacks are recorded; actual font downloads or platform fallback glyph fonts are not measured.",
+    "Strict GET-only interception intentionally blocks browser background non-GET requests; raw error counts and explicit block classifications are both retained.",
+    "HTML byte equality is recorded separately from narrowly normalized comparison removing only recognized Cloudflare challenge scripts and intertag whitespace.",
+    "All nine intentionally blocked non-GET background requests were identified as same-origin Cloudflare challenge POSTs; corresponding raw console/network error counts remain visible."
+  ],
+  "baseline_sha256": "258b9835533c7d672852e6c362968ee5302cca80cee65eb207240cd64ebc2363",
+  "post_probe_script_sha256": "aa8a5492297be57daae6592fc6c26756615fca4e2d67da24db7c1eaf410e097d",
+  "target_manifest_sha256": "017a5650f5f17c84194e0349ff718f1c6eab4a9111a3e0b15779f1dad7dbbd51",
+  "result": "PASS_WITH_MEASUREMENT_LIMITS",
+  "summary": {
+    "target_sha": "265959f7b37276e6519625d3cc4450055c4006bb",
+    "browser_checks": 9,
+    "viewports": 3,
+    "status_200": 9,
+    "page_errors": 0,
+    "horizontal_overflow": 0,
+    "unexpected_console_errors": 0,
+    "unexpected_request_failures": 0,
+    "raw_console_errors": 9,
+    "raw_request_failures": 9,
+    "intentionally_blocked_cloudflare_background_posts": 9,
+    "exact_js_css_https_hashes_passed": 4,
+    "exact_lazy_import_hashes_passed": 2,
+    "navigation_html_raw_byte_equality": false,
+    "navigation_html_narrow_normalization_passed": 3,
+    "public_index_card_count_each": 122,
+    "public_card_routes_unchanged": true,
+    "sampled_image_sources_and_dimensions_unchanged": true,
+    "public_detail_text_unchanged": true,
+    "public_index_full_text_parity_established": false,
+    "computed_font_styles_unchanged": true,
+    "authenticated_7c_review_tested_live": false,
+    "actual_font_downloads_measured": false
+  }
+}
