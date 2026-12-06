@@ -31,15 +31,17 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
   return String(candidate?.fields.name??candidate?.fields.full_name??candidate?.fields.original_place_value??candidate?.source_id??`Kandidat ${ordinal+1}`);
 }
 
-export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,onOpenReview}: {
+export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,reviewStarted=false,onOpenReview}: {
   status:ImportAnalysisStatus;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;onOpenReview?:()=>void;
+  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;reviewStarted?:boolean;onOpenReview?:(continuePending:boolean)=>void;
 }) {
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
   const [offset,setOffset]=useState(0);
   const [page,setPage]=useState<{results:ImportAnalysisResult[];next_offset:number|null}|null>(null);
   const [error,setError]=useState(false);
   const completed=status.status==="COMPLETED"||status.status==="FAILED";
+  const continuing=reviewStarted||(status.reviewed??0)>0;
+  const remaining=(status.candidates??0)-(status.candidate_groups?.SKIPPED??0)-(status.approved??0);
   useEffect(()=>{
     const abort=new AbortController();
     setPage(null);setError(false);
@@ -62,17 +64,29 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
   const profileProgress=completed&&outcomes.length===1&&["NOT_REQUESTED","NO_BASIS","NO_GAP","DISABLED"].includes(outcomes[0])
     ? sourceStatus(outcomes[0]) : progress(["ENRICH_PLAN","ENRICH_PROVIDER"]);
   return <>
-    <p>{status.source_rows??0} kilderader · {status.candidates??0} konsoliderte kandidater</p>
-    {Boolean(status.source_issues) && <p>{status.source_issues} avklaringer i kilden</p>}
-    <div className="import-analysis-cards" aria-label="Status for kandidater">
-      {(Object.entries(groupLabels) as [ImportAnalysisGroup,string][]).map(([code,label])=><button type="button" key={code}
-        className={`import-analysis-card status-${code.toLowerCase()}`} aria-pressed={group===code} disabled={!completed||reviewMode}
-        onClick={()=>{setGroup(group===code?"":code);setOffset(0);}}><strong>{status.candidate_groups?.[code]??0}</strong><span>{label}</span></button>)}
-    </div>
-    {completed && reviewMode && <>
-      <p>{status.reviewed??0} gjennomgått · {status.approved??0} godkjent</p>
-      {onOpenReview && <button type="button" className="primary-button" onClick={onOpenReview}>Start gjennomgang</button>}
-    </>}
+    {completed&&<section className="panel import-analysis-summary" aria-labelledby="import-overview-title">
+      <div className="import-panel-heading">
+        <div><h2 id="import-overview-title">Kandidater til gjennomgang</h2>
+         <p className="meta">{status.source_rows??0} kilderader · {status.candidates??0} konsoliderte kandidater</p></div>
+        {Boolean(status.source_issues)&&<span className="import-choice-pill needs-choice">{status.source_issues} kildeavklaringer</span>}
+      </div>
+      {!reviewMode&&<p className="meta">Analysen oppdaterer ikke aktør- eller personprofilene. Importjobben og valgene dine lagres underveis.</p>}
+      <div className="import-analysis-cards" aria-label="Status for kandidater">
+        {(Object.entries(groupLabels) as [ImportAnalysisGroup,string][]).map(([code,label])=>{
+          const className=`import-analysis-card status-${code.toLowerCase()}`;
+          const content=<><strong>{status.candidate_groups?.[code]??0}</strong><span>{label}</span></>;
+          return reviewMode?<div className={className} key={code}>{content}</div>
+            :<button type="button" key={code} className={className} aria-pressed={group===code}
+              onClick={()=>{setGroup(group===code?"":code);setOffset(0);}}>{content}</button>;
+        })}
+      </div>
+      {reviewMode&&<div className="import-step-actions">
+        <p className="import-reviewed-count"><strong>{status.reviewed??0}</strong> gjennomgått · {status.approved??0} godkjent</p>
+        {onOpenReview&&<button type="button" className="primary-button" onClick={()=>onOpenReview(continuing&&remaining>0)}>
+          {continuing?"Fortsett gjennomgang":"Start gjennomgang"}
+        </button>}
+      </div>}
+    </section>}
     {completed && !reviewMode && <>
       <p>{status.proposed_review_actions??0} forslag til gjennomgang</p>
       <p className="meta">Gjennomgang og fullføring blir tilgjengelig i senere etapper.</p>
@@ -90,7 +104,7 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
       </div>}
     </>}
     <div className="import-analysis-bottom">
-      <section aria-label="Behandlingsfremdrift"><h3>Behandlingsfremdrift</h3><dl>
+      <section className="panel" aria-label="Behandlingsfremdrift"><h2>Behandlingsfremdrift</h2><dl>
         <div><dt>Fil og struktur</dt><dd>{status.source_rows} rader kontrollert</dd></div>
         <div><dt>Normalisering og telefon</dt><dd>{progress(["REVIEW_PREP"],status.candidates)}</dd></div>
         <div><dt>Sammenligning med eksisterende aktører og personer</dt><dd>{progress(["MATCH"],status.candidates)}</dd></div>
@@ -98,9 +112,12 @@ export function ImportAnalysisResults({status,tenantId,jobId,revision,candidates
         <div><dt>Aktørbilder</dt><dd>{progress(["IMAGE_PLAN","IMAGE_KEEP","IMAGE_PROVIDER"])}</dd></div>
         <div><dt>Klargjøring for gjennomgang</dt><dd>{progress(["REVIEW_PREP"],status.candidates)}</dd></div>
       </dl></section>
-      <section aria-label="Nylige jobber"><h3>Nylige jobber</h3><ul>
-        {recentJobs.slice(0,5).map(job=><li key={job.id}><button type="button" className="ghost-button" aria-current={job.id===jobId?"page":undefined}
-          disabled={!canOpenJobs} onClick={()=>onOpenJob(job.id)}>{job.name}</button><span className="meta">{importJobStatusLabel(job.id===jobId?status.status:job.status)}</span></li>)}
+      <section className="panel" aria-label="Nylige jobber"><h2>Nylige jobber</h2><ul>
+        {recentJobs.slice(0,5).map(job=><li key={job.id}>
+          <div><strong>{job.name}</strong><span className="meta">{importJobStatusLabel(job.id===jobId?status.status:job.status)}</span></div>
+          <button type="button" className="ghost-button" aria-current={job.id===jobId?"page":undefined}
+            aria-label={`Åpne ${job.name}`} disabled={!canOpenJobs||job.id===jobId} onClick={()=>onOpenJob(job.id)}>Åpne</button>
+        </li>)}
       </ul></section>
     </div>
   </>;

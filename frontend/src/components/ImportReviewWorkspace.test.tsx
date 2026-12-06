@@ -1,0 +1,161 @@
+import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
+  type ImportReviewDetail, type ImportReviewProblem, type ImportReviewQueue, type ImportReviewReceipt} from "../api";
+import {emptyReviewPosition, ImportReviewWorkspace, type ImportReviewPosition} from "./ImportReviewWorkspace";
+
+vi.mock("../api", async importOriginal => ({...await importOriginal<typeof import("../api")>(),
+  getImportReviewDetail:vi.fn(), getImportReviewQueue:vi.fn(), saveImportReview:vi.fn(),
+  getImportImageState:vi.fn(), readBackImportReview:vi.fn(),
+}));
+vi.mock("./ImportPrivateImagePanel", () => ({ImportPrivateImagePanel:()=>null}));
+vi.mock("./ImportReviewChoices", () => ({
+  ReviewPlaceChoice:()=>null,
+  ReviewContactChoices:()=> <><div data-contact-source="first"><input data-review-field="phone_country" aria-label="Første telefonland"/></div>
+    <div data-contact-source="second"><input data-review-field="phone_country" aria-label="Andre telefonland"/></div></>,
+}));
+
+const register = vi.fn();
+const problem = (overrides:Partial<ImportReviewProblem> = {}):ImportReviewProblem => ({
+  id:"required",code:"DEPENDENCY_REQUIRED",section:"relationships",field:null,refs:[],
+  dependency:{key:"actor:related",ordinal:1},severity:"REQUIRED",...overrides,
+});
+function detail(ordinal:number, overrides:Partial<ImportReviewDetail> = {}):ImportReviewDetail {
+  return {
+    analysis_id:7,analysis_revision:4,source_id:`source:${ordinal}`,label:ordinal ? "Tilknyttet aktør" : "Saga Lund",
+    candidate:{key:`candidate:${ordinal}`,source_id:`source:${ordinal}`,type:ordinal ? "actor" : "person",
+      fields:ordinal ? {name:"Tilknyttet aktør"} : {full_name:"Saga Lund"},conflicts:{},contacts:[],refs:[{sheet:"Personer",row:2}],problems:[]},
+    review:{ordinal,kind:ordinal ? "actor" : "person",status:"OPEN",group:"READY",revision:1,problems:[],decisions:{}},
+    proposed_identity:null,crm_field_stamps:{},crm_link:null,matches:[],existing_contacts:[],sources:[],related_places:[],can_reuse_fields:[],
+    ...overrides,
+  };
+}
+function queue(candidate:ImportReviewDetail, overrides:Partial<ImportReviewQueue> = {}):ImportReviewQueue {
+  return {
+    analysis_id:7,analysis_revision:4,total:1,offset:0,next_offset:null,previous_offset:null,previous:null,next:null,
+    anchor:candidate.review.ordinal,anchor_in_filter:true,focus:candidate.review.ordinal,reviewed:0,approved:0,
+    candidate_groups:{READY:1,NEEDS_CHOICE:0,BLOCKED:0,SKIPPED:0},
+    rows:[{...candidate.review,label:candidate.label,problem_count:candidate.review.problems.length}],...overrides,
+  };
+}
+function mount(candidates:ImportReviewDetail[], position:ImportReviewPosition = emptyReviewPosition()) {
+  vi.mocked(getImportReviewDetail).mockImplementation(async (_tenant,_job,_revision,ordinal) => structuredClone(candidates.find(row=>row.review.ordinal===ordinal)!));
+  vi.mocked(getImportReviewQueue).mockResolvedValue(queue(candidates[0]));
+  render(<ImportReviewWorkspace tenantId={2} jobId={13} revision={4} office="Syntetisk kontor" jobName="Syntetisk importjobb" position={position}
+    context={{enabled:true,countries:["NO","SE"]}} register={register} onBack={vi.fn()}/>);
+}
+beforeEach(()=>{
+  vi.clearAllMocks();
+  vi.stubGlobal("ResizeObserver",class {observe() {} disconnect() {}});
+  vi.mocked(getImportImageState).mockRejectedValue(new Error("No image in this fixture"));
+});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+
+describe("Import review workspace",()=>{
+  it("shows the saved effective name, planned action and server problems before details",async()=>{
+    const row=detail(0);
+    row.review.decisions={identity:{mode:"CREATE"},fields:{full_name:{mode:"VALUE",value:"Saga Nytt navn"}}};
+    row.review.problems=[problem({id:"name",code:"NAME_REQUIRES_REVIEW",section:"identity",field:"full_name",dependency:null})];
+    mount([row]);
+    const panel=screen.getByRole("article",{name:"Aktiv kandidat"});
+    expect(await within(panel).findByRole("heading",{name:"Saga Nytt navn"})).toBeVisible();
+    const header=panel.querySelector(".import-review-profile")!;
+    expect(within(header as HTMLElement).getByText("Planlagt handling")).toBeVisible();
+    expect(within(header as HTMLElement).getByText("Opprett ny person")).toBeVisible();
+    expect(within(header as HTMLElement).getByText("1 valg gjenstår")).toBeVisible();
+    expect(screen.getByText("Syntetisk importjobb")).toBeVisible();
+    expect(screen.getAllByText("1 valg gjenstår")).toHaveLength(1);
+    expect(within(screen.getByRole("region",{name:"Importfil"})).getByText("Personer, rad 2")).toBeVisible();
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("keeps proposals separate from decisions and saves the exact observed source command",async()=>{
+    const user=userEvent.setup();
+    const row=detail(1);
+    row.sources=[{id:41,provider:"OFFICIAL",url:"https://synthetic.example.invalid",fields:{description:"Et syntetisk kildeforslag"}}];
+    row.crm_field_stamps={description:"observed-description"};
+    const receipt:ImportReviewReceipt={...row,committed_revision:2,
+      review:{...row.review,revision:2,decisions:{fields:{description:{mode:"VALUE",source_id:41,value:"Et syntetisk kildeforslag"}}}}};
+    vi.mocked(saveImportReview).mockResolvedValue(receipt);
+    mount([row]);
+    const source=await screen.findByRole("region",{name:"Offisiell nettside"});
+    expect(within(source).getByText("Kildeforslag · Beskrivelse")).toBeVisible();
+    await user.click(within(source).getByRole("button",{name:"Bruk forslag til Beskrivelse"}));
+    expect(saveImportReview).toHaveBeenCalledWith(2,13,1,{
+      revision:4,expected_revision:1,operation_id:expect.any(String),
+      command:{type:"SOURCE",source_id:41,field:"description",expected_stamp:"observed-description"},
+    });
+    expect(await within(source).findByText("Valgt i gjennomgangen · Beskrivelse")).toBeVisible();
+    expect(within(source).queryByText(/Godkjent reviewvalg/)).not.toBeInTheDocument();
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("approves a dependency and returns to the original candidate with queue, sections, scroll and focus preserved",async()=>{
+    const user=userEvent.setup();
+    const origin=detail(0), dependency=detail(1);
+    origin.review.problems=[problem()];
+    const position=emptyReviewPosition();
+    position.query="Saga";position.filter="NEEDS_CHOICE";
+    position.candidates[0]={sections:["relationships"],scroll:180};
+    mount([origin,dependency],position);
+    await screen.findByRole("heading",{name:"Saga Lund"});
+    const body=screen.getByRole("article",{name:"Aktiv kandidat"}).querySelector(".import-review-candidate")!;
+    fireEvent.scroll(body,{target:{scrollTop:180}});
+    await user.click(screen.getByRole("button",{name:"Åpne tilknyttet kandidat"}));
+    await screen.findByRole("heading",{name:"Tilknyttet aktør"});
+    expect(screen.getByText("Avklaring for Saga Lund")).toBeVisible();
+    expect(screen.getByRole("button",{name:"Tilbake til Saga Lund"})).toBeEnabled();
+    vi.mocked(saveImportReview).mockResolvedValue({...dependency,committed_revision:2,review:{...dependency.review,revision:2,status:"APPROVED"}});
+    await user.click(screen.getByRole("button",{name:"Godkjenn og tilbake"}));
+    await screen.findByRole("heading",{name:"Saga Lund"});
+    expect(screen.queryByText("Avklaring for Saga Lund")).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox",{name:"Søk oppføring"})).toHaveValue("Saga");
+    expect(screen.getByRole("combobox",{name:"Filter"})).toHaveValue("NEEDS_CHOICE");
+    expect(screen.getByRole("button",{name:"Aktør- og personkobling"})).toHaveAttribute("aria-expanded","true");
+    expect(body.scrollTop).toBe(180);
+    expect(screen.getByRole("button",{name:"Åpne tilknyttet kandidat"})).toHaveFocus();
+    expect(getImportReviewQueue).toHaveBeenLastCalledWith(2,13,expect.objectContaining({q:"Saga",filter:"NEEDS_CHOICE",anchor:0,direction:undefined}),undefined);
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({type:"APPROVE"});
+  });
+
+  it("keeps the dependency return available when opening the original candidate fails",async()=>{
+    const user=userEvent.setup(), origin=detail(0), dependency=detail(1);
+    origin.review.problems=[problem()];
+    const position=emptyReviewPosition();position.candidates[0]={sections:["relationships"],scroll:0};
+    mount([origin,dependency],position);
+    await user.click(await screen.findByRole("button",{name:"Åpne tilknyttet kandidat"}));
+    await screen.findByRole("heading",{name:"Tilknyttet aktør"});
+    vi.mocked(getImportReviewDetail).mockRejectedValueOnce(new Error("Lost detail response"));
+    await user.click(screen.getByRole("button",{name:"Tilbake til Saga Lund"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kandidaten kunne ikke åpnes");
+    expect(screen.getByRole("button",{name:"Tilbake til Saga Lund"})).toBeEnabled();
+    expect(screen.getByRole("heading",{name:"Tilknyttet aktør"})).toBeVisible();
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("opens and focuses the specific contact problem without approving anything",async()=>{
+    const user=userEvent.setup(), row=detail(0);
+    row.review.problems=[problem({id:"phone-first",code:"PHONE_COUNTRY_REQUIRED",section:"contacts",field:"phone_country",dependency:null,contact_source_id:"first"}),
+      problem({id:"phone-second",code:"PHONE_COUNTRY_REQUIRED",section:"contacts",field:"phone_country",dependency:null,contact_source_id:"second"})];
+    mount([row]);
+    await screen.findByRole("heading",{name:"Saga Lund"});
+    const warnings=document.querySelector(".import-review-warnings")!;
+    await user.click(within(warnings as HTMLElement).getAllByRole("button",{name:"Velg telefonland"})[1]);
+    await waitFor(()=>expect(screen.getByRole("textbox",{name:"Andre telefonland"})).toHaveFocus());
+    expect(screen.getByRole("button",{name:"Kontaktopplysninger"})).toHaveAttribute("aria-expanded","true");
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("preserves remembered field focus when scrolling with focus on a section button",async()=>{
+    const user=userEvent.setup(), position=emptyReviewPosition();
+    position.candidates[0]={sections:["identity"],scroll:0,field:"full_name"};
+    mount([detail(0)],position);
+    await waitFor(()=>expect(screen.getByRole("textbox",{name:"Navn"})).toHaveFocus());
+    await user.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    fireEvent.scroll(document.querySelector(".import-review-candidate")!,{target:{scrollTop:120}});
+    expect(position.candidates[0]).toMatchObject({scroll:120,field:"full_name"});
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+});

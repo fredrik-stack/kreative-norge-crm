@@ -1,28 +1,80 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {ImportReviewWorkspace,emptyReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
+import {
+  ImportSourceStep, importEnrichment as enrichment,
+  type ImportFileFormat, type ImportInputErrors, type ImportInputName, type ImportSourceBranch,
+} from "../components/ImportSourceStep";
+import "./ImportV2Page.css";
+import {ImportMappingStep} from "../components/ImportMappingStep";
 import {ImportAnalysisPanel} from "../components/ImportAnalysisPanel";
 import {Field} from "../components/Field";
 import {useEditor} from "../context/EditorContext";
 import type {ManagedForm} from "./ManagedProfilesPage";
-import {ApiError,importJobStatusLabel,getImportV2Context,listImportV2Jobs,readImportV2,importV2Source,createImportV2,saveImportV2,readBackImportV2,readBackImportV2Create,importV2Download,type ImportV2Context,type ImportV2Mapping,type ImportV2Selection,type ImportV2Settings,type ImportV2Source,type ImportV2State} from "../api";
+import {ApiError,importJobStatusLabel,getImportV2Context,listImportV2Jobs,readImportV2,importV2Source,createImportV2,saveImportV2,readBackImportV2,readBackImportV2Create,type ImportV2Context,type ImportV2Mapping,type ImportV2Selection,type ImportV2Settings,type ImportV2Source,type ImportV2State} from "../api";
 
 type SaveStatus="idle"|"saving"|"saved"|"failed"|"unknown"|"stale";
 const statusText:Record<SaveStatus,string>={idle:"Ikke lagret",saving:"Lagrer …",saved:"Lagret",failed:"Kunne ikke lagre",unknown:"Lagringsutfallet er ukjent – kontroller før du fortsetter.",stale:"Utkastet er endret i en annen fane. Hent siste lagrede utkast."};
 const types:Record<string,string>={actor:"Aktører",person:"Personer",link:"Koblinger",place:"Steder"};
 const fieldNames:Record<string,string>={category:"Hovedkategori",subcategory:"Underkategori",editorial_tags:"Redaksjonelle tags",internal_tags:"Interne tags",phone_country:"Telefonland",enrichment:"Berikelsesnivå",place_mode:"Stedsavklaring"};
-const enrichment:Record<string,string>={NONE:"Ingen ekstern berikelse",TARGETED:"Målrettet ekstern berikelse",EXTENDED:"Utvidet beriket søk"};
 const filterNames:Record<string,string>={MISSING_CATEGORY:"Mangler hovedkategori",MISSING_SUBCATEGORY:"Mangler relevant underkategori",PHONE_COUNTRY:"Telefon uten avklart land"};
+const scopes = [
+ {id:"ALL",label:"Hele importjobben",description:"Alle datatyper i importen."},
+ {id:"TYPE",label:"Én datatype",description:"Aktører, personer, koblinger eller steder."},
+ {id:"FILTERED",label:"Filtrerte kandidater",description:"Aktører eller personer valgt etter kildeverdier."},
+ {id:"MANUAL",label:"Manuelt utvalg",description:"Velg oppføringene selv."},
+];
+function ruleValueLabel(field:string,value:unknown,context:ImportV2Context){
+ if(Array.isArray(value))return value.join(", ");
+ const label=String(value);
+ if(field==="category")return context.contract?.categories[label]??label;
+ if(field==="enrichment")return enrichment[label]??label;
+ if(field==="place_mode")return label==="GROUP_EQUAL"?"Samle like stedsverdier":"Avklar hver stedsopplysning";
+ return label;
+}
 const errorText=(error:unknown)=>error instanceof ApiError&&error.data&&typeof error.data==="object"&&"code"in error.data?String(error.data.code):"Kontroller forbindelsen og prøv å hente lagret status.";
+
+const initialSettings: ImportV2Settings = {name:"",reviewer_id:0,phone_country:"",enrichment:"NONE"};
+const createMessages: Record<string, [ImportInputName, string]> = {
+ JOB_NAME_REQUIRED:["name","Gi importjobben et navn"],
+ EXPLICIT_JOB_TENANT_REQUIRED:["office","Velg musikkontor"],
+ EXPLICIT_REVIEWER_REQUIRED:["reviewer","Velg ansvarlig reviewer"],
+ REVIEWER_ACCESS_DENIED:["reviewer","Velg en reviewer med tilgang til jobben"],
+ IMPORT_FILE_SIZE:["file","Velg en fil med innhold på opptil 20 MB"],
+ INVALID_CSV:["file","Filen kunne ikke leses som CSV. Velg en gyldig CSV-fil"],
+ INVALID_XLSX:["file","Filen kunne ikke leses som XLSX. Velg en gyldig Excel-fil"],
+ INVALID_XLSX_XML:["file","Filen kunne ikke leses som XLSX. Velg en gyldig Excel-fil"],
+ UNSAFE_XLSX_ARCHIVE:["file","Velg en XLSX-fil uten makroer, eksterne lenker eller passord"],
+ SOURCE_HEADERS_REQUIRED_UNIQUE:["file","Gi hver kildekolonne en unik overskrift"],
+ KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED:["file","Bruk den gjeldende standardpakken med fire ark, eller velg Egen CSV eller XLSX"],
+ AMBIGUOUS_PACKAGE_VERSION:["file","Filen har motstridende pakkeversjoner. Bruk den gjeldende standardmalen"],
+};
+const fieldIds: Record<ImportInputName,string> = {
+ name:"import-job-name",office:"import-job-office",reviewer:"import-job-reviewer",file:"import-job-file",
+};
+function detectFormat(file: File | null): ImportFileFormat | null {
+ if (/\.xlsx$/i.test(file?.name??"")) return "XLSX";
+ if (/\.csv$/i.test(file?.name??"")) return "CSV";
+ return null;
+}
+function focusInput(field: ImportInputName) {
+ requestAnimationFrame(()=>document.getElementById(fieldIds[field])?.focus());
+}
 
 export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:number|null;register:(form:ManagedForm|null)=>void}){
  const editor=useEditor();const [params,setParams]=useSearchParams();const jobId=Number(params.get("job"))||null;
  const routeStep=useRef(params.get("step"));routeStep.current=params.get("step");
  const [context,setContext]=useState<ImportV2Context|null>(null);const [state,setState]=useState<ImportV2State|null>(null);const stateRef=useRef(state);stateRef.current=state;
  const [source,setSource]=useState<ImportV2Source|null>(null);const [jobs,setJobs]=useState<{id:number;name:string;revision:number;status:string}[]>([]);
- const [choices,setChoices]=useState<ImportV2Settings>({name:"",reviewer_id:0,phone_country:"",enrichment:"NONE"});
+ const [choices,setChoices]=useState<ImportV2Settings>(initialSettings);
  const [jobOffice,setJobOffice]=useState(0);
- const [file,setFile]=useState<File|null>(null);const [branch,setBranch]=useState("PACKAGE");const [format,setFormat]=useState("XLSX");
+ const [file,setFile]=useState<File|null>(null);
+ const [branch,setBranch]=useState<ImportSourceBranch>("PACKAGE");
+ const [format,setFormat]=useState<ImportFileFormat>("XLSX");
+ const [inputErrors,setInputErrors]=useState<ImportInputErrors>({});
+ const [sourceReset,setSourceReset]=useState(0);
+ const nameEdited=useRef(false);
+ const createAttempt=useRef<{file:File;settings:string;branch:ImportSourceBranch;format:ImportFileFormat;op:string}|null>(null);
  const [status,setStatus]=useState<SaveStatus>("idle");const [error,setError]=useState<string|null>(null);const [busy,setBusy]=useState(false);const writing=useRef(false);
  const positions=useRef<Record<number,ImportReviewPosition>>({});
  const [reviewForm,setReviewForm]=useState<ManagedForm|null>(null);
@@ -37,13 +89,41 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const existing=previous.find(job=>job.id===value.id);
  const next={id:value.id,name:value.payload.settings.name,revision:value.revision,status:existing?.revision===value.revision?existing.status:"DRAFT"};
  return [next,...previous.filter(job=>job.id!==value.id)].sort((left,right)=>right.id-left.id);
- });setState(value);stateRef.current=value;setChoices(value.payload.settings);setJobOffice(tenantId);setSettingsDirty(false);setStatus("saved");setError(null);setPending(null);},[tenantId]);
- const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setFile(null);setPending(null);setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const [value,details]=await Promise.all([readImportV2(tenantId,id),importV2Source(tenantId,id)]);if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(value.payload.mapping_complete&&routeStep.current==="review"?4:routeStep.current==="analysis"&&value.payload.mapping_complete?3:1);setPage(0);
+ });createAttempt.current=null;setState(value);stateRef.current=value;setChoices(value.payload.settings);setJobOffice(tenantId);setSettingsDirty(false);setStatus("saved");setError(null);setPending(null);},[tenantId]);
+ const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setFile(null);setPending(null);setInputErrors({});setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const [value,details]=await Promise.all([readImportV2(tenantId,id),importV2Source(tenantId,id)]);if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(value.payload.mapping_complete&&routeStep.current==="review"?4:routeStep.current==="analysis"&&value.payload.mapping_complete?3:1);setPage(0);
   const choices:Record<string,Record<string,string>>={};for(const [sheet,rows]of Object.entries(details.suggestions)){choices[sheet]={};for(const row of rows)choices[sheet][row.column]=row.target?row.target.join("."):"";}
   for(const [sheet,saved]of Object.entries(value.payload.mapping)){choices[sheet]={};for(const [target,fields]of Object.entries(saved.entities))for(const [field,column]of Object.entries(fields))choices[sheet][column]=target+"."+field;for(const column of saved.ignored)choices[sheet][column]="IGNORE";for(const column of saved.deferred)choices[sheet][column]="DEFER";}
   setMapping(choices);setManual(value.payload.selection.scope==="MANUAL"?value.payload.selection.target_keys??[]:[]);if(Object.keys(value.payload.mapping).length)setSelectedSheets(Object.keys(value.payload.mapping));
  }}catch(e){if(gen===generation.current){setError(errorText(e));setStatus("failed");}}finally{if(gen===generation.current)setBusy(false);}},[tenantId,accept]);
- useEffect(()=>{if(jobId)void load(jobId);else{generation.current++;stateRef.current=null;setState(null);setSource(null);setFile(null);setJobOffice(0);setChoices({name:"",reviewer_id:0,phone_country:"",enrichment:"NONE"});setBusy(false);setPending(null);setError(null);setPendingTags({});setMappingDirty(false);setSettingsDirty(false);setStatus("idle");setStep(0);}},[jobId,load]);
+ function resetSource() {
+  setSourceReset(value=>value+1);
+  nameEdited.current=false;
+  createAttempt.current=null;
+  setBranch("PACKAGE");
+  setFormat("XLSX");
+  setFile(null);
+  setJobOffice(0);
+  setChoices(initialSettings);
+  setInputErrors({});
+  setPending(null);
+  setError(null);
+  setStatus("idle");
+ }
+ useEffect(()=>{
+  if(jobId)void load(jobId);
+  else{
+   generation.current++;
+   stateRef.current=null;
+   setState(null);
+   setSource(null);
+   resetSource();
+   setBusy(false);
+   setPendingTags({});
+   setMappingDirty(false);
+   setSettingsDirty(false);
+   setStep(0);
+  }
+ },[jobId,load]);
  async function reconcile(id:number|null,op:string){
   const gen=generation.current;
   try{if(id){const result=await readBackImportV2(tenantId,id,op);if(gen!==generation.current)return false;if(result.committed){const value=await readImportV2(tenantId,id);if(gen!==generation.current)return false;accept(value);if(!result.current){setStatus("stale");setError("Valget ble lagret, men en nyere revisjon finnes. Kontroller utkastet.");}return true;}setStatus("failed");setError("Valget er ikke registrert. Kontroller utkastet før et nytt forsøk.");setPending(null);return false;}
@@ -57,15 +137,81 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   catch(e){if(gen!==generation.current)return false;setError(errorText(e));if(e instanceof ApiError&&e.status<500){setStatus(e.status===409?"stale":"failed");setPending(null);return false;}return await reconcile(current.id,op);}
   finally{writing.current=false;if(gen===generation.current)setBusy(false);}
  }
- async function create(){
-  if(writing.current||disabled||!file||!choices.name.trim()||!choices.reviewer_id||jobOffice!==tenantId)return false;
-  const op=crypto.randomUUID(),gen=generation.current;const data=new FormData();data.set("operation_id",op);data.set("target_tenant_id",String(jobOffice));data.set("file",file);data.set("format",format);data.set("branch",branch);data.set("settings",JSON.stringify(choices));
-  writing.current=true;setBusy(true);setStatus("saving");setPending({id:null,op});setError(null);
-  try{const value=await createImportV2(tenantId,data);if(gen===generation.current){accept(value);setFile(null);setParams({job:String(value.id)});}return true;}
-  catch(e){if(gen!==generation.current)return false;setError(errorText(e));if(e instanceof ApiError&&e.status<500){setStatus("failed");setPending(null);return false;}return await reconcile(null,op);}
-  finally{writing.current=false;if(gen===generation.current)setBusy(false);}
+ function clearInputError(field:ImportInputName) {
+  setInputErrors(previous=>({...previous,[field]:undefined}));
+  if(status==="failed")setStatus("idle");
+  setError(null);
  }
- const dirty=Object.keys(pendingTags).length>0||(!state&&Boolean(file||choices.name||jobOffice))||mappingDirty||settingsDirty||status==="unknown"||status==="stale";
+ function updateSettings(next:ImportV2Settings,save=false) {
+  setChoices(next);
+  if(state){
+   setSettingsDirty(true);
+   setStatus("idle");
+   if(save)void command({kind:"SETTINGS",settings:next});
+  }
+ }
+ function selectFile(picked:File) {
+  setFile(picked);
+  clearInputError("file");
+  if(branch==="CUSTOM")setFormat(detectFormat(picked)??format);
+  if(!nameEdited.current&&!choices.name.trim()){
+   const name=Array.from(picked.name.replace(/\.[^.]+$/, "").trim()).slice(0,160).join("");
+   if(name){
+    setChoices(previous=>({...previous,name}));
+    setInputErrors(previous=>({...previous,name:undefined}));
+   }
+  }
+ }
+ async function create(){
+  if(writing.current||disabled)return false;
+  const missing:ImportInputErrors={};
+  const name=choices.name.trim();
+  if(!name)missing.name="Gi importjobben et navn";
+  else if(Array.from(name).length>160)missing.name="Bruk opptil 160 tegn i jobbnavnet";
+  if(jobOffice!==tenantId)missing.office="Velg musikkontor";
+  if(!choices.reviewer_id)missing.reviewer="Velg ansvarlig reviewer";
+  if(!file)missing.file="Velg en importfil";
+  const first=Object.keys(missing)[0] as ImportInputName|undefined;
+  setInputErrors(missing);
+  if(first){focusInput(first);return false;}
+  if(!file)return false;
+  const settings=JSON.stringify(choices);
+  const previous=createAttempt.current;
+  const op=previous?.file===file&&previous.settings===settings&&previous.branch===branch&&previous.format===format
+   ?previous.op:crypto.randomUUID();
+  createAttempt.current={file,settings,branch,format,op};
+  const gen=generation.current;
+  const data=new FormData();
+  data.set("operation_id",op);
+  data.set("target_tenant_id",String(jobOffice));
+  data.set("file",file);
+  data.set("format",format);
+  data.set("branch",branch);
+  data.set("settings",settings);
+  writing.current=true;setBusy(true);setStatus("saving");setPending({id:null,op});setError(null);
+  try{
+   const value=await createImportV2(tenantId,data);
+   if(gen===generation.current){accept(value);setFile(null);setParams({job:String(value.id)});}
+   return true;
+  }catch(e){
+   if(gen!==generation.current)return false;
+   if(e instanceof ApiError&&e.status<500){
+    setStatus("failed");setPending(null);createAttempt.current=null;
+    const mapped=createMessages[errorText(e)];
+    if(mapped){
+     const [field,message]=mapped;
+     setInputErrors({[field]:message});
+     focusInput(field);
+    }else{
+     setError("Importjobben kunne ikke lagres. Kontroller tilgangen og at filen passer til valgt importvei.");
+    }
+    return false;
+   }
+   return await reconcile(null,op);
+  }finally{writing.current=false;if(gen===generation.current)setBusy(false);}
+ }
+ const dirty=Object.keys(pendingTags).length>0||(!state&&Boolean(file||choices.name||jobOffice||choices.reviewer_id||
+  choices.phone_country||choices.enrichment!=="NONE"||branch!=="PACKAGE"))||mappingDirty||settingsDirty||status==="unknown"||status==="stale";
  const savePending=useRef(async()=>false);savePending.current=async()=>{
   if(!state)return create();
   if(Object.keys(pendingTags).length&&!await flushTags())return false;
@@ -73,13 +219,12 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   if(settingsDirty)return command({kind:"SETTINGS",settings:choices});
   return status!=="unknown"&&status!=="stale";
  };
- const discard=useRef(()=>{});discard.current=()=>{if(state)void load(state.id);else{setFile(null);setJobOffice(0);setChoices({name:"",reviewer_id:0,phone_country:"",enrichment:"NONE"});setStatus("idle");}setMappingDirty(false);setSettingsDirty(false);setPendingTags({});};
+ const discard=useRef(()=>{});discard.current=()=>{if(state)void load(state.id);else resetSource();setMappingDirty(false);setSettingsDirty(false);setPendingTags({});};
  useEffect(()=>{register(step===4?reviewForm:{dirty,saving:busy,save:()=>savePending.current(),discard:()=>discard.current()});return()=>register(null);},[register,dirty,busy,step,reviewForm]);
  const activeCandidates=state?.payload.candidates??[];const selectedKeys=state?.payload.selection.target_keys??[];
  const selectionScope=state?.payload.selection.scope;
  const listedCandidates=selectionScope==="FILTERED"||selectionScope==="TYPE"?activeCandidates.filter(c=>selectedKeys.includes(c.key)):activeCandidates;
  const visible=listedCandidates.slice(page*50,(page+1)*50);
- const counts=state?.summary.counts;
  const scope=state?.payload.selection.scope??"ALL";
  const currentRule=(field:string)=>state?.payload.rules.find(r=>r.selection_key===state.payload.selection.selection_key&&r.field===field);
  const selection=(value:ImportV2Selection)=>{setPage(0);void command({kind:"SELECT",selection:value});};
@@ -105,59 +250,143 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  if(step===4&&context.review_available&&state?.payload.settings.reviewer_id===userId&&state){
   const position=positions.current[state.id]??(positions.current[state.id]=emptyReviewPosition());
   return <ImportReviewWorkspace key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
-    revision={state.revision} office={tenantName} position={position} context={context} register={setReviewForm}
+    revision={state.revision} office={tenantName} jobName={state.payload.settings.name} position={position} context={context} register={setReviewForm}
     onBack={()=>{setStep(3);setParams({job:String(state.id),step:"analysis"});}}/>;
  }
- return <section className="import-v2" aria-label="Import 2.0">
-  <header className="profile-header"><div><h1>Import 2.0</h1><p className="meta">Kilde og jobb → Kontroll eller mapping → Jobbregler → Analyse → Review → Sluttkontroll → Resultat</p></div><span role="status" className="save-status">{statusText[status==="saved"&&Object.keys(pendingTags).length?"idle":status]}</span></header>
-  {error?<p role="alert" className="form-error">{error}</p>:null}
-  {status==="unknown"&&pending?<button className="ghost-button" disabled={busy} onClick={()=>void reconcile(pending.id,pending.op)}>Kontroller lagret status</button>:null}
-  {status==="stale"&&state?<button className="ghost-button" onClick={()=>void load(state.id)}>Hent siste lagrede utkast</button>:null}
-  <nav className="actions" aria-label="Importsteg"><button className="ghost-button" disabled={disabled||mappingDirty} aria-current={step===0?"step":undefined} onClick={()=>setStep(0)}>Kilde og jobb</button><button className="ghost-button" disabled={!state||disabled} aria-current={step===1?"step":undefined} onClick={()=>setStep(1)}>{state?.payload.branch==="PACKAGE"?"Kontroll":"Mapping"}</button><button className="ghost-button" disabled={!state?.payload.mapping_complete||disabled||mappingDirty||Boolean(context.review_available&&state&&(state.review_started||positions.current[state.id]))} aria-current={step===2?"step":undefined} onClick={()=>setStep(2)}>Jobbregler</button>{context.analysis_dashboard&&<button type="button" className="ghost-button"
-   disabled={!state?.payload.mapping_complete||disabled||dirty} aria-current={step===3?"step":undefined}
-   onClick={()=>{setStep(3);setParams({job:String(state?.id),step:"analysis"},{replace:true});}}>Analyse</button>}</nav>
-  {step===0?<div className="panel"><h2>Jobb og fil</h2><div className="import-v2-fields">
-   <Field label="Jobbnavn" required><input value={choices.name} disabled={disabled} onChange={e=>{setChoices({...choices,name:e.target.value});setSettingsDirty(Boolean(state));}} onBlur={()=>{if(state&&settingsDirty)void command({kind:"SETTINGS",settings:choices});}}/></Field>
-   <Field label="Musikkontor" required><select value={state?tenantId:jobOffice||""} disabled={disabled||Boolean(state)} onChange={e=>setJobOffice(Number(e.target.value))}><option value="">Velg jobbens Musikkontor</option><option value={tenantId}>{tenantName}</option></select><span className="meta">Velg et annet autorisert arbeidskontor i menyen før du oppretter jobben.</span></Field>
-   <Field label="Ansvarlig reviewer" required><select value={choices.reviewer_id||""} disabled={disabled} onChange={e=>{const next={...choices,reviewer_id:Number(e.target.value)};setChoices(next);if(state){setSettingsDirty(true);void command({kind:"SETTINGS",settings:next});}}}><option value="">Velg reviewer</option>{context.reviewers?.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
-   <Field label="Telefonland"><select value={choices.phone_country} disabled={disabled} onChange={e=>{const next={...choices,phone_country:e.target.value};setChoices(next);if(state){setSettingsDirty(true);void command({kind:"SETTINGS",settings:next});}}}><option value="">Ikke avklart</option>{context.countries?.map(c=><option key={c}>{c}</option>)}</select></Field>
-   <Field label="Profilberikelse"><select value={choices.enrichment} disabled={disabled} onChange={e=>{const next={...choices,enrichment:e.target.value};setChoices(next);if(state){setSettingsDirty(true);void command({kind:"SETTINGS",settings:next});}}}>{Object.entries(enrichment).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></Field>
-  </div><p>Legg eksisterende profiler til {tenantName}. Dette er en egen tilknytning. Profilenes opplysninger og bilde beholdes.</p><p className="meta">Tilknytninger og profilendringer utføres først ved senere fullføring. Bildeløpet finner fortsatt kandidater når et godt bilde mangler, uavhengig av profilberikelse.</p>
-  {!state?<><Field label="Kilde"><select value={branch} disabled={disabled} onChange={e=>{setBranch(e.target.value);setFormat(e.target.value==="PACKAGE"||e.target.value==="CHECKIN"?"XLSX":"CSV");}}><option value="PACKAGE">Kreative Norge-importpakke</option><option value="CUSTOM">Egen CSV eller XLSX</option><option value="CHECKIN">Checkin-Excel</option></select></Field>{branch==="CUSTOM"?<Field label="Filformat"><select value={format} disabled={disabled} onChange={e=>setFormat(e.target.value)}><option>CSV</option><option>XLSX</option></select></Field>:null}
-   <Field label="Importfil" required><input type="file" accept={format==="CSV"?".csv":".xlsx"} disabled={disabled} onChange={e=>setFile(e.target.files?.[0]??null)}/></Field><div className="actions"><a href={importV2Download(tenantId,"template")}>Last ned standardmal</a><a href={importV2Download(tenantId,"prompt")}>Last ned siste KI-prompt</a></div><p className="meta">Mal, prompt og validering bruker {context.contract?.version}. Bevar kilder og tomme felt; kontroller KI-generert innhold.</p><button className="primary-button" disabled={disabled||!file||!choices.name.trim()||!choices.reviewer_id||jobOffice!==tenantId} onClick={()=>void create()}>Lagre kilde og fortsett</button>
-  </>:<><p>Kildesnapshot v{state.source_version}: {state.source_format}. Tilgjengelighet: {state.source_availability}.</p><button className="primary-button" disabled={disabled||settingsDirty} onClick={()=>setStep(1)}>Fortsett til {state.payload.branch==="PACKAGE"?"kontroll":"mapping"}</button></>}
-  {!state&&jobs.length?<><h2>{context.analysis_dashboard?"Nylige jobber":"Lagrede importjobber"}</h2><ul>{jobs.map(job=><li key={job.id}><button className="ghost-button" disabled={disabled||dirty} onClick={()=>setParams({job:String(job.id),...(context.analysis_dashboard&&job.status!=="DRAFT"?{step:"analysis"}:{})})}>{job.name} · {context.analysis_dashboard?importJobStatusLabel(job.status):`utkast v${job.revision}`}</button></li>)}</ul></>:null}
-  </div>:null}
-  {step===1&&state?<div className="panel"><h2>{state.payload.branch==="PACKAGE"?"Kontroller importpakken":"Mapping"}</h2>
-   {state.payload.branch==="PACKAGE"?<><p>Standard importpakke hopper over mapping fordi feltene allerede er koblet.</p><p>{context.contract?.version} · {Object.entries(counts??{}).map(([k,v])=>`${v} ${types[k]}`).join(" · ")}</p><p>{state.summary.candidate_problems} kildeavklaringer bevart for senere review. Ingen identitet, kontakt, sted eller publisering er godkjent.</p><button className="primary-button" disabled={disabled} onClick={()=>setStep(2)}>Fortsett til jobbregler</button></>:<>
-   <p>Velg ark og tolkning. Hvert CRM-felt kan bare få én kildekolonne. Originale kolonnenavn og verdier bevares. Region erstatter ikke et faktisk kildenavn som «Distrikt».</p>
-   {source&&Object.entries(source.suggestions).map(([sheet,rows])=><section key={sheet}><label><input type="checkbox" checked={selectedSheets.includes(sheet)} disabled={disabled} onChange={e=>{setSelectedSheets(e.target.checked?[...selectedSheets,sheet]:selectedSheets.filter(s=>s!==sheet));setMappingDirty(true);}}/>{sheet} · {source.sheets[sheet].rows_count} rader</label>{selectedSheets.includes(sheet)?rows.map(row=><details key={row.column} className="import-mapping-row"><summary>{row.column} · {mapping[sheet]?.[row.column]?mapping[sheet][row.column]==="IGNORE"?"Utelatt":mapping[sheet][row.column]==="DEFER"?"Velg for hver oppføring":mapping[sheet][row.column]:"Krever valg"}</summary><p className="meta">Eksempel: {row.samples.join(" · ")||"Ingen verdier"}</p><Field label={`Tolk ${row.column}`}><select value={mapping[sheet]?.[row.column]??""} disabled={disabled} onChange={e=>{setMapping({...mapping,[sheet]:{...mapping[sheet],[row.column]:e.target.value}});setMappingDirty(true);}}><option value="">Krever valg</option><option value="IGNORE">Ignorer kolonnen</option><option value="DEFER">Velg for hver oppføring i review</option>{Object.entries(context.contract?.sheets??{}).map(([target,fields])=><optgroup key={target} label={target}>{fields.map(field=><option key={field} value={target+"."+field}>{fieldNames[field]??field}</option>)}</optgroup>)}</select></Field></details>):null}</section>)}
-   <p className="meta">Mobil / kontor bestemmer aldri eier fra nummerets utseende. Stedsverdier og tvetydige personnavn kan beholdes til review. Mapping publiserer ingenting.</p>
-   <button className="primary-button" disabled={disabled||!mappingComplete} onClick={()=>{void command({kind:"MAPPING",mapping:buildMapping()}).then(ok=>{if(ok){setMappingDirty(false);setStep(2);}});}}>Bekreft mapping og fortsett</button></>}
-  </div>:null}
-  {step===2&&state?<><div className="panel"><h2>Hvem skal reglene gjelde</h2><div className="import-v2-fields"><Field label="Omfang"><select value={scope} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>selection({scope:e.target.value,type:"actor",filter:"MISSING_CATEGORY",keys:manual})}><option value="ALL">Hele importjobben</option><option value="TYPE">Aktuell datatype</option><option value="FILTERED">Filtrerte kandidater</option><option value="MANUAL">Manuelt utvalg</option></select></Field>
-   {scope==="TYPE"||scope==="FILTERED"?<Field label="Datatype"><select value={state.payload.selection.type??"actor"} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>selection({scope,type:e.target.value,filter:state.payload.selection.filter??"MISSING_CATEGORY"})}>{Object.entries(types).filter(([key])=>scope!=="FILTERED"||["actor","person"].includes(key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>:null}
-   {scope==="FILTERED"?<Field label="Filter før analyse"><select value={state.payload.selection.filter??"MISSING_CATEGORY"} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>selection({scope,type:state.payload.selection.type,filter:e.target.value})}>{Object.entries(filterNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>:null}
-  </div><p role="status">{state.summary.selection_count} treff i hele jobben. Utvalget står fast under feltredigering.</p><p className="meta">{scope==="FILTERED"?filterNames[state.payload.selection.filter??""]:"Hvert feltvalg gjelder bare relevante datatyper i utvalget."} {!context.analysis_dashboard&&"Ingen matching er utført. "}Null treff gir null effekt.</p>
-  <div className="import-candidate-scroll" role="region" aria-label="Importkandidater" tabIndex={0}><table><thead><tr>{scope==="MANUAL"?<th>Velg</th>:null}<th>Datatype</th><th>Navn / kilde-ID</th><th>Avklaringer</th></tr></thead><tbody>{visible.map(c=><tr key={c.key} className={selectedKeys.includes(c.key)?"is-selected":""}>{scope==="MANUAL"?<td><input type="checkbox" aria-label={`Velg ${c.source_id}`} checked={manual.includes(c.key)} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>{const keys=e.target.checked?[...manual,c.key]:manual.filter(k=>k!==c.key);setManual(keys);selection({scope:"MANUAL",keys});}}/></td>:null}<td>{types[c.type]}</td><td>{String(c.fields.name??c.fields.full_name??c.fields.original_place_value??c.source_id)} <span className="meta">{c.source_id}</span></td><td>{c.problems.length}</td></tr>)}</tbody></table></div><div className="actions"><button className="ghost-button" disabled={page===0||disabled} onClick={()=>setPage(page-1)}>Forrige 50</button><span>{listedCandidates.length?page*50+1:0}–{Math.min((page+1)*50,listedCandidates.length)} av {listedCandidates.length}</span><button className="ghost-button" disabled={(page+1)*50>=listedCandidates.length||disabled} onClick={()=>setPage(page+1)}>Neste 50</button></div></div>
-  <div className="panel"><h2>Jobbregler</h2>{[["Kategorier og tags",["category","subcategory","editorial_tags","internal_tags"]],["Telefon",["phone_country"]],["Berikelsesnivå",["enrichment"]],["Stedsavklaring",["place_mode"]]].map(([heading,fields])=>{const names=fields as string[];const relevant=scope==="FILTERED"||activeCandidates.some(c=>selectedKeys.includes(c.key)&&(names[0]==="place_mode"?c.type!=="link":["actor","person"].includes(c.type)));return <details key={heading as string} className="import-rule-group"><summary>{heading as string} <span className="meta">{names.map(field=>{const rule=currentRule(field);const effect=state.summary.effects.find(e=>e.field===field&&e.selection_key===state.payload.selection.selection_key);return rule?`${fieldNames[field]}: ${Array.isArray(rule.value)?rule.value.join(", "):String(rule.value)} (${effect?.count??0} berørt)`:"";}).filter(Boolean).join(" · ")}</span></summary>{!relevant?<p>Gjelder ikke valgt datatype</p>:null}<fieldset disabled={disabled||!relevant}><div className="import-v2-fields">{names.map(field=><RuleField key={field} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div></fieldset></details>;})}</div>
-  <div className="panel"><h2>Kontroll før analyse</h2>
-  {context.analysis_dashboard&&scope==="MANUAL"&&manual.length>0&&<div className="actions">
-   <button type="button" className="ghost-button" disabled={disabled} onClick={()=>void command({kind:"SET_EXCLUSIONS",keys:[...new Set([...(state.payload.excluded_candidate_keys??[]),...manual])]})}>Utelat valgte kandidater</button>
-   <button type="button" className="ghost-button" disabled={disabled||!(state.payload.excluded_candidate_keys?.length)} onClick={()=>void command({kind:"SET_EXCLUSIONS",keys:(state.payload.excluded_candidate_keys??[]).filter(key=>!manual.includes(key))})}>Ta med valgte kandidater</button>
-  </div>}
-  {context.analysis_dashboard&&Boolean(state.payload.excluded_candidate_keys?.length)&&<p>{state.payload.excluded_candidate_keys?.length} kandidater er uttrykkelig utelatt.</p>}<p>{tenantName} gjelder hele jobben. {state.summary.selection_count} kandidater i valgt omfang.</p>{state.summary.applied_effects.length?<ul>{state.summary.applied_effects.map((e,i)=><li key={i}>{fieldNames[e.field]}: {e.count} berørt{e.field==="place_mode"?` · ${e.place_values} ulike stedsverdier`:""}</li>)}</ul>:<p>Ingen jobbregel har anvendt effekt.</p>}<p className="meta">Manglende bildekandidater skal finnes uavhengig av profilberikelse. Ingen automatisk godkjenning, tilknytning eller publisering.</p>{!context.analysis_available&&<><button className="primary-button" disabled>Start analyse</button><p>Analyse følger i 7B. Utkastet kan lagres og gjenåpnes nå.</p></>}</div></>:null}
-  {context.analysis_available&&state&&(!context.analysis_dashboard||step>=2)&&<ImportAnalysisPanel key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
-    revision={state.revision} dashboard={context.analysis_dashboard} candidates={state.payload.candidates} recentJobs={jobs}
-    canOpenJobs={!dirty&&!disabled} canEditImages={state.payload.settings.reviewer_id===userId} onOpenJob={id=>{if(!dirty&&!disabled)setParams({job:String(id),step:"analysis"});}}
+ const packageSource=(state?.payload.branch??branch)==="PACKAGE";
+ const steps=[
+  {label:"Kilde og jobb",disabled:disabled||mappingDirty,open:()=>setStep(0)},
+  {label:packageSource?"Pakkekontroll":"Mapping",disabled:!state||disabled,open:()=>setStep(1)},
+  {label:"Jobbregler",disabled:!state?.payload.mapping_complete||disabled||mappingDirty||Boolean(context.review_available&&state&&(state.review_started||positions.current[state.id])),open:()=>setStep(2)},
+  {label:"Analyse",disabled:!context.analysis_dashboard||!state?.payload.mapping_complete||disabled||dirty,open:()=>{
+   setStep(3);setParams({job:String(state?.id),step:"analysis"},{replace:true});
+  }},
+ ];
+ const heading=["Ny importjobb",packageSource?"Kontroller importpakken":"Mapping","Jobbregler", "Analyse og fremdrift"][step];
+ const descriptions=[
+  "Velg kilden du vil bruke. Du kontrollerer innholdet før noe lagres i CRM.",
+  packageSource?"Se ark og rader før du går videre til jobbregler.":"Kontroller forslagene og avklar kolonner som er tvetydige.",
+  "Velg hvilke kandidater reglene skal gjelde. Feltvalg lagres direkte i jobbutkastet.",
+ ];
+ const saveLabel=statusText[status==="saved"&&(mappingDirty||settingsDirty||Object.keys(pendingTags).length)?"idle":status];
+ const analysisPanel=context.analysis_available&&state&&<ImportAnalysisPanel key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
+    revision={state.revision} jobName={state.payload.settings.name} inline={step===2}
+    reviewStarted={Boolean(state.review_started||positions.current[state.id])}
+    onNewJob={()=>setParams({})} dashboard={context.analysis_dashboard} candidates={state.payload.candidates} recentJobs={jobs}
+    canOpenJobs={!dirty&&!disabled} canEditImages={state.payload.settings.reviewer_id===userId} onOpenJob={id=>{if(!dirty&&!disabled)setParams({job:String(id),...(jobs.find(job=>job.id===id)?.status==="DRAFT"?{}:{step:"analysis"})});}}
     onAnalysisStarted={()=>{if(context.analysis_dashboard){
       setJobs(previous=>previous.map(job=>job.id===state.id?{...job,status:"ANALYSIS_RECORDED"}:job));
       setStep(3);setParams({job:String(state.id),step:"analysis"},{replace:true});
     }}}
     onOpenReview={context.review_available&&state.payload.settings.reviewer_id===userId&&!dirty&&!disabled
-      ?()=>{setStep(4);setParams({job:String(state.id),step:"review"});} : undefined}
+      ?continuePending=>{
+        if(continuePending&&!positions.current[state.id]){
+          positions.current[state.id]={...emptyReviewPosition(),filter:"NOT_REVIEWED"};
+        }
+        setStep(4);
+        setParams({job:String(state.id),step:"review"});
+      }:undefined}
     reviewMode={context.review_available}
-    canStart={(step===2||step===3)&&!disabled&&!dirty&&state.source_availability==="READY"&&state.payload.candidates.length>0}/>}
+    canStart={(step===2||step===3)&&!disabled&&!dirty&&state.source_availability==="READY"&&state.payload.candidates.length>0}/>;
+ return <section className={"import-v2 import-flow"+(step===3?" import-flow-overview":"")} aria-label="Import 2.0">
+  {step!==3&&<header className="import-page-header">
+   {state&&(step===1||step===2)&&<p className="import-job-context">{state.payload.settings.name}</p>}
+   <h1>{heading}</h1>
+   {descriptions[step]&&<p>{descriptions[step]}</p>}
+  </header>}
+  <div className="import-flow-grid">
+  {step!==3&&<nav className="panel import-step-rail" aria-label="Opprett import">
+   <h2>Opprett import</h2>
+   <ol>{steps.map(({label,disabled:unavailable,open},index)=><li key={label}>
+    <button type="button" className="import-step-link" disabled={unavailable||index===step} aria-current={index===step?"step":undefined} onClick={open}>
+     <span className="import-step-index" aria-hidden="true">{index<step?"✓":index+1}</span>
+     <span>{label}{index<step&&<span className="sr-only"> · gjennomført</span>}</span>
+    </button>
+   </li>)}</ol>
+  </nav>}
+  <div className="import-flow-content">
+  {error&&step!==0?<p role="alert" className="form-error">{error}</p>:null}
+  {status==="unknown"&&pending?<button className="ghost-button" disabled={busy} onClick={()=>void reconcile(pending.id,pending.op)}>Kontroller lagret status</button>:null}
+  {status==="stale"&&state?<button className="ghost-button" onClick={()=>void load(state.id)}>Hent siste lagrede utkast</button>:null}
+  {step===0&&<ImportSourceStep key={sourceReset} tenantId={tenantId} tenantName={tenantName} context={context} state={state}
+   choices={choices} office={state?tenantId:jobOffice} branch={branch} format={format} file={file} disabled={disabled}
+   status={saveLabel} errors={inputErrors} error={error}
+   onName={(name,save)=>{
+    if(save){if(settingsDirty)void command({kind:"SETTINGS",settings:choices});return;}
+    nameEdited.current=true;clearInputError("name");updateSettings({...choices,name});
+   }}
+   onOffice={id=>{setJobOffice(id);clearInputError("office");}}
+   onReviewer={id=>{clearInputError("reviewer");updateSettings({...choices,reviewer_id:id},true);}}
+   onPhone={region=>updateSettings({...choices,phone_country:region},true)}
+   onEnrichment={level=>updateSettings({...choices,enrichment:level},true)}
+   onBranch={value=>{setBranch(value);setFormat(value==="CUSTOM"?detectFormat(file)??"CSV":"XLSX");clearInputError("file");}}
+   onFormat={value=>{setFormat(value);clearInputError("file");}} onFile={selectFile}
+   onSubmit={()=>{if(state){if(!settingsDirty)setStep(1);}else void create();}}/>}
+  {step===1&&state&&source&&(packageSource?
+   <section className="panel">
+    <header className="import-panel-heading"><div><h2>Kreative Norge-importpakke</h2><p className="meta">{context.contract?.version} · XLSX</p></div><span className="import-choice-pill">Struktur kontrollert</span></header>
+    <ul className="import-package-sheets">{Object.entries(source.sheets).map(([name,sheet])=><li key={name}>
+     <div><strong>{name}</strong><p className="meta">{sheet.headers.join(" · ")}</p></div><span>{sheet.rows_count} rader</span>
+    </li>)}</ul>
+    <p>{state.summary.candidate_problems} kildeavklaringer følger med til gjennomgangen.</p>
+    <div className="import-step-actions"><span role="status" className="save-status">{saveLabel}</span>
+     <button className="primary-button" disabled={disabled} onClick={()=>setStep(2)}>Fortsett til jobbregler</button></div>
+   </section>:<ImportMappingStep source={source} context={context} mapping={mapping} selectedSheets={selectedSheets}
+    disabled={disabled} complete={mappingComplete} status={saveLabel}
+    onSheets={sheets=>{setSelectedSheets(sheets);setMappingDirty(true);}}
+    onChoice={(sheet,column,value)=>{setMapping(current=>({...current,[sheet]:{...current[sheet],[column]:value}}));setMappingDirty(true);}}
+    onSave={()=>{void command({kind:"MAPPING",mapping:buildMapping()}).then(ok=>{if(ok){setMappingDirty(false);setStep(2);}});}}/>)}
+  {step===2&&state?<><div className="panel"><h2>Hvem skal reglene gjelde</h2>
+   <fieldset className="import-scope-options" disabled={disabled||Object.keys(pendingTags).length>0}>
+    <legend className="sr-only">Omfang</legend>
+    {scopes.map(({id,label,description})=><label key={id} className="import-scope-option">
+     <input type="radio" name="import-scope" aria-label={label} checked={scope===id}
+      onChange={()=>selection({scope:id,type:"actor",filter:"MISSING_CATEGORY",keys:manual})}/>
+     <span><strong>{label}</strong><small className="meta">{description}</small></span>
+    </label>)}
+   </fieldset>
+   {(scope==="TYPE"||scope==="FILTERED")&&<div className="import-v2-fields">
+   {scope==="TYPE"||scope==="FILTERED"?<Field label="Datatype"><select value={state.payload.selection.type??"actor"} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>selection({scope,type:e.target.value,filter:state.payload.selection.filter??"MISSING_CATEGORY"})}>{Object.entries(types).filter(([key])=>scope!=="FILTERED"||["actor","person"].includes(key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>:null}
+   {scope==="FILTERED"?<Field label="Filter før analyse"><select value={state.payload.selection.filter??"MISSING_CATEGORY"} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>selection({scope,type:state.payload.selection.type,filter:e.target.value})}>{Object.entries(filterNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>:null}
+  </div>}<div className="import-scope-result">
+   <strong role="status">{state.summary.selection_count} kandidater i valgt omfang.</strong>
+   <span className="meta">Utvalget står fast mens du redigerer reglene.</span>
+  </div>
+  <details className="import-scope-candidates" open={scope==="MANUAL"?true:undefined}>
+  <summary>Vis kandidater i utvalget</summary>
+  <div className="import-candidate-scroll" role="region" aria-label="Importkandidater" tabIndex={0}><table><thead><tr>{scope==="MANUAL"?<th>Velg</th>:null}<th>Datatype</th><th>Navn / kilde-ID</th><th>Avklaringer</th></tr></thead><tbody>{visible.map(c=><tr key={c.key} className={selectedKeys.includes(c.key)?"is-selected":""}>{scope==="MANUAL"?<td><input type="checkbox" aria-label={`Velg ${c.source_id}`} checked={manual.includes(c.key)} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>{const keys=e.target.checked?[...manual,c.key]:manual.filter(k=>k!==c.key);setManual(keys);selection({scope:"MANUAL",keys});}}/></td>:null}<td>{types[c.type]}</td><td>{String(c.fields.name??c.fields.full_name??c.fields.original_place_value??c.source_id)} <span className="meta">{c.source_id}</span></td><td>{c.problems.length}</td></tr>)}</tbody></table></div><div className="actions"><button className="ghost-button" disabled={page===0||disabled} onClick={()=>setPage(page-1)}>Forrige 50</button><span>{listedCandidates.length?page*50+1:0}–{Math.min((page+1)*50,listedCandidates.length)} av {listedCandidates.length}</span><button className="ghost-button" disabled={(page+1)*50>=listedCandidates.length||disabled} onClick={()=>setPage(page+1)}>Neste 50</button></div></details></div>
+  <div className="panel"><h2>Regler for utvalget</h2>{[["Kategorier og tags",["category","subcategory","editorial_tags","internal_tags"]],["Telefon",["phone_country"]],["Berikelsesnivå",["enrichment"]],["Stedsavklaring",["place_mode"]]].map(([heading,fields])=>{const names=fields as string[];const relevant=scope==="FILTERED"||activeCandidates.some(c=>selectedKeys.includes(c.key)&&(names[0]==="place_mode"?c.type!=="link":["actor","person"].includes(c.type)));return <details key={heading as string} className="import-rule-group"><summary><strong>{heading as string}</strong><span className="meta">{names.map(field=>{const rule=currentRule(field);const effect=state.summary.effects.find(e=>e.field===field&&e.selection_key===state.payload.selection.selection_key);return rule?`${fieldNames[field]}: ${ruleValueLabel(field,rule.value,context)} (${effect?.count??0} berørt)`:"";}).filter(Boolean).join(" · ")}</span></summary>{!relevant?<p>Gjelder ikke valgt datatype</p>:null}<fieldset disabled={disabled||!relevant}><div className="import-v2-fields">{names.map(field=><RuleField key={field} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div></fieldset></details>;})}</div>
+  <section className="panel import-preflight"><h2>Kontroll før analyse</h2>
+  {context.analysis_dashboard&&scope==="MANUAL"&&manual.length>0&&<div className="actions">
+   <button type="button" className="ghost-button" disabled={disabled} onClick={()=>void command({kind:"SET_EXCLUSIONS",keys:[...new Set([...(state.payload.excluded_candidate_keys??[]),...manual])]})}>Utelat valgte kandidater</button>
+   <button type="button" className="ghost-button" disabled={disabled||!(state.payload.excluded_candidate_keys?.length)} onClick={()=>void command({kind:"SET_EXCLUSIONS",keys:(state.payload.excluded_candidate_keys??[]).filter(key=>!manual.includes(key))})}>Ta med valgte kandidater</button>
+  </div>}
+  {context.analysis_dashboard&&Boolean(state.payload.excluded_candidate_keys?.length)&&
+   <p>{state.payload.excluded_candidate_keys?.length} kandidater er uttrykkelig utelatt.</p>}
+  <p><strong>{tenantName}</strong> gjelder hele jobben. {state.summary.selection_count} kandidater i valgt omfang.</p>
+  {state.summary.applied_effects.length>0
+   ?<ul>{state.summary.applied_effects.map((effect,index)=><li key={index}>
+    {fieldNames[effect.field]}: {effect.count} berørt{effect.field==="place_mode"?` · ${effect.place_values} ulike stedsverdier`:""}
+   </li>)}</ul>:<p className="meta">Ingen jobbregel har anvendt effekt.</p>}
+  <p className="meta">Aktører som mangler et godt bilde, får bildeforslag når bildesøk er tilgjengelig.</p>
+  <div className="import-step-actions">
+   <span role="status" className="save-status">{saveLabel}</span>
+   {analysisPanel??<span className="meta">Analyse er ikke tilgjengelig. Utkastet kan gjenåpnes.</span>}
+  </div>
+  </section></>:null}
+  {(step===3||(!context.analysis_dashboard&&step!==2))&&analysisPanel}
+  {step===0&&!state&&jobs.length>0&&<section className="panel import-recent-jobs">
+   <h2>Nylige jobber</h2>
+   {dirty&&<p className="meta">Lagre eller forkast utkastet før du åpner en annen jobb.</p>}
+   <ul>{jobs.map(job=><li key={job.id}>
+    <div><strong>{job.name}</strong><span className="meta">{importJobStatusLabel(job.status)}</span></div>
+    <button type="button" className="ghost-button" disabled={disabled||dirty} aria-label={`Åpne ${job.name}`}
+     onClick={()=>setParams({job:String(job.id),...(context.analysis_dashboard&&job.status!=="DRAFT"?{step:"analysis"}:{})})}>Åpne</button>
+   </li>)}</ul>
+   {dirty&&status!=="unknown"&&<button type="button" className="ghost-button" disabled={disabled} onClick={resetSource}>Forkast utkast</button>}
+  </section>}
+  </div>
+  </div>
  </section>;
 }
 

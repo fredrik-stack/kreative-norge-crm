@@ -1,5 +1,13 @@
 # Project Status Current
 
+## Import 2.0 – lokal retting før ny eiergjennomgang – 2026-12-06
+
+Startreisen foreslår redigerbart jobbnavn fra filen og viser konkrete
+feltfeil. Importveier, mapping, jobbregler, fremdrift og gjennomgang er
+justert mot godkjent v6 rev. 4 / O-24 i eksisterende Editor.
+Visuell eiergodkjenning står åpen før merge. Reell import forblir HOLD.
+[Startreise](../operations/IMPORT_V2_START.md) · [Gjennomgang](../operations/IMPORT_V2_REVIEW.md).
+
 ## Fase 7C – samlet teknisk stagingverifisert – 2026-12-05
 
 PR #161–162 er ordinært merget med grønne PR- og main-kontroller. Staging

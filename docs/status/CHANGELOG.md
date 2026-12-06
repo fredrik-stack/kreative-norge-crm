@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 – lokal retting av Import 2.0 for eiergjennomgang
+
+- Ny importjobb får importveikort, jobb- og filpanel, filnavnbasert navneforslag
+  og konkrete meldinger ved validering.
+- Mapping, jobbregler, importoversikt og gjennomgang gir tydeligere kildevalg,
+  fremdrift og gjenopptak i eksisterende Editor.
+- Rettelsen avventer visuell eiergodkjenning før merge.
+
 ## 2026-12-05 – fase 7C, redaksjonell gjennomgang
 
 - PR #161–162 leverer append-only reviewrevisjoner, serverfiltrert kø,

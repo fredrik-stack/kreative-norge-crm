@@ -1,0 +1,38 @@
+.import-review-title { min-width: 0; }
+.import-review-title :is(h1,p) { margin: 0; }
+.import-review-title p { margin-top: 4px; overflow-wrap: anywhere; }
+.import-review-profile h2 { font-family: inherit; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.import-review-warnings ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.import-review-warnings li { margin: 0; }
+.import-review-warnings .ghost-button { padding: 4px 7px; text-align: left; }
+.import-review-file p { margin-block: 4px 0; }
+.import-review-action-summary {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px;
+}
+.import-review-choice-count {
+  justify-self: start;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #fff3cf;
+  color: #5b3800;
+  font-size: 12px;
+}
+.import-review-detour {
+  flex: 0 0 auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted, #f3efe7);
+}
+.import-review-detour p { margin-block: 4px 8px; }
+.import-review-source-offer > a { display: block; margin-top: 4px; }
+.import-review-source-value { margin-top: 10px; }
+.import-review-source-value p { margin-block: 4px 6px; overflow-wrap: anywhere; }
+.import-review-source-value .ghost-button { text-align: left; }
+.import-review .import-review-title h1 {
+  font-family: "Space Grotesk", "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 23px;
+  line-height: 1.25;
+}
