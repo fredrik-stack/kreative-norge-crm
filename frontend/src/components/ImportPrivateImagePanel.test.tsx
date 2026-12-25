@@ -27,6 +27,12 @@ it("shows the first logo and photo, replaces a failed preview and prepares only 
   const logo = await screen.findByRole("img",{name:/brand.example/});
   expect(screen.getAllByRole("img")).toHaveLength(2);
   expect(screen.getByRole("img",{name:/photo.example/})).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:"Vis flere bilder"}));
+  await userEvent.click(screen.getByRole("button",{name:/alternative.example/}));
+  await userEvent.click(screen.getByRole("button",{name:"Vis færre bilder"}));
+  const selected=screen.getByRole("button",{name:/alternative.example/});
+  expect(selected).toHaveAttribute("aria-pressed","true");
+  await userEvent.click(selected);
   fireEvent.error(logo);
   await userEvent.click(await screen.findByRole("button",{name:/alternative.example/}));
   expect(screen.getByLabelText("Bildetype")).toHaveValue("logo");

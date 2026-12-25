@@ -46,7 +46,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [showAll,setShowAll] = useState(false);
   const remaining = (state?.candidates??[]).filter(item=>!failedRefs.includes(item.ref));
   const visible = showAll ? remaining : remaining.filter((item,i)=>
-    i===remaining.findIndex(other=>other.suggested_kind===item.suggested_kind));
+    item.ref===previewRef || i===remaining.findIndex(other=>other.suggested_kind===item.suggested_kind));
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const editingLocked=busy||pendingApproval!==null;
   useEffect(()=>{if(state) onState?.(state);},[state,onState]);
@@ -124,7 +124,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {state.candidates.length>0 && (!state.image || showAll) && <>
+      {state.candidates.length>0 && (!state.image || showAll || previewCandidate) && <>
         <div className="image-candidate-grid">
           {visible.map((item,index)=><button type="button" key={item.ref} className="image-candidate-card"
             disabled={editingLocked} aria-pressed={item.ref===previewRef}

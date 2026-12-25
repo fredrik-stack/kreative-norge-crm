@@ -198,7 +198,9 @@ def website_candidates(page, body, name=""):
     ranked = []
     for image in sorted(parser.images, key=rank, reverse=True):
         # Collapse responsive duplicates, retaining the best semantic match.
-        path = re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", image.url.split("?")[0], flags=re.I)
+        parts = urlsplit(image.url)
+        # Query parameters often identify the actual file at a CDN or image proxy.
+        path = parts._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", parts.path, flags=re.I))
         if path in seen or not classify(image):
             continue
         seen.add(path)

@@ -56,6 +56,13 @@ class DiscoverySelectionTests(SimpleTestCase):
         self.assertEqual(classify(ranked[0]), "logo")
         self.assertEqual({item.url for item in ranked}, {self.page + name for name in ("identity.webp", "photo.jpg", "stage.jpg")})
 
+    def test_proxy_retains_unique_assets_while_deduplicating_exact_urls(self):
+        ranked, _ = website_candidates(self.page, b"""
+            <header><img alt="logo" src="/media?id=logo"></header>
+            <img src="/media?id=concert"><img src="/media?id=concert">
+        """)
+        self.assertEqual([item.url for item in ranked], [self.page + "media?id=logo", self.page + "media?id=concert"])
+
     def test_brave_honours_actor_and_kind_before_truncation(self):
         def result(index, title):
             return BraveImageResult(self.page + f"{index}.jpg", None, self.page, "synthetic.example", title, "", 800, 600, index)
