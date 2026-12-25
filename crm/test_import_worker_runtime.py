@@ -53,6 +53,7 @@ class WorkerRuntimeTests(SimpleTestCase):
             with self.assertRaises(CommandError):
                 self.run_worker("--staging")
             heartbeat = root.return_value.__truediv__.return_value
+            heartbeat.unlink.assert_called_once_with(missing_ok=True)
             heartbeat.touch.assert_not_called()
             claim.side_effect = None
             self.run_worker("--staging")

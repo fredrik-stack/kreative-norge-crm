@@ -48,6 +48,10 @@ class Command(BaseCommand):
         expected = options["database_identity"]
         staging = options["staging"]
         validate_runtime(synthetic=options["synthetic"], staging=staging, expected=expected)
+        if staging:
+            # Container PID 1 is reused on restart. A previous healthy loop
+            # must never certify this worker before its first successful poll.
+            (transient_image.root() / (".worker-" + str(os.getpid()))).unlink(missing_ok=True)
         stop = Event()
 
         def request_stop(*_args):
