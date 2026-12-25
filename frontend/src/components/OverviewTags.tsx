@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** Fit complete tags into the space left by the name and categories. */
-export function OverviewTags({ tags, name, onOpen }: {
+const names = { tag: "tags", "internal-tag": "interne tags", category: "hovedkategorier", subcategory: "underkategorier" };
+
+/** Each type has its own slot and overflow count. A single tag type can use the whole remaining area. */
+export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
+  kind?: keyof typeof names;
   tags: Array<{ id: number; name: string }>;
   name: string;
   onOpen: () => void;
@@ -49,17 +52,20 @@ export function OverviewTags({ tags, name, onOpen }: {
       setFit(current => current.visible === count && current.firstMaxWidth === firstMaxWidth ? current : { visible: count, firstMaxWidth });
     };
     measure();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(area);
-    void document.fonts.ready.then(measure);
+    void document.fonts?.ready.then(measure);
     return () => { cancelled = true; observer.disconnect(); };
-  }, [tags]);
+  }, [tags, kind]);
   if (!tags.length) return null;
-  return <div className="card-tags" ref={areaRef}>
-    {tags.slice(0, visible).map(tag => <span key={tag.id} className="mini-pill tag" style={firstMaxWidth ? { maxWidth: firstMaxWidth } : undefined} title={tag.name}>{tag.name}</span>)}
-    {visible < tags.length ? <button type="button" className="tag-count" aria-label={`Vis ${tags.length - visible} flere tags for ${name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>+{tags.length - visible}</button> : null}
+  const label = (text: string) => kind === "category" ? text.toLocaleUpperCase("nb") : text;
+  const taxonomy = kind === "category" || kind === "subcategory";
+  return <div className={`${taxonomy ? "card-categories" : "card-tags"} card-fit card-fit-${kind}`} ref={areaRef}>
+    {tags.slice(0, visible).map(tag => <span key={tag.id} className={`mini-pill ${kind}`} style={firstMaxWidth ? { maxWidth: firstMaxWidth } : undefined} title={tag.name}>{label(tag.name)}</span>)}
+    {visible < tags.length ? <button type="button" className="tag-count" aria-label={`Vis ${tags.length - visible} flere ${names[kind]} for ${name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>+{tags.length - visible}</button> : null}
     <div className="card-tags-probe" ref={probeRef} aria-hidden="true">
-      {tags.map(tag => <span className="card-tag-probe" key={tag.id}>{tag.name}</span>)}<span className="tag-count-probe">+{tags.length}</span>
+      {tags.map(tag => <span className="card-tag-probe" key={tag.id}>{label(tag.name)}</span>)}<span className="tag-count-probe">+{tags.length}</span>
     </div>
   </div>;
 }
