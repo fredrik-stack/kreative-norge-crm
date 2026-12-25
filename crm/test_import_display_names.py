@@ -18,6 +18,10 @@ class NameProposalTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertEqual(display_names.proposal(source), expected)
 
+    def test_short_place_is_not_a_company_suffix(self):
+        self.assertEqual(display_names.proposal("ÅS", kind="place"), "Ås")
+        self.assertEqual(display_names.proposal("nordlys scene as"), "Nordlys Scene AS")
+
     def test_source_provenance_and_explicit_edit_survive_rules(self):
         values = {"Navn": "NORDLYS SCENE AS", "By": "TROMSØ"}
         source = {"sheets": {"Ark": {"headers": list(values), "rows": [{"row": 2, "values": values}]}}}

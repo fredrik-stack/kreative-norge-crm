@@ -15,7 +15,7 @@ _FIELDS = {
 }
 
 
-def proposal(value):
+def proposal(value, *, kind="actor"):
     # Preserve intentional mixed case such as 'dama Di' and 'iTromsø'.
     clean = normalize("NFC", value)
     if not (clean.isupper() or clean.islower()):
@@ -23,7 +23,10 @@ def proposal(value):
 
     def word(match):
         token = match.group()
-        if token.isupper() and (token in _ABBREVIATIONS or len(token) <= 2):
+        if (kind == "actor" and match.start() > 0 and match.end() == len(clean)
+                and token.upper() in {"AS", "ASA", "ANS", "ENK", "NUF", "IKS", "KF", "SA", "DA"}):
+            return token.upper()
+        if kind != "place" and token.isupper() and (token in _ABBREVIATIONS or len(token) <= 2):
             return token
         return token.capitalize()
 
@@ -35,7 +38,7 @@ def suggest(candidate):
         value = candidate["fields"].get(field)
         if not value:
             continue
-        suggested = proposal(value)
+        suggested = proposal(value, kind=candidate["type"])
         if value != suggested:
             candidate.setdefault("original_fields", {})[field] = value
             candidate["fields"][field] = suggested
