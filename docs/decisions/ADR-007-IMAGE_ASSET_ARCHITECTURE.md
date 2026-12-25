@@ -2,6 +2,15 @@
 
 ## Status
 
+**Eierbeslutning 2026-12-25 om bildekilder.** «Finn bilder» kan følge opp
+manglende nettsted, tomt resultat eller ubrukelige forslag med ett søk hos
+Brave for eksisterende autorisert konto. Editor viser det automatiske søket
+på forhånd. Eget manuelt søk og rettighetsbekreftelse består. Logo og foto
+rangeres separat før antallet begrenses. Import kan vise små private
+forhåndsvisninger når kandidaten åpnes. Profilberikelse og bildekilder
+bruker fortsatt separate budsjetter etter ADR-013.
+[Avgrensning, kilder og verifikasjon](../operations/IMAGE_DISCOVERY.md).
+
 **Eierbestilt retting2026-11-15:** Normalstatusen `untagged_assumed_srgb` skal
 ikke presenteres som rødt teknisk varsel. Proveniens/sRGB-håndtering beholdes,
 og andre reelle varsler/valideringsfeil skjules ikke. Editor-thumbnails skal

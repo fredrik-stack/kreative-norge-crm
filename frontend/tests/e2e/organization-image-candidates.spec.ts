@@ -562,7 +562,6 @@ test("Brave search is mocked with exact manual query, first result focus, privat
   await page.locator(".editor-card-grid").getByRole("button", { name: "Kreativ Demo AS" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Rediger" }).click();
   await page.locator("summary").filter({hasText:"Endre bilde"}).click();
-  await page.getByRole("button", { name: "Finn bilder" }).click();
   await page.getByRole("button", { name: "Søk etter flere bilder" }).click();
   await expect(page.getByText(/Søket sendes til Brave/)).toHaveCount(0);
   const query = page.getByLabel("Forslått søk");

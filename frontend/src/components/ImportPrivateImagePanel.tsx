@@ -42,7 +42,11 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [pendingApproval,setPendingApproval] = useState<Record<string,unknown>|null>(null);
   const [editedPreparation,setEditedPreparation] = useState<{operationId?:string}|null>(null);
   const [previewRef,setPreviewRef] = useState<string>();
-  const [previewFailed,setPreviewFailed] = useState(false);
+  const [failedRefs,setFailedRefs] = useState<string[]>([]);
+  const [showAll,setShowAll] = useState(false);
+  const remaining = (state?.candidates??[]).filter(item=>!failedRefs.includes(item.ref));
+  const visible = showAll ? remaining : remaining.filter((item,i)=>
+    i===remaining.findIndex(other=>other.suggested_kind===item.suggested_kind));
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const editingLocked=busy||pendingApproval!==null;
   useEffect(()=>{if(state) onState?.(state);},[state,onState]);
@@ -114,28 +118,40 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   return <div className="import-image-prep">
     {error && <p role="alert" className="form-error">{error}</p>}
     {error && <button type="button" className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
+    {!state && !error && <p role="status">Henter bildeforslag …</p>}
     {state && <>
       {state.stale_image&&<p role="status">Den tidligere bildekilden har endret seg. Velg bildegrunnlag på nytt.</p>}
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {state.candidates.length>0 && <div className="actions">{state.candidates.map((item,index)=><button type="button" key={item.ref}
-        className="ghost-button" disabled={editingLocked} aria-pressed={item.ref===previewRef}
-        onClick={()=>{setPreviewRef(previewRef===item.ref?undefined:item.ref);setPreviewFailed(false);}}>
-          Forhåndsvis treff {index+1} fra {item.domain}
-      </button>)}</div>}
-      {previewCandidate&&<div>
-        {previewFailed?<p role="status">Forhåndsvisningen er utilgjengelig. Velg et annet treff.</p>:
-          <div className="import-image-previews"><figure><img key={previewCandidate.ref}
-            alt={`Bildekandidat fra ${previewCandidate.domain}`} onError={()=>setPreviewFailed(true)}
-            src={importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)}/></figure></div>}
-        <button type="button" className="ghost-button" disabled={editingLocked||previewFailed}
-          onClick={()=>void prepare("DISCOVERED",{candidate_ref:previewCandidate.ref})}>Bearbeid dette bildet</button>
-      </div>}
+      {state.candidates.length>0 && (!state.image || showAll) && <>
+        <div className="image-candidate-grid">
+          {visible.map((item,index)=><button type="button" key={item.ref} className="image-candidate-card"
+            disabled={editingLocked} aria-pressed={item.ref===previewRef}
+            aria-label={`Velg treff ${index+1} fra ${item.domain}`}
+            onClick={()=>changePreparationInput(()=>{
+              setPreviewRef(item.ref===previewRef ? undefined : item.ref);
+              setKind(item.suggested_kind??"photo");
+              setFocusX(0.5);setFocusY(0.5);setZoom(1);
+            })}>
+            <img alt={`Bildekandidat fra ${item.domain}`}
+              onError={()=>{setFailedRefs(current=>[...current,item.ref]);if(item.ref===previewRef)setPreviewRef(undefined);}}
+              src={importImageCandidatePreview(tenantId,jobId,ordinal,item.ref,scope)}/>
+            <strong>{item.suggested_kind==="logo"?"Logoforslag":"Fotoforslag"}</strong>
+            <span className="meta">{item.provider==="BRAVE"?"Brave":"Nettside"} · {item.domain}</span>
+            <span>{item.ref===previewRef?"Valgt bilde":"Velg bilde"}</span>
+          </button>)}
+        </div>
+        {!remaining.length&&<p role="status">Ingen tilgjengelige forhåndsvisninger. Prøv en egen fil eller bildelenke.</p>}
+      </>}
+      {(state.image && remaining.length>0 || remaining.length>visible.length || showAll) &&
+        <button className="ghost-button" type="button" disabled={editingLocked} onClick={()=>setShowAll(!showAll)}>
+          {showAll?"Vis færre bilder":state.image?"Finn alternativer":"Vis flere bilder"}
+        </button>}
       <div className="import-v2-fields">
         <Field label="Bildetype"><select value={kind} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setKind(event.target.value==="logo"?"logo":"photo"))}><option value="photo">Foto</option><option value="logo">Logo</option></select></Field>
-        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFile(event.target.files?.[0]))}/></Field>
-        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setUrl(event.target.value))}/></Field>}
+        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setFile(event.target.files?.[0]);setPreviewRef(undefined);})}/></Field>
+        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setUrl(event.target.value);setPreviewRef(undefined);})}/></Field>}
         {kind==="photo" && <>
           <Field label="Horisontalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusX} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusX(event.target.valueAsNumber))}/></Field>
           <Field label="Vertikalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusY} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusY(event.target.valueAsNumber))}/></Field>
@@ -143,6 +159,8 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
         </>}
       </div>
       <div className="actions">
+        {previewCandidate&&<button type="button" className="primary-button" disabled={editingLocked}
+          onClick={()=>void prepare("DISCOVERED",{candidate_ref:previewCandidate.ref})}>Bearbeid dette bildet</button>}
         <button type="button" className="ghost-button" disabled={!file||editingLocked} onClick={()=>void prepare("UPLOAD")}>Bearbeid opplastet bilde</button>
         {state.network_available&&<button type="button" className="ghost-button" disabled={!url.trim()||editingLocked} onClick={()=>void prepare("DIRECT_URL",{url})}>Bearbeid bildelenke</button>}
         {state.keep_status==="KEEP_AVAILABLE" && <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void prepare("KEEP")}>Behold eksisterende bilde</button>}
@@ -163,7 +181,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
             </div>
             <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={editingLocked} onChange={event=>setRights(event.target.checked)}/>{state.rights_text}</label>
           </>}
-          <button type="button" className="primary-button" disabled={busy||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Lagre bildevalg"}</button>
+          <button type="button" className="primary-button" disabled={busy||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Godkjenn bildevalget"}</button>
         </>}
       </div>}
     </>}
