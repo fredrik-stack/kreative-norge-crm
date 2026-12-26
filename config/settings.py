@@ -550,3 +550,7 @@ IMPORT_V2_IMAGE_NETWORK_ENABLED = _read_fail_closed_bool("IMPORT_V2_IMAGE_NETWOR
 IMPORT_IMAGE_TRANSIENT_ROOT = os.getenv("IMPORT_IMAGE_TRANSIENT_ROOT", "").strip() or None
 IMPORT_V2_DASHBOARD_ENABLED = _read_fail_closed_bool("IMPORT_V2_DASHBOARD_ENABLED")
 IMPORT_V2_REVIEW_ENABLED = _read_fail_closed_bool("IMPORT_V2_REVIEW_ENABLED")
+
+# Pin the supervised worker independently from its connection and CLI arguments.
+IMPORT_WORKER_ENVIRONMENT = os.getenv("IMPORT_WORKER_ENVIRONMENT", "").strip()
+IMPORT_WORKER_DATABASE_IDENTITY = os.getenv("IMPORT_WORKER_DATABASE_IDENTITY", "").strip()

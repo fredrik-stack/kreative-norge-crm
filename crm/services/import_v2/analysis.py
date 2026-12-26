@@ -865,12 +865,13 @@ def _run_image(reservation, work, runner):
             elif work.operation == image_discovery.WEB_OPERATION and _stale_known_sites({work.ordinal: plan}, work.domain_id, tenant_id=work.tenant_id):
                 outcome, data = "CONFLICT", _stale_source(work.operation)["data"]
             else:
+                field = f"payload__candidates__{work.ordinal}__fields__name"
+                name = ImportDraftRevision.objects.values_list(field, flat=True).get(pk=work.draft_id)
+                argument = {"name": " ".join((name or "").split())[:160]}
                 if work.operation == image_discovery.WEB_OPERATION:
-                    argument = {"website": plan["official_root"]}
+                    argument["website"] = plan["official_root"]
                 else:
-                    field = f"payload__candidates__{work.ordinal}__fields__name"
-                    name = ImportDraftRevision.objects.values_list(field, flat=True).get(pk=work.draft_id)
-                    argument = {"name": " ".join(name.split())[:160], "actor_id": work.actor_id}
+                    argument["actor_id"] = work.actor_id
                 outcome, hits = runner(provider, slot=work.operation, argument=argument)
                 if hits:
                     try:
