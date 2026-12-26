@@ -14,6 +14,7 @@ from .image_preparation import ImagePreparationError
 
 TTL_SECONDS = 30 * 60
 ENTRY_LIMIT = 24 * 1024
+ACTOR_FILE_FORMAT = re.compile(r"actor-[0-9a-f]{32}")
 FILE_FORMAT = re.compile(r"[0-9]+-[0-9]+-[0-9a-f]{32}\.json")
 
 
@@ -127,7 +128,7 @@ def sweep():
         path = root()
         cutoff = time.time() - TTL_SECONDS
         for item in path.iterdir():
-            if FILE_FORMAT.fullmatch(item.name) or item.name.startswith(".candidate-"):
+            if FILE_FORMAT.fullmatch(item.name) or ACTOR_FILE_FORMAT.fullmatch(item.name) or item.name.startswith(".candidate-"):
                 if item.lstat().st_mtime <= cutoff:
                     item.unlink(missing_ok=True)
     except (ImagePreparationError, OSError):

@@ -46,6 +46,11 @@ class TenantMembershipSerializer(serializers.ModelSerializer):
 
 
 class TenantSerializer(serializers.ModelSerializer):
+    image_asset_feature_enabled = serializers.SerializerMethodField()
+
+    def get_image_asset_feature_enabled(self, obj):
+        return settings.IMAGE_ASSET_FEATURE_ENABLED
+
     current_user_role = serializers.SerializerMethodField()
 
     def get_current_user_role(self, obj):
@@ -66,6 +71,7 @@ class TenantSerializer(serializers.ModelSerializer):
             "default_phone_region",
             "created_at",
             "current_user_role",
+            "image_asset_feature_enabled",
         ]
         read_only_fields = ["default_phone_region"]
 

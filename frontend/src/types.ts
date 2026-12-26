@@ -1,4 +1,5 @@
 export type Tenant = {
+  image_asset_feature_enabled?: boolean;
   id: number;
   name: string;
   slug: string;
@@ -203,13 +204,12 @@ export type OrganizationImageSearchResult = {
 
 export type ProcessedOrganizationImage = {
   approval_ref: string;
-  rendition_preview_ref: string;
-  asset_id: number;
-  rendition_set_id: number;
   variants: Array<"square" | "landscape" | "share">;
   warnings: string[];
-  status: "created" | "reused";
-};
+} & (
+  | { status: "created" | "reused"; rendition_preview_ref: string; asset_id: number; rendition_set_id: number }
+  | { status: "draft"; draft_preview: string }
+);
 
 export type OrganizationImageState = {
   website_registered?: boolean;

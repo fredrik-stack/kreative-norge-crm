@@ -111,7 +111,17 @@ def _feature_guard() -> None:
         raise ImageCandidateFeatureDisabledError()
 
 
-def _validate_actor(actor, tenant_id: int, *, allow_reader: bool = False) -> None:
+def _validate_actor(actor, tenant_id: int, *, allow_reader: bool = False, target=None) -> None:
+    if isinstance(target, ActorDraft) and target.domain_id is not None:
+        from crm.services import managed_profiles, sharing_access
+        managed_profiles.enabled(target.domain_id)
+        decision = sharing_access.assess_access(
+            user_id=actor.pk, tenant_id=tenant_id, sharing_domain_id=target.domain_id,
+            capability=sharing_access.Capability.CREATE_SHARED_ORGANIZATION,
+        )
+        if not decision.allowed:
+            raise ImageCandidatePermissionDenied()
+        return
     from crm.tenant_access import strict_tenant_access, require_tenant_operation
     from django.core.exceptions import PermissionDenied
     from .home_access import image_scope_required
@@ -143,7 +153,22 @@ def _validate_actor(actor, tenant_id: int, *, allow_reader: bool = False) -> Non
         raise ImageCandidatePermissionDenied()
 
 
-def _organization(tenant_id: int, organization_id: int) -> Organization:
+@dataclass(frozen=True)
+class ActorDraft:
+    draft_id: str
+    organization: Organization
+    domain_id: int | None = None
+
+
+def _scope_id(target):
+    return f"draft:{target.domain_id}:{target.draft_id}" if isinstance(target, ActorDraft) else target
+
+
+def _organization(tenant_id: int, organization_id: int | ActorDraft) -> Organization:
+    if isinstance(organization_id, ActorDraft):
+        if organization_id.organization.tenant_id != tenant_id or organization_id.organization.pk is not None:
+            raise ImageCandidatePermissionDenied()
+        return organization_id.organization
     from .home_access import scoped_organization
     managed=scoped_organization(tenant_id,organization_id)
     if managed is not None:return managed
@@ -177,7 +202,7 @@ def _load_signed_payload(
         raise ImageCandidateFlowError("invalid_ref", "The image reference payload is invalid.")
     if (
         payload.get("tenant_id") != tenant_id
-        or payload.get("organization_id") != organization_id
+        or payload.get("organization_id") != _scope_id(organization_id)
         or payload.get("user_id") != actor.pk
     ):
         raise ImageCandidateFlowError("wrong_scope", "The image reference does not match this context.")
@@ -215,7 +240,7 @@ def _candidate_payload(
     return {
         "version": 1,
         "tenant_id": tenant_id,
-        "organization_id": organization_id,
+        "organization_id": _scope_id(organization_id),
         "user_id": actor.pk,
         "source_type": source_type,
         "image_url": image_url,
@@ -364,7 +389,7 @@ def discover_official_image_candidates(
     organization_id: int,
 ) -> tuple[OfficialImageCandidate, ...]:
     _feature_guard()
-    _validate_actor(actor, tenant_id)
+    _validate_actor(actor, tenant_id, target=organization_id)
     organization = _organization(tenant_id, organization_id)
     if not organization.website_url:
         return ()
@@ -395,13 +420,15 @@ def get_brave_search_context(
     organization_id: int,
 ) -> dict[str, object]:
     _feature_guard()
-    _validate_actor(actor, tenant_id)
+    _validate_actor(actor, tenant_id, target=organization_id)
     from .brave import require_brave_user
     require_brave_user(actor)
     organization = _organization(tenant_id, organization_id)
     from .home_access import current
-    context = build_search_context(organization,include_people=current() is None)
-    if current() is not None:
+    context = build_search_context(organization, include_people=bool(organization.pk) and current() is None)
+    if not organization.pk:
+        tags = []
+    elif current() is not None:
         from crm.models import SharedEditorialTag
         tags=list(SharedEditorialTag.objects.filter(sharing_domain_id=current().ctx['sharing_domain_id'],sharedorganizationtag__organization_id=organization.pk).order_by('name','pk').values('id','name'))
     else:tags=list(organization.tags.filter(tenant_id=tenant_id).order_by('name','pk').values('id','name'))
@@ -429,7 +456,7 @@ def discover_brave_image_candidates(
     query_edited: bool = False,
 ) -> tuple[str, tuple[str, ...], tuple[OfficialImageCandidate, ...]]:
     _feature_guard()
-    _validate_actor(actor, tenant_id)
+    _validate_actor(actor, tenant_id, target=organization_id)
     from .brave import require_brave_user
     require_brave_user(actor)
     organization = _organization(tenant_id, organization_id)
@@ -441,6 +468,8 @@ def discover_brave_image_candidates(
     from .home_access import current
     if current() is not None and person_id not in (None,''):
         raise BraveImageSearchError('invalid_query','Personvalg er ikke tilgjengelig i denne bildeinngangen.')
+    if not organization.pk and (person_id is not None or category_id is not None):
+        raise BraveImageSearchError("invalid_refinement", "Velg bare navn eller kommune i utkastet.")
     prepared_query = prepare_search_query(
         organization,
         query=query,
@@ -491,7 +520,7 @@ def create_pasted_url_candidate(
     image_url: object,
 ) -> OfficialImageCandidate:
     _feature_guard()
-    _validate_actor(actor, tenant_id)
+    _validate_actor(actor, tenant_id, target=organization_id)
     _organization(tenant_id, organization_id)
     if not isinstance(image_url, str):
         raise SecureImageFetchError("invalid_url", "Image URL is required.")
@@ -518,7 +547,7 @@ def _candidate_context(
     candidate_ref: str,
 ) -> dict[str, object]:
     _feature_guard()
-    _validate_actor(actor, tenant_id)
+    _validate_actor(actor, tenant_id, target=organization_id)
     _organization(tenant_id, organization_id)
     payload = _load_signed_payload(
         candidate_ref,

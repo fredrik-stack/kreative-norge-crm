@@ -2,6 +2,13 @@
 
 ## Status
 
+**Eierbeslutning 26. desember 2026 om bilde før aktør-ID.** En redaktør
+kan velge og godkjenne et utsnitt før profilen lagres. Privat midlertidig
+lagring, signert valg per bruker og skjema samt en unik kvittering gir
+én binding ved oppretting. Fullføring og offentlig visning bruker samme
+kontroller som ved senere redigering.
+[Flyt og drift](../operations/IMAGE_DISCOVERY.md#bilde-før-aktøren-har-id).
+
 **Eierbeslutning 26. desember 2026 om ett kvadratisk bilde.** Nye
 behandlinger bruker bare `square`, 512 × 512. Dette erstatter tidligere
 krav om tre nye formater. Behold godkjente kvadrater og hele eldre sett.

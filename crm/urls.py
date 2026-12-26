@@ -1,5 +1,5 @@
 from .import_completion_views import FinalView, ResultView, ReportView
-from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView
+from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView,ManagedActorImageDraftView
 from .canonical_assignment_views import CanonicalMatchView, CanonicalCreateView, CanonicalAddView, AssignmentReadBackView, ImageHomeView, ImageHomeReadBackView
 from .managed_profile_views import ManagedProfileView, ManagedProfileListView, ManagedProfileReadBackView
 from .sharing_tag_views import EditorialTagContextView, ProfileEditorialTagsView, ProfileTagReadBackView
@@ -54,6 +54,7 @@ urlpatterns = [
     path("tenants/<int:tenant_id>/canonical-create/", CanonicalCreateView.as_view()),
     path("tenants/<int:tenant_id>/canonical-assign/<str:entity_type>/<int:entity_id>/", CanonicalAddView.as_view()),
     path("tenants/<int:tenant_id>/canonical-assignment-read-back/", AssignmentReadBackView.as_view()),
+    path("tenants/<int:tenant_id>/managed-image-drafts/<str:action>/", ManagedActorImageDraftView.as_view()),
     path("tenants/<int:tenant_id>/managed-images/<int:entity_id>/read-back/", ManagedImageReadBackView.as_view()),
     path("tenants/<int:tenant_id>/managed-images/<int:entity_id>/active-preview/<int:revision>/<str:variant>/", ManagedOrganizationImageView.as_view(), {"action":"active-preview"},name="managed-organization-image-active-preview"),
     path("tenants/<int:tenant_id>/managed-images/<int:entity_id>/<str:action>/", ManagedOrganizationImageView.as_view()),

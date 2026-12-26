@@ -1,5 +1,13 @@
 # Data Model
 
+## Privat bildevalg ved oppretting
+
+0064 legger bare til ActorImageDraftReceipt. En unik UUID per skjema og
+tidspunktet da skjemaet ble brukt hindrer dobbeltlagring. Raden inneholder
+ingen profil, bildekilde eller brukeridentitet. Første binding krever en
+gyldig signatur og følger profiltransaksjonen helt til commit.
+[Eksisterende valg og utløp](../operations/IMAGE_DISCOVERY.md#bilde-før-aktøren-har-id).
+
 ## 7D – fullføring av en gjennomgått import
 
 0063 legger til ImportCompletion med én uforanderlig kvittering per
