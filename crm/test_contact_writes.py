@@ -54,6 +54,36 @@ class ContactWriteTests(TransactionTestCase):
         edge=self.edges[i]
         return dict(action='SET',organization_id=edge.organization_id,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,public_contact_keys=[str(self.contacts[i].pk)])|kw
 
+    def test_assignment_scoped_card_contacts_and_archived_actor_filter(self):
+        from crm.test_archive_actions import command
+        api=APIClient(); api.force_authenticate(self.user)
+        root=f"/api/tenants/{self.tenant.pk}/"
+        url=root+"managed-profiles/person/"
+        self.save(contacts={"action":"EDIT","rows":[*self.rows(),dict(key="phone",id=None,type="PHONE",
+            value="900 12 345",region="NO",is_primary=True,action="SET")]})
+        result=api.get(url)
+        self.assertEqual(result.status_code,200,result.content)
+        row=result.json()[0]
+        self.assertEqual([r["title"] for r in row["relations"]],["Title 0","Title 1"])
+        self.assertEqual([r["public_contact_ids"] for r in row["relations"]],[[item.pk] for item in self.contacts])
+        self.assertEqual([c["type"] for c in row["contacts"]],["EMAIL","EMAIL","PHONE"])
+        self.assertEqual(row["contacts"][-1]["phone_dial_uri"],"tel:+4790012345")
+        for private in ("LEGACY TITLE","legacy@example.invalid","comparison_key","is_public"):
+            self.assertNotIn(private,str(row))
+        self.assertEqual(api.get(url,{"q":"Title 0"}).json(),[row])
+        with override_settings(CONTACT_WRITER_ENABLED=False):
+            self.assertNotIn("contacts",api.get(url).json()[0])
+            self.assertEqual(api.get(url,{"q":"Title 0"}).json(),[])
+        archive=root+f"actor-archive/{self.actors[0].pk}/"
+        saved=api.post(archive,command(api.get(archive).json(),"archive"),format="json")
+        self.assertEqual(saved.status_code,200,saved.content)
+        self.assertEqual(api.get(url,{"q":"Title 0"}).json(),[])
+        after=api.get(url).json()[0]
+        self.assertEqual(after["relations"],row["relations"][1:])
+        self.assertEqual(after["contacts"],row["contacts"])
+        TenantMembership.objects.filter(user=self.user).update(is_active=False)
+        self.assertEqual(api.get(url).status_code,403)
+
     def test_atomic_multi_channel_primary_relation_title_and_legacy_preservation(self):
         before=self.read();rows=self.rows();rows[0]['is_primary']=False;rows[1]['is_primary']=True
         rows.append(dict(key='new-phone',id=None,type='PHONE',value='900 12 345',region='NO',is_primary=True,action='SET'))
