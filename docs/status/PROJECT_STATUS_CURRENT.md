@@ -18,6 +18,14 @@ mapping bruker samme lagrede kopi ved gjenåpning. Levende pålogging gjenstår.
 Isolerte nettleserprøver dekker endret revisjon og tapt svar. Varsling
 og fysisk opprydding i drift må verifiseres separat.
 
+## 26. desember 2026 – Sammenhengende volumprøver i Editor
+
+[100 og 500 syntetiske aktører](../operations/IMPORT_V2_VOLUME_DECEMBER.md)
+ble gjennomgått én for én med API og arbeider. Begge importene ble
+fullført og gjenåpnet etter levering av rapport og ett bilde. En separat
+jobb ble gjenopptatt og avbrutt med 0067. Det lokale forsøket målte
+ingen eksterne leverandører.
+
 ## 26. desember 2026 – Historikk ved overgang
 
 Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
