@@ -2,7 +2,8 @@ import type { EditorialTagForm } from "../editorialTagForms";
 import { parseInternalTags } from "../editor-utils";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, createPerson, createPersonContact, deletePersonContact, patchPerson, patchPersonContact, type PersonPayload } from "../api";
-import type { Person, PersonContact } from "../types";
+import type { OrganizationPerson, Person, PersonContact } from "../types";
+import type { RelationChange } from "../relationTitles";
 import type { SaveState } from "../editor-utils";
 import { initialPhoneRegion } from "../components/PhoneRegionSelect";
 
@@ -25,10 +26,28 @@ export function usePersonForm(options: {
   resolveTags: (tenantId: number, input: string) => Promise<number[]>;
   select: (id: number) => void;
   remember: (person: Person) => void;
+  rememberTitles: (changes: RelationChange[]) => void;
+  hasRelations: boolean;
   setError: (error: string | null) => void;
 }) {
   const { tenantId, selectedId, person, region, empty, normalize, validate, resolveTags, select, remember, setError } = options;
   const [personDraft, setPersonDraft] = useState(empty);
+  const [titleChanges, setTitleChanges] = useState<Record<number, RelationChange>>({});
+  function editTitle(link: OrganizationPerson, fields: Pick<RelationChange, "title" | "role"> | { confirmed_public: boolean }) {
+    setTitleChanges(current => {
+      const next = { ...current };
+      const baseline: RelationChange = current[link.id] ?? {
+        id: link.id, organization: link.organization, previous_title: link.title ?? null,
+        previous_role: link.role ?? null, confirmed_public: false,
+      };
+      const draft: RelationChange = { ...baseline, confirmed_public: false, ...fields };
+      if (draft.title === (baseline.previous_title ?? knownPerson.current?.title ?? "")) delete draft.title;
+      if (draft.role === (baseline.previous_role ?? "")) delete draft.role;
+      if (draft.title === undefined && draft.role === undefined) delete next[link.id];
+      else next[link.id] = draft;
+      return next;
+    });
+  }
   const [personTagInput, setPersonTagInput] = useState("");
   const [personInternalTagInput, setPersonInternalTagInput] = useState("");
   const [personContactRows, setRows] = useState<PersonContactRow[]>([]);
@@ -78,6 +97,7 @@ export function usePersonForm(options: {
       category_ids: [...new Set([...(value.categories ?? []).map(item => item.id), ...(value.subcategories ?? []).map(item => item.category.id)])],
       subcategory_ids: (value.subcategories ?? []).map(item => item.id),
     } : { ...empty, phone_region: region };
+    setTitleChanges({});
     baseline.current = normalize(payload);
     baselineTags.current = (value?.tags ?? []).map(tag => tag.name).join(", ");
     baselineInternalTags.current = (value?.internal_tags ?? []).map(tag => tag.name).join(", ");
@@ -126,7 +146,7 @@ export function usePersonForm(options: {
   const rowDirty = (row: PersonContactRow) => row.unknown || row.removed || (row.baseline
     ? row.value.trim() !== row.baseline.value.trim() || row.is_public !== row.baseline.is_public || regionChanged(row)
     : Boolean((!row.is_primary && row.value.trim()) || row.is_public));
-  const personDraftHasUnsavedChanges = unknownCreate || personSaveState === "error" ||
+  const personDraftHasUnsavedChanges = Object.keys(titleChanges).length > 0 || unknownCreate || personSaveState === "error" ||
     JSON.stringify(normalize(personDraft)) !== JSON.stringify(baseline.current) ||
     personTagInput !== baselineTags.current || personInternalTagInput !== baselineInternalTags.current || personContactRows.some(rowDirty);
 
@@ -187,13 +207,20 @@ export function usePersonForm(options: {
         knownPerson.current = result; identity.current = `${tenantId}:${result.id}`;
         setPersistedId(result.id); remember(result); progress = `Person #${result.id} er opprettet.`;
       } else {
+        const changes = Object.values(titleChanges);
         const payload: Partial<PersonPayload> = { ...fullPayload };
+        if (options.hasRelations) delete payload.title;
+        if (changes.length) payload.relation_changes = changes;
         for (const field of ["email", "phone"] as const) {
           if (fullPayload[field] === baseline.current[field]) delete payload[field];
         }
         if (!("phone" in payload)) delete payload.phone_region;
         stage = "profil";
         result = await patchPerson(tenantId, result.id, payload);
+        if (changes.length) {
+          options.rememberTitles(changes);
+          setTitleChanges({});
+        }
         knownPerson.current = result; remember(result); progress = `Profil #${result.id} er lagret.`;
       }
       // Capture server-created main-contact IDs from this write response, never by value.
@@ -269,7 +296,7 @@ export function usePersonForm(options: {
     hydrate(knownPerson.current);
   }
   async function onSubmitPerson(event: FormEvent) { event.preventDefault(); await submitPersonDraft(); }
-  return { persistedPersonId, personDraft, setPersonDraft, personTagInput, setPersonTagInput, personInternalTagInput, setPersonInternalTagInput, personContactRows,
+  return { titleChanges, editTitle, persistedPersonId, personDraft, setPersonDraft, personTagInput, setPersonTagInput, personInternalTagInput, setPersonInternalTagInput, personContactRows,
     startNewPerson: () => { if (!writing.current) { identity.current = `${tenantId}:new`; hydrate(null); } },
     updatePersonContact, addPersonContact, personSaveState, personSaveMessage, personFieldErrors,
     personLastSavedAt, personDraftHasUnsavedChanges, peopleHasUnsavedChanges: personDraftHasUnsavedChanges,

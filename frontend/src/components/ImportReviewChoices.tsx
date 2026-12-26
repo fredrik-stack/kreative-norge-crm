@@ -3,6 +3,7 @@ import {
   ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
   type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource,
 } from "../api";
+import {ImportTip} from "./ImportTip";
 import {Field} from "./Field";
 
 const placeKinds: Record<string, string> = {LOCALITY:"Tettsted/sted", CITY:"By", MUNICIPALITY:"Kommune", REGION:"Region/fylke", COUNTRY:"Land", TERRITORY:"Territorium", OTHER:"Annet sted"};
@@ -117,6 +118,7 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
     {options.map(item=><button type="button" key={item.id} className="ghost-button" disabled={disabled||busy}
       aria-pressed={place?.place_id===item.id} onClick={()=>select(item)}>{[item.name,item.municipality,item.region,item.country_code].filter(Boolean).join(" · ")}</button>)}
     {(manual||official.some(item=>item.confirmation_token)&&canCreate) && <>
+      <ImportTip>Selve stedet lagres straks i det felles registeret. Profilen knyttes til stedet ved fullføring.</ImportTip>
       <label><input type="checkbox" checked={confirmed} disabled={disabled||busy} onChange={e=>setConfirmed(e.target.checked)}/>
         Jeg bekrefter at stedet lagres i det felles registeret og kan gjenbrukes i andre jobber.
       </label>

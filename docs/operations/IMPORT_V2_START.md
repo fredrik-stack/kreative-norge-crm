@@ -46,6 +46,25 @@ valg. Endret mapping lager ny revisjon og opphever gamle regelmål eksplisitt;
 original/revisjonshistorikk består. Kilde tilgjengelighet verifiseres mot faktiske
 bytes, ikke bare filreferansen. Slettesnapshot blokkerer lesing også med stale ORM.
 
+## Eiergjennomgang av startreisen – lokal retting 2026-12-06
+
+«Ny importjobb» viser importveien før jobbvalg og fil. Standardpakken går til
+pakkekontroll. Egen CSV/XLSX og Checkin-Excel går til mapping. Musikkontor og
+reviewer velges uttrykkelig. Telefonland kan avklares senere.
+
+Ved første filvalg i en ny jobb foreslår Editor filnavnet uten endelse dersom
+navnefeltet er urørt og tomt. Filendelsen velger CSV eller XLSX for egen fil.
+Innført eller bevisst tømt jobbnavn beholdes ved filbytte. Felthjelp og fokus
+viser hva som må rettes. Serveren validerer fremdeles opplastingen og
+bekrefter lagring. Uendret retry etter usikkert svar bruker samme create-ID.
+Ny jobb eller endrede valg får egen operasjon.
+
+[Revisjonen 25. desember](IMPORT_V2_UX_DECEMBER.md) viser originale kolonner
+og eksempler i sammenfoldede rader. Tvetydige kolonner krever valg før
+samlet bekreftelse. Telefon kan avklares per fysisk rad.
+Pakkekontrollen viser rader og struktur per ark. Jobbregler viser omfang og
+faktisk virkning med én kontroll før analyse.
+
 ## KN_IMPORT/1 og mapping
 
 Samme schema.py driver mal, KI-prompt, validator og mappingfelt. XLSX bruker
@@ -159,3 +178,20 @@ består; ingen separat importfontskala eller nytt designsystem er godkjent.
 er produktpolicy, ikke implementert samlet retensjon. Reell upload forblir HOLD
 inntil nødvendige produktvalg, implementering, tester og operativ verifikasjon,
 samt eksplisitt tilgang/avtalegrunnlag, foreligger.
+
+## Navneforslag i nye kilderevisjoner
+
+Ved pakkekontroll og eksplisitt mapping foreslår serveren visningsform for
+navn skrevet helt med store eller helt med små bokstaver. Bindestreker,
+apostrofer, æ, ø, å og samiske bokstaver beholdes. Kjente forkortelser,
+korte initialer og juridiske suffikser skrevet med store bokstaver bevares.
+Blandet skrivemåte beholdes. Listen over forkortelser kan ikke avgjøre
+alle egennavn. Originalen til hvert endret felt følger kandidaten i
+`original_fields`, også etter regler og gjenåpning. Den private kildefilen
+er uendret. Motstridende kildeverdier avklares fortsatt separat.
+
+Regelen gjelder kun ny kandidatsammenstilling. Den leser aldri tilbake over
+en redaksjonell feltavgjørelse og endrer ingen CRM-profil, registrert
+stedsidentitet, offisielt registertreff eller eldre utkastrevisjon. Eksisterende
+stedsidentiteter velges eksplisitt i gjennomgang. Visning av original ved
+siden av forslag følger grensesnittleveransen.

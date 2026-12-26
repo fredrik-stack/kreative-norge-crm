@@ -96,6 +96,9 @@ def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value
  if not isinstance(content,bytes) or not content or len(content)>storage.MAX_FILE_BYTES:raise DraftError('IMPORT_FILE_SIZE')
  if branch not in ('PACKAGE','CUSTOM','CHECKIN'):raise DraftError('INVALID_SOURCE_BRANCH')
  source=sources.inspect(content,format)
+ if format=='GOOGLE_SHEET':
+  from .sheets import client_id
+  if branch!=('PACKAGE' if source['contract']==schema.VERSION else 'CUSTOM'):raise DraftError('SHEETS_BRANCH_CHANGED')
  if branch=='PACKAGE':base=candidates.build(source,branch,{})
  else:base={'candidates':[],'source_problems':[],'mapping_complete':False}
  request_digest=digest(dict(content_sha256=hashlib.sha256(content).hexdigest(),format=format,branch=branch,settings=settings_value,target_tenant_id=target_tenant_id))
@@ -108,7 +111,8 @@ def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value
     state,last=_state(old.job_id,user_id,tenant_id)
     if state.create_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
     return serialize(state,last)
-   metadata={'format':format,'contract':source['contract'],'sheets':list(source['sheets']),'origin':'USER_UPLOAD'}
+   if format=='GOOGLE_SHEET' and not client_id():raise DraftError('GOOGLE_SHEETS_UNAVAILABLE')
+   metadata={'format':format,'contract':source['contract'],'sheets':list(source['sheets']),'origin':'GOOGLE_SHEET' if format=='GOOGLE_SHEET' else 'USER_UPLOAD'}
    storage._validate_snapshot('ORIGINAL',content,metadata)
    job=ImportJob.objects.create(tenant_id=tenant_id,created_by_id=user_id,workflow_version=2,source_type=format,import_mode='COMBINED')
    key,checksum,size=storage._publish(content)
@@ -148,7 +152,12 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
    if state.revision!=expected_revision:raise DraftError('STALE_REVISION')
    if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
    payload=copy.deepcopy(last.payload);kind=action.get('kind')
-   if kind=='SETTINGS' and set(action)=={'kind','settings'}:payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
+   new_analysis=(kind=='SETTINGS' and set(action)=={'kind','settings','new_analysis'} and action['new_analysis'] is True)
+   if kind in ('SETTINGS','MAPPING','RULE','SELECT','SET_EXCLUSIONS') and not new_analysis:
+    if state.job.review_revisions.filter(candidate__task__run__draft=last).exists():
+     raise DraftError('REVIEW_IN_PROGRESS')
+   if kind=='SETTINGS' and (set(action)=={'kind','settings'} or new_analysis):
+    payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
    elif kind=='MAPPING' and set(action)=={'kind','mapping'}:
     if payload['branch']=='PACKAGE':raise DraftError('PACKAGE_MAPPING_NOT_REQUIRED')
     source=sources.inspect(storage.file_path(state.source.storage_key).read_bytes(),state.source.source['format'])

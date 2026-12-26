@@ -1,9 +1,12 @@
+import { relationText } from "../relationTitles";
+import { useCardNavigation } from "../hooks/useCardNavigation";
+import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
 import type {ActorImageDraftChoice, ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
-import { useReadDialog } from "../hooks/useReadDialog";
+import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
 import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
 export { calculateCoverCrop } from "../components/ImageCrop";
 import { ImagePickerTrigger, ProfileThumbnail } from "../components/ProfileThumbnail";
@@ -11,10 +14,8 @@ import { OverviewTags } from "../components/OverviewTags";
 import { PersonOverviewModal } from "./PeoplePage";
 import { ProfileFormActions } from "../components/ProfileFormActions";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { Field } from "../components/Field";
-import { PhoneLink } from "../components/PhoneLink";
 import { PhoneRegionSelect } from "../components/PhoneRegionSelect";
 import { useEditor } from "../context/EditorContext";
 import { describeEffectivePublication } from "../editorPublication";
@@ -66,11 +67,11 @@ export function OrganizationsPage() {
     !orgRouteIsNew &&
     (!orgRouteIsNumeric || !editor.organizations.some((org) => org.id === orgRouteParsed));
 
-  const filterSummary = editor.overviewFilterSummary;
+  const { openCard, closeCard, inScope } = useCardNavigation("/organizations", editor.tenantId);
   const params = new URLSearchParams(location.search);
   const readModalId = (key: string) => {
     const value = params.get(key);
-    return value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+    return inScope && value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
   };
   const overviewModalOrgId = readModalId("openOrg");
   const overviewPersonId = readModalId("openPerson");
@@ -102,28 +103,10 @@ export function OrganizationsPage() {
         <OrganizationOverviewPanel
           organizations={editor.filteredOverviewOrganizations}
           navigate={navigate}
-          filterSummary={filterSummary}
           modalOrgId={overviewModalOrgId}
           modalPersonId={overviewPersonId}
-          onModalPersonIdChange={(nextId) => {
-            if (nextId === null && location.state?.personCardParent) { navigate(-1); return; }
-            const params = new URLSearchParams(location.search);
-            if (nextId === null) params.delete("openPerson");
-            else params.set("openPerson", String(nextId));
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations", nextId === null ? { replace: true } : { state: { personCardParent: location.key } });
-          }}
-          onModalOrgIdChange={(nextId) => {
-            const params = new URLSearchParams(location.search);
-            params.delete("openPerson");
-            if (nextId === null) {
-              params.delete("openOrg");
-            } else {
-              params.set("openOrg", String(nextId));
-            }
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations");
-          }}
+          onModalPersonIdChange={id => id === null ? closeCard("openPerson") : openCard("openPerson", id)}
+          onModalOrgIdChange={id => id === null ? closeCard("openOrg") : openCard("openOrg", id)}
         />
       </main>
     );
@@ -156,20 +139,19 @@ export function OrganizationsPage() {
 function OrganizationOverviewPanel(props: {
   organizations: ReturnType<typeof useEditor>["organizations"];
   navigate: (to: string) => void;
-  filterSummary: string | null;
   modalOrgId: number | null;
   modalPersonId: number | null;
   onModalPersonIdChange: (id: number | null) => void;
   onModalOrgIdChange: (nextId: number | null) => void;
 }) {
-  const { organizations, navigate, filterSummary, modalOrgId, modalPersonId, onModalPersonIdChange, onModalOrgIdChange } = props;
+  const { organizations, navigate, modalOrgId, modalPersonId, onModalPersonIdChange, onModalOrgIdChange } = props;
   const editor = useEditor();
   // Resolve both cards from the authorized tenant data; the parent must exist.
   const activeOrganization = modalOrgId ? editor.organizations.find(organization => organization.id === modalOrgId) ?? null : null;
   const linkedPerson = activeOrganization ? editor.persons.find(person => person.id === modalPersonId) : null;
   const linkedOrganizations = linkedPerson ? editor.organizationPeople.filter(link => link.person === linkedPerson.id).flatMap(link => {
     const organization = editor.organizations.find(item => item.id === link.organization);
-    return organization ? [{ id: organization.id, name: organization.name }] : [];
+    return organization ? [{ id: organization.id, name: organization.name, title: link.title, role: link.role }] : [];
   }) : [];
 
   return (
@@ -181,10 +163,9 @@ function OrganizationOverviewPanel(props: {
         </div>
         <span className="meta">{organizations.length} synlige</span>
       </div>
-      {filterSummary ? <div className="filter-summary">{filterSummary}</div> : null}
       <div className="editor-card-grid">
         {organizations.map((organization) => {
-          const overviewPills = getOverviewPills(organization).filter(pill => pill.kind !== "tag");
+          const open = () => onModalOrgIdChange(organization.id);
           return (
           <article
             key={organization.id}
@@ -199,11 +180,13 @@ function OrganizationOverviewPanel(props: {
                 <span className="meta">{organization.municipalities || "Ingen kommune"}</span>
               </div>
               <div className="meta-row">
-                {overviewPills.map((pill) => (
-                  <span key={pill.key} className={`mini-pill ${pill.kind}`}>{pill.label}</span>
-                ))}
+                <OverviewTags kind="category" tags={organization.categories} name={organization.name} onOpen={open} />
+                <OverviewTags kind="subcategory" tags={organization.subcategories} name={organization.name} onOpen={open} />
               </div>
-              <OverviewTags tags={organization.tags} name={organization.name} onOpen={() => onModalOrgIdChange(organization.id)} />
+              <div className="actor-tag-types">
+                <OverviewTags tags={organization.tags} name={organization.name} onOpen={open} />
+                <OverviewTags kind="internal-tag" tags={organization.internal_tags ?? []} name={organization.name} onOpen={open} />
+              </div>
             </div>
           </article>
         )})}
@@ -230,163 +213,6 @@ function OrganizationOverviewPanel(props: {
       ) : null}
     </section>
   );
-}
-
-function OrganizationOverviewModal(props: {
-  organization: ReturnType<typeof useEditor>["organizations"][number];
-  onClose: () => void;
-  onEdit: (() => void) | null;
-  onOpenPerson: (id: number) => void;
-}) {
-  const { organization, onClose, onEdit, onOpenPerson } = props;
-  const editor = useEditor();
-  const externalLinks = getOrganizationLinkRows(organization);
-  const contactsByPersonId = useMemo(() => {
-    const grouped = new Map<number, PersonContact[]>();
-    for (const person of editor.persons) {
-      for (const contact of person.contacts ?? []) {
-        const current = grouped.get(person.id) ?? [];
-        current.push(contact);
-        grouped.set(person.id, current);
-      }
-    }
-    for (const contact of editor.personContacts) {
-      if (!contact.person) continue;
-      const current = (grouped.get(contact.person) ?? []).filter((item) => item.id !== contact.id);
-      current.push(contact);
-      grouped.set(contact.person, current);
-    }
-    return grouped;
-  }, [editor.personContacts, editor.persons]);
-  const dialogRef = useReadDialog(onClose);
-  const modal = (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div ref={dialogRef} className="detail-modal" role="dialog" aria-modal="true" aria-label={organization.name} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-        <div className="sidebar-header modal-header">
-          <div>
-            <p className="eyebrow small">Aktørkort</p>
-            <h2>{organization.name}</h2>
-          </div>
-          <button type="button" className="ghost-button" onClick={onClose}>
-            Lukk
-          </button>
-        </div>
-        <div className="editor-card modal-card modal-shell">
-          <ProfileThumbnail url={organization.preview_image_url} kind={organization.preview_image_kind} name={organization.name} className="modal-thumb" />
-          <div className="editor-card-body">
-            <div className="editor-card-head">
-              <div>
-
-                <span className="meta">{organization.municipalities || "Ingen kommune"}</span>
-              </div>
-              <span className={`save-pill ${organization.is_published ? "saved" : "idle"}`}>
-                {organization.is_published ? "Publisert" : "Kun intern"}
-              </span>
-            </div>
-            <div className="meta-row">
-              {organization.categories.map((category) => (
-                <span key={category.id} className="mini-pill category">{category.name.toUpperCase()}</span>
-              ))}
-              {organization.subcategories.map((subcategory) => (
-                <span key={subcategory.id} className="mini-pill subcategory">{subcategory.name}</span>
-              ))}
-              {organization.tags.map((tag) => (
-                <span key={tag.id} className="mini-pill tag">{tag.name}</span>
-              ))}
-              {(organization.internal_tags ?? []).map(tag => <span key={`internal:${tag.id}`} className="mini-pill internal-tag">{tag.name}</span>)}
-            </div>
-            <p className="muted editor-card-copy">
-              {organization.description || organization.note || "Ingen beskrivelse lagt inn ennå."}
-            </p>
-            <div className="editor-detail-grid">
-              <div>
-                <span className="meta">E-post</span>
-                {organization.email ? <a href={`mailto:${organization.email}`}>{organization.email}</a> : <strong>—</strong>}
-              </div>
-              <div>
-                <span className="meta">Telefon · {organization.publish_phone ? "Offentlig" : "Kun intern"}</span>
-                <PhoneLink
-                  value={organization.phone}
-                  dialUri={organization.phone_dial_uri}
-                  countryCallingCodeHint={organization.phone_country_calling_code_hint}
-                  empty={<strong>—</strong>}
-                />
-              </div>
-              <div>
-                <span className="meta">Org.nr</span>
-                <strong>{organization.org_number || "—"}</strong>
-              </div>
-            </div>
-            {externalLinks.length > 0 ? (
-              <div className="editor-detail-section">
-                <h4>Lenker</h4>
-                <div className="editor-link-list">
-                  {externalLinks.map((link) => (
-                    <a key={`${organization.id}-${link.label}`} href={link.href} target="_blank" rel="noreferrer">
-                      {link.label}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="editor-detail-section">
-              <h4>Kontaktpersoner</h4>
-              {organization.active_people && organization.active_people.length > 0 ? (
-                <div className="editor-contact-list">
-                  {organization.active_people.map((link) => {
-                    const visibleContacts = getEditorVisibleContacts(link, editor.personsById, contactsByPersonId);
-                    return (
-                      <div key={link.id} className="editor-contact-card">
-                        {link.person && editor.persons.some(person => person.id === link.person?.id)
-                          ? <button type="button" className="table-link person-name" onClick={() => onOpenPerson(link.person!.id)}>{link.person.full_name}</button>
-                          : <strong>{link.person?.full_name || "Ukjent person"}</strong>}
-                        <span className="meta">
-                          {[link.person?.title || null, link.person?.municipality || null].filter(Boolean).join(" · ") || "Ingen kommune"}
-                        </span>
-                        {visibleContacts.length > 0 ? (
-                          <div className="editor-inline-links">
-                            {visibleContacts.map((contact, index) => (
-                              <span key={`${link.id}-${contact.type}-${index}-${contact.value}`} className="editor-contact-chip">
-                                {contact.type === "EMAIL" ? (
-                                  <a href={`mailto:${contact.value}`}>{contact.value}</a>
-                                ) : (
-                                  <PhoneLink
-                                    value={contact.value}
-                                    dialUri={contact.phone_dial_uri}
-                                    countryCallingCodeHint={contact.phone_country_calling_code_hint}
-                                  />
-                                )}
-                                <span className="meta">{contact.is_public ? "Offentlig" : "Intern"}</span>
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="meta">Ingen kontaktinfo lagret</span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="empty-state compact">Ingen kontaktpersoner knyttet til aktøren.</div>
-              )}
-            </div>
-            <div className="actions modal-footer">
-              <button type="button" className="ghost-button compact-button" onClick={onClose}>
-                Lukk
-              </button>
-              {onEdit ? (
-                <button type="button" className="primary-button compact-button" onClick={onEdit}>
-                  Rediger
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-  return createPortal(modal, document.body);
 }
 
 function OrganizationEditorPanel(props: {
@@ -457,13 +283,9 @@ function OrganizationEditorPanel(props: {
                   required
                 />
               </Field>
-              <Field label="Org.nr" name="org_number" error={editor.organizationFieldErrors.org_number}>
-                <input
-                  value={editor.draft.org_number ?? ""}
-                  onChange={(e) => editor.setDraft((s) => ({ ...s, org_number: e.target.value }))}
-                  inputMode="numeric"
-                />
-              </Field>
+              <OrganizationNumberField key={`${editor.tenantId}:${editor.selectedOrgId}`} tenantId={editor.tenantId!}
+                draft={editor.draft} change={patch => editor.setDraft(current => ({ ...current, ...patch }))}
+                error={editor.organizationFieldErrors.org_number} />
             </div>
 
             <div className="grid two">
@@ -2246,6 +2068,7 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 <div key={link.id} className="link-row">
                   <div>
                     <div className="link-person">{person?.full_name ?? `Person #${link.person}`}</div>
+                    <div className="meta">{relationText(link, person?.title)}</div>
                     <div className="meta">{person?.municipality || "Ingen kommune"} · ID {link.person}</div>
                     <div className={`publication-status ${effectivePublication.tone}`}>
                       {effectivePublication.message}
@@ -2344,6 +2167,10 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </div>
               )}
             </div>
+            <div className="grid two" key={`${editor.selectedOrgId}-${editor.linkPersonId}`}>
+              <Field label="Tittel hos aktøren"><input name="link_title" maxLength={255} /></Field>
+              <Field label="Rolle hos aktøren"><input name="link_role" maxLength={255} /></Field>
+            </div>
             <select
               value={editor.linkStatus}
               onChange={(e) => editor.setLinkStatus(e.target.value as "ACTIVE" | "INACTIVE")}
@@ -2391,13 +2218,17 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </Field>
                 <Field label="Tittel">
                   <input
-                    value={editor.linkedPersonDraft.title}
+                    maxLength={255} value={editor.linkedPersonDraft.title}
                     onChange={(e) => editor.setLinkedPersonDraft((s) => ({ ...s, title: e.target.value }))}
                     placeholder="f.eks. daglig leder, booking eller produsent"
                   />
                 </Field>
               </div>
 
+              <Field label="Rolle">
+                <input maxLength={255} value={editor.linkedPersonDraft.role}
+                  onChange={e => editor.setLinkedPersonDraft(s => ({...s, role:e.target.value}))} />
+              </Field>
               <div className="grid two">
                 <Field label="Kommune">
                   <input
@@ -2613,13 +2444,14 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
                 <dd>{selectedSubcategoryNames(editor.subcategories, editor.draft.subcategory_ids) || "Ingen valgt"}</dd>
               </div>
             </dl>
-            {editor.selectedOrganization?.active_people?.length ? (
+            {editor.selectedOrganizationLinks.some(link => link.status === "ACTIVE") ? (
               <div className="people-preview">
                 <h4>Kontaktpersoner</h4>
                 <ul>
-                  {editor.selectedOrganization.active_people.map((link) => (
+                  {editor.selectedOrganizationLinks.filter(link => link.status === "ACTIVE").map((link) => (
                     <li key={link.id}>
-                      <span>{link.person?.full_name ?? "Ukjent person"}</span>
+                      <span>{editor.personsById.get(link.person)?.full_name ?? "Ukjent person"}</span>
+                      <small>{relationText(link, editor.personsById.get(link.person)?.title)}</small>
                       <small>
                         {link.publish_person ? "Publiseres" : "Skjult"} · {link.status}
                       </small>
@@ -2730,105 +2562,6 @@ function selectedSubcategoryNames(options: Array<{ id: number; name: string; cat
     .filter((item) => ids.includes(item.id))
     .map((item) => `${item.category.name}: ${item.name}`)
     .join(", ");
-}
-
-function getOrganizationLinkRows(organization: {
-  website_url: string | null;
-  instagram_url: string | null;
-  tiktok_url: string | null;
-  linkedin_url: string | null;
-  facebook_url: string | null;
-  youtube_url: string | null;
-}) {
-  return [
-    { label: "Nettside", href: organization.website_url },
-    { label: "Instagram", href: organization.instagram_url },
-    { label: "TikTok", href: organization.tiktok_url },
-    { label: "LinkedIn", href: organization.linkedin_url },
-    { label: "Facebook", href: organization.facebook_url },
-    { label: "YouTube", href: organization.youtube_url },
-  ].filter((link): link is { label: string; href: string } => Boolean(link.href));
-}
-
-function getOverviewPills(organization: {
-  categories: Array<{ id: number; name: string }>;
-  subcategories: Array<{ id: number; name: string }>;
-  tags: Array<{ id: number; name: string }>;
-}) {
-  const pills = [
-    ...organization.categories.map((category) => ({
-      key: `category-${category.id}`,
-      label: category.name.toUpperCase(),
-      kind: "category" as const,
-    })),
-    ...organization.subcategories.map((subcategory) => ({
-      key: `subcategory-${subcategory.id}`,
-      label: subcategory.name,
-      kind: "subcategory" as const,
-    })),
-    ...organization.tags.map((tag) => ({
-      key: `tag-${tag.id}`,
-      label: tag.name,
-      kind: "tag" as const,
-    })),
-  ];
-  if (pills.length <= 5) return pills;
-  return [...pills.slice(0, 4), { key: "more", label: `+${pills.length - 4}`, kind: "tag" as const }];
-}
-
-function getEditorVisibleContacts(
-  link: NonNullable<ReturnType<typeof useEditor>["organizations"][number]["active_people"]>[number],
-  personsById: ReturnType<typeof useEditor>["personsById"],
-  contactsByPersonId: Map<number, PersonContact[]>,
-) {
-  const personId = link.person?.id;
-  if (!personId) return [];
-  const person = personsById.get(personId);
-  const personContacts = contactsByPersonId.get(personId) ?? [];
-  const explicitContacts = personContacts
-    .filter((contact) => contact.value)
-    .sort((left, right) => Number(Boolean(right.is_primary)) - Number(Boolean(left.is_primary)));
-  if (explicitContacts.length > 0) return explicitContacts;
-
-  const fallbackContacts = [
-    ...(person?.email
-      ? [{ type: "EMAIL" as const, value: person.email, phone_dial_uri: null, phone_country_calling_code_hint: null, is_primary: true }]
-      : []),
-    ...(person?.phone
-      ? [
-          {
-            type: "PHONE" as const,
-            value: person.phone,
-            phone_dial_uri: person.phone_dial_uri,
-            phone_country_calling_code_hint: person.phone_country_calling_code_hint,
-            is_primary: true,
-          },
-        ]
-      : []),
-    ...((link.person?.public_contacts ?? []).map((contact) => ({
-      type: contact.type,
-      value: contact.value,
-      phone_dial_uri: contact.phone_dial_uri,
-      phone_country_calling_code_hint: contact.phone_country_calling_code_hint,
-      is_primary: contact.is_primary,
-    }))),
-  ];
-  const unique = new Map<string, PersonContact>();
-  for (const contact of fallbackContacts) {
-    if (!contact.value) continue;
-    unique.set(`${contact.type}-${contact.value}`, {
-      id: 0,
-      type: contact.type as "EMAIL" | "PHONE",
-      value: contact.value,
-      phone_region_used: null,
-      phone_dial_uri: contact.phone_dial_uri,
-      phone_country_calling_code_hint: contact.phone_country_calling_code_hint ?? null,
-      is_primary: Boolean(contact.is_primary),
-      is_public: Boolean("is_public" in contact && contact.is_public),
-      created_at: "",
-    });
-  }
-  return [...unique.values()];
 }
 
 function getPersonContacts(

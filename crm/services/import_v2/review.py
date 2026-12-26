@@ -605,8 +605,12 @@ def _source_offers(run, state, ordinal):
         return []
     offers = []
     for row in ImportAnalysisResult.objects.filter(task__run=run, task__kind="PROVIDER", task__operation__lte=7,
-                                                   task__status="SUCCEEDED", ordinal=ordinal, outcome="FOUND"):
+                                                   task__status="SUCCEEDED", ordinal=ordinal).order_by("task__operation"):
         provider = row.data.get("provider")
+        if row.outcome != "FOUND":
+            # Failed or empty responses may describe status, never provide selectable fields or URLs.
+            offers.append({"id": row.pk, "provider": provider, "outcome": row.outcome, "url": "", "fields": {}})
+            continue
         source = row.data.get("source", {})
         values = row.data.get("values", {})
         proposal = {}
