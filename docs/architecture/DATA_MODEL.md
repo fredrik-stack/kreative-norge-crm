@@ -1125,3 +1125,24 @@ migrasjonsdatabase, samt to ekstra InternalTag-indekser på tenant/name og
 tenant/slug. Funksjoner, triggere og constraints stemte.6B endrer ingen av disse
 fem definisjonene; den eksakte gamle katalogtilstanden inngår eksplisitt i før-
 /etter-/restorekontrakten. Dette er bevaring, ikke schemareparasjon eller ny gate.
+
+## Arkivhistorikk, 0065
+
+`OrganizationArchiveEvent` registrerer aktør, musikkontor, utførende
+bruker, unik operasjons-ID, tidspunkt, grunnlagsfingeravtrykk, arkivstatus
+og eventuell avpublisering. Siste hendelse per aktør og kontor avgjør
+arbeidslistens status. Ingen hendelse betyr ordinær aktør.
+Databasen verner hendelsene mot endring og sletting. Hendelser kan bare
+føres for aktørens opprinnelige eller eksplisitt tilknyttede kontor.
+Eksisterende tilknytninger, personer og bildeansvar er uendret.
+Migrasjonen oppretter tom tabell, indeks og vern, uten dataflytting.
+Etter første hendelse kreves retting fremover. Ved tom tabell kan 0065
+reverseres til 0064. Før staging kreves kontrollert sikkerhetskopi,
+gjenopprettingsprøve og uendret grunnlag etter migrasjon.
+
+## 0066 og manuell fornying
+
+ImportImageRenewal registrerer en autorisert fornying med unik operasjon
+per analyse og et avgrenset forsøksnummer per kandidat. Resultatdata
+forblir i den private, kortlivede cachen. Se
+[fornying av forslag](../operations/IMAGE_DISCOVERY.md#utløpte-forslag-i-åpen-importjobb).

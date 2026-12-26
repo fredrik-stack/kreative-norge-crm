@@ -52,7 +52,14 @@ def root():
 @contextmanager
 def storage_lock(*, shared=False):
     path = root() / '.maintenance.lock'
-    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    # The worker may only read snapshots. Use the existing lock on its
+    # read-only mount, creating it only on an initial writable API setup.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW) if shared else os.open(
+            path, os.O_RDWR | os.O_NOFOLLOW,
+        )
+    except FileNotFoundError:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
         yield
@@ -81,11 +88,13 @@ def _sync_dir(path):
 def _validate_snapshot(kind,content,source):
     if kind not in ImportFileSnapshot.Kind.values or not isinstance(source,dict) or set(source)-{'format','contract','sheets','origin'}:
         raise StorageError('INVALID_IMPORT_SOURCE')
-    if source.get('origin') not in ('USER_UPLOAD','GENERATED_REPORT','SYNTHETIC'):
+    if source.get('origin') not in ('USER_UPLOAD','GENERATED_REPORT','SYNTHETIC','GOOGLE_SHEET'):
         raise StorageError('INVALID_IMPORT_SOURCE')
     if not isinstance(content,bytes) or not content or len(content)>MAX_FILE_BYTES:
         raise StorageError('IMPORT_FILE_SIZE')
-    if not isinstance(source.get('format'),str) or source.get('format') not in {'CSV','XLSX','JSON'} or source.get('contract') not in (None,'KN_IMPORT/1'):
+    if not isinstance(source.get('format'),str) or source.get('format') not in {'CSV','XLSX','JSON','GOOGLE_SHEET'} or source.get('contract') not in (None,'KN_IMPORT/1'):
+        raise StorageError('INVALID_IMPORT_SOURCE')
+    if (source.get('origin')=='GOOGLE_SHEET') != (source.get('format')=='GOOGLE_SHEET'):
         raise StorageError('INVALID_IMPORT_SOURCE')
     sheets=source.get('sheets',[])
     if not isinstance(sheets,list) or len(sheets)>20 or any(not isinstance(v,str) or not 1<=len(v)<=80 or any(c in v for c in '/\\:?#') for v in sheets):

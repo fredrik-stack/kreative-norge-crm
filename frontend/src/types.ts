@@ -44,6 +44,8 @@ export type OrganizationPersonNested = {
   id: number;
   status: "ACTIVE" | "INACTIVE";
   publish_person: boolean;
+  title?: string | null;
+  role?: string | null;
   created_at: string;
   person?: {
     id: number;
@@ -95,6 +97,8 @@ export type OrganizationPerson = {
   person: number;
   status: "ACTIVE" | "INACTIVE";
   publish_person: boolean;
+  title?: string | null;
+  role?: string | null;
   created_at: string;
 };
 

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { relationText } from "../relationTitles";
 import { useReadDialog } from "../hooks/useReadDialog";
 import { useEditor } from "../context/EditorContext";
 import { ContactChannels } from "./ContactChannels";
@@ -38,6 +39,18 @@ export function OrganizationOverviewModal(props: {
   const { organization, onClose, onEdit, onOpenPerson } = props;
   const editor = useEditor();
   const externalLinks = getOrganizationLinkRows(organization);
+  const active = editor.organizationPeople.filter(link => link.organization === organization.id && link.status === "ACTIVE");
+  const contacts = active.map(edge => {
+    const person = editor.personsById.get(edge.person);
+    const nested = organization.active_people?.find(link => link.id === edge.id);
+    return {id:edge.id, person, nested:nested?.person, title:relationText(edge, person?.title)};
+  });
+  // An older response can contain nested contacts without a separate link row.
+  for (const link of organization.active_people ?? []) {
+    if (editor.organizationPeople.some(edge => edge.id === link.id)) continue;
+    const person = link.person && editor.personsById.get(link.person.id);
+    contacts.push({id:link.id, person, nested:link.person, title:relationText(link, link.person?.title)});
+  }
   const dialogRef = useReadDialog(onClose);
   const modal = (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
@@ -112,19 +125,18 @@ export function OrganizationOverviewModal(props: {
             ) : null}
             <div className="editor-detail-section">
               <h4>Kontaktpersoner</h4>
-              {organization.active_people && organization.active_people.length > 0 ? (
+              {contacts.length > 0 ? (
                 <div className="editor-contact-list">
-                  {organization.active_people.map((link) => {
+                  {contacts.map((link) => {
                     return (
                       <div key={link.id} className="editor-contact-card">
                         {link.person && editor.persons.some(person => person.id === link.person?.id)
                           ? <button type="button" className="table-link person-name" data-card={`openPerson-${link.person.id}`} onClick={() => onOpenPerson(link.person!.id)}>{link.person.full_name}</button>
-                          : <strong>{link.person?.full_name || "Ukjent person"}</strong>}
+                          : <strong>{link.nested?.full_name || "Ukjent person"}</strong>}
                         <span className="meta">
-                          {[link.person?.title || null, link.person?.municipality || null].filter(Boolean).join(" · ") || "Ingen kommune"}
+                          {[link.title, link.person?.municipality || link.nested?.municipality].filter(Boolean).join(" · ") || "Ingen kommune"}
                         </span>
-                        <ContactChannels person={link.person && editor.personsById.get(link.person.id)}
-                          nested={link.person} showVisibility />
+                        <ContactChannels person={link.person} nested={link.nested} showVisibility />
                       </div>
                     );
                   })}

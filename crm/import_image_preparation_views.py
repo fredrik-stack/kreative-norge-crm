@@ -55,6 +55,14 @@ class ImagePreparationView(ImageView):
                                        upload=upload, url=values.get('url'), candidate_ref=values.get('candidate_ref'), **scope), status=201)
 
 
+class ImageRenewalView(ImageView):
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2.image_renewal import renew
+        values = self.data(request, ("revision", "organization_id", "operation_id"))
+        scope = self.scope(request, tenant_id, job_id, ordinal, values)
+        return Response(renew(operation_id=values["operation_id"], **scope))
+
+
 class ImageApprovalView(ImageView):
     def post(self, request, tenant_id, job_id, ordinal):
         values = self.data(request, ('preparation_id', 'operation_id', 'expected_revision', 'rights', 'alt_text', 'credit',

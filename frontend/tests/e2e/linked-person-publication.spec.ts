@@ -29,6 +29,8 @@ test("new linked person reuses backend-created private primary contacts", async 
   await openFirstOrganization(page);
   const form = linkedPersonForm(page);
   await form.getByLabel(/^Fullt navn/).fill("Privat Kontakt");
+  await form.getByLabel("Tittel", {exact:true}).fill("Dirigent");
+  await form.getByLabel("Rolle", {exact:true}).fill("Kunstnerisk");
   await form.getByLabel("E-post", { exact: true }).fill("privat@example.com");
   await form.getByLabel("Telefon", { exact: true }).fill("+47 900 00 001");
   await form.getByRole("button", { name: "Opprett og knytt kontaktperson" }).click();
@@ -36,6 +38,9 @@ test("new linked person reuses backend-created private primary contacts", async 
   await expect(page.locator(".link-row").filter({ hasText: "Privat Kontakt" })).toBeVisible();
   const createdPerson = state.persons.find((person) => person.full_name === "Privat Kontakt");
   expect(createdPerson).toBeDefined();
+  expect(createdPerson?.title).toBeNull();
+  expect(state.organizationPeople.find(link => link.person === createdPerson?.id))
+    .toMatchObject({title:"Dirigent",role:"Kunstnerisk"});
   const createdContacts = state.personContacts.filter((contact) => contact.person === createdPerson?.id);
   expect(createdContacts).toHaveLength(2);
   expect(createdContacts.map((contact) => contact.type).sort()).toEqual(["EMAIL", "PHONE"]);

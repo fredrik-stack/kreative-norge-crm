@@ -540,6 +540,7 @@ STRUCTURED_PLACE_PUBLIC_ENABLED = os.getenv('STRUCTURED_PLACE_PUBLIC_ENABLED', '
 
 # ADR-013: private host mount, never MEDIA_URL or public image storage.
 IMPORT_PRIVATE_ROOT = os.getenv("IMPORT_PRIVATE_ROOT", "").strip() or None
+IMPORT_GOOGLE_CLIENT_ID = os.getenv("IMPORT_GOOGLE_CLIENT_ID", "").strip()
 IMPORT_V2_ENABLED = _read_fail_closed_bool("IMPORT_V2_ENABLED")
 IMPORT_V2_ANALYSIS_ENABLED = _read_fail_closed_bool("IMPORT_V2_ANALYSIS_ENABLED")
 IMPORT_V2_MATCHING_ENABLED = _read_fail_closed_bool("IMPORT_V2_MATCHING_ENABLED")
@@ -550,3 +551,7 @@ IMPORT_V2_IMAGE_NETWORK_ENABLED = _read_fail_closed_bool("IMPORT_V2_IMAGE_NETWOR
 IMPORT_IMAGE_TRANSIENT_ROOT = os.getenv("IMPORT_IMAGE_TRANSIENT_ROOT", "").strip() or None
 IMPORT_V2_DASHBOARD_ENABLED = _read_fail_closed_bool("IMPORT_V2_DASHBOARD_ENABLED")
 IMPORT_V2_REVIEW_ENABLED = _read_fail_closed_bool("IMPORT_V2_REVIEW_ENABLED")
+
+# Pin the supervised worker independently from its connection and CLI arguments.
+IMPORT_WORKER_ENVIRONMENT = os.getenv("IMPORT_WORKER_ENVIRONMENT", "").strip()
+IMPORT_WORKER_DATABASE_IDENTITY = os.getenv("IMPORT_WORKER_DATABASE_IDENTITY", "").strip()
