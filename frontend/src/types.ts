@@ -160,6 +160,7 @@ export type OrganizationImageCandidateSource =
   | "pasted_url";
 
 export type OrganizationImageCandidate = {
+  suggested_kind?: "photo" | "logo" | null;
   candidate_ref: string;
   source_type: OrganizationImageCandidateSource;
   source_label: string;
@@ -207,6 +208,8 @@ export type ProcessedOrganizationImage = {
 };
 
 export type OrganizationImageState = {
+  website_registered?: boolean;
+  brave_default_query?: string | null;
   editor_preview_image_url?: string | null;
   editor_preview_image_kind?: "asset" | "system_fallback" | "legacy";
   image_use?: { pending: boolean; ready: boolean };

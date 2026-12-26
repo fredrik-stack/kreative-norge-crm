@@ -162,9 +162,9 @@ def _candidate_score(candidate: ImageCandidate) -> int:
     else:
         score += 80
 
-    if any(bad in lower_url for bad in ["favicon", "icon", "sprite", "avatar", "logo", "emoji"]):
+    if any(bad in lower_url for bad in ["favicon", "icon", "sprite", "avatar", "emoji"]):
         score -= 260
-    if any(bad in hint_text for bad in ["favicon", "icon", "sprite", "avatar", "logo"]):
+    if any(bad in hint_text for bad in ["favicon", "icon", "sprite", "avatar"]):
         score -= 220
 
     if re.search(r"\.(jpg|jpeg|png|webp)(?:$|\?)", lower_url):

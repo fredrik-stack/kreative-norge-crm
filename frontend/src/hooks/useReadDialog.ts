@@ -10,7 +10,7 @@ export function useReadDialog(onClose: () => void) {
     const opener = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialog.focus();
+    dialog.focus({ preventScroll: true });
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); closeRef.current(); }
       if (event.key !== "Tab") return;
@@ -26,7 +26,7 @@ export function useReadDialog(onClose: () => void) {
     return () => {
       document.body.style.overflow = overflow;
       dialog.removeEventListener("keydown", keydown);
-      if (opener?.isConnected) opener.focus();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
   return ref;

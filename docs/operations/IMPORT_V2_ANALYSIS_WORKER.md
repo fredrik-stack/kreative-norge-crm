@@ -243,7 +243,7 @@ Analyseversjon 4 legger til et eget bildesteg. `IMPORT_V2_IMAGE_PREP_ENABLED`
 og `IMPORT_V2_IMAGE_NETWORK_ENABLED` er av som standard. Oppslag og kontroll
 av tidligere godkjent bilde er uavhengig av valgt berikelsesnivå. Et entydig
 matchgrunnlag og verifisert image-home brukes for en eksisterende aktør.
-Offisiell Open Graph-innhenting og høyst én automatisk Brave-operasjon per
+Offisielt nettsted inkludert Open Graph og høyst én automatisk Brave-operasjon per
 aktør og analyseversjon har samme varige forsøksbudsjett som kildearbeidet.
 Et entydig organisasjonsnummertreff kan gjenbruke den gjeldende offisielle
 nettsiden i CRM når kildefilen mangler URL, aktøren er tildelt jobbens
@@ -251,10 +251,10 @@ Musikkontor eller har offentlig profil, og kilden fortsatt er gyldig.
 Kilden gjenvalideres før oppslag,
 resultatcommit og utlevering. Brave krever fortsatt eksisterende godkjent
 bruker, providergate og konfigurasjon.
-Uvalgte treff fullprosesseres ikke. En eksplisitt forhåndsvisning henter kun
-det åpnede bildet, sjekker checksum og bruker den eksisterende avgrensede
-WebP-renderingen uten asset eller renditionsett. Ingen bakgrunnslasting av
-trefflisten. Brave-tilgang revalideres ved bruk av kortlivede kandidater.
+Etter eierbeslutningen 25.12 vises beste [logo og foto](IMAGE_DISCOVERY.md)
+i den åpne bildevelgeren. Den autentiserte forhåndsvisningen kontrollerer
+checksum og bruker avgrenset WebP-rendering. Bare et valgt bilde kan få
+asset og renditionsett. Brave-tilgang revalideres ved bruk av kortlivede kandidater.
 
 API-et under `analysis/images/<ordinal>/` tillater opplasting, valgt kilde,
 direkte URL og privat fallback med eksplisitt revisjon. Bare ansvarlig reviewer

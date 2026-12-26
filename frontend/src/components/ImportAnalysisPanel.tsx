@@ -19,12 +19,12 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
 export function ImportAnalysisPanel({
   tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
   onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,
-  reviewStarted=false,onOpenReview,onNewJob,
+  reviewStarted=false,onOpenReview,onNewJob,onFinal,
 }: {
   tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
   dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
-  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void;
+  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void; onFinal?:()=>void;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -168,7 +168,7 @@ export function ImportAnalysisPanel({
         <ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision} status={result} candidates={candidates} office={office} source={source} jobName={jobName}
          recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey} onRefresh={()=>setRefreshKey(value=>value+1)}
          canOpenJobs={canOpenJobs} canEditImages={canEditImages} reviewMode={reviewMode} reviewStarted={reviewStarted}
-         onOpenReview={onOpenReview}/>
+         onOpenReview={onOpenReview} onFinal={onFinal}/>
       </Suspense>}
   </section>;
 }

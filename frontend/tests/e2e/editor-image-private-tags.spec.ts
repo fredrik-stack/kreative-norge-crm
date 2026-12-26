@@ -33,6 +33,9 @@ for (const kind of ["organizations", "persons"] as const) {
       await input.scrollIntoViewIfNeeded();
       await input.locator("xpath=ancestor::details[1]").screenshot({path: `${process.env.EDITOR_REFINEMENTS_EVIDENCE_DIR}/${kind}-private-tags.png`});
     }
+    await page.getByRole("link", {name: kind === "organizations" ? "Aktører" : "Personer", exact: true}).click();
+    await page.getByRole("searchbox", {name: kind === "organizations" ? "Søk aktører" : "Søk personer"}).fill("nY  privat");
+    await expect(page.locator(kind === "organizations" ? ".editor-card-grid article" : ".person-results tbody tr")).toHaveCount(1);
   });
 }
 
