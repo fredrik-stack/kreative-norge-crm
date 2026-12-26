@@ -31,7 +31,7 @@ class ManagedImageTests(TransactionTestCase):
         for module in ('releases','projection','serving','safety_guards','publication','takedown'):
             p=patch(f'crm.services.images.{module}.ImageSafetyBridgeClient',return_value=self.bridge);p.start();self.addCleanup(p.stop)
         home_fixtures.ImageHomeTests.setUp(self)
-        if self._testMethodName in ('test_legacy_public_image_survives_transfer_then_new_home_replaces_without_reassociation','test_formal_safety_authority_stays_with_historical_tenant_after_transfer'):
+        if self._testMethodName in ('test_legacy_public_image_survives_transfer_then_new_home_replaces_without_reassociation','test_formal_safety_authority_stays_with_historical_tenant_after_transfer','test_archived_office_keeps_only_its_historical_formal_safety_authority'):
             from crm.test_phase6a1_foundation import fixture_bound,fixture_assignment
             from crm.models import OrganizationTenantAssignment
             self.org=fixture_bound(Organization,tenant=self.tenants[0],sharing_domain=self.domain,name='Synthetic legacy actor',note=None,is_published=True,thumbnail_image_url='https://official.example.no/legacy.jpg')
@@ -229,6 +229,12 @@ class ManagedImageTests(TransactionTestCase):
         self.assertFalse(ManagedImageWriteAudit.objects.exists())
 
     def test_formal_safety_authority_stays_with_historical_tenant_after_transfer(self):
+        self.historical_authority(archived=False)
+
+    def test_archived_office_keeps_only_its_historical_formal_safety_authority(self):
+        self.historical_authority(archived=True)
+
+    def historical_authority(self, *, archived):
         from django.contrib.auth import get_user_model
         from crm.models import SharingAgreementAcceptance,OrganizationImageHome
         from urllib.parse import urlsplit
@@ -241,6 +247,21 @@ class ManagedImageTests(TransactionTestCase):
         target=get_user_model().objects.create_user(username='synthetic-home-admin')
         TenantMembership.objects.create(user=target,tenant=self.tenants[1],role='gruppeadmin');SharingAgreementAcceptance.objects.create(user=target,tenant=self.tenants[1],agreement=self.agreement)
         payload={'expected_revision':approved['revision'],'confirmed':True,'reason_code':'rights_request'}
+        if archived:
+            from crm.test_archive_actions import command
+            from crm.services import sharing_access
+            archive=f'/api/tenants/{self.tenants[0].pk}/actor-archive/{self.org.pk}/'
+            impact=self.client.get(archive).json()
+            self.assertEqual(self.client.post(archive, command(impact,'archive'), format='json').status_code,200)
+            self.assertEqual(self.client.get(managed+'state/').status_code,403)
+            for capability in (sharing_access.Capability.READ_PRIVATE_OVERLAY, sharing_access.Capability.EDIT_PUBLISHED_CORE):
+                self.assertFalse(sharing_access.assess_access(capability=capability, **self.scoped).allowed)
+            b_scope=dict(self.scoped,tenant_id=self.tenants[1].pk,assignment_id=self.other_assignment.pk,user_id=target.pk)
+            context=image_home.home_context(**b_scope)
+            self.assertEqual([t['assignment_id'] for t in context['targets']],[self.other_assignment.pk])
+            with self.assertRaisesMessage(image_home.ImageHomeError,'INVALID_ASSIGNMENT'):
+                image_home.transfer_home(**b_scope,expected_revision=context['revision'],target_assignment_id=self.assignment_id,
+                                         confirmed=True,operation_id=str(uuid4()))
         self.client.force_authenticate(target)
         foreign=f'/api/tenants/{self.tenants[1].pk}/managed-images/{self.org.pk}/takedown/'
         self.assertEqual(self.client.post(foreign,payload,format='json',HTTP_X_IMAGE_OPERATION_ID=str(uuid4())).status_code,403)

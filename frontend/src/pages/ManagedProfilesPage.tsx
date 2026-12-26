@@ -1,3 +1,4 @@
+import {useEditor} from "../context/EditorContext";
 import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
@@ -12,6 +13,7 @@ import {ManagedActorContacts} from "../components/ManagedActorContacts";
 export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean>;discard:()=>void};
 
 export function ManagedProfilesPage({tenantId,entity,register,contactJourney=false}:{tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void;contactJourney?:boolean}) {
+  const {canWrite}=useEditor();
   const navigate=useNavigate();
   const params=useParams();const selected=Number(entity==="organization"?params.orgId:params.personId)||null;
   const [homeBusy,setHomeBusy]=useState(false);
@@ -72,7 +74,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
-    {selected===null && entity==="organization" && <ActorArchive key={tenantId} tenantId={tenantId} onRestored={reload}/>}
+    {selected===null && entity==="organization" && canWrite && <ActorArchive key={tenantId} tenantId={tenantId} onRestored={reload}/>}
     {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
     {selected===null?<div className="editor-card-grid">{visible.map(row=><article className="editor-card public-like" key={row.id}>

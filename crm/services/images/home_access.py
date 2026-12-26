@@ -56,7 +56,7 @@ def image_scope_required(tenant_id,roles,*,actor):
     return False
 
 
-def scoped_organization(tenant_id,organization_id):
+def scoped_organization(tenant_id,organization_id,*,formal_takedown=False):
     scope=current()
     if scope is not None:
         if tenant_id!=scope.target_tenant_id or organization_id!=scope.entity.pk:
@@ -65,7 +65,7 @@ def scoped_organization(tenant_id,organization_id):
         return scope.entity
     if managed_tenant(tenant_id):raise PermissionDenied('Managed image operation required.')
     from crm.services.organization_archive import archived_ids
-    if archived_ids(tenant_id).filter(organization_id=organization_id).exists():
+    if not formal_takedown and archived_ids(tenant_id).filter(organization_id=organization_id).exists():
         raise PermissionDenied("Archived actor")
     return None
 

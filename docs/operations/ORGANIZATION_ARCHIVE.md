@@ -18,7 +18,10 @@ aktør, avpubliseres den samtidig. Offentlig bildeserver krever publisert
 aktør. Gjenoppretting publiserer aldri på nytt. Ingen arkivhandling flytter
 bildeansvar, frigir blokkerte bilder eller endrer sikkerhetsloggen.
 Et kontor som trenger ny bildeansvarlig bruker eksisterende autorisert
-overføring som en separat handling.
+overføring til et synlig kontor som en separat handling.
+Formell sperring av historisk bilde beholder sitt opprinnelige
+administrative sikkerhetsløp selv om kontoret har arkivert aktøren.
+Det gir ingen ny lesetilgang eller mulighet til å redigere bildet.
 
 **Slett aktør** er et eget, permanent valg for gruppeadministrator eller
 superadministrator på en ubeskyttet eldre profil. Skjemaet tilbyr det bare
