@@ -14,6 +14,8 @@ import uuid
 
 from .release_keys import (
     REQUIRED_RELEASE_VARIANTS,
+    SQUARE_VARIANTS,
+    complete_artifacts,
     build_public_release_key,
     canonical_release_id,
 )
@@ -21,6 +23,8 @@ from .release_keys import (
 
 SCHEMA_VERSION = 1
 LATEST_LEDGER_SCHEMA_VERSION = 2
+# Event format only. No SQLite schema changes or rewriting of legacy events.
+SQUARE_RESERVATION_SCHEMA = 3
 APPLICATION_ID = 0x4B4E4953  # "KNIS"
 GENESIS_HASH = "0" * 64
 EVENT_TYPES = frozenset(
@@ -165,6 +169,13 @@ def _require_sha256(label: str, value: str) -> str:
     if not isinstance(value, str) or not SHA256_RE.fullmatch(value):
         raise InvalidLedgerError(f"{label} must be a lowercase SHA-256 digest.")
     return value
+
+
+def _complete_reservation(variants, tenant_id):
+    return complete_artifacts((
+        (variant, item["artifact_storage_key"], item["output_format"], item["artifact_checksum_sha256"])
+        for variant, item in variants.items()
+    ), tenant_id=tenant_id)
 
 
 def _require_artifact_key(value: str) -> str:
@@ -424,10 +435,8 @@ class PublicImageSafetyLedger:
                     canonical_id, rendition.variant, rendition.output_format
                 ),
             }
-        if set(variants) != REQUIRED_RELEASE_VARIANTS:
-            raise InvalidLedgerError(
-                "Reservation requires exactly square, landscape, and share renditions."
-            )
+        if not _complete_reservation(variants, tenant_id):
+            raise InvalidLedgerError("Reservation requires a complete versioned rendition set.")
         payload = {
             "organization_id": _require_positive_int(
                 "Organization ID", organization_id
@@ -436,7 +445,7 @@ class PublicImageSafetyLedger:
             "rendition_set_id": _require_positive_int(
                 "Rendition set ID", rendition_set_id
             ),
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": SQUARE_RESERVATION_SCHEMA if set(variants) == SQUARE_VARIANTS else SCHEMA_VERSION,
             "selection_id": _require_positive_int("Selection ID", selection_id),
             "selection_revision": _require_positive_int(
                 "Selection revision", selection_revision
@@ -1355,7 +1364,8 @@ class PublicImageSafetyLedger:
             _require_positive_int("Tenant ID", payload["tenant_id"])
             _require_sha256("Source checksum", payload["source_checksum_sha256"])
             return
-        if payload.get("schema_version") != SCHEMA_VERSION:
+        square = event_type == "release_reserved" and payload.get("schema_version") == SQUARE_RESERVATION_SCHEMA
+        if not square and payload.get("schema_version") != SCHEMA_VERSION:
             raise InvalidLedgerError("Event payload schema is unsupported.")
         if payload.get("release_id") != release_id:
             raise InvalidLedgerError("Event payload release ID does not match its envelope.")
@@ -1372,7 +1382,8 @@ class PublicImageSafetyLedger:
             ):
                 _require_positive_int(key, payload[key])
             variants = payload["variants"]
-            if not isinstance(variants, dict) or set(variants) != REQUIRED_RELEASE_VARIANTS:
+            expected = SQUARE_VARIANTS if square else REQUIRED_RELEASE_VARIANTS
+            if not isinstance(variants, dict) or set(variants) != expected:
                 raise InvalidLedgerError("Reservation variants are incomplete.")
             for variant, rendition in variants.items():
                 if not isinstance(rendition, dict) or set(rendition) != {
@@ -1387,6 +1398,8 @@ class PublicImageSafetyLedger:
                 )
                 if rendition["public_storage_key"] != expected_key:
                     raise InvalidLedgerError("Caller-controlled public key was rejected.")
+            if not _complete_reservation(variants, payload["tenant_id"]):
+                raise InvalidLedgerError("Reservation artifact keys do not match the version.")
         elif event_type == "release_activated":
             if set(payload) != {"release_id", "schema_version"}:
                 raise InvalidLedgerError("Activation payload has an unknown schema.")

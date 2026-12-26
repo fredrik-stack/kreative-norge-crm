@@ -15,7 +15,7 @@
     <meta property="og:image:width" content="{{ public_head.image.width }}" />
     <meta property="og:image:height" content="{{ public_head.image.height }}" />
     {% if public_head.image_alt %}<meta property="og:image:alt" content="{{ public_head.image_alt }}" />{% endif %}
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="{{ public_head.title }}" />
     {% if public_head.description %}<meta name="twitter:description" content="{{ public_head.description }}" />{% endif %}
     <meta name="twitter:image" content="{{ public_head.image.url }}" />
@@ -89,7 +89,7 @@
 
     .thumb {
       display: block;
-      object-fit: cover;
+      object-fit: contain;
     }
 
     .thumb-fallback {
@@ -394,7 +394,8 @@
       .thumb,
       .thumb-fallback {
         width: 100%;
-        height: 210px;
+        height: auto;
+        aspect-ratio: 1;
       }
 
       .image-shell {
@@ -404,7 +405,8 @@
       .public-image-cutover .thumb,
       .public-image-cutover .thumb-fallback {
         width: 100%;
-        height: 210px;
+        height: auto;
+        aspect-ratio: 1;
       }
 
       .hero-head {

@@ -111,11 +111,7 @@ describe("OrganizationImagePanel", () => {
     vi.spyOn(URL, "createObjectURL")
       .mockReturnValueOnce("blob:candidate")
       .mockReturnValueOnce("blob:square")
-      .mockReturnValueOnce("blob:landscape")
-      .mockReturnValueOnce("blob:share")
-      .mockReturnValueOnce("blob:active-square")
-      .mockReturnValueOnce("blob:active-landscape")
-      .mockReturnValueOnce("blob:active-share");
+      .mockReturnValueOnce("blob:active-square");
     api.getOrganizationImageState
       .mockResolvedValueOnce({ expected_revision: 0, active_selection: null })
       .mockResolvedValueOnce({
@@ -140,8 +136,8 @@ describe("OrganizationImagePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Open Graph/ }));
     await userEvent.click(screen.getByRole("button", { name: "Prosesser valgt bilde" }));
 
-    expect(await screen.findByLabelText("Serverens bildeformater")).toBeInTheDocument();
-    expect(api.getRenditionPreview).toHaveBeenCalledTimes(3);
+    expect(await screen.findByLabelText("Bearbeidet utsnitt")).toBeInTheDocument();
+    expect(api.getRenditionPreview).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/untagged_assumed_srgb/)).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Alt-tekst/), "Offisielt foto");
     await userEvent.type(screen.getByLabelText("Offentlig kreditering (valgfritt)"), "Fotograf");
@@ -251,7 +247,7 @@ describe("OrganizationImagePanel", () => {
 
   it("keeps late preview responses scoped to the organization that started them", async () => {
     const latePreview = deferred<Blob>();
-    vi.mocked(URL.createObjectURL).mockReturnValue("blob:late-a");
+    vi.mocked(URL.createObjectURL).mockReset().mockReturnValue("blob:late-a");
     api.getOrganizationImageState.mockImplementation(async (_tenantId: number, organizationId: number) => (
       organizationId === 10
         ? {
@@ -282,7 +278,7 @@ describe("OrganizationImagePanel", () => {
     await screen.findByText("Revisjon 1");
     expect(api.getRenditionPreview).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("Godkjent aktørbilde"));
-    await waitFor(() => expect(api.getRenditionPreview).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(api.getRenditionPreview).toHaveBeenCalledTimes(1));
 
     rerender(
       <OrganizationImagePanel
@@ -546,7 +542,7 @@ describe("OrganizationImagePanel", () => {
     expect(api.processUploadedOrganizationImage).not.toHaveBeenCalled();
 
     await userEvent.click(uploadCandidate);
-    expect(screen.getAllByRole("img", { name: /Live crop-preview/ })).toHaveLength(3);
+    expect(screen.getAllByRole("img", { name: /Live crop-preview/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Prosesser valgt bilde" }));
     await waitFor(() => expect(api.processUploadedOrganizationImage).toHaveBeenCalledWith(1, 10, {
       file,
@@ -808,7 +804,7 @@ describe("OrganizationImagePanel", () => {
     expect(api.getRenditionPreview).not.toHaveBeenCalled();
     expect(screen.getByRole("button", {name: "Finn bilder"})).toBeEnabled();
     await userEvent.click(screen.getByText("Godkjent aktørbilde"));
-    await waitFor(() => expect(api.getRenditionPreview).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(api.getRenditionPreview).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("button", {name: "Finn bilder"})).toBeEnabled();
     await act(async () => { pending.resolve(new Blob(["preview"])); });
   });

@@ -9,7 +9,7 @@ from crm.models import (
 )
 from image_safety.release_keys import (
     InvalidPublicReleaseKeyError,
-    REQUIRED_RELEASE_VARIANTS,
+    complete_renditions,
     build_public_release_key,
 )
 
@@ -51,7 +51,7 @@ def validated_release_mappings(
 
     mappings = tuple(release.renditions.all())
     by_variant = {mapping.variant: mapping for mapping in mappings}
-    if len(mappings) != 3 or set(by_variant) != REQUIRED_RELEASE_VARIANTS:
+    if not complete_renditions(release.rendition_set.processing_version, [m.rendition for m in mappings]):
         raise PublicReleaseMappingInvalid("Release mapping set is incomplete.")
 
     for mapping in mappings:

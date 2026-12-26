@@ -16,6 +16,49 @@ Kommandoen skriver bare aggregert JSON til stdout: publisert antall, asset/fallb
 
 Faktisk 3E.1A-aktiveringsevidens, inkludert repository-separasjon, raw-`rm`-restrisiko, separat transaction recovery av probe og DENIED-head, restartpersistens og containerisolasjon, finnes i [stagingrapporten 2026-08-20](../status/STAGING_PHASE_3E1A_ACTIVATION_2026-08-20.md). Bridge-, peer-, mount- og delivery-backup-/restoreevidensen finnes i [3E.1B-foundationrapporten](../status/STAGING_PHASE_3E1B_FOUNDATION_2026-08-23.md), mens faktisk reserve/materialize/activate- og crash/retry-evidens finnes i [3E.1B-aktiveringsrapporten](../status/STAGING_PHASE_3E1B_MATERIALIZATION_ACTIVATION_2026-08-23.md).
 
+## Ett kvadratisk bilde
+
+Dette er kodekontrakten for desemberbestillingen. Faktisk utrulling
+dokumenteres separat for hvert miljø.
+
+| Kontroll | Historisk sett | Nytt sett |
+| --- | --- | --- |
+| Behandlingsprofil | Tidligere profiler | `pillow-square-v4` |
+| Påkrevde varianter | `square`, `landscape`, `share` | Bare `square`, 512 × 512 |
+| Ny koding | Ingen konvertering | PNG med plass rundt logo, WebP med valgt fotoutsnitt |
+| `release_reserved` sitt `schema_version` | 1 | 3 |
+| Validering og sperring | Hele det gamle settet | Én variant, kanonisk nøkkel med profil, tenant, sjekksummer og filtype |
+
+Ingest, godkjenning, importbeslutning, reservasjon, materialisering,
+projeksjon, bytelevering, takedown og historisk oppslag kontrollerer det
+påkrevede settet. Én gjenværende fil fra et eldre sett er ufullstendig.
+Katalog og delingsmetadata bruker det godkjente kvadratet, også for eldre
+sett. API utelater `landscape` og `share` på nye assets. Eksisterende
+leveranseadresser og statiske reservefiler forblir gyldige med sine vanlige
+tilgangskrav. Ingen behandling eller publisering utløses ved lesing.
+
+1. Oppdater verktøy for restore og vertens sikkerhetsbro før API og worker
+   kan starte en ny reservasjon. Kontroller helsen til bro og siste anker.
+   Det er ingen SQLite- eller PostgreSQL-konvertering i denne endringen.
+   SQLite beholder skjemaversjon 2 og checksum-sperrer bruker hendelsesformat 2.
+2. Ved overgang kontrolleres eldre bilde, nytt bilde og avvist variant mot
+   både projeksjon og leveranse. Verifiser også at tidligere sperringer
+   består og at bare kvadratet opprettes for ny behandling.
+3. Filbackup beholder originaler, avledede filer og leveranser som før.
+   Gjenopprett siste autoritative anker med oppdatert leser før levering.
+   Kontroller at hendelseskjeden kan gjenspilles, at ingen varianter mangler
+   og at kontroll av sjekksummer og sperrer lykkes. Importens restorekontroll
+   leser alle refererte filer, uavhengig av antall.
+4. Ved feil stenges skriving. Etter første v4-reservasjon må bro og
+   restoreleser som støtter format 3 beholdes. Eldre programvare kan ikke
+   verifisere denne hendelsen. Rett fremover uten å fjerne hendelser, bruke
+   et eldre anker eller publisere på nytt.
+
+Automatisk kontroll finnes i `ops/image_safety/tests/test_ledger.py` med
+blandet gjenoppretting og avvisning av feil kontor, sjekksum, ufullstendige
+sett og feil format. `crm/test_editor_image_publication.py` dekker nytt
+bilde gjennom autentisert valg, publisering, levering, bytte og historikk.
+
 ## Avgrenset batchlesing – stagingverifisert 2026-11-08
 
 `authorize_many` er en additiv read-only bridgeoperasjon: payload `items` har

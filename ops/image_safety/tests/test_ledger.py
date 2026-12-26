@@ -100,6 +100,36 @@ class LedgerFixture(unittest.TestCase):
 
 
 class LedgerContractTests(LedgerFixture):
+    def test_square_and_historical_releases_restore_without_accepting_partial_sets(self):
+        self.reserve()
+        old = self.ledger.release_state(self.release_id)
+        self.ledger.upgrade_schema_v2()
+        release = str(uuid.uuid4())
+        key = f"tenants/1/artifacts/pillow-square-v4/{'d'*64}/{'e'*64}/square-{'f'*64}.png"
+        square = ReservationRendition("square", "png", key, "f"*64)
+        scope = dict(event_id="reservation.two", release_id=release, tenant_id=1,
+                     organization_id=2, selection_id=6, selection_revision=7, rendition_set_id=8)
+        for invalid in [
+            self.renditions()[:1], (square, *self.renditions()[1:]),
+            (ReservationRendition("square", "png", key.replace("tenants/1", "tenants/2"), "f"*64),),
+            (ReservationRendition("square", "png", key, "a"*64),),
+        ]:
+            with self.assertRaises(InvalidLedgerError):
+                self.ledger.reserve_release(**scope, renditions=invalid)
+        self.ledger.reserve_release(**scope, renditions=(square,))
+        self.ledger.activate_release(event_id="activation.two", release_id=release)
+        payload = self.ledger.release_state(release)["reservation"]
+        self.assertEqual(payload["schema_version"], 3)
+        self.assertEqual(set(payload["variants"]), {"square"})
+        with self.assertRaises(InvalidLedgerError):
+            self.ledger._validate_payload("release_reserved", release, dict(payload, schema_version=1))
+        restored = restore_latest_anchor(self.anchor(), expected_repository_id=REPOSITORY_ID,
+                                         destination=self.root/"mixed.sqlite3", recovery_mode="clean")
+        restored.rebuild()
+        self.assertEqual(restored.release_state(self.release_id), old)
+        self.assertEqual(restored.release_state(release)["reservation"], payload)
+        self.assertEqual(restored.bundle_bytes(), self.ledger.bundle_bytes())
+
     def test_reservation_generates_canonical_keys_and_binding_snapshot(self):
         event = self.reserve()
 

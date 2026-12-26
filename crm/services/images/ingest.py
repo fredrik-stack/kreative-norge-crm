@@ -5,6 +5,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 
+from image_safety.release_keys import complete_renditions
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -25,7 +26,7 @@ from .runtime_lock import (
 from .storage import ImmutableStorageResult, _save_immutable
 
 
-REQUIRED_VARIANTS = ("square", "landscape", "share")
+REQUIRED_VARIANTS = ("square",)
 
 
 class ImageIngestError(RuntimeError):
@@ -213,7 +214,7 @@ def _create_or_reuse_database_aggregate(
                     ImageRendition.objects.filter(rendition_set=rendition_set).order_by("variant")
                 )
             if (
-                len(existing_renditions) != 3
+                len(existing_renditions) != len(REQUIRED_VARIANTS)
                 or {item.variant for item in existing_renditions} != set(expected_renditions)
             ):
                 raise ImageIngestConflictError(
@@ -279,6 +280,10 @@ def ingest_uploaded_image(
 
 def _persist_processed_image(*, tenant: Tenant, processed: ProcessedImage) -> ImageIngestResult:
     """Persist a validated aggregate after an entry point authorizes its exact tenant."""
+    if processed.processing_version != PROCESSING_PROFILE or not complete_renditions(
+        processed.processing_version, processed.renditions
+    ):
+        raise ImageIngestError("Invalid processing profile or rendition set.")
     render_config_hash = _canonical_hash(_render_config(processed))
     source_key = _source_key(tenant.pk, processed)
     try:
