@@ -20,7 +20,8 @@ def match_organization(tenant: Tenant, normalized_payload: dict) -> dict:
     if not data["name"] and not data["org_number"]:
         return {"status": "NONE", "rule": None, "exact_id": None, "candidates": []}
 
-    queryset = Organization.objects.filter(tenant=tenant)
+    from crm.services.organization_archive import archived_ids
+    queryset = Organization.objects.filter(tenant=tenant).exclude(pk__in=archived_ids(tenant.pk))
 
     if data["org_number"]:
         exact = queryset.filter(org_number=data["org_number"]).first()

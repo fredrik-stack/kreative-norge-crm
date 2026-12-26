@@ -16,23 +16,66 @@ test('outer actor footer submits the main form, validates hidden fields, and fol
  await submit.click();expect((await request).postDataJSON().name).toBe('Footeraktør');
  await expect(footer.getByRole('button',{name:'Lagre aktør',exact:true})).toBeDisabled();
  expect(await footer.evaluate(e=>Boolean(e.previousElementSibling?.textContent?.includes('Forhåndsvisning')))).toBe(true);
- await expect(footer.getByRole('button',{name:'Slett aktør',exact:true})).toBeEnabled();
+ await expect(footer.getByRole('button',{name:'Fjern aktør',exact:true})).toBeEnabled();
 });
 
-test('actor deletion confirms, preserves a protected profile, then uses the same existing DELETE endpoint',async({page})=>{
- const state=await setupMockEditorApi(page);state.tenants[0].current_user_role='gruppeadmin';await page.goto('/organizations');await loginAsEditor(page);
- await page.getByRole('button',{name:'Kreativ Demo AS',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Rediger',exact:true}).click();
- let deletes=0,protectedProfile=true;
- await page.route('**/api/tenants/1/organizations/10/',async route=>{
-  if(route.request().method()!=='DELETE')return route.fallback();deletes++;
-  if(protectedProfile)return route.fulfill({status:409,json:{code:'profile_delete_protected',detail:'Profilen har beskyttet tilhørighet eller historikk og kan ikke slettes.'}});
-  return route.fulfill({status:204,body:''});
- });
- page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Slett aktør',exact:true}).click();expect(deletes).toBe(0);
- page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Slett aktør',exact:true}).click();
- await expect(page.getByText('Profilen har beskyttet tilhørighet eller historikk og kan ikke slettes.',{exact:true})).toBeVisible();
- await expect(page.getByLabel('Navn',{exact:false}).first()).toHaveValue('Kreativ Demo AS');
- protectedProfile=false;page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Slett aktør',exact:true}).click();
- await expect(page).toHaveURL(/\/organizations$/);expect(deletes).toBe(2);
- await expect(page.locator('.editor-card-grid').getByRole('button',{name:'Kreativ Demo AS',exact:true})).toHaveCount(0);
+for (const width of [390,1366]) test(`archive preview, stale protection, restore and explicit removal at ${width}`,async({page})=>{
+  await page.setViewportSize({width,height:830});
+  const state = await setupMockEditorApi(page);
+  state.tenants[0].current_user_role="gruppeadmin";
+  const actor = state.organizations[0];
+  let archived=false, protectedActor=true, stale=true;
+  const operations:string[]=[];
+  await page.route("**/api/tenants/1/actor-archive/", route=>route.fulfill({json:archived?[{id:10,name:actor.name}]:[]}));
+  await page.route("**/api/tenants/1/actor-archive/10/", async route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:{
+      name:actor.name,id:10,archived,basis:"unchanged",contacts:1,published:!archived,other_active:false,
+      protected_assignment:protectedActor,protected_release:protectedActor,can_delete:!protectedActor,
+    }});
+    const payload=route.request().postDataJSON();
+    expect(payload).toMatchObject({basis:"unchanged",confirmed:true});
+    expect(payload.operation_id).toBeTruthy();
+    if(stale){stale=false;return route.fulfill({status:409,json:{}});}
+    operations.push(payload.action);
+    archived=payload.action==="archive";
+    state.organizations=payload.action==="restore"?[actor]:[];
+    return route.fulfill({json:{archived,deleted:payload.action==="delete"}});
+  });
+  await page.goto("/organizations"); await loginAsEditor(page);
+  const openActor = page.locator(".editor-card-grid").getByRole("button",{name:actor.name,exact:true});
+  const dialog=page.getByRole("dialog");
+  const edit=async()=>{
+    await openActor.click();
+    await dialog.getByRole("button",{name:"Rediger",exact:true}).click();
+    await page.getByRole("button",{name:"Fjern aktør"}).click();
+  };
+  await edit();
+  await expect(dialog.getByText(/Bildeutgivelser må bevares/)).toBeVisible();
+  await expect(dialog.getByText(/siste synlige/)).toBeVisible();
+  await expect(dialog.getByText("Slett aktør")).toHaveCount(0);
+  const archive=dialog.getByRole("button",{name:"Arkiver for mitt musikkontor"});
+  await page.keyboard.press("Escape");
+  expect(operations).toHaveLength(0);
+  await page.getByRole("button",{name:"Fjern aktør"}).click();
+  await archive.click();
+  await expect(dialog.getByRole("alert")).toContainText("Grunnlaget er endret");
+  await dialog.getByRole("button",{name:"Lukk"}).click();
+  await page.getByRole("button",{name:"Fjern aktør"}).click();
+  await archive.click();
+  await expect(page).toHaveURL(/\/organizations$/);
+  await expect(openActor).toHaveCount(0);
+  await page.getByText("Arkiverte aktører").click();
+  await page.getByRole("button",{name:"Gjenopprett"}).click();
+  await expect(dialog.getByText(/publiseres ikke automatisk/)).toBeVisible();
+  await dialog.getByRole("button",{name:"Gjenopprett aktør"}).click();
+  await expect(openActor).toBeVisible();
+  // A different history in the mock represents a separate, unprotected actor.
+  protectedActor=false;
+  await edit();
+  await expect(dialog.getByLabel("Arkiver for mitt musikkontor")).toBeChecked();
+  await dialog.getByLabel("Slett aktør").check();
+  await expect(dialog.getByText(/Sletting kan ikke angres/)).toBeVisible();
+  await dialog.getByRole("button",{name:"Slett aktør"}).click();
+  await expect(page).toHaveURL(/\/organizations$/);
+  expect(operations).toEqual(["archive","restore","delete"]);
 });

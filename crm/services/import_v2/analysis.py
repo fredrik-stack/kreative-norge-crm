@@ -789,6 +789,8 @@ def _stale_known_sites(plans, domain_id, *, tenant_id=None):
     matching_actors = Organization.objects.filter(
         sharing_domain_id=domain_id, pk__in={plan["known_site"]["id"] for plan in known.values()},
     )
+    from crm.services.organization_archive import unavailable_ids
+    matching_actors = matching_actors.exclude(pk__in=unavailable_ids(tenant_id))
     current = {pk: (str(stamp), enrichment.website_host(enrichment.official_root(url)))
                for pk, stamp, url in matching_actors.values_list("pk", "canonical_write_stamp", "website_url")}
     restricted = {plan["known_site"]["id"] for plan in known.values() if plan["known_site"].get("requires_visibility")}

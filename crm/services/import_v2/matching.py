@@ -113,13 +113,17 @@ def _inputs(basis):
     return signals, related_actors
 
 
-def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None):
+def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None, tenant_id=None):
     fields = ["pk", name_field, "canonical_write_stamp"]
     actor = model is Organization
     if actor:
         fields += ["org_number", "website_url"]
     signals, profiles = defaultdict(set), {}
-    for pk, name, stamp, *actor_fields in model.objects.filter(sharing_domain_id=domain_id).order_by("pk").values_list(*fields).iterator():
+    rows = model.objects.filter(sharing_domain_id=domain_id)
+    if actor:
+        from crm.services.organization_archive import unavailable_ids
+        rows = rows.exclude(pk__in=unavailable_ids(tenant_id))
+    for pk, name, stamp, *actor_fields in rows.order_by("pk").values_list(*fields).iterator():
         values = {"NAME": normalized_name(name)}
         if actor:
             org_number, website = actor_fields
@@ -290,7 +294,8 @@ def _context_stamps(records, *, tenant_id, domain_id):
             hashes[kind, pk, group].update(json.dumps(context, default=str, separators=(",", ":")).encode())
 
     own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
-    own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
+    from crm.services.organization_archive import visible_assignments
+    own_actors = visible_assignments().filter(tenant_id=tenant_id).values("organization_id")
     contact_people = selected["person", "CONTACT"]
     if contact_people:
         contacts = PersonContact.objects.filter(tenant_id=tenant_id, person__sharing_domain_id=domain_id,
@@ -344,8 +349,11 @@ def changed_targets(records, *, tenant_id, domain_id):
                 changed.add(key)
     for kind, model in (("actor", Organization), ("person", Person)):
         for batch in _batches(expected[kind]):
-            current = dict(model.objects.filter(sharing_domain_id=domain_id, pk__in=batch)
-                           .values_list("pk", "canonical_write_stamp"))
+            current = model.objects.filter(sharing_domain_id=domain_id, pk__in=batch)
+            if model is Organization:
+                from crm.services.organization_archive import unavailable_ids
+                current = current.exclude(pk__in=unavailable_ids(tenant_id))
+            current = dict(current.values_list("pk", "canonical_write_stamp"))
             changed.update((kind, pk) for pk in batch if expected[kind][pk] != {str(current.get(pk))})
     return changed
 
@@ -375,10 +383,11 @@ def _evaluate_basis(basis, *, tenant_id, domain_id):
     actor_keys = _key_union(inputs, (key for key in inputs if key.startswith("actor:")))
     person_keys = _key_union(inputs, (key for key in inputs if key.startswith("person:")))
     registration = {}
-    actors = _crm_profiles(Organization, "name", domain_id, actor_keys, registration=registration)
+    actors = _crm_profiles(Organization, "name", domain_id, actor_keys, registration=registration, tenant_id=tenant_id)
     people = _crm_profiles(Person, "full_name", domain_id, person_keys)
     own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
-    own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
+    from crm.services.organization_archive import visible_assignments
+    own_actors = visible_assignments().filter(tenant_id=tenant_id).values("organization_id")
     _stored_contacts(people, person_keys, tenant_id=tenant_id, domain_id=domain_id, own_people=own_people)
     actor_places = _stored_places(OrganizationPlace, "organization", actors[1].keys(), domain_id=domain_id,
                                  own=own_actors, include_public=True)

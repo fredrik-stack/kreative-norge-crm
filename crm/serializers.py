@@ -317,6 +317,24 @@ class OrganizationSerializer(InternalTagsMixin):
             default_region=obj.tenant.default_phone_region,
         )
 
+    @transaction.atomic
+    def create(self, validated_data):
+        from .services.organization_archive import archived_match
+        tenant_id = validated_data.get("tenant_id") or getattr(validated_data.get("tenant"), "pk", None)
+        if tenant_id:
+            Tenant.objects.select_for_update().get(pk=tenant_id)
+            if archived_match(tenant_id, validated_data.get("name"), validated_data.get("org_number")):
+                raise serializers.ValidationError({"name": "Kontroller arkivet før du oppretter aktøren."})
+        return super().create(validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        from .services.organization_archive import archived_ids
+        actor = Organization.objects.select_for_update().get(pk=instance.pk)
+        if archived_ids(actor.tenant_id).filter(organization_id=actor.pk).exists():
+            raise serializers.ValidationError({"name": "Gjenopprett aktøren i arkivet først."})
+        return super().update(actor, validated_data)
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         phone_region = attrs.pop("phone_region", None)
@@ -597,6 +615,9 @@ def update_relation_titles(person, changes):
              .select_for_update().filter(pk__in=ids, tenant_id=person.tenant_id, person=person,
                                         organization__tenant_id=person.tenant_id, sharing_domain__isnull=True)
              .order_by("pk")}
+    from .services.organization_archive import archived_ids
+    if archived_ids(person.tenant_id).filter(organization_id__in=[edge.organization_id for edge in edges.values()]).exists():
+        raise serializers.ValidationError({"relation_changes": "En koblet aktør er arkivert. Last inn på nytt."})
     for item in changes:
         edge = edges.get(item["id"])
         if (not edge or edge.organization_id != item["organization"]
@@ -824,7 +845,10 @@ class OrganizationPersonSerializer(serializers.ModelSerializer):
         attrs = super().validate(attrs)
 
         tenant_id = self._get_effective_tenant_id(attrs)
+        from .services.organization_archive import archived_ids
         organization = attrs.get("organization") or getattr(self.instance, "organization", None)
+        if organization and archived_ids(tenant_id).filter(organization_id=organization.pk).exists():
+            raise serializers.ValidationError({"organization": "Gjenopprett aktøren i arkivet først."})
         person = attrs.get("person") or getattr(self.instance, "person", None)
 
         errors = {}

@@ -68,6 +68,12 @@ def _profiles(state, run, user_id, rows):
                 tenant_id=ctx["tenant_id"], **{name: entity}).values_list("id", flat=True).first()
         profile_ctx = dict(ctx, entity_type=name, entity_id=key, assignment_id=assigned)
         values = fields_for(candidate, decisions)
+        if actor:
+            from crm.services.organization_archive import archived_match, unavailable_ids
+            if entity and unavailable_ids(ctx["tenant_id"]).filter(organization_id=key).exists():
+                raise jobs.DraftError("STALE_REVISION")
+            if not entity and archived_match(ctx["tenant_id"], values.get("name"), values.get("org_number")):
+                raise jobs.DraftError("ARCHIVED_MATCH")
         if entity:
             if not assigned:
                 # A match across offices grants an assignment, never an implicit core edit.

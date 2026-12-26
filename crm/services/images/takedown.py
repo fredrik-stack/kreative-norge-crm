@@ -242,7 +242,7 @@ def formal_takedown_organization_image(
         with transaction.atomic():
             _validate_actor(actor, tenant_id)
             from .home_access import scoped_organization
-            organization = scoped_organization(tenant_id,organization_id) or (
+            organization = scoped_organization(tenant_id,organization_id,formal_takedown=True) or (
                 Organization.objects.select_for_update()
                 .filter(pk=organization_id, tenant_id=tenant_id)
                 .first()

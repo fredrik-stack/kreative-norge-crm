@@ -84,7 +84,8 @@ def transfer_home(*,expected_revision,target_assignment_id,operation_id,confirme
         home=_home(entity);before=revision(home)
         if expected!=before:raise ImageHomeError('STALE_REVISION')
         if ImageHomeAudit.objects.filter(operation_id=operation_id).exists():raise ImageHomeError('OPERATION_ALREADY_COMMITTED')
-        target=OrganizationTenantAssignment.objects.select_for_update().select_related('tenant').filter(pk=target_assignment_id,organization_id=entity.pk,tenant__sharing_domain_id=ctx['sharing_domain_id']).first()
+        from .organization_archive import visible_assignments
+        target=visible_assignments().select_for_update().select_related('tenant').filter(pk=target_assignment_id,organization_id=entity.pk,tenant__sharing_domain_id=ctx['sharing_domain_id']).first()
         if target is None:raise ImageHomeError('INVALID_ASSIGNMENT')
         if target.pk==home.assignment_id:raise ImageHomeError('NO_CHANGES')
         home.assignment=target;home.revision+=1;home.save(update_fields=['assignment','revision'])
@@ -98,7 +99,8 @@ def home_context(**ctx):
         entity,_=_scope(ctx)
         if not _managed(ctx['sharing_domain_id']):raise ImageHomeError('AUTHORITY_REQUIRED')
         home=_home(entity)
-        targets=list(OrganizationTenantAssignment.objects.filter(organization_id=entity.pk,tenant__sharing_domain_id=ctx['sharing_domain_id']).order_by('tenant__name','pk').values('id','tenant_id','tenant__name'))
+        from .organization_archive import visible_assignments
+        targets=list(visible_assignments().filter(organization_id=entity.pk,tenant__sharing_domain_id=ctx['sharing_domain_id']).order_by('tenant__name','pk').values('id','tenant_id','tenant__name'))
         return {'revision':asdict(revision(home)),'home_tenant_name':home.assignment.tenant.name,'targets':[{'assignment_id':r['id'],'tenant_id':r['tenant_id'],'name':r['tenant__name']} for r in targets],'can_write_private_image':access.assess_access(**ctx,capability=access.Capability.WRITE_IMAGE_HOME).allowed}
 
 

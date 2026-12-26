@@ -1,3 +1,4 @@
+import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
@@ -101,6 +102,8 @@ export function OrganizationsPage() {
   if (inOverviewMode) {
     return (
       <main className="editor-overview-layout">
+        {editor.tenantId && editor.canWrite && <ActorArchive key={editor.tenantId}
+          tenantId={editor.tenantId} onRestored={editor.reloadAfterArchive}/>}
         <OrganizationOverviewPanel
           organizations={editor.filteredOverviewOrganizations}
           navigate={navigate}
@@ -124,13 +127,10 @@ export function OrganizationsPage() {
         <ProfileSection title="Forhåndsvisning" summary="Se opplysningene før publisering"><OrganizationPreviewPanel invalidOrgRoute={invalidOrgRoute} /></ProfileSection>
         {editor.tenantDataLoaded && !invalidOrgRoute ? <div className="actions profile-bottom-actions actor-profile-footer">
           <ProfileFormActions form="organization-profile-form" model="aktør" isNew={editor.selectedOrgId === "new"} state={editor.saveState} dirty={editor.organizationHasUnsavedChanges} disabled={!editor.tenantId || editor.organizationDeleting} />
-          {typeof editor.selectedOrgId === "number" ? <button type="button" className="link-delete"
-            disabled={!editor.canDelete || editor.saveState === "saving" || editor.organizationDeleting}
-            onClick={async () => {
-              if (window.confirm("Slette valgt aktør? Dette sletter også aktørens personkoblinger. Personene beholdes.")) {
-                if (await editor.onDeleteOrganization()) navigate("/organizations");
-              }
-            }}>{editor.organizationDeleting ? "Sletter aktør…" : "Slett aktør"}</button> : null}
+          {typeof editor.selectedOrgId === "number" && editor.tenantId && <ArchiveActionButton
+            key={`${editor.tenantId}:${editor.selectedOrgId}`} tenantId={editor.tenantId} actorId={editor.selectedOrgId}
+            disabled={editor.organizationHasUnsavedChanges || editor.saveState==="saving" || editor.organizationDeleting}
+            onDone={async()=>{await editor.reloadAfterArchive();navigate("/organizations");}}/>}
         </div> : null}
       </>
     </main>

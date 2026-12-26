@@ -368,9 +368,15 @@ def commit_import_job(import_job: ImportJob, *, skip_unresolved: bool = False) -
                 organization_action = None
                 organization_id = resolved.organization_id or (matches.get("organization") or {}).get("exact_id")
                 if organization_id:
-                    organization = Organization.objects.get(id=organization_id, tenant=import_job.tenant)
+                    from crm.services.organization_archive import archived_ids
+                    organization = Organization.objects.select_for_update().get(id=organization_id, tenant=import_job.tenant)
+                    if archived_ids(import_job.tenant_id).filter(organization_id=organization_id).exists():
+                        raise ImportCommitBlocked("Gjenopprett aktøren fra arkivet før import.")
                     organization_action = ImportCommitLog.Action.UPDATED
                 elif organization_data["name"]:
+                    from crm.services.organization_archive import archived_match
+                    if archived_match(import_job.tenant_id, organization_data["name"], organization_data["org_number"]):
+                        raise ImportCommitBlocked("Kontroller arkivet før du oppretter aktøren.")
                     organization = Organization.objects.create(
                         tenant=import_job.tenant,
                         name=organization_data["name"],

@@ -34,6 +34,14 @@ class RelationTitleTests(AuthenticatedAPITestCase):
     def patch(self, *changes, **other):
         return self.client.patch(self.url, {"relation_changes": list(changes), **other}, format="json")
 
+    def test_no_indirect_title_changes_after_archiving(self):
+        from crm.test_archive_actions import command
+        url = f"{self.prefix}actor-archive/{self.edges[0].organization_id}/"
+        archived = self.client.post(url, command(self.client.get(url).json(), "archive"), format="json")
+        self.assertEqual(archived.status_code, 200, archived.content)
+        self.assertEqual(self.patch(self.change(0), self.change(1)).status_code, 400)
+        self.assertFalse(OrganizationPerson.objects.exclude(title=None).exists())
+
     def test_two_distinct_titles_visible_on_the_correct_actor_only(self):
         response = self.patch(self.change(0, role="Ledelse"), self.change(1))
         self.assertEqual(response.status_code, 200, response.content)

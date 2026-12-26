@@ -125,6 +125,10 @@ class BoundLegacyTenantAdminMixin:
 
 @admin.register(Organization)
 class OrganizationAdmin(BoundLegacyTenantAdminMixin, admin.ModelAdmin):
+    def get_queryset(self, request):
+        from .services.organization_archive import current_archives
+        return super().get_queryset(request).exclude(pk__in=current_archives().values("organization_id"))
+
     exclude = ("sharing_domain", "canonical_write_stamp", "internal_tags")
     list_display = ("id", "name", "tenant", "org_number", "email", "is_published", "created_at")
     list_filter = ("tenant", "is_published")
