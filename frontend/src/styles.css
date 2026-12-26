@@ -2747,6 +2747,12 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 }
 .compact-editor .editor-card-grid :is(.actor-tag-types,.meta-row):empty { display: none; }
 .card-fit-internal-tag .card-tag-probe { border: 1px solid transparent; }
+/* When one label shares a narrow row with a counter, let flexbox itself
+   reserve the button's intrinsic width, including Linux font rounding. */
+.card-fit:has(> .mini-pill:first-child + .tag-count) { flex-wrap: nowrap; }
+.compact-editor .editor-card-grid .card-fit > .mini-pill:first-child:has(+ .tag-count) {
+  flex: 0 1 auto;
+}
 .card-fit .tag-count:focus-visible { outline-offset: -3px; }
 .card-fit.card-categories { height: 22px; }
 .card-fit-category:not(:has(.card-tag-probe + .card-tag-probe)) { flex: 0 1 auto; max-width: 50%; }
