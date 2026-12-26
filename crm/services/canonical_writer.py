@@ -141,7 +141,7 @@ def _patch_locked(*, model, fields, entity, decision, capability, expected_revis
     try:
         for name, value in values.items():
             field = model._meta.get_field(name)
-            if name == 'is_published':
+            if name in ('is_published', 'publish_phone'):
                 if type(value) is not bool: raise ValidationError("Invalid publication type")
             elif value is not None and not isinstance(value, str):
                 raise ValidationError("Invalid value type")
@@ -158,7 +158,7 @@ def _patch_locked(*, model, fields, entity, decision, capability, expected_revis
         required = []
         if set(changes)-{'is_published'}:
             required.append(sharing_access.Capability.EDIT_PUBLISHED_CORE if published else sharing_access.Capability.EDIT_SHARED_CORE)
-        if 'is_published' in changes: required.append(sharing_access.Capability.PUBLISH)
+        if {'is_published', 'publish_phone'} & changes.keys(): required.append(sharing_access.Capability.PUBLISH)
         for required_capability in required:
             fresh = sharing_access.assess_access(**{k:v for k,v in context.items() if k!='capability'}, capability=required_capability)
             if not fresh.allowed: raise CanonicalWriteError(fresh.code)

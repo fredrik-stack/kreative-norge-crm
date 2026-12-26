@@ -1,5 +1,12 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## 7D – implementeringsnote 2026-12-26
+
+[Serverens fullføringskontrakt](../operations/IMPORT_V2_COMPLETION.md)
+bruker én transaksjon for godkjent plan, profilendringer, revisjoner,
+kvittering og gjenopptakbare oppgaver etter §5. Dette er lokal
+implementering. Driftskravene før bruk på ekte kilder gjelder fortsatt.
+
 ## 7C – gjennomføring av versjonert redaksjonell gjennomgang
 
 0062 etablerer append-only `ImportReviewRevision`, bundet til ferdig

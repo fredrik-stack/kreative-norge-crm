@@ -1,0 +1,291 @@
+"""One server-side plan for the entire immutable run, never a page of the review queue."""
+from dataclasses import dataclass, field
+
+from django.conf import settings
+
+from crm.models import (ImportReviewRevision, ImportPreparedImageApproval, Organization, Person,
+                        OrganizationTenantAssignment, PersonTenantAssignment, OrganizationPerson,
+                        OrganizationImageSelection, SharedOrganizationTag, Place)
+from crm.services import contact_writes, managed_profiles, place_public, place_relations, sharing_access
+from crm.services.domain_backfill import _hash
+from crm.services.images import projection as image_projection, selections
+from . import completion_taxonomy, image_preparation, jobs, matching, review_basis, review_queue, rules
+from .completion_contacts import aggregate, fields_for, projection
+
+
+@dataclass
+class Profile:
+    ordinal: int
+    candidate: dict
+    decisions: dict
+    key: int
+    ctx: dict
+    values: dict
+    entity: object = None
+    links: list = field(default_factory=list)
+    places: list = field(default_factory=list)
+    approval: object = None
+    contacts: object = None
+    private_stamp: str = ""
+    place_stamp: str = ""
+
+    @property
+    def create(self):
+        return self.key < 0
+
+    @property
+    def attach(self):
+        return not self.create and self.ctx["assignment_id"] is None
+
+
+def _profiles(state, run, user_id, rows):
+    ctx = dict(user_id=user_id, tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
+    candidates = rules.effective(run.draft.payload)
+    if jobs.digest(candidates) != run.basis_digest:
+        raise jobs.DraftError("STALE_REVISION")
+    latest = {item.candidate.ordinal: item for item in ImportReviewRevision.objects.filter(
+        candidate__task__run=run).select_related("candidate").order_by("candidate_id", "-revision").distinct("candidate_id")}
+    approved = {row["ordinal"] for row in rows if row["status"] == "APPROVED"}
+    profiles, seen = {}, set()
+    for ordinal in sorted(approved):
+        candidate = candidates[ordinal]
+        kind = candidate["type"]
+        if kind not in ("actor", "person"):
+            continue
+        decisions = latest[ordinal].decisions
+        actor = kind == "actor"
+        model, assignment, name = ((Organization, OrganizationTenantAssignment, "organization") if actor
+                                   else (Person, PersonTenantAssignment, "person"))
+        key = decisions["identity"].get("target_id", -ordinal - 1)
+        if (kind, key) in seen:
+            raise jobs.DraftError("DUPLICATE_PROFILE_TARGET")
+        seen.add((kind, key))
+        entity = None
+        assigned = None
+        if key > 0:
+            entity = model.objects.select_for_update().get(pk=key, sharing_domain_id=state.sharing_domain_id)
+            assigned = assignment.objects.select_for_update().filter(
+                tenant_id=ctx["tenant_id"], **{name: entity}).values_list("id", flat=True).first()
+        profile_ctx = dict(ctx, entity_type=name, entity_id=key, assignment_id=assigned)
+        values = fields_for(candidate, decisions)
+        if entity:
+            if not assigned:
+                # A match across offices grants an assignment, never an implicit core edit.
+                values = {k: v for k, v in values.items() if k in decisions.get("fields", {})}
+            else:
+                _, access = managed_profiles.tags.lock_context(profile_ctx, sharing_access.Capability.READ_PRIVATE_OVERLAY)
+                if access.agreement_id != run.agreement_id:
+                    raise jobs.DraftError("ACCESS_DENIED")
+            label = "name" if actor else "full_name"
+            if label not in decisions.get("fields", {}):
+                values.pop(label, None)
+        profile = Profile(ordinal, candidate, decisions, key, profile_ctx, values, entity)
+        if assigned:
+            profile.private_stamp = managed_profiles._token(managed_profiles._snapshot(entity, profile_ctx))
+            profile.place_stamp = _hash(place_relations._state(entity, profile_ctx))
+        profiles[candidate["key"]] = profile
+
+    for ordinal in sorted(approved):
+        candidate = candidates[ordinal]
+        refs = review_basis.references(candidate)
+        if any(key not in profiles for key in refs):
+            raise jobs.DraftError("DEPENDENCY_REQUIRED")
+        decisions = latest[ordinal].decisions
+        if candidate["type"] == "place" and decisions["place"]["mode"] == "OMIT":
+            rows[ordinal]["actions"] = []
+        if candidate["type"] == "link":
+            profiles[refs[1]].links.append((candidate, decisions, ordinal))
+        if candidate["type"] == "place" and decisions["place"]["mode"] == "SELECT":
+            place = Place.objects.select_for_update().get(pk=decisions["place"]["place_id"], status="ACTIVE",
+                                                         revision=decisions["place"]["revision"])
+            profiles[refs[0]].places.append((place, fields_for(candidate, decisions), ordinal,
+                                            candidate.get("original_fields", {}).get("original_place_value",
+                                            candidate["fields"].get("original_place_value", ""))))
+    return profiles, candidates
+
+
+def _image(state, run, profile, user_id):
+    approval = ImportPreparedImageApproval.objects.filter(run=run, ordinal=profile.ordinal).select_related(
+        "preparation__asset").order_by("-revision").first()
+    if not approval:
+        return
+    prep = approval.preparation
+    _, _, _, digest = image_preparation._scope(
+        job_id=state.job_id, user_id=user_id, tenant_id=state.job.tenant_id, revision=state.revision,
+        ordinal=profile.ordinal, organization_id=profile.entity.pk if profile.entity else None)
+    if digest != prep.scope_digest or prep.reviewer_id != user_id or prep.home_id != state.job.tenant_id:
+        raise jobs.DraftError("STALE_IMAGE")
+    image_preparation._current_provenance(prep.provenance.get("official_identity"), run, profile.ordinal)
+    if prep.asset_id:
+        if approval.rights_version != selections.IMAGE_APPROVAL_TEXT_VERSION:
+            raise jobs.DraftError("IMAGE_RIGHTS_REQUIRED")
+        image_preparation._deny_check(prep.home_id, prep.asset.checksum_sha256)
+    profile.approval = approval
+
+
+def _places(entity, profile):
+    current = [row["label"] for row in place_public._project(entity, profile.ctx["entity_type"] if profile else "person")] if entity else []
+    added = [", ".join(dict.fromkeys(v for v in (place.name, place.region,
+             place.country_code if place.country_code != "NO" else "") if v))
+             for place, flags, _, _ in profile.places if flags.get("is_public")] if profile else []
+    return current, list(dict.fromkeys(current + added))
+
+
+def _actor_fields(profile, will_publish, stamp):
+    entity = profile.entity
+    from crm.serializers_public import PublicActorSerializer
+    if not entity:
+        return {}
+    serializer = PublicActorSerializer()
+    shared = list(SharedOrganizationTag.objects.filter(
+        organization=entity, tag__sharing_domain_id=entity.sharing_domain_id
+    ).order_by("tag__name", "tag_id").values_list("tag__name", flat=True))
+    image = None
+    if settings.PUBLIC_IMAGE_PROJECTION_ENABLED is True and (entity.is_published or will_publish):
+        selection = OrganizationImageSelection.objects.select_for_update().filter(
+            organization_id=entity.pk, status="active").first()
+        private = not entity.is_published
+        if selection:
+            stamp.append([selection.pk, selection.revision, list(selection.public_releases.order_by("pk").values_list("pk", flat=True))])
+            if private:
+                decision = sharing_access.assess_access(**profile.ctx, capability=sharing_access.Capability.READ_IMAGE_HOME)
+                if not decision.allowed or selection.tenant_id != profile.ctx["tenant_id"]:
+                    raise jobs.DraftError("IMAGE_HOME_ACCESS_DENIED")
+        # Project an unpublished selection using the authenticated preview
+        # variant. It checks release mappings and deny state without ever
+        # making an unpublished actor or image available on PUBLIC.
+        projected = image_projection.project_public_image(
+            entity, for_editor=private, managed_editor=True, private_tenant_id=profile.ctx["tenant_id"])
+        if projected.reason == "safety_unavailable":
+            raise jobs.DraftError("IMAGE_SAFETY_UNAVAILABLE")
+        current = projected.projection
+        image = dict(kind=current.kind, alt=current.alt_text, credit=current.credit, square=current.square.url)
+    return dict(editorial_tags=shared, image=image, name=entity.name, description=entity.description, email=serializer.get_email(entity),
+                phone=serializer.get_phone(entity), website=entity.website_url, org_number=entity.org_number)
+
+
+def _effects(profiles, state, run, user_id, rows):
+    actors = {key: p.key for key, p in profiles.items() if p.candidate["type"] == "actor"}
+    public, stamps, actor_states = [], {}, {}
+    for p in profiles.values():
+        actions = ["CREATE" if p.create else "ASSIGN" if p.attach else "EXISTING"]
+        core = p.values.keys() - {"internal_tags", "tenant_note", "phone_country"}
+        if core:
+            actions.append("PROFILE")
+        label = "name" if p.candidate["type"] == "actor" else "full_name"
+        rows[p.ordinal]["label"] = p.values.get(label, getattr(p.entity, label, rows[p.ordinal]["label"]))
+        if {"internal_tags", "tenant_note"} & p.values.keys():
+            actions.append("PRIVATE")
+        if p.places:
+            actions.append("PLACE")
+        rows[p.ordinal]["actions"] = actions
+        stamps[p.ordinal] = [p.private_stamp, p.place_stamp, p.ctx["assignment_id"]]
+        delta, current, proposed = completion_taxonomy.prepare(p)
+        if delta:
+            rows[p.ordinal]["classification"] = delta
+            actions.append("CLASSIFICATION")
+        if p.candidate["type"] != "actor":
+            continue
+        _image(state, run, p, user_id)
+        old = bool(p.entity and p.entity.is_published)
+        new = p.values.get("is_published", old)
+        if old != new:
+            actions.append("PUBLICATION")
+        prior_places, resulting_places = _places(p.entity, p)
+        before = dict(_actor_fields(p, new, stamps[p.ordinal]), **current, places=prior_places)
+        after = {**before, **{k: v for k, v in p.values.items() if k in {
+            "name", "description", "email", "website", "org_number"}}}
+        after.update(proposed, places=resulting_places)
+        if "editorial_tags" in p.values:
+            shared = p.values["editorial_tags"]
+            after["editorial_tags"] = sorted(shared if isinstance(shared, list) else [
+                value.strip() for value in shared.split(";") if value.strip()])
+        if p.values.get("publish_phone", bool(p.entity and p.entity.publish_phone)):
+            after["phone"] = p.values.get("phone", p.entity.phone if p.entity else None)
+        else:
+            after["phone"] = None
+        if p.approval:
+            stamps[p.ordinal].append(p.approval.pk)
+            if p.approval.preparation.kind != "KEEP":
+                actions.append("IMAGE")
+                after["image"] = {"kind": p.approval.preparation.kind, "preparation": p.approval.preparation_id,
+                                  "organization_id": p.entity.pk if p.entity else None,
+                                  "alt": p.approval.alt_text, "credit": p.approval.credit}
+        before, after = before if old else None, after if new else None
+        actor_states[p.key] = (old, new, p.ordinal, (after or before or {}).get("name", ""))
+        if before != after:
+            public.append(dict(kind="actor", ordinal=p.ordinal, before=before, after=after))
+
+    # Include off-file edges in both directions. Only the actual public resolver
+    # is allowed to select the output channels and relationship title.
+    people = {p.key: p for p in profiles.values() if p.candidate["type"] == "person"}
+    affected = OrganizationPerson.objects.filter(
+        sharing_domain_id=state.sharing_domain_id, organization_id__in=actors.values(),
+        publish_person=True, status="ACTIVE").select_related("person")
+    for link in affected:
+        if actor_states[link.organization_id][0] != actor_states[link.organization_id][1]:
+            people.setdefault(link.person_id, None)
+    for person_id, p in people.items():
+        entity = p.entity if p else Person.objects.get(pk=person_id, sharing_domain_id=state.sharing_domain_id)
+        old_name = entity.full_name if entity else ""
+        new_name = p.values.get("full_name", old_name) if p else old_name
+        location = entity.municipality if entity else ""
+        prior_places, resulting_places = _places(entity, p)
+        use_places = bool((entity and place_public.authoritative(entity)) or resulting_places)
+        source = (contact_writes._snapshot(entity, p.ctx if p else dict(tenant_id=state.job.tenant_id,
+                  sharing_domain_id=state.sharing_domain_id, entity_id=person_id, assignment_id=None))
+                  if entity else dict(contacts=[], relations=[], publications=[]))
+        original = {str(row["id"]): row for row in source["contacts"]}
+        aggregate_data = aggregate(p.candidate if p else {"contacts": []}, p.decisions if p else {},
+                                   source, p.links if p else [], actors)
+        patch, updates, before, after, contacts = aggregate_data
+        stamps[f"person-{person_id}"] = _hash(source)
+        if p:
+            p.contacts = patch, updates
+            if patch["action"] != "KEEP":
+                rows[p.ordinal]["actions"].append("CONTACT")
+        for actor_id in sorted(before.keys() | after.keys()):
+            if actor_id not in actor_states:
+                if not p:
+                    continue
+                actor = Organization.objects.get(pk=actor_id, sharing_domain_id=state.sharing_domain_id)
+                actor_states[actor_id] = (actor.is_published, actor.is_published, p.ordinal, actor.name)
+            was, will, ordinal, label = actor_states[actor_id]
+            old = projection(before.get(actor_id), was, old_name, original, "; ".join(prior_places) if use_places else location)
+            new = projection(after.get(actor_id), will, new_name, contacts, "; ".join(resulting_places) if use_places else location)
+            if old != new:
+                link_ordinal = next((n for link, _, n in p.links if actors[review_basis.references(link)[0]] == actor_id),
+                                    p.ordinal if p else ordinal) if p else ordinal
+                public.append(dict(kind="person", ordinal=link_ordinal, actor=label, before=old, after=new))
+    return public, stamps
+
+
+def build(state, run, user_id):
+    tenant = state.job.tenant_id
+    rows = review_queue.snapshot(run, tenant_id=tenant, domain_id=state.sharing_domain_id)
+    counts = dict(approved=0, skipped=0, unresolved=0)
+    for row in rows:
+        status = row["status"]
+        counts[{"APPROVED": "approved", "SKIPPED": "skipped"}.get(status, "unresolved")] += 1
+        row["actions"] = ({"link": ["RELATION"], "place": ["PLACE"]}.get(row["kind"], [])
+                          if status == "APPROVED" else [])
+    plan = dict(contract=1, job_id=state.job_id, revision=state.revision, run_id=run.pk, counts=counts,
+                rows=rows, public_changes=[], version=None)
+    if counts["unresolved"]:
+        return plan, {}
+    profiles, candidates = _profiles(state, run, user_id, rows)
+    public, stamps = _effects(profiles, state, run, user_id, rows)
+    # A new match appearing after approval also invalidates creation, including
+    # an insert on a previously empty target list.
+    targets = {r.ordinal: r.data["targets"] for r in run.tasks.get(kind="MATCH").results.all()}
+    for record in matching._evaluate_basis(candidates, tenant_id=tenant, domain_id=state.sharing_domain_id):
+        if rows[record["ordinal"]]["status"] == "APPROVED" and record["candidate_kind"] in ("actor", "person"):
+            ids = lambda rows: sorted((t["id"], t["stamp"]) for t in rows)
+            if ids(record["data"]["targets"]) != ids(targets[record["ordinal"]]):
+                raise jobs.DraftError("STALE_MATCH_CONTEXT")
+    counts["approved_links"] = sum(row["status"] == "APPROVED" and row["kind"] == "link" for row in rows)
+    counts["approved_places"] = sum(row["status"] == "APPROVED" and row["kind"] == "place" for row in rows)
+    plan["public_changes"] = public
+    plan["version"] = jobs.digest([plan, run.basis_digest, run.agreement_id, user_id, sorted(
+        (str(k), v) for k, v in stamps.items())])
+    return plan, profiles

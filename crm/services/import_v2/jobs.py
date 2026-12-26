@@ -81,7 +81,7 @@ def serialize(state,last):
  payload=copy.deepcopy(last.payload)
  value={'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
   'source_availability':storage.verify(state.source),'source_version':state.source.version,'source_format':state.source.source['format'],
-  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':'DRAFT'}
+  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':state.job.status}
  if settings.IMPORT_V2_REVIEW_ENABLED is True:
   value['review_started']=state.job.review_revisions.filter(candidate__task__run__draft=last).exists()
  return value
@@ -144,6 +144,7 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
    if old:
     if old.actor_id!=user_id or old.request_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
     return serialize(state,last)|{'ack_revision':old.revision}
+   if state.job.status!='DRAFT':raise DraftError('JOB_CLOSED')
    if state.revision!=expected_revision:raise DraftError('STALE_REVISION')
    if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
    payload=copy.deepcopy(last.payload);kind=action.get('kind')
@@ -186,7 +187,7 @@ def list_jobs(*, user_id, tenant_id):
   drafts=list(ImportDraftRevision.objects.filter(
    Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
-  ).order_by('-job_id').values('job_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  ).order_by('-job_id').values('job_id','job__status','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
   by_job={draft['job_id']:draft for draft in drafts}
   states={}
   if settings.IMPORT_V2_DASHBOARD_ENABLED is True:
@@ -202,5 +203,5 @@ def list_jobs(*, user_id, tenant_id):
     states[job_id]=status
   # Job history reports recording, not verified results. Opening the individual
   # job uses analysis.status for scope, current progress and terminal file proof.
-  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=states.get(d['job_id'],'DRAFT'))
+  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=d['job__status'] if d['job__status'] != 'DRAFT' else states.get(d['job_id'],'DRAFT'))
           for d in drafts]
