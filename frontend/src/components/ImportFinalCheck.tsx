@@ -13,6 +13,9 @@ const statuses: Record<string,string>={APPROVED:"Godkjent",UNRESOLVED:"Uavklart"
 const errors:Record<string,string>={
   ACCESS_DENIED:"Du har ikke lenger tilgang til å fullføre denne importen.",
   PUBLIC_CONFIRMATION_REQUIRED:"Den offentlige virkningen må bekreftes på nytt.",
+  PLACE_LINK_CONFLICT:"Stedet er allerede koblet med andre valg. Gå tilbake og behold eksisterende valg eller utelat stedet.",
+  MULTIPLE_PRIMARY_PLACES:"En profil kan bare ha ett hovedsted. Gå tilbake og kontroller stedsvalgene.",
+  PLACE_PUBLIC_UNAVAILABLE:"Offentlig stedsvisning er utilgjengelig. Prøv igjen senere.",
   STALE_REVISION:"Grunnlaget har endret seg. Hent ny sluttkontroll og kontroller endringene på nytt.",
   COMPLETION_CONTEXT_CHANGED:"Profilene eller tilgangen er endret. Kontroller planen på nytt.",
   STALE_MATCH_CONTEXT:"CRM-treff har endret seg. Gå tilbake til gjennomgangen og kontroller identitetene.",
