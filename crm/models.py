@@ -1867,6 +1867,12 @@ class OrganizationPerson(models.Model):
             condition=models.Q(sharing_domain__isnull=False), name="op_canonical_edge_unique",
         )]
 
+    @property
+    def legacy_display_title(self):
+        # Only untouched legacy rows use the former global value. Explicit
+        # empty titles stay empty. The 6B projection reads edge.title directly.
+        return self.person.title if self.title is None and self.sharing_domain_id is None else self.title
+
     def __str__(self) -> str:
         return f"{self.person} @ {self.organization} ({self.status})"
 

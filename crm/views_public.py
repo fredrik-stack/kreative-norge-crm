@@ -42,7 +42,7 @@ class PublicActorPublicViewSet(ReadOnlyModelViewSet):
         if target_mode():
             # Personal legacy notes/raw contact fields are unnecessary here.
             public_people = public_people.only(
-                "pk", "organization_id", "person_id", "status", "publish_person", "sharing_domain_id", "person__sharing_domain_id",
+                "pk", "organization_id", "person_id", "status", "publish_person", "role", "title", "sharing_domain_id", "person__sharing_domain_id",
                 "person__id", "person__full_name", "person__title", "person__municipality",
             )
             if self.action == "list":

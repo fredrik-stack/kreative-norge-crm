@@ -40,6 +40,7 @@ class PublicPersonContactSerializer(serializers.ModelSerializer):
 
 
 class PublicPersonSerializer(serializers.Serializer):
+    role = serializers.CharField(allow_blank=True, required=False)
     structured_places = serializers.ListField(child=serializers.DictField(),required=False)
     def get_fields(self):
         fields=super().get_fields()
@@ -258,7 +259,8 @@ class PublicActorSerializer(serializers.ModelSerializer):
             people_payload.append(
                 {
                     "full_name": getattr(person, "full_name", str(person)),
-                    "title": getattr(person, "title", None),
+                    "title": op.legacy_display_title,
+                    **({"role": op.role} if op.role else {}),
                     "municipality": place_public.person_text(op),
                     **({"structured_places":place_public.person_places(op)} if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else {}),
                     "public_contacts": contacts,
