@@ -44,6 +44,8 @@ class SheetsTests(TransactionTestCase):
         self.assertEqual(storage.read(source), content)
         self.assertEqual(source.source["origin"], "GOOGLE_SHEET")
         with override_settings(IMPORT_GOOGLE_CLIENT_ID=""):
+            replay = self.create(operation_id=op, content=content, format="GOOGLE_SHEET", branch="CUSTOM")
+            self.assertEqual(replay["id"], job.pk)
             details = api.get(base + f'jobs/{job.pk}/source/').data
             self.assertEqual(details["sheets"]["Øst '26"]["rows_count"], 1)
             mapped = self.command(state, {"kind": "MAPPING", "mapping": {
