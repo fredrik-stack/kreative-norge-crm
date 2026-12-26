@@ -6,6 +6,8 @@ Editor og API kjører `b0fd57b3` med skjema 0067. Delt skriving,
 [Import](https://staging.northernsound.no/import), analysearbeideren
 og retensjon er aktive etter kontrollert overgang. Eldre jobber leses i
 **Importoversikt → Tidligere importhistorikk** hos valgt kontor.
+API-et har nå en [Google-klient](operations/IMPORT_V2_GOOGLE_SHEETS.md).
+Egen innlogging og samtykke hos Google kreves for å lese et regneark.
 De tidligere stoppunktene nedenfor gjelder som historikk.
 
 [Samlet kontroll, eierbeslutninger og neste steg](status/IMPORT_EDITOR_STAGING_2026-12-26.md).

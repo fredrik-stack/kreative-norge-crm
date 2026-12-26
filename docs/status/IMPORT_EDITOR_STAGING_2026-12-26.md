@@ -400,3 +400,51 @@ Hold prøveaktøren upublisert til eieren er ferdig med gjennomgangen.
 offentlig klient-ID ved åpning. Eieren må selv logge inn og samtykke
 før den virkelige prøven av konto, regneark, fanevalg og lagret kopi.
 Visuell sluttgodkjenning tilhører eier. Ingen produksjonsendring.
+
+## Google-klient på staging 26. desember 2026
+
+Etter [PR #200](https://github.com/fredrik-stack/kreative-norge-crm/pull/200)
+brukte staging fortsatt API og web fra `b0fd57b3`. Eieren gjorde
+nettklientens offentlige ID tilgjengelig i en privat fil. Ved lesing
+fjernet operatøren et adresseprefiks og validerte deretter hele feltet.
+Det ble verken sendt forespørsler til denne adressen eller brukt en
+klienthemmelighet.
+
+Første forhåndskontroll manglet sammenligningsgrunnlaget for én privat
+kontrollfil. En ny kontroll med riktig grunnlag oppdaget deretter
+en ordinær innlogging siden aktiveringen. Drift bekreftet at endringen
+omfattet én brukerrad med nytt innloggingstidspunkt og én sesjonsrad.
+Ingen CRM-rader eller tellere var endret. Begge forsøkene stanset før
+tjenestene ble berørt. Ny førmåling tok med den innloggede tilstanden.
+
+Skrivevinduet varte i 270 sekunder fra kl. 11.27.42 til 11.32.13
+norsk tid, med tidspunktene rundet til nærmeste sekund. Bare API-et
+ble opprettet på nytt med offentlig klient-ID. Database, web og
+analysearbeider beholdt sine containere og sin konfigurasjon.
+
+- Begge sikkerhetskopiene ble fullverifisert og prøvd hver for seg
+  i nettverksisolert PostgreSQL 16. Alle 10 341 rader, 103 tabeller,
+  101 sekvenser, migrasjoner, mediefiler, private importfiler og
+  sikkerhetslogg samsvarte med førmålingen. Totalt har drift prøvd ti
+  gjenopprettinger fordelt på fem skrivevinduer.
+- Arbeideren kom tilbake med frisk helsestatus. Alle fire timere
+  var aktive. HTTPS-kontrollen bekreftet uendret PUBLIC, webpakke,
+  bilder og tilgangssperrer. Administrasjon og eldre skriveveier
+  var fortsatt stengt.
+- Det kjørende API-et hadde en formatgodkjent klient-ID i den
+  autoriserte importkonteksten. Anonym tilgang ble avvist.
+  Denne kontrollen sendte ingen data til Google. Prøven av
+  [den virkelige Google-flyten](../operations/IMPORT_V2_SHEETS_UI.md)
+  krever personlig pålogging og samtykke i nettleseren.
+
+En ny lesekontroll av historikken bekreftet at alle 53 jobber tilhørte
+eier, 38 hos ett kontor og 15 hos et annet. 15 var fullført, 18 ventet
+på gjennomgang, 15 hadde forhåndsvisning og fem var lastet opp.
+Det var 1 504 lagrede rader. Ingen gamle kildefiler, forhåndsvisningsfiler
+eller feilrapportfiler var tilgjengelige i staging ved kontrollen.
+
+Kl. 11.41 ventet den uavhengige prøven fortsatt på personlig innlogging
+i et eget Chrome-vindu. Verken ny kilde, lagret profil eller reelle
+Brave-treff var påvist i denne prøven. Innlogging i en annen nettleserøkt
+overfører ingen sesjon til prøven. Det gjenstod også å bekrefte personlig
+Google-samtykke og en lagret kopi fra et faktisk regneark.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 26. desember 2026 – Google-klient for Import
+
+[Google Sheets](../operations/IMPORT_V2_GOOGLE_SHEETS.md) har nå
+klientkonfigurasjon i staging. Brukeren velger selv Google-konto,
+oppgir regnearklenke og velger faner. Editor ber om lesetilgang.
+Lagring bruker en kopi og oppdaterer aldri det opprinnelige regnearket.
+
+[Verifikasjon av konfigurasjon og tilgang](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## 26. desember 2026 – Import 2.0 er aktiv i staging
 
 Eier kan bruke **Import** hos valgt kontor. De 53 gamle jobbene
