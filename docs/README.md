@@ -1,8 +1,12 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Staging 26. desember 2026, aktiv Import 2.0
+## Staging 26. desember 2026 – delt Editor og Import 2.0
 
-Editor og API kjører `b0fd57b3` med skjema 0067. Delt skriving,
+Editor, API og importarbeider kjører `38cf8ed6` med skjema 0068.
+[Aktører og Personer er kontrollert innlogget i Nord](status/EDITOR_RESTORE_2026-12-26.md).
+Eiers visuelle godkjenning og den separate importprøven gjenstår.
+
+Delt skriving,
 [Import](https://staging.northernsound.no/import), analysearbeideren
 og retensjon er aktive etter kontrollert overgang. Eldre jobber leses i
 **Importoversikt → Tidligere importhistorikk** hos valgt kontor.
@@ -10,7 +14,7 @@ API-et har nå en [Google-klient](operations/IMPORT_V2_GOOGLE_SHEETS.md).
 Egen innlogging og samtykke hos Google kreves for å lese et regneark.
 De tidligere stoppunktene nedenfor gjelder som historikk.
 
-[Samlet kontroll, eierbeslutninger og neste steg](status/IMPORT_EDITOR_STAGING_2026-12-26.md).
+[Tidligere importleveranse og eierbeslutninger](status/IMPORT_EDITOR_STAGING_2026-12-26.md).
 
 ## Fase 7C – samlet teknisk stagingverifisert – 2026-12-05
 
