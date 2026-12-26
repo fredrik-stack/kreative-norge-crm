@@ -647,3 +647,33 @@ for (const cancel of [false, true]) test("new actor keeps unsaved fields and " +
   expect(payload).toMatchObject({name:"Rettet scene",email:"synthetic@example.org"});
   expect(payload.image_draft).toEqual(cancel ? undefined : {draft_id:firstId,approval_ref:"private-ref",alt_text:"",public_credit:"Foto",rights_confirmed:true});
 });
+
+test("a logo at two website URLs appears once and the next distinct photo takes its place", async ({page})=>{
+  const state=await setupMockEditorApi(page);
+  state.organizations[0].image_asset_feature_enabled=true;
+  const logo=readFileSync("tests/fixtures/editor-image-synthetic.png");
+  const photo=readFileSync("../crm/static/crm/public-image-fallback/v1/fallback-square.png");
+  await page.route("**/api/tenants/1/organizations/10/images/state/", route=>route.fulfill({
+    json:{brave_search_enabled:false,expected_revision:0,active_selection:null},
+  }));
+  await page.route("**/api/tenants/1/organizations/10/images/discover/",route=>route.fulfill({
+    json:{candidates:["brand","duplicate","concert"].map(ref=>({
+      candidate_ref:ref,source_type:"website_image",source_label:"Nettside",source_domain:ref+".example",
+      provider:"official_website",suggested_kind:ref==="brand"?"logo":"photo",
+    }))},
+  }));
+  await page.route("**/api/tenants/1/organizations/10/images/candidate-preview/",route=>route.fulfill({
+    contentType:"image/png",body:route.request().postDataJSON().candidate_ref==="concert"?photo:logo,
+  }));
+  await page.goto("/organizations");
+  await loginAsEditor(page);
+  await page.locator(".editor-card-grid").getByRole("button",{name:"Kreativ Demo AS"}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Rediger"}).click();
+  await page.getByRole("button",{name:"Velg bilde",exact:true}).click();
+  await page.getByRole("button",{name:"Finn bilder",exact:true}).click();
+  await expect(page.getByText("brand.example")).toBeVisible();
+  await expect(page.getByText("concert.example")).toBeVisible();
+  await expect(page.getByText("duplicate.example")).toHaveCount(0);
+  await page.getByRole("button",{name:"Vis flere bilder",exact:true}).click();
+  await expect(page.getByText("duplicate.example")).toBeVisible();
+});

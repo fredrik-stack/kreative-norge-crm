@@ -1,3 +1,4 @@
+import {useCompactImagePreviews} from "./useCompactImagePreviews";
 import {LiveCropPreviewGrid, LogoPreview} from "./ImageCrop";
 import {useEffect, useRef, useState} from "react";
 import {
@@ -65,8 +66,8 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
     return ()=>window.clearTimeout(task);
   },[localUrl]);
   const remaining = (state?.candidates??[]).filter(item=>!failedRefs.includes(item.ref));
-  const visible = showAll ? remaining : remaining.filter((item,i)=>
-    item.ref===previewRef || i===remaining.findIndex(other=>other.suggested_kind===item.suggested_kind));
+  const previews = useCompactImagePreviews(remaining,item=>item.ref,previewRef);
+  const visible = showAll ? remaining : previews.compact;
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const previewUrl = file ? localUrl : previewCandidate
     ? importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)
@@ -209,6 +210,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
               setFocusX(0.5);setFocusY(0.5);setZoom(1);
             })}>
             <img alt={`Bildekandidat fra ${item.domain}`}
+              onLoad={event=>previews.loaded(item,event.currentTarget)}
               onError={()=>{setFailedRefs(current=>[...current,item.ref]);if(item.ref===previewRef)setPreviewRef(undefined);}}
               src={importImageCandidatePreview(tenantId,jobId,ordinal,item.ref,scope)}/>
             <strong>{item.suggested_kind==="logo"?"Logoforslag":"Fotoforslag"}</strong>

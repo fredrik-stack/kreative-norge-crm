@@ -34,6 +34,57 @@ Originalen går gjennom kontrollert henting ved eksplisitt behandling.
 Ingen treffliste, søketekst eller Brave-lenke legges i varig arbeidsdata.
 Se [worker](IMPORT_V2_ANALYSIS_WORKER.md) og [retensjon](IMPORT_V2_RETENTION.md).
 
+## Sammenligning med fem offentlige arrangørnettsteder, 26. desember 2026
+
+En anonym lesing av PUBLIC bekreftet fem registrerte adresser i staging.
+Deretter ble hver registrerte nettside hentet én gang lokalt med Editors
+ordinære transportvern. Samme HTML ble brukt for gammel Editor på
+`865f3e9` og ny leser på `cbe6e13`. For gammel visning undersøkte vi de
+to første forslagene. Ny viser det første av hver tilgjengelig type.
+Samme bildeadresse ble bare hentet én gang. Ingen Brave-kall,
+innlogging, lagring, rettighetsbekreftelse eller endring av aktør.
+Rapporten inneholder verken bildefiler, personnavn eller kildelenker.
+
+| Prøve | Tidligere første forslag | Nye første forslag | Vurdert brukbart treff, gammel / ny |
+| --- | --- | --- | --- |
+| A | Annen virksomhets logo og artistfoto | Artistfoto, 16 mulige partnerbilder sortert vekk | Usikkert / usikkert |
+| B | Plakat og gruppebilde | Portrett av én person | Usikkert / usikkert |
+| C | Transparent bredt merke og publikum | Transparent bredt merke og publikum | Publikum 0,95 s / 1,12 s |
+| D | Vintermotiv med festivalbanner og avvist format | Gjenkjennelig transparent logo og samme vintermotiv | Foto 3,63 s / logo 3,54 s |
+| E | To like brede ordmerker | Samme ordmerke foreslått som både logo og foto før retting | Logo 1,19 s / 1,19 s |
+
+Tidene er summen av målt HTML-henting, analyse og henting med dekoding
+av første brukbare forhåndsvisning blant treffene. Dette anslår ventetid
+ved parallell henting. Nettlesermaling og API-tid fra staging kommer i
+tillegg. Hver prøve har bare én måling. Den tidligere importleseren
+fant delingsmetadata i tre av de fem HTML-svarene. Prøven viser ikke
+workerens treffprosent. Den har egne krav til verifisert adresse og
+tillater ingen videresending ved henting.
+
+Etter streng egenvurdering har begge versjoner et brukbart treff hos
+tre av fem. Sikkert gjenkjennelig logo økte fra én til to. Det brede
+merket i C var vanskelig å lese i den separate forhåndsvisningen og er
+utelatt fra logotallet. A og B trenger annet søk eller manuell kilde
+før anbefaling. Begge har vektorgrafikk i toppområdet. Et artistportrett
+alene er svakt grunnlag for å representere arrangøren. Eieren avgjør
+endelig relevans og rettigheter. Behovet for faktisk filopplasting etter
+alternativt søk er uavklart.
+
+I den kontrollerte Editor-prøven med fiktivt grunnlag er korteste vei fra
+åpent eksisterende skjema seks handlinger i begge versjoner. Åpne
+bildepanelet, finn bilder, velg treff, prosesser, bekreft rettigheter og
+godkjenn. Den nye miniatyren gir en ekstra inngang. Nytt oppslag etter
+et tomt nettstedssøk skjer automatisk når brukeren har tilgang.
+
+Prøve E avdekket to adresser med samme gjennomsiktige ordmerke på
+351 × 60 piksler. Editor og Import sammenligner nå like store, allerede
+dekodede forhåndsvisninger i minnet. Hvis også pikslene ved 48 × 48
+samsvarer, vises bildet bare én gang i den korte listen og neste ulike
+forslag av rett type får plass. Et eksplisitt valg og alle kilder under
+«Vis flere bilder» er bevart. Ved blokkert pikselavlesning virker
+grunnlisten fortsatt. Nettleser- og komponenttester bruker syntetiske
+duplikater. Denne rettingen er ikke målt ved ny henting av nettsted E.
+
 ## Avgrensning og kontroll
 
 Første delleveranse gjelder kilder, visning og opplastingsfokus. Ingen
