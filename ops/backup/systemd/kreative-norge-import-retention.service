@@ -1,0 +1,19 @@
+[Unit]
+Description=Check independent Borg history and maintain private import data
+After=network-online.target docker.service kreative-norge-import-previews.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=BACKUP_ENV_FILE=/etc/kreative-norge-backup/backup.env
+ExecStartPre=/usr/bin/mountpoint -q /run/kreative-norge-import-previews
+ExecStart=/usr/bin/bash /usr/local/lib/kreative-norge-backup/import-retention.sh run
+User=root
+Group=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kreative-norge-backup /var/lib/kreative-norge-import-erasure /run/lock
+TimeoutStartSec=2h

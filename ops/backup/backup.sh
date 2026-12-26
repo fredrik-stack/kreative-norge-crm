@@ -47,6 +47,10 @@ fi
 
 backup_acquire_lock
 backup_import_storage_lock
+if [ "$BACKUP_ENVIRONMENT" = staging ] && [ -n "${IMPORT_PRIVATE_ROOT:-}" ]; then
+  # Lock is held by this process. Never archive a half-erased store.
+  printf '[]' | "$BACKUP_MODULE_DIR/import-retention.sh" restore-check
+fi
 backup_status --event start --timestamp "$(backup_now)"
 status_started=1
 

@@ -1,5 +1,6 @@
 """Daily operator job. Never available as a web, worker or admin action."""
 import json
+from hashlib import sha256
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
@@ -17,6 +18,7 @@ class Command(BaseCommand):
         parser.add_argument('--database-identity',required=True)
         parser.add_argument('--history',type=Path,required=True)
         parser.add_argument('--history-digest')
+        parser.add_argument('--selection-digest')
         parser.add_argument('--synthetic',action='store_true')
 
     def handle(self,*args,**opts):
@@ -42,7 +44,15 @@ class Command(BaseCommand):
                 raise CommandError('INDEPENDENT_HISTORY_MISMATCH')
             notified=retention.notify() if mode in ('notify','apply') else 0
             due=retention.expired_ids()
+            from crm.models import ImportJob
+            references=sorted(str(pk) for pk in ImportJob.objects.filter(
+                pk__in=due).values_list('v2_draft__source_id',flat=True))
+            selection=sha256(json.dumps(references,separators=(',',':')).encode()).hexdigest()
+            if mode=='apply' and opts['selection_digest']!=selection:
+                raise CommandError('DUE_SET_CHANGED')
             erased=0
+            if mode=='notify':
+                digest=retention.reconcile(folder)
             if mode=='apply':
                 retention.reconcile(folder)
                 for pk in due:
@@ -51,6 +61,6 @@ class Command(BaseCommand):
                     retention.erase(pk,folder)
                     erased+=1
                 digest=retention.reconcile(folder)
-            self.stdout.write(json.dumps(dict(notified=notified,expired=len(due),erased=erased,history_digest=digest)))
+            self.stdout.write(json.dumps(dict(references=references if mode=="check" else [],notified=notified,expired=len(due),erased=erased,history_digest=digest)))
         except (DatabaseError,OSError,ValueError,KeyError,retention.RetentionError,storage.StorageError):
             raise CommandError('RETENTION_STOPPED_VERIFY_PRIVATE_HISTORY_AND_COMMIT') from None

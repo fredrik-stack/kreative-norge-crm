@@ -82,8 +82,10 @@ oppryddingen. Sletteoperasjonen gjør ingen endring i sikkerhetsloggen.
 ## Avbrudd og gjenoppretting
 
 `maintain_imports` krever eksplisitt databaseidentitet. Daglig kjøring
-bruker `check` for antall og `apply` med uavhengig kontrollsum. Bare
-`notify` kan brukes når drift kun skal opprette varsler. Ved avbrudd brukes
+bruker `check` for antall og tilfeldige kilde-ID-er, og `apply` med
+uavhengig kontrollsum av både historikk og akkurat det varslede utvalget.
+`notify` oppretter varsler og avstemmer utløpte minimumskvitteringer etter
+12 måneder. Den fjerner ingen arbeidsdata. Ved avbrudd brukes
 `recover` etter kontroll av gjeldende database, aldri på en eldre kopi.
 
 1. Før COMMIT fsync-es lokal venteliste og intensjon i separat driftsområde.
@@ -116,3 +118,39 @@ Etter to avstemminger gjensto én kilde, én jobb og én kvittering.
 Negative tester dekker uavklart COMMIT, feil historie, feil filområde og
 aktivt eller delt bilde. Driftsinstallasjon og ekstern kontroll i staging
 gjenstår. Denne endringen åpner ingen tilgang eller kildeopplasting.
+
+
+## Operatør i staging
+
+Installer backupmodulene sammen etter 0067 med timeren inaktiv.
+Kontroller at API, arbeidere og operatør har riktig databaseidentitet,
+at det private importlageret inngår i backupkonfigurasjonen, og at den
+delte tmpfs-katalogen er montert. Opprett en tom `.maintenance.lock`
+i privat importrot med root som eier, gruppe root og modus 0600 før
+oppstart. Behold filen og samme inode under drift. Backup åpner låsen
+kun for lesing under systemd med `ProtectSystem=strict`. Før første opplasting kjøres
+`/usr/local/lib/kreative-norge-backup/import-retention.sh init`.
+Dette krever tom historikk, null nye jobber og null kvitteringer.
+Kjør `check`, en vanlig sikkerhetskopi, full verifisering og isolert
+gjenoppretting før `kreative-norge-import-retention.timer` aktiveres.
+Timeren kjører daglig fra 06.20 UTC. Drift følger opp feil og manglende
+kjøringer i systemd og journalen.
+
+`run` tar samme vertslås som sikkerhetskopiering. Krypterte Borg-arkiver
+med prefiks `kn-import-erasure-staging-v1-` ligger utenfor vanlig rotasjon.
+Ved sletting skrives først et kontrollert mellomarkiv med tidligere bevis
+og planlagte tilfeldige referanser. Endret utvalg stopper kjøringen.
+Etter lokal kvittering, filopprydding og kontroll av nøyaktig samme utvalg
+leses det endelige bevisarkivet tilbake byte for byte. Hopp i serien eller
+uavklart mellomarkiv sperrer ny sikkerhetskopi og frigivelse av restore,
+også når antall kilder er null. Uregistrerte kildefiler stopper kontrollen.
+
+Undersøk alltid containeren `kn-import-retention` og bevar driftsområdet
+`/var/lib/kreative-norge-import-erasure` ved avbrudd. Bruk bare `recover`
+når alle planlagte slettinger kan bekreftes mot gjeldende database og
+lokal historikk. Ved tap av lokal historikk, delvis transaksjonsserie eller
+usikkerhet om commit skal drift holde kopiene isolert og avklare hvert
+avvik. Ingen automatisk godkjenning eller overskriving av mellomarkiv.
+`export <ny-privat-katalog>` gir en separat beviskopi og kontrollsum for
+avstemmingen ovenfor. Kontroller også Storage Box og Cloud Backups før
+frigivelse. Ingen sletting eller forkorting av deres historikk inngår.
