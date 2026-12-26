@@ -1,3 +1,4 @@
+from .import_history_views import HistoryView, HistoryReportView, ManagedExportView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView
 from .canonical_assignment_views import CanonicalMatchView, CanonicalCreateView, CanonicalAddView, AssignmentReadBackView, ImageHomeView, ImageHomeReadBackView
 from .managed_profile_views import ManagedProfileView, ManagedProfileListView, ManagedProfileReadBackView
@@ -123,4 +124,12 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/', ReviewQueueView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
+]
+
+urlpatterns += [
+ path('tenants/<int:tenant_id>/import-v2/history/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/<str:kind>/', HistoryReportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/', ManagedExportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/<int:job_id>/', ManagedExportView.as_view()),
 ]
