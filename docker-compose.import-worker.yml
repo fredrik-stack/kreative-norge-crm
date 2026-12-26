@@ -1,0 +1,32 @@
+# Optional overlay for the supervised staging worker. The base stack remains unchanged.
+services:
+  api:
+    volumes:
+      - /run/kreative-norge-import-previews:/run/kreative-norge-import-previews
+  import-worker:
+    image: ${IMPORT_WORKER_IMAGE:?pin the deployed API image}
+    restart: unless-stopped
+    stop_grace_period: 70s
+    env_file: .env.staging
+    environment:
+      DB_HOST: db
+      DB_PORT: '5432'
+      IMPORT_PRIVATE_ROOT: /srv/kreative-norge/imports-private
+      IMPORT_WORKER_ENVIRONMENT: staging
+    command:
+      - python
+      - manage.py
+      - run_import_analysis_worker
+      - --staging
+      - --database-identity
+      - ${IMPORT_WORKER_PIN:?pin the authorized cluster and database}
+    volumes:
+      - /srv/kreative-norge/imports-private:/srv/kreative-norge/imports-private:ro
+      - /run/kreative-norge-image-safety:/run/kreative-norge-image-safety:ro
+      - /run/kreative-norge-import-previews:/run/kreative-norge-import-previews
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,time,sys;sys.exit(not 0 <= time.time()-os.stat('/run/kreative-norge-import-previews/.worker-1').st_mtime < 90)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
