@@ -66,6 +66,20 @@ class StrictTenantTests(TransactionTestCase):
         self.assertEqual(self.get().status_code,403)
         self.assertIsNone(get_user_tenant_role(self.user,self.tenant.pk))
 
+    def test_initial_office_only_prioritizes_an_active_membership_for_this_user(self):
+        membership = self.member("superadmin")
+        TenantMembership.objects.create(user=self.user, tenant=self.foreign, role="superadmin")
+        def offices():
+            return [row['id'] for row in self.client.get('/api/tenants/').json()]
+        with override_settings(EDITOR_DEFAULT_OFFICES={str(self.user.pk+1):self.tenant.slug}):
+            self.assertEqual(offices(),[self.foreign.pk,self.tenant.pk])
+        with override_settings(EDITOR_DEFAULT_OFFICES={str(self.user.pk):self.tenant.slug}):
+            self.assertEqual(offices(),[self.tenant.pk,self.foreign.pk])
+            membership.is_active=False
+            membership.save()
+            self.assertEqual(offices(),[self.foreign.pk])
+            self.assertEqual(self.get().status_code,403)
+
     def test_cross_tenant_domain_and_exact_lists(self):
         TenantMembership.objects.create(user=self.user,tenant=self.foreign,role="superadmin")
         self.assertEqual(self.get().status_code,403)

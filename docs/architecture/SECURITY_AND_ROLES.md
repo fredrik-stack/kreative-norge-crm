@@ -2233,3 +2233,13 @@ global rollefallback gjelder fortsatt ved hver senere write. Reelle medlemskap/
 avtaler/aksepter og restore-sikker notatavstemming er eksterne aktiveringsporter.
 Legacy Editor fungerer videre før den eksplisitte overgangen; ingen gammel
 rolle eller reell tillatt brukerreise endres av denne inaktive leveransen.
+
+### Standardkontor ved innlogging 26. desember 2026
+
+Eier har valgt Nord som første aktive kontor og Superadmin-medlemskap
+på tvers av Musikkontorene. Drift kan angi `EDITOR_DEFAULT_OFFICES`
+som kommaseparerte par med bruker-ID, kolon og kontorets slug i privat
+miljøkonfigurasjon. Bare rekkefølgen hos en bruker med aktivt medlemskap
+endres. Manglende eller deaktivert medlemskap gir aldri ny tilgang.
+Det eksisterende valget av første kontor ved ny økt bevarer senere
+kontorbytte. Avtaleaksept og medlemskapskontroll er uendret.
