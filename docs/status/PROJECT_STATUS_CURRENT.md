@@ -1,4 +1,10 @@
 # Project Status Current
+## 26. desember 2026 – Historikk ved overgang
+
+Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
+eksportkø er lokalt testet. [Overgang og bruk](../operations/IMPORT_V2_START.md).
+Ingen dataovergang eller aktivering følger av denne kodeendringen.
+
 ## 2026-12-26 – Lokal verifikasjon av sluttkontroll i Editor
 
 [Samlet kontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)

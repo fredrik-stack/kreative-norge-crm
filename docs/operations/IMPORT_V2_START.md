@@ -195,3 +195,26 @@ en redaksjonell feltavgjørelse og endrer ingen CRM-profil, registrert
 stedsidentitet, offisielt registertreff eller eldre utkastrevisjon. Eksisterende
 stedsidentiteter velges eksplisitt i gjennomgang. Visning av original ved
 siden av forslag følger grensesnittleveransen.
+
+## Tidligere importhistorikk og overgang 26. desember 2026
+
+Før kontrollert overgang skal drift tømme gamle køer, stanse skrivere,
+sikre førverdier og prøve ny reise isolert. Eksisterende
+`SharingDomainAuthority` stenger deretter gamle API-er i middleware,
+også gammel GET som tidligere skrev feilrapport. Den eksisterende
+tjenestesperren avviser gamle jobber selv ved flaggretur. Ingen jobb endrer
+versjon. Etter nye skrivinger beholdes autoriteten og feil rettes fremover.
+
+Under delt profil med tilgang til Import går /import, /import-export og
+/import-v2 til samme inngang. Velg **Importoversikt** og utvid **Tidligere
+importhistorikk**. Bare egne tidligere jobber hos aktivt kontor er med,
+også uten nylige jobber. Alle 53 opprinnelige statuser, inkludert 38
+uferdige, skal forbli uendret. Det er ingen ny kjøring, konvertering eller
+gjenopptak. Kildestatus og lagrede rapporter leses separat. Et nytt
+avviksuttrekk lages i minnet fra bevarte rader, uten å oppdatere jobben.
+Dette er en leseflate, ingen egen regel om evig lagring.
+
+Eksport beholder oppretting og lesing av kontorets kø gjennom en egen
+kontrollert operasjon for redigerer, gruppeadmin og superadmin med
+gyldig avtale. Filgenerering var og er uferdig. Nedstenging av Import
+åpner ingen gammel skriver og sperrer ikke den delte eksportkøen.

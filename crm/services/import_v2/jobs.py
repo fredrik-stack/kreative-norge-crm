@@ -38,6 +38,9 @@ def boundary():
  except (DatabaseError,InterfaceError):raise DraftError('WRITE_OUTCOME_REQUIRES_READBACK') from None
 
 def authorize(*,user_id,tenant_id,reviewer_for_job=None):
+ return _authorize_locked_scope(user_id=user_id, tenant_id=tenant_id, reviewer_for_job=reviewer_for_job, capability=access.Capability.MANAGE_IMPORT_DRAFT)
+
+def _authorize_locked_scope(*, user_id, tenant_id, capability, reviewer_for_job=None):
  tenant=Tenant.objects.filter(pk=tenant_id).only('sharing_domain_id').first()
  if not tenant or not tenant.sharing_domain_id:raise DraftError('ACCESS_DENIED')
  domain=SharingDomain.objects.select_for_update().filter(pk=tenant.sharing_domain_id).first()
@@ -55,7 +58,7 @@ def authorize(*,user_id,tenant_id,reviewer_for_job=None):
  if user_id not in locked_users:raise DraftError('ACCESS_DENIED')
  with connection.cursor() as cursor:cursor.execute('SELECT id FROM crm_tenant WHERE id=%s FOR SHARE',[tenant_id])
  list(TenantMembership.objects.select_for_update().filter(user_id__in=user_ids,tenant_id=tenant_id).order_by('user_id').values_list('pk',flat=True))
- decision=access.assess_access(user_id=user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=access.Capability.MANAGE_IMPORT_DRAFT)
+ decision=access.assess_access(user_id=user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk,capability=capability)
  if not decision.allowed:raise DraftError('ACCESS_DENIED')
  return domain,decision
 
