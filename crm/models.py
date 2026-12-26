@@ -2674,3 +2674,4 @@ class OrganizationArchiveEvent(SharingRecord):
             models.CheckConstraint(condition=models.Q(unpublished=False) | models.Q(archived=True),
                                    name="only_archive_can_unpublish"),
         ]
+from .import_v2_models import ImportInactivityNotice, ImportErasureReceipt, ImportOriginal, ImportRenditions

@@ -130,3 +130,8 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
 ]
+
+from .import_v2_views import RetentionActionView
+urlpatterns += [
+    path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/retention/',RetentionActionView.as_view()),
+]
