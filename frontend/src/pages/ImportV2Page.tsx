@@ -12,6 +12,8 @@ import {ImportFinalCheck} from "../components/ImportFinalCheck";
 import {ImportResult} from "../components/ImportResult";
 import type {ImportCompletionReceipt} from "../api";
 import {EnrichmentCards,ImportPreflight} from "../components/ImportRuleCards";
+import {ImportSheets} from "../components/ImportSheets";
+import type {SheetSnapshot} from "../components/importSheetsClient";
 import {ImportTip} from "../components/ImportTip";
 import {ImportMappingStep} from "../components/ImportMappingStep";
 import {ImportAnalysisPanel} from "../components/ImportAnalysisPanel";
@@ -73,6 +75,14 @@ const createMessages: Record<string, [ImportInputName, string]> = {
  KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED:["file","Bruk den gjeldende standardpakken med fire ark, eller velg Egen CSV eller XLSX"],
  AMBIGUOUS_PACKAGE_VERSION:["file","Filen har motstridende pakkeversjoner. Bruk den gjeldende standardmalen"],
 };
+const sheetErrors:Record<string,string>={
+ INVALID_SHEETS_COPY:"Kontroller fanenavn og innhold. Hent kopien på nytt.",
+ SHEETS_BRANCH_CHANGED:"Standardmalen er endret. Oppdater siden og kontroller kopien på nytt.",
+ SHEETS_COPY_EMPTY:"Velg faner med minst én datarad.",
+ GOOGLE_SHEETS_UNAVAILABLE:"Tilkoblingen er ikke tilgjengelig. Kopien er beholdt i dette vinduet.",
+ SOURCE_ROW_LIMIT:"Bruk høyst 5 000 datarader til sammen i de valgte fanene.",
+ SOURCE_EXTRA_CELLS:"Gi alle kolonner med verdier en overskrift.",
+};
 const fieldIds: Record<ImportInputName,string> = {
  name:"import-job-name",office:"import-job-office",reviewer:"import-job-reviewer",file:"import-job-file",
 };
@@ -97,12 +107,19 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const [format,setFormat]=useState<ImportFileFormat>("XLSX");
  const [inputErrors,setInputErrors]=useState<ImportInputErrors>({});
  const [sheets,setSheets]=useState(false);
+ const [googleBusy,setGoogleBusy]=useState(false);
+ const [sheetStep,setSheetStep]=useState(false);
+ const [sheetCopy,setSheetCopy]=useState<SheetSnapshot>();
+ function chooseSheets(enabled:boolean){
+  setSheets(enabled);setSheetStep(false);setSheetCopy(undefined);
+  setInputErrors(previous=>({...previous,file:undefined}));setError(null);
+ }
  const [history,setHistory]=useState(false);
  const [phoneOwners,setPhoneOwners]=useState<RowOwners>({});
  const [placeOwners,setPlaceOwners]=useState<PlaceOwners>({});
  const [sourceReset,setSourceReset]=useState(0);
  const nameEdited=useRef(false);
- const createAttempt=useRef<{file:File;settings:string;branch:ImportSourceBranch;format:ImportFileFormat;op:string}|null>(null);
+ const createAttempt=useRef<{file:File;settings:string;branch:ImportSourceBranch;format:ImportFileFormat|"GOOGLE_SHEET";op:string}|null>(null);
  const [status,setStatus]=useState<SaveStatus>("idle");const [error,setError]=useState<string|null>(null);const [busy,setBusy]=useState(false);const writing=useRef(false);
  const directResult=params.get("step")==="result";
  const [finalBusy,setFinalBusy]=useState(false);
@@ -130,7 +147,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const next={id:value.id,name:value.payload.settings.name,revision:value.revision,status:value.status==="COMPLETED"?"COMPLETED":existing?.revision===value.revision?existing.status:"DRAFT"};
  return [next,...previous.filter(job=>job.id!==value.id)].sort((left,right)=>right.id-left.id);
  });createAttempt.current=null;setState(value);stateRef.current=value;setChoices(value.payload.settings);setJobOffice(tenantId);setSettingsDirty(false);setStatus("saved");setError(null);setPending(null);},[tenantId]);
- const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setHistory(false);setSheets(false);setFile(null);setPending(null);setInputErrors({});setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const value=await readImportV2(tenantId,id);
+ const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setHistory(false);setSheets(false);setSheetStep(false);setSheetCopy(undefined);setFile(null);setPending(null);setInputErrors({});setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const value=await readImportV2(tenantId,id);
   if(gen!==generation.current)return;
   if(value.status==="COMPLETED"){accept(value);return;}
   const details=await importV2Source(tenantId,id);
@@ -140,7 +157,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   setManual(value.payload.selection.scope==="MANUAL"?value.payload.selection.target_keys??[]:[]);if(Object.keys(value.payload.mapping).length)setSelectedSheets(Object.keys(value.payload.mapping));
  }}catch(e){if(gen===generation.current){setError(actionMessages[errorText(e)]??"Kontroller kilden, tilgangen og forbindelsen. Prøv igjen.");setStatus("failed");}}finally{if(gen===generation.current)setBusy(false);}},[tenantId,accept]);
  function resetSource() {
-  setSheets(false);
+  chooseSheets(false);
   setHistory(false);
   setSourceReset(value=>value+1);
   nameEdited.current=false;
@@ -225,31 +242,34 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   }
  }
  async function create(){
-  if(sheets){setError("Velg en fil for å lagre jobben.");return false;}
-  if(writing.current||disabled)return false;
+  if(sheets&&!sheetCopy){setError("Hent en kopi fra Google Sheets før lagring.");return false;}
+  const sourceFile=sheets?sheetCopy?.file:file;
+  const sourceBranch=sheets&&sheetCopy?sheetCopy.branch:branch;
+  const sourceFormat=sheets?"GOOGLE_SHEET":format;
+  if(writing.current||disabled||googleBusy)return false;
   const missing:ImportInputErrors={};
   const name=choices.name.trim();
   if(!name)missing.name="Gi importjobben et navn";
   else if(Array.from(name).length>160)missing.name="Bruk opptil 160 tegn i jobbnavnet";
   if(jobOffice!==tenantId)missing.office="Velg musikkontor";
   if(!choices.reviewer_id)missing.reviewer="Velg ansvarlig reviewer";
-  if(!file)missing.file="Velg en importfil";
+  if(!sourceFile)missing.file="Velg en importfil";
   const first=Object.keys(missing)[0] as ImportInputName|undefined;
   setInputErrors(missing);
-  if(first){focusInput(first);return false;}
-  if(!file)return false;
+  if(first){setSheetStep(false);focusInput(first);return false;}
+  if(!sourceFile)return false;
   const settings=JSON.stringify(choices);
   const previous=createAttempt.current;
-  const op=previous?.file===file&&previous.settings===settings&&previous.branch===branch&&previous.format===format
+  const op=previous?.file===sourceFile&&previous.settings===settings&&previous.branch===sourceBranch&&previous.format===sourceFormat
    ?previous.op:crypto.randomUUID();
-  createAttempt.current={file,settings,branch,format,op};
+  createAttempt.current={file:sourceFile,settings,branch:sourceBranch,format:sourceFormat,op};
   const gen=generation.current;
   const data=new FormData();
   data.set("operation_id",op);
   data.set("target_tenant_id",String(jobOffice));
-  data.set("file",file);
-  data.set("format",format);
-  data.set("branch",branch);
+  data.set("file",sourceFile);
+  data.set("format",sourceFormat);
+  data.set("branch",sourceBranch);
   data.set("settings",settings);
   writing.current=true;setBusy(true);setStatus("saving");setPending({id:null,op});setError(null);
   try{
@@ -261,9 +281,12 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    if(e instanceof ApiError&&e.status<500){
     setStatus("failed");setPending(null);createAttempt.current=null;
     const mapped=createMessages[errorText(e)];
+    if(sheets&&(sheetErrors[errorText(e)]||mapped?.[0]==="file")){
+     setError(sheetErrors[errorText(e)]??mapped[1]);return false;
+    }
     if(mapped){
      const [field,message]=mapped;
-     setInputErrors({[field]:message});
+     setSheetStep(false);setInputErrors({[field]:message});
      focusInput(field);
     }else{
      setError("Importjobben kunne ikke lagres. Kontroller tilgangen og at filen passer til valgt importvei.");
@@ -283,7 +306,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   return status!=="unknown"&&status!=="stale";
  };
  const discard=useRef(()=>{});discard.current=()=>{if(state)void load(state.id);else resetSource();setMappingDirty(false);setSettingsDirty(false);setPendingTags({});};
- useEffect(()=>{register(directResult?null:step===4?reviewForm:{dirty,saving:busy||finalBusy,save:()=>savePending.current(),discard:()=>discard.current()});return()=>register(null);},[register,dirty,busy,step,reviewForm,finalBusy,directResult]);
+ useEffect(()=>{register(directResult?null:step===4?reviewForm:{dirty,saving:busy||finalBusy||googleBusy,save:()=>savePending.current(),discard:()=>discard.current()});return()=>register(null);},[register,dirty,busy,step,reviewForm,finalBusy,directResult,googleBusy]);
  const activeCandidates=state?.payload.candidates??[];const selectedKeys=state?.payload.selection.target_keys??[];
  const selectionScope=state?.payload.selection.scope;
  const listedCandidates=selectionScope==="FILTERED"||selectionScope==="TYPE"?activeCandidates.filter(c=>selectedKeys.includes(c.key)):activeCandidates;
@@ -311,7 +334,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const checked=buildMapping(source,selectedSheets,mapping,phoneOwners,placeOwners);
  const mappingComplete=checked.complete;
  const locked=Boolean(context?.review_available&&state&&(state.review_started||positions.current[state.id]));
- const sourceLabel=state?.payload.branch==="PACKAGE"?"Kreative Norge-importpakke":state?.payload.branch==="CHECKIN"?"Checkin-Excel":state?.source_format;
+ const sourceLabel=state?.source_format==="GOOGLE_SHEET"?"Google Sheets · lagret kopi":state?.payload.branch==="PACKAGE"?"Kreative Norge-importpakke":state?.payload.branch==="CHECKIN"?"Checkin-Excel":state?.source_format;
  const placeCount=new Set(activeCandidates.filter(candidate=>candidate.type==="place").map(candidate=>String(candidate.fields.original_place_value??"").trim().toLocaleLowerCase("nb-NO")).filter(Boolean)).size;
  const ruleDescriptions:Record<string,[string,string]>={
   category:["Legg til, erstatt eller fjern verdier.","Ingen ekstra feltvalg"],
@@ -362,16 +385,22 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     editingPlan={ordinal!==null} onFinal={finalCheck}
     onBack={ordinal!==null?finalCheck:()=>{setStep(3);setParams({job:String(state.id),step:"analysis"});}}/>;
  }
+ const picking=sheets&&!state&&sheetStep;
+ const sheetsPath=sheets||state?.source_format==="GOOGLE_SHEET";
  const packageSource=(state?.payload.branch??branch)==="PACKAGE";
  const steps=[
-  {label:"Kilde og jobb",disabled:disabled||mappingDirty||locked,open:()=>setStep(0)},
+  {label:"Kilde og jobb",disabled:disabled||mappingDirty||locked||googleBusy,open:()=>setStep(0)},
   {label:packageSource?"Pakkekontroll":"Mapping",disabled:!state||disabled,open:()=>setStep(1)},
   {label:"Jobbregler",disabled:!state?.payload.mapping_complete||disabled||mappingDirty||Boolean(context.review_available&&state&&(state.review_started||positions.current[state.id])),open:()=>setStep(2)},
   {label:"Analyse",disabled:!context.analysis_dashboard||!state?.payload.mapping_complete||disabled||dirty,open:()=>{
    setStep(3);setParams({job:String(state?.id),step:"analysis"},{replace:true});
   }},
  ];
- const heading=["Ny importjobb",packageSource?"Kontroller importpakken":"Kontroller mapping","Jobbregler og massevalg", "Analyse og fremdrift"][step];
+ const rail=sheetsPath?[{...steps[0],open:()=>{setSheetStep(false);setStep(0);}},
+  {label:"Regneark og faner",disabled:true,open:()=>{}},
+  {...steps[1],label:state?steps[1].label:"Kontroll / mapping"},steps[2],steps[3]]:steps;
+ const railStep=picking?1:sheetsPath&&step>0?step+1:step;
+ const heading=picking?"Velg regneark og faner":["Ny importjobb",packageSource?"Kontroller importpakken":"Kontroller mapping","Jobbregler og massevalg", "Analyse og fremdrift"][step];
  const descriptions=[
   "Velg kilden du vil bruke. Du kontrollerer innholdet før noe lagres i CRM.",
   packageSource?"Se ark og rader før du går videre til jobbregler.":"Kontroller forslagene og avklar kolonner som er tvetydige.",
@@ -417,18 +446,21 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  </section>;
  return <section className={"import-v2 import-flow"+(step===3?" import-flow-overview":"")} aria-label="Import 2.0">
   {step!==3&&<header className="import-page-header">
+   {picking&&<p className="import-job-context">Google Sheets</p>}
    {state&&(step===1||step===2)&&<p className="import-job-context">{state.payload.settings.name}</p>}
    <div className="import-panel-heading"><h1>{heading}</h1>
-   {step===0&&!state&&(editor.managedMode==="shared"||jobs.length>0)&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
-   {descriptions[step]&&<p>{descriptions[step]}</p>}
+   {picking&&<button type="button" className="ghost-button" disabled={disabled||googleBusy} onClick={()=>setSheetStep(false)}>← Kilde og jobb</button>}
+   {step===0&&!state&&!sheets&&(editor.managedMode==="shared"||jobs.length>0)&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
+   {picking?<p>En kopi av de valgte dataene brukes i denne importjobben.</p>:descriptions[step]&&<p>{descriptions[step]}</p>}
+   {state?.source_format==="GOOGLE_SHEET"&&step>0&&<p className="meta">Google Sheets · lagret kopi, versjon {state.source_version}</p>}
   </header>}
   <div className="import-flow-grid">
   {step!==3&&<nav className="panel import-step-rail" aria-label="Opprett import">
    <h2>Opprett import</h2>
-   <ol>{(sheets?[steps[0],{label:"Regneark og faner",disabled:true,open:()=>{}},{...steps[1],label:"Kontroll / mapping"},steps[2]]:steps).map(({label,disabled:unavailable,open},index)=><li key={label}>
-    <button type="button" className="import-step-link" disabled={unavailable||index===step} aria-current={index===step?"step":undefined} onClick={open}>
-     <span className="import-step-index" aria-hidden="true">{index<step?"✓":index+1}</span>
-     <span><strong>{label}</strong><small aria-hidden="true">{index===step?"Du er her":index<step?"Gjennomført":"Kommer senere"}</small></span>
+   <ol>{rail.map(({label,disabled:unavailable,open},index)=><li key={label}>
+    <button type="button" className="import-step-link" disabled={unavailable||index===railStep} aria-current={index===railStep?"step":undefined} onClick={open}>
+     <span className="import-step-index" aria-hidden="true">{index<railStep?"✓":index+1}</span>
+     <span><strong>{label}</strong><small aria-hidden="true">{index===railStep?"Du er her":index<railStep?"Gjennomført":"Kommer senere"}</small></span>
     </button>
    </li>)}</ol>
    <ImportTip title="Du beholder kontrollen">Valgene lagres i importjobben. Profilene oppdateres når du fullfører importen.</ImportTip>
@@ -437,8 +469,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   {error&&step!==0?<p role="alert" className="form-error">{error}</p>:null}
   {status==="unknown"&&pending?<button className="ghost-button" disabled={busy} onClick={()=>void reconcile(pending.id,pending.op)}>Kontroller lagret status</button>:null}
   {status==="stale"&&state?<button className="ghost-button" onClick={()=>void load(state.id)}>Hent siste lagrede utkast</button>:null}
-  {step===0&&<ImportSourceStep key={sourceReset} tenantId={tenantId} tenantName={tenantName} context={context} state={state}
-   sheets={sheets} onSheets={value=>{setSheets(value);clearInputError("file");}} choices={choices} office={state?tenantId:jobOffice} branch={branch} format={format} file={file} disabled={disabled||locked}
+  {step===0&&!picking&&<ImportSourceStep key={sourceReset} tenantId={tenantId} tenantName={tenantName} context={context} state={state}
+   sheets={sheets} onSheets={chooseSheets} choices={choices} office={state?tenantId:jobOffice} branch={branch} format={format} file={file} disabled={disabled||locked||googleBusy}
    status={saveLabel} errors={inputErrors} error={error}
    onName={(name,save)=>{
     if(save){if(settingsDirty)void command({kind:"SETTINGS",settings:choices});return;}
@@ -451,6 +483,11 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    onBranch={value=>{setBranch(value);setFormat(value==="CUSTOM"?detectFormat(file)??"CSV":"XLSX");clearInputError("file");}}
    onFormat={value=>{setFormat(value);clearInputError("file");}} onFile={selectFile}
    onSubmit={()=>{if(state){if(!settingsDirty)setStep(1);}else void create();}}/>}
+  {step===0&&sheets&&!state&&<ImportSheets context={context} disabled={disabled} picking={picking}
+   saving={busy} uncertain={status==="unknown"} onPending={setGoogleBusy}
+   copy={sheetCopy} onPick={setSheetStep} onCopy={value=>{setSheetCopy(value);setError(null);createAttempt.current=null;}}
+   onTitle={name=>{if(!nameEdited.current){setChoices(previous=>({...previous,name:Array.from(name).slice(0,160).join("")}));clearInputError("name");}}}
+   onSave={()=>void create()} error={picking?error??(status==="unknown"?saveLabel:undefined):undefined}/>}
   {step===1&&state&&source&&(packageSource?
    <section className="panel">
     <header className="import-panel-heading"><h2>Kreative Norge-importpakke</h2><span className="import-choice-pill">Struktur kontrollert</span></header>
