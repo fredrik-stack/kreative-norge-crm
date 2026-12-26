@@ -9,6 +9,39 @@ når felles skriveautoritet overtar. Prøvene her er lokale. Stagingdeploy,
 kontroll av faktisk registertrafikk fra staging og visuell eiergodkjenning
 må dokumenteres separat.
 
+## Felles aktør- og personkort
+
+Bruk «Vis kort» ved miniatyren, en teller ved taggene eller aktørnavnet
+under en person. Navnet øverst på hvert resultat åpner profilen direkte.
+Resultatlenker fra fullført import til `/organizations/{id}` og
+`/people/{id}` går også til redigering.
+
+Kortene åpnes over samme søk og filter. Lukk med krysset, Escape,
+klikk utenfor, «Tilbake» eller nettleserens tilbakeknapp. Lenker som
+`/people?openOrg={id}` åpner også kortet ved direkte inngang.
+Knappen «Editor CRM» nullstiller filtrene når navigasjonen godtas.
+
+Arbeidslisten bruker bare profiler tildelt aktivt kontor. Hovedsøket
+og «Søk tag» sammenligner bokstavstørrelse, mellomrom og Unicode på
+samme måte. Fritekst inkluderer egne notater og interne tags.
+Stedsnavn er tilgjengelige med lesetilgang til Steder.
+Arkiverte aktører skjules også i personsøk og koblinger.
+Oppretting av en aktør med navn som finnes i arkivet krever ulike
+organisasjonsnumre når et treff ellers er tvetydig.
+
+6B må være aktivt for å vise kontaktkanaler og koblinger på kortene.
+Hver kobling vises med sin egen tittel og rolle. Offentlig merking
+krever synlig aktør, aktiv og synlig person på aktøren og valgt kanal
+på akkurat denne koblingen. Private kanaler forblir tilgjengelige
+i den autoriserte arbeidslisten. En redigerer kan velge «Rediger»
+og deretter kontaktpersonen for å endre opplysningene.
+
+Kontrollert med fiktive data i Chromium ved 390 og 1366 piksler.
+En egen prøve med bygd Editor, lokal Django, PostgreSQL 16 og
+syntetisk 6B-overgang kontrollerte innlogging, forskjellig tittel
+hos to aktører, kanalvalg, arkivering og gjenoppretting. Tre kanaler
+og alle koblingene besto. Gjenoppretting publiserte ikke aktøren.
+
 ## Oppretting og register i felles profiler
 
 - Velg aktivt musikkontor og «Ny aktør». «Hent fra BRREG» og «Bruk valgte

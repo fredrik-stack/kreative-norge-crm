@@ -7,7 +7,7 @@ import { ContactChannels } from "./ContactChannels";
 import { PhoneLink } from "./PhoneLink";
 import { ProfileThumbnail } from "./ProfileThumbnail";
 
-function CardText({ label, value }: { label: string; value: string | null }) {
+export function CardText({ label, value }: { label: string; value: string | null }) {
   const content = useRef<HTMLParagraphElement>(null);
   const [more, setMore] = useState(false);
   const [expanded, setExpanded] = useState(false);

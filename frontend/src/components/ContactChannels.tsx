@@ -23,16 +23,21 @@ export function contactChannels(person?: Person, nested?: OrganizationPersonNest
     if (rows.some(row => row.type === item.type && row.value === item.value)) continue;
     rows.push({ ...item, type: item.type, is_public: true });
   }
-  return rows.sort((a, b) => a.type !== b.type ? (a.type === "EMAIL" ? -1 : 1)
-    : Number(!!b.is_primary) - Number(!!a.is_primary));
+  return rows.sort(channelOrder);
 }
 
-export function ContactChannels({ person, nested, showVisibility = false }: {
+function channelOrder(a: Channel, b: Channel) {
+  return a.type !== b.type ? (a.type === "EMAIL" ? -1 : 1)
+    : Number(!!b.is_primary) - Number(!!a.is_primary);
+}
+
+export function ContactChannels({ person, nested, channels, showVisibility = false }: {
+  channels?: Channel[];
   person?: Person;
   nested?: OrganizationPersonNested["person"];
   showVisibility?: boolean;
 }) {
-  const rows = contactChannels(person, nested);
+  const rows = channels ? [...channels].sort(channelOrder) : contactChannels(person, nested);
   if (!rows.length) return <span className="meta">Ingen kontaktinfo</span>;
   return <div className="contact-channels">
     {rows.map((row, index) => <span key={index} className="editor-contact-chip">

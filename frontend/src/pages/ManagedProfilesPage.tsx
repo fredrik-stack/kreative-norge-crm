@@ -2,7 +2,8 @@ import {ManagedActorCreate, managedActorError} from "./ManagedActorCreate";
 import {OrganizationNumberField} from "../components/OrganizationNumberField";
 import {useEditor} from "../context/EditorContext";
 import {getPlaceContext} from "../api";
-import {editorSearchText} from "../editorTagFilter";
+import {editorSearchText, editorTagChoices, matchesEditorTag} from "../editorTagFilter";
+import {ManagedCards} from "../components/ManagedCards";
 import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
@@ -47,17 +48,21 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
   const [tagForm,setTagForm]=useState<EditorialTagForm|null>(null);
   const registerTags=useCallback((_entity:EditorialEntity,form:EditorialTagForm|null)=>setTagForm(form),[]);
   const [query,setQuery]=useState("");const [tagKey,setTagKey]=useState("");
+  const [tagInput,setTagInput]=useState("");
+  const [category,setCategory]=useState("");
+  const [showTags,setShowTags]=useState(false);
+  const [ready,setReady]=useState(false);
   const location=useLocation();
   const navigationType=useNavigationType();
   useEffect(()=>{
-    if(navigationType!=="POP"&&location.state?.editorHome){setQuery("");setTagKey("");}
+    if(navigationType!=="POP"&&location.state?.editorHome){setQuery("");setTagKey("");setTagInput("");setCategory("");setShowTags(false);}
   },[location.key,navigationType]);
   const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
   const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
   const writing=useRef(false);const generation=useRef(0);
   const path=entity==="organization"?"organizations":"people";
   const reload=useCallback(async()=>setRows(await getManagedProfiles(tenantId,entity)),[tenantId,entity]);
-  useEffect(()=>{let active=true;setRows([]);setQuery("");setTagKey("");getManagedProfiles(tenantId,entity).then(data=>{if(active)setRows(data);}).catch(()=>{if(active)setError("Profiler kunne ikke hentes. Ingen gammel datakilde brukes.");});return()=>{active=false;};},[tenantId,entity]);
+  useEffect(()=>{let active=true;setRows([]);setReady(false);setQuery("");setTagKey("");setTagInput("");setCategory("");setShowTags(false);getManagedProfiles(tenantId,entity).then(data=>{if(active){setRows(data);setReady(true);}}).catch(()=>{if(active){setReady(true);setError("Profiler kunne ikke hentes. Prøv igjen.");}});return()=>{active=false;};},[tenantId,entity]);
   useEffect(()=>{const current=++generation.current;setLoaded(null);setImageHome(null);setImageBusy(false);setValues({});setNote("");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);
     if(selected!==null)void getManagedProfile(tenantId,entity,selected).then(data=>{if(current!==generation.current)return;setLoaded(data);setValues(data.core);setNote(data.note.value??"");}).catch(()=>{if(current===generation.current)setError("Profilen kunne ikke hentes. Ingen private legacydata brukes som fallback.");});
     return()=>{generation.current++;};
@@ -94,21 +99,49 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
   },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy,imageBusy]);
   const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,imageBusy,homeBusy,tagForm?.saving,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
-  const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
+  const choices=useMemo(()=>editorTagChoices(rows.flatMap(row=>row.tags),rows.flatMap(row=>row.internal_tags)),[rows]);
+  const categories=useMemo(()=>[...new Map(rows.flatMap(row=>row.categories??[]).map(item=>[item.id,item])).values()]
+    .sort((a,b)=>a.name.localeCompare(b.name,"nb")),[rows]);
+  const suggestions=choices.filter(tag=>editorSearchText(tag.name).includes(editorSearchText(tagInput)));
   const visible=rows.filter(row=>{
-    if(query&&!editorSearchText([row.name,row.full_name,row.description,row.email,row.note,...row.tags.map(t=>t.name),...row.internal_tags.map(t=>t.name)].join(" ")).includes(editorSearchText(query)))return false;
-    if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
+    if(category && !row.categories?.some(item=>String(item.id)===category))return false;
+    if(tagKey && !matchesEditorTag(row,tagKey))return false;
+    if(!tagKey && tagInput && !suggestions.some(tag=>matchesEditorTag(row,tag.key)))return false;
+    const labels=[...row.tags,...row.internal_tags,...(row.categories??[]),...(row.subcategories??[])];
+    const searchable=[row.name,row.full_name,row.description,row.email,row.note,row.place_text,row.org_number,
+      ...labels.map(tag=>tag.name),...(row.contacts??[]).map(channel=>channel.value),
+      ...(row.relations??[]).flatMap(link=>[link.organization_name,link.role,link.title])];
+    return !query||editorSearchText(searchable.join(" ")).includes(editorSearchText(query));
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
     {selected===null && entity==="organization" && canWrite ? <Link className="primary-button" to="/organizations/new">Ny aktør</Link> : null}
     {selected===null && entity==="organization" && canWrite && <ActorArchive key={tenantId} tenantId={tenantId} onRestored={reload}/>}
-    {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
+    {selected===null && <div className="overview-tools assigned-tools">
+      <Field label={entity==="organization"?"Søk aktører":"Søk personer"}>
+        <input type="search" value={query} onChange={e=>setQuery(e.target.value)}
+          placeholder={entity==="organization"?"Søk navn, sted, kategori eller tag":"Søk personer, aktører, kontaktinfo eller sted"}/>
+      </Field>
+      <div className="overview-tag-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setShowTags(false);}}>
+        <Field label="Søk tag"><input value={tagInput} placeholder="Søk tag" onFocus={()=>setShowTags(true)}
+          onKeyDown={e=>{if(e.key==="Escape")setShowTags(false);}}
+          onChange={e=>{setShowTags(true);setTagInput(e.target.value);setTagKey("");}}/></Field>
+        {showTags && suggestions.length>0 && <div className="overview-tag-suggestions" role="group" aria-label="Tag-forslag">
+          {suggestions.map(tag=><button type="button" key={tag.key} className="overview-tag-suggestion"
+            onMouseDown={e=>e.preventDefault()} onClick={()=>{setTagKey(tag.key);setTagInput(tag.name);setShowTags(false);}}>
+            <span>{tag.name}</span><span className={"mini-pill "+(tag.kind==="internal"?"internal-tag":"tag")}>
+              {tag.kind==="internal"?"Intern tag":"Felles tag"}</span>
+          </button>)}
+        </div>}
+      </div>
+      {categories.length>0 && <Field label="Hovedkategori"><select value={category} onChange={e=>setCategory(e.target.value)}>
+        <option value="">Alle hovedkategorier</option>
+        {categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></Field>}
+    </div>}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
-    {selected===null?<div className="editor-card-grid">{visible.map(row=><article className="editor-card public-like" key={row.id}>
-      <Link aria-label={`Åpne ${row.name??row.full_name??"profil"}`} to={`/${path}/${row.id}`}><ProfileThumbnail url={row.image?.square.url} kind={row.image?.kind} name={row.name??row.full_name??""}/></Link><div className="editor-card-body"><Link to={`/${path}/${row.id}`}><strong>{row.name??row.full_name}</strong></Link>
-      <div className="internal-tag-chips">{row.tags.map(t=><span key={`s:${t.id}`} className="mini-pill tag">{t.name}</span>)}{row.internal_tags.map(t=><span key={`i:${t.id}`} className="mini-pill internal-tag">{t.name} · intern</span>)}</div></div>
-    </article>)}</div>:loaded?<form className="managed-profile-form" onSubmit={e=>{e.preventDefault();void save();}}>
+    {selected===null?<ManagedCards rows={rows} visibleRows={visible} ready={ready}
+      tenantId={tenantId} entity={entity} canWrite={canWrite} contactJourney={contactJourney}/>:loaded?<form className="managed-profile-form" onSubmit={e=>{e.preventDefault();void save();}}>
       <Link to={`/${path}`}>Tilbake til oversikten</Link>
       {entity==="organization"&&imageHome?.can_write_private_image
         ? <ImagePickerTrigger url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>

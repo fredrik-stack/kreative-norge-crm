@@ -800,7 +800,12 @@ export function readBackEditorialTags(tenant: number, kind: "organization" | "pe
   return request<{committed:boolean;current:boolean;revision:string}>(`/api/tenants/${tenant}/editorial-tags/${kind}/${id}/read-back/`, {method:"POST",body:JSON.stringify({before_revision,operation_id})});
 }
 
-export type ManagedProfileRow = {id:number; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
+export type ManagedCardChannel = {id:number; type:"EMAIL"|"PHONE"; value:string; is_primary:boolean;
+  phone_dial_uri:string|null; phone_country_calling_code_hint:string|null};
+export type ManagedCardRelation = ContactRelation & {actor_published:boolean; organization_name:string};
+export type ManagedCardTag = {id:number; name:string; slug:string};
+export type ManagedProfileRow = {id:number; org_number?:string|null; website_url?:string|null; place_text?:string;
+  categories?:ManagedCardTag[]; subcategories?:ManagedCardTag[]; contacts?:ManagedCardChannel[]; relations?:ManagedCardRelation[]; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
 export type ManagedProfile = {core:Record<string,string|boolean|null>; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
 export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
   return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});

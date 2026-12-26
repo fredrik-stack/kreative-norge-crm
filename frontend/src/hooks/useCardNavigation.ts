@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 type Kind = "openPerson" | "openOrg";
 
-export function useCardNavigation(path: "/people" | "/organizations", tenantId: number | null) {
+export function useCardNavigation(path: "/people" | "/organizations", tenantId: number | null, dialogReady = true) {
   const location = useLocation();
   const navigate = useNavigate();
   const returnFocus = useRef(new Map<string, { selector: string; top: number }>());
@@ -37,7 +37,7 @@ export function useCardNavigation(path: "/people" | "/organizations", tenantId: 
 
   useEffect(() => {
     const saved = returnFocus.current.get(location.key);
-    if (!saved || !inScope) return;
+    if (!saved || !inScope || !dialogReady) return;
     // Restore after the replacement dialog mounts and initializes its focus trap.
     const frame = requestAnimationFrame(() => {
       const modal = document.querySelector<HTMLElement>(".detail-modal");
@@ -48,7 +48,7 @@ export function useCardNavigation(path: "/people" | "/organizations", tenantId: 
       returnFocus.current.delete(location.key);
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.key, inScope]);
+  }, [location.key, inScope, dialogReady]);
 
   return { openCard, closeCard, inScope };
 }

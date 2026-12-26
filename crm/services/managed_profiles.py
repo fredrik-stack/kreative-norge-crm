@@ -186,6 +186,8 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
                 home_ids=set(OrganizationImageHome.objects.filter(assignment_id__in=by_entity.values(),assignment__tenant_id=ctx['tenant_id'],organization__sharing_domain_id=ctx['sharing_domain_id']).values_list('organization_id',flat=True))
             images.update(project_public_image_catalog([e for e in entities if e.pk not in home_ids]))
             images.update(project_public_image_catalog([e for e in entities if e.pk in home_ids],for_editor=True,managed_editor=True,private_tenant_id=ctx['tenant_id']))
+        from .managed_cards import details
+        cards = details(ctx, entity_type, list(by_entity))
         result=[]
         for entity in entities:
             row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]}
@@ -196,7 +198,10 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
                 categories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.categories.all()],
                 subcategories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.subcategories.all()])
             if entity_type=='organization':row['image']=images[entity.pk].projection.as_dict() if entity.pk in images else None
-            searchable=[row.get(k) for k in ('name','full_name','description','email','note')]+[t['name'] for key in ('tags','internal_tags','categories','subcategories') for t in row[key]]
+            row.update(cards.get(entity.pk, {}))
+            searchable=[row.get(k) for k in ('name','full_name','description','email','note','place_text')]+[t['name'] for key in ('tags','internal_tags','categories','subcategories') for t in row[key]]
+            searchable.extend(c["value"] for c in row.get("contacts", ()))
+            searchable.extend(edge[key] for edge in row.get("relations", ()) for key in ("role", "title", "organization_name"))
             if query and query.casefold() not in ' '.join(str(v or '') for v in searchable).casefold():continue
             if tag_kind is not None:
                 key='tags' if tag_kind=='shared_editorial' else 'internal_tags' if tag_kind=='internal' else None
