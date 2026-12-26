@@ -17,8 +17,10 @@ function messageFor(error: unknown): string {
   return "Kunne ikke kontakte BRREG. Prøv igjen senere.";
 }
 
-export function OrganizationNumberField({ tenantId, draft, change, error }: {
+export function OrganizationNumberField({ tenantId, draft, change, error, managedId, placeEnabled }: {
   tenantId: number;
+  managedId?: number | null;
+  placeEnabled?: boolean;
   draft: Draft;
   change: (values: Partial<Draft>) => void;
   error?: string;
@@ -46,7 +48,7 @@ export function OrganizationNumberField({ tenantId, draft, change, error }: {
   useLayoutEffect(() => {
     clear();
     return () => active.current?.abort();
-  }, [tenantId, draft.name, draft.org_number, draft.municipalities, draft.website_url]);
+  }, [tenantId, managedId, draft.name, draft.org_number, draft.municipalities, draft.website_url]);
 
   async function lookup() {
     if (active.current) return;
@@ -60,7 +62,7 @@ export function OrganizationNumberField({ tenantId, draft, change, error }: {
     setLoading(true);
     try {
       const query = byNumber ? { org_number: draft.org_number!.trim() } : { name: draft.name.trim() };
-      const result = await lookupOrganizationRegistry(tenantId, query, controller.signal);
+      const result = await lookupOrganizationRegistry(tenantId, query, controller.signal, managedId);
       if (controller.signal.aborted) return;
       if (!result.candidates.length) setFeedback("Ingen treff i Enhetsregisteret. Kontroller navn eller organisasjonsnummer.");
       else if (byNumber) setSelected(result.candidates[0]);
@@ -94,9 +96,13 @@ export function OrganizationNumberField({ tenantId, draft, change, error }: {
         {differences.length === 0 ? <p role="status">Opplysningene samsvarer med skjemaet.</p> :
           <fieldset><legend>Velg endringer i skjemaet</legend>
             {differences.map(key => <label key={key}>
-              <input type="checkbox" checked={fields.includes(key)}
+              <input type="checkbox" disabled={key==="municipalities" && managedId!==undefined && !placeEnabled} checked={fields.includes(key)}
                 onChange={e => setFields(e.target.checked ? [...fields, key] : fields.filter(k => k !== key))} />
-              <span>{labels[key]}<small>{draft[key] || "Tomt felt"} → <strong>{selected[key]}</strong></small></span>
+              <span>{labels[key]}<small>{draft[key] || "Tomt felt"} → <strong>{selected[key]}</strong></small>
+                {key==="municipalities" && managedId!==undefined && <small>{placeEnabled
+                  ? "Bruk som søk i Steder. Velg riktig sted før du lagrer stedskoblingen."
+                  : "Kommunen må velges i Steder når stedstilgangen er aktiv."}</small>}
+              </span>
             </label>)}
           </fieldset>}
       </>}

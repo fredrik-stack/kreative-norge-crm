@@ -2,8 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import {ApiError,searchPlaces,lookupPlaceSource,createPlace,readBackPlace,type PlaceRecord,type PlaceSource,type PlaceContext} from '../api';
 import {Field} from './Field';
 
-export function PlacePicker({tenant,context,onSelect,onBusy,blocked=false}:{tenant:number;context:PlaceContext;onSelect:(place:PlaceRecord)=>void;onBusy:(busy:boolean)=>void;blocked?:boolean}){
-  const [query,setQuery]=useState('');const [country,setCountry]=useState('NO');const [countries,setCountries]=useState<Record<string,string>>({NO:'Norge'});
+export function PlacePicker({tenant,context,onSelect,onBusy,blocked=false,initialQuery=''}:{initialQuery?:string;tenant:number;context:PlaceContext;onSelect:(place:PlaceRecord)=>void;onBusy:(busy:boolean)=>void;blocked?:boolean}){
+  const [query,setQuery]=useState(initialQuery);const [country,setCountry]=useState('NO');const [countries,setCountries]=useState<Record<string,string>>({NO:'Norge'});
   const [places,setPlaces]=useState<PlaceRecord[]>([]);const [sources,setSources]=useState<PlaceSource[]>([]);const [history,setHistory]=useState<PlaceRecord[]>([]);
   const [selected,setSelected]=useState<PlaceSource|null>(null);const [manual,setManual]=useState(false);const [kind,setKind]=useState('LOCALITY');const [region,setRegion]=useState('');const [municipality,setMunicipality]=useState('');const [confirmed,setConfirmed]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [uncertain,setUncertain]=useState(false);const generation=useRef(0);const locked=useRef(false);const pending=useRef<string|null>(null);
