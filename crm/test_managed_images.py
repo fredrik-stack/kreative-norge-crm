@@ -53,6 +53,48 @@ class ManagedImageTests(TransactionTestCase):
     def complete(self,revision):
         result=self.client.post(self.root+'complete/',{'expected_revision':revision,'confirmed':True},format='json',HTTP_X_IMAGE_OPERATION_ID=str(uuid4()))
         self.assertEqual(result.status_code,200,result.content);return result.json()
+    def test_private_actor_draft_needs_creation_permission_and_fresh_image_home(self):
+        import tempfile
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.draft_root = Path(temporary.name)
+        root = patch("crm.services.import_v2.transient_image.root", return_value=self.draft_root)
+        root.start()
+        self.addCleanup(root.stop)
+        from crm.services.images import actor_drafts
+        from crm.services import canonical_writer as core
+        from crm.models import ActorImageDraftReceipt
+        url = f"/api/tenants/{self.tenants[0].pk}/managed-image-drafts/"
+        draft = dict(draft_id=str(uuid4()), name="Synthetic actor")
+        body = BytesIO()
+        Image.new("RGB", (200, 140), "red").save(body, format="PNG")
+        result = self.client.post(url+"upload-process/", {
+            **draft, "image_kind": "logo", "file": SimpleUploadedFile("synthetic.png", body.getvalue(), "image/png")
+        }, format="multipart")
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertIn("no-store", result["Cache-Control"])
+        self.assertFalse(OrganizationImageSelection.objects.filter(organization=self.org).exists())
+        choice = dict(draft_id=draft["draft_id"], approval_ref=result.json()["approval_ref"],
+                      rights_confirmed=True, alt_text="", public_credit="Source")
+        self.member.role = "leser"
+        self.member.save()
+        self.assertEqual(self.client.post(url+"state/", draft, format="json").status_code, 403)
+        from crm.services.shared_editorial_tags import SharedTagError
+        with self.assertRaises(SharedTagError), core._boundary():
+            actor_drafts.bind_managed(actor=self.user, ctx=self.scoped, data=choice)
+        self.assertFalse(ActorImageDraftReceipt.objects.exists())
+        self.member.role = "redigerer"
+        self.member.save()
+        with core._boundary():
+            actor_drafts.bind_managed(actor=self.user, ctx=self.scoped, data=choice)
+        selected = OrganizationImageSelection.objects.get(organization_id=self.org.pk)
+        self.assertEqual(selected.public_credit, "Source")
+        self.assertEqual(list(self.draft_root.iterdir()), [])
+        self.assertEqual(ManagedImageWriteAudit.objects.get().selection_id, selected.pk)
+        self.assertFalse(OrganizationImageRelease.objects.filter(organization=self.org).exists())
+        self.assertEqual(self.client.get(self.root+"state/").json()["image_use"]["pending"], True)
+        self.complete(selected.revision)
+
     def test_existing_upload_approval_and_completion_with_nested_transactions(self):
         ref=self.upload();r=self.approve(ref);done=self.complete(r['revision'])
         self.assertEqual(ManagedImageWriteAudit.objects.count(),2)

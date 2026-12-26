@@ -327,8 +327,31 @@ export async function refreshOrganizationPreview(
   });
 }
 
-export type ImageApiMode = "legacy" | "managed";
+type ActorImageDraft = { managed?: boolean; draft_id: string; name: string; website_url: string; municipalities: string };
+export type ActorImageDraftChoice = {
+  draft_id: string;
+  approval_ref: string;
+  rights_confirmed: true;
+  alt_text: string;
+  public_credit: string;
+};
+export type ImageApiMode = "legacy" | "managed" | ActorImageDraft;
+
+function draftFields(mode: ImageApiMode) {
+  if (typeof mode !== "object") return {};
+  const {draft_id, name, website_url, municipalities} = mode;
+  return {draft_id, name, website_url, municipalities};
+}
+
+function draftRead(mode: ImageApiMode) {
+  return typeof mode === "object" ? { method: "POST", body: JSON.stringify(draftFields(mode)) } : undefined;
+}
+
 function organizationImagePath(tenantId: number, organizationId: number, action: string, mode: ImageApiMode = "legacy"): string {
+  if (typeof mode === "object") {
+    const path = mode.managed ? "managed-image-drafts" : "organizations/image-drafts";
+    return `/api/tenants/${tenantId}/${path}/${action}/`;
+  }
   return mode === "managed" ? `/api/tenants/${tenantId}/managed-images/${organizationId}/${action}/` : `/api/tenants/${tenantId}/organizations/${organizationId}/images/${action}/`;
 }
 
@@ -338,7 +361,7 @@ export async function discoverOfficialImages(tenantId: number,
 ): Promise<OrganizationImageCandidate[]> {
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
     organizationImagePath(tenantId, organizationId, "discover", mode),
-    { method: "POST", body: JSON.stringify({}) },
+    { method: "POST", body: JSON.stringify(draftFields(mode)) },
   );
   return result.candidates;
 }
@@ -347,6 +370,7 @@ export async function getLegacyImageCandidates(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageCandidate[]> {
+  if (typeof mode === "object") return [];
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
     organizationImagePath(tenantId, organizationId, "legacy-candidates", mode),
   );
@@ -357,7 +381,7 @@ export async function getImageSearchContext(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageSearchContext> {
-  return request(organizationImagePath(tenantId, organizationId, "search-context", mode));
+  return request(organizationImagePath(tenantId, organizationId, "search-context", mode), draftRead(mode));
 }
 
 export async function searchBraveImages(tenantId: number,
@@ -373,7 +397,7 @@ export async function searchBraveImages(tenantId: number,
 ): Promise<OrganizationImageSearchResult> {
   return request(organizationImagePath(tenantId, organizationId, "brave-search", mode), {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...draftFields(mode), ...payload }),
   });
 }
 
@@ -384,7 +408,7 @@ export async function createDirectUrlCandidate(tenantId: number,
 ): Promise<OrganizationImageCandidate> {
   const result = await request<{ candidate: OrganizationImageCandidate }>(
     organizationImagePath(tenantId, organizationId, "url-candidate", mode),
-    { method: "POST", body: JSON.stringify({ image_url: imageUrl }) },
+    { method: "POST", body: JSON.stringify({ ...draftFields(mode), image_url: imageUrl }) },
   );
   return result.candidate;
 }
@@ -396,6 +420,7 @@ export async function getCandidatePreview(tenantId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<Blob> {
   return requestBlob(organizationImagePath(tenantId, organizationId, "candidate-preview", mode), {
+    ...draftFields(mode),
     candidate_ref: candidateRef,
     ...(options.original ? { original: true } : {}),
   });
@@ -414,7 +439,7 @@ export async function processOrganizationImage(tenantId: number,
 ): Promise<ProcessedOrganizationImage> {
   return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "process", mode), {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...draftFields(mode), ...payload }),
   });
 }
 
@@ -430,6 +455,7 @@ export async function processUploadedOrganizationImage(tenantId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<ProcessedOrganizationImage> {
   const form = new FormData();
+  if (typeof mode === "object") for (const [key, value] of Object.entries(draftFields(mode))) form.append(key, String(value));
   form.append("file", payload.file);
   form.append("image_kind", payload.image_kind);
   if (typeof payload.focus_x === "number") form.append("focus_x", String(payload.focus_x));
@@ -488,7 +514,7 @@ export async function getOrganizationImageState(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageState> {
-  return request(organizationImagePath(tenantId, organizationId, "state", mode));
+  return request(organizationImagePath(tenantId, organizationId, "state", mode), draftRead(mode));
 }
 
 export async function completeOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number,
@@ -513,7 +539,7 @@ export async function useOrganizationImageFallback(tenantId: number, organizatio
 
 export async function createOrganization(
   tenantId: number,
-  payload: OrganizationPatch,
+  payload: OrganizationPatch & { image_draft?: ActorImageDraftChoice },
 ): Promise<Organization> {
   return request<Organization>(`/api/tenants/${tenantId}/organizations/`, {
     method: "POST",

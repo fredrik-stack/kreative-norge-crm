@@ -873,6 +873,12 @@ class Organization(DomainBindingMixin):
         return None
 
 
+class ActorImageDraftReceipt(models.Model):
+    """Replay fence. No source, user or organization data is retained here."""
+    draft_id = models.UUIDField(unique=True, editable=False)
+    consumed_at = models.DateTimeField(auto_now_add=True)
+
+
 class OrganizationImageSelection(models.Model):
     creation_operation_id = models.UUIDField(null=True,editable=False)
 

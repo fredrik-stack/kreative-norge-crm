@@ -30,7 +30,13 @@ test('home lost reply reads receipt without retry',async({page})=>{
   const fixture=await setup(page,true);const region=page.getByRole('region',{name:'Bildeansvar'});await region.getByRole('combobox').selectOption('22');await region.getByRole('checkbox').check();await region.getByRole('button',{name:'Overfør bildeansvar',exact:true}).click();await expect(region).toContainText('Bildeansvaret er overført');expect(fixture.counts()).toEqual({puts:1,reads:1});
 });
 test('dirty profile prevents separate home transfer',async({page})=>{
-  await setup(page);await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Unsaved name');await expect(page.getByRole('region',{name:'Bildeansvar'}).getByRole('combobox')).toBeDisabled();
+  await setup(page);
+  await page.getByRole('textbox',{name:'Privat notat'}).fill('Ulagret notat');
+  await page.getByRole('button',{name:'Velg bilde', exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Aktørbilde', exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Last opp bilde', exact:true})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Privat notat'})).toHaveValue('Ulagret notat');
+  await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Unsaved name');await expect(page.getByRole('region',{name:'Bildeansvar'}).getByRole('combobox')).toBeDisabled();
 });
 
 for (const width of [1280,390]) test(`same image confirmation uses managed namespace at ${width}px`,async({page})=>{
@@ -64,7 +70,7 @@ for (const width of [1280,390]) test(`same image confirmation uses managed names
   await page.getByRole('checkbox',{name:/Jeg bekrefter.*rett/}).check();await page.getByRole('button',{name:'Bekreft og bruk bildet',exact:true}).click();
   if(width===1280){await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toBeDisabled();await expect(page.getByRole('region',{name:'Bildeansvar'}).getByRole('combobox')).toBeDisabled();await expect(page.getByRole('button',{name:'Lagre profil',exact:true})).toBeDisabled();finishApproval();}
   await expect(page.getByText('Bildet er bekreftet. Det blir offentlig når du publiserer aktøren.',{exact:true})).toBeVisible();
-  await expect(page.locator('.managed-profile-form > img.editor-card-thumb')).toHaveAttribute('src','/synthetic-managed-image.png');
+  await expect(page.locator('.managed-profile-form > .image-picker-trigger img.editor-card-thumb')).toHaveAttribute('src','/synthetic-managed-image.png');
   expect({approvals,completions,receipts}).toEqual({approvals:1,completions:1,receipts:width===390?1:0});expect(legacy).toEqual([]);
   await expect(page.getByRole('button',{name:'Ta bildet i bruk på PUBLIC',exact:true})).toHaveCount(0);
   await page.screenshot({path:`test-results/managed-image-${width}.png`,fullPage:true});

@@ -1,5 +1,6 @@
 from .permissions import InternalTagPermission
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Prefetch
 from django.contrib.auth import authenticate, login, logout
 import importlib
@@ -311,8 +312,39 @@ class OrganizationViewSet(DomainProtectedDestroyMixin, viewsets.ModelViewSet):
             qs = qs.filter(tenant_id=tenant_id)
         return qs
 
+    @action(detail=False, methods=["post"], url_path=r"image-drafts/(?P<draft_action>[a-z-]+)")
+    def image_draft(self, request, tenant_id=None, draft_action=None, *, domain_id=None):
+        from .services.images import actor_drafts, candidates, safety_guards, storage
+        if not isinstance(request.data, dict):
+            raise ValidationError("Kontroller bildeutkastet.")
+        try:
+            value = actor_drafts.command(actor=request.user, tenant_id=int(tenant_id),
+                                         action=draft_action, data=request.data, domain_id=domain_id)
+        except (safety_guards.ImageSafetyGuardError, storage.ImmutableImageStorageError, OSError):
+            return Response({"code": "safety_unavailable", "detail": "Bildet kunne ikke godkjennes."}, status=503)
+        except (ImageCandidateFlowError, SecureImageFetchError, BraveImageSearchError,
+                ImageSelectionError, ImageProcessingError) as error:
+            return self._image_error_response(error)
+        if isinstance(value, candidates.CandidatePreview):
+            return self._private_image_response(value.body, value.content_type)
+        return Response(value)
+
     def perform_create(self, serializer):
         tenant_id = self.kwargs.get("tenant_id")
+        if tenant_id is not None and "image_draft" in self.request.data:
+            from .services.images import actor_drafts, storage
+            try:
+                with transaction.atomic():
+                    organization = serializer.save(tenant_id=int(tenant_id))
+                    actor_drafts.bind(actor=self.request.user, tenant_id=int(tenant_id), organization=organization,
+                                      data=self.request.data["image_draft"])
+            except (ImageCandidateFlowError, ImageIngestError, ImageProcessingError, ImageSelectionError,
+                    storage.ImmutableImageStorageError, OSError) as error:
+                message = ("Bildeutkastet er allerede brukt. Kontroller om aktøren er lagret."
+                           if getattr(error, "code", "") == "draft_used" else
+                           "Bildevalget kunne ikke bekreftes. Velg bildet på nytt eller fortsett uten bilde.")
+                raise ValidationError({"image_draft": [message]}) from None
+            return
         if tenant_id is not None:
             serializer.save(tenant_id=tenant_id)
         else:

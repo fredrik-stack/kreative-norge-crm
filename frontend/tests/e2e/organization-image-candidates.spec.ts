@@ -47,7 +47,8 @@ test("legacy candidates are listed without network preview until explicit select
   await loginAsEditor(page);
   await page.locator(".editor-card-grid").getByRole("button", { name: "Kreativ Demo AS" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Rediger" }).click();
-  await page.locator("summary").filter({hasText:"Endre bilde"}).click();
+  await page.getByRole("button", { name: "Velg bilde", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Aktørbilde", exact: true })).toBeFocused();
   await expect(page.getByText("Tidligere lagrede bilder")).toBeVisible();
   await expect(page.getByText("Åpne for å se bildet")).toBeVisible();
   expect(previewRequests).toBe(0);
@@ -601,4 +602,48 @@ test("Brave search is mocked with exact manual query, first result focus, privat
   await expect(page.getByLabel("Bearbeidet utsnitt").getByRole("img")).toHaveCount(1);
   await page.locator("summary").filter({hasText:/^Forhåndsvisning/}).click();
   await expect(page.getByRole("heading", { name: "Public Preview (legacy)" })).toBeVisible();
+});
+
+for (const cancel of [false, true]) test("new actor keeps unsaved fields and " + (cancel ? "discards" : "binds") + " the approved image", async ({page}) => {
+  const fixture = await setupMockEditorApi(page);
+  Object.assign(fixture.tenants[0], { image_asset_feature_enabled: true });
+  const image = readFileSync("tests/fixtures/editor-image-synthetic.png");
+  let id = "";
+  await page.route("**/api/tenants/1/organizations/image-drafts/state/", async route => {
+    id = route.request().postDataJSON().draft_id;
+    await route.fulfill({json:{active_selection:null,expected_revision:0,brave_search_enabled:true}});
+  });
+  await page.route("**/api/tenants/1/organizations/image-drafts/upload-process/", async route => {
+    const form = route.request().postDataBuffer()!.toString("latin1");
+    expect(form).toContain(id);
+    expect(form).not.toContain("synthetic@example.org");
+    await route.fulfill({json:{status:"draft",approval_ref:"private-ref",warnings:[],variants:["square"],
+      draft_preview:"data:image/png;base64," + image.toString("base64")}});
+  });
+  await page.goto("/organizations");
+  await loginAsEditor(page);
+  await page.getByRole("button", {name:"Ny aktør"}).click();
+  await page.getByLabel(/Navn/).fill("Ny scene");
+  await page.getByLabel("E-post").fill("synthetic@example.org");
+  await page.getByRole("button", {name:"Velg bilde",exact:true}).click();
+  await page.getByRole("button", {name:"Last opp bilde",exact:true}).click();
+  await page.locator("input[type=file]").setInputFiles("tests/fixtures/editor-image-synthetic.png");
+  await page.getByRole("button", {name:"Prosesser valgt bilde"}).click();
+  await page.getByRole("textbox", {name:/Offentlig kreditering/}).fill("Foto");
+  await page.getByRole("checkbox", {name:/Jeg bekrefter/}).check();
+  await page.getByRole("button", {name:"Godkjenn bildevalget"}).click();
+  await expect(page.getByText("Bildevalget er godkjent")).toBeVisible();
+  await page.getByLabel(/Navn/).fill("Rettet scene");
+  await expect(page.locator(".image-picker-trigger img")).toBeVisible();
+  const firstId = id;
+  if (cancel) {
+    await page.getByRole("button",{name:"Fortsett uten bilde"}).click();
+    await expect.poll(()=>id).not.toBe(firstId);
+    await expect(page.locator(".image-picker-trigger img")).toHaveCount(0);
+  }
+  const submitted = page.waitForRequest(req => req.method()==="POST" && req.url().endsWith("/api/tenants/1/organizations/"));
+  await page.getByRole("button",{name:"Opprett aktør"}).first().click();
+  const payload = (await submitted).postDataJSON();
+  expect(payload).toMatchObject({name:"Rettet scene",email:"synthetic@example.org"});
+  expect(payload.image_draft).toEqual(cancel ? undefined : {draft_id:firstId,approval_ref:"private-ref",alt_text:"",public_credit:"Foto",rights_confirmed:true});
 });

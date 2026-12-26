@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ApiError,
+  type ActorImageDraftChoice,
   createTag,
   createOrganization,
   getCategories,
@@ -155,6 +156,8 @@ export function useEditorData() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [organizationPeople, setOrganizationPeople] = useState<OrganizationPerson[]>([]);
+  const [newActorImage, setNewActorImage] = useState<{ id: string; choice?: ActorImageDraftChoice; preview?: string }>({ id: "" });
+  const [newActorImageBusy, setNewActorImageBusy] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState<number | "new" | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<OrganizationPatch>(emptyDraft);
@@ -294,6 +297,10 @@ export function useEditorData() {
       : null;
 
   const selectedTenant = tenants.find((tenant) => tenant.id === tenantId) ?? null;
+  const canDraftImage = selectedOrgId === "new" && Boolean(selectedTenant?.image_asset_feature_enabled);
+  useEffect(() => {
+    setNewActorImage({ id: canDraftImage ? crypto.randomUUID() : "" });
+  }, [tenantId, canDraftImage]);
 
   const selectedPerson =
     typeof selectedPersonId === "number"
@@ -510,7 +517,8 @@ export function useEditorData() {
     );
   }, [draft, organizationTagInput, organizationInternalTagInput, selectedOrgId, selectedOrganization, selectedTenant?.default_phone_region]);
 
-  const organizationHasUnsavedChanges=organizationLegacyHasUnsavedChanges||Boolean(editorialTagForms.organization?.dirty);
+  const organizationHasUnsavedChanges = organizationLegacyHasUnsavedChanges || Boolean(editorialTagForms.organization?.dirty)
+    || (canDraftImage && Boolean(newActorImage.choice));
 
   const personForm = usePersonForm({
     tenantId, selectedId: selectedPersonId, person: selectedPerson,
@@ -578,6 +586,10 @@ export function useEditorData() {
 
   async function submitOrganizationDraft(): Promise<boolean> {
     if (organizationWriting.current) return false;
+    if (canDraftImage && newActorImageBusy) {
+      setError("Vent til bildebehandlingen er fullført, eller fortsett uten bilde.");
+      return false;
+    }
     if (!tenantId) return false;
     const tags=editorialTagForms.organization;
     if(tags){
@@ -605,7 +617,10 @@ export function useEditorData() {
         payload.internal_tag_names = internalNames;
       }
       if (selectedOrgId === "new") {
-        const created = await createOrganization(tenantId, payload);
+        const created = await createOrganization(tenantId, {
+          ...payload,
+          ...(canDraftImage && newActorImage.choice ? { image_draft: newActorImage.choice } : {}),
+        });
         await reloadOrganizations(created.id);
       } else if (typeof selectedOrgId === "number") {
         await patchOrganization(tenantId, selectedOrgId, payload);
@@ -835,6 +850,7 @@ export function useEditorData() {
     editorialTagForms.organization?.discard();
     if (saveState === "saving") return;
     if (selectedOrgId === "new") {
+      if (canDraftImage) setNewActorImage({ id: crypto.randomUUID() });
       setDraft({ ...emptyDraft, phone_region: selectedTenant?.default_phone_region ?? null });
       setOrganizationFieldErrors({});
       setOrganizationTagInput("");
@@ -947,6 +963,10 @@ export function useEditorData() {
     subcategories,
     selectedOrgId,
     setSelectedOrgId,
+    newActorImage,
+    setNewActorImage,
+    setNewActorImageBusy,
+    canDraftImage,
     selectedPersonId,
     setSelectedPersonId,
     draft,
@@ -1187,6 +1207,8 @@ function extractApiBannerMessage(data: unknown): string | null {
   if (typeof data !== "object" || Array.isArray(data)) return null;
 
   const source = data as Record<string, unknown>;
+  const imageError = normalizeBackendFieldMessage(source.image_draft);
+  if (imageError) return imageError;
   const detail = normalizeBackendFieldMessage(source.detail);
   if (detail) return detail;
 

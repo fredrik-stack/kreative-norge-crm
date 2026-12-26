@@ -8,6 +8,8 @@ import tempfile
 import time
 from unittest.mock import Mock, patch
 import zlib
+from uuid import uuid4
+from rest_framework.test import APIClient
 
 from django.contrib.auth import get_user_model
 from django.core import signing
@@ -17,6 +19,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from PIL import Image
 
 from crm.models import (
+    ActorImageDraftReceipt,
     ImageAsset,
     ImageRendition,
     ImageRenditionSet,
@@ -825,6 +828,112 @@ class AlternativeImageSourceFlowTests(TestCase):
 
     def fake_fetch(self, url, *, expected, **kwargs):
         return SecureFetchResult(url, url, "image/jpeg", self.image, 0)
+
+    def _new_actor_draft(self):
+        import tempfile
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.draft_root = Path(temporary.name)
+        root = patch("crm.services.import_v2.transient_image.root", return_value=self.draft_root)
+        root.start()
+        self.addCleanup(root.stop)
+        self.api = APIClient()
+        self.api.force_authenticate(self.actor)
+        self.create_url = f"/api/tenants/{self.tenant.pk}/organizations/"
+        self.draft_url = self.create_url + "image-drafts/"
+        self.draft = dict(draft_id=str(uuid4()), name="Draft Venue", municipalities="Bodø")
+        response = self.api.post(self.draft_url + "upload-process/", {
+            **self.draft, "file": SimpleUploadedFile("source.jpg", self.image, "image/jpeg"),
+            "image_kind": "photo", "zoom": "1.25", "focus_x": "0.25", "focus_y": "0.50",
+        }, format="multipart")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(response.data["variants"], ["square"])
+        self.assertTrue(response.data["draft_preview"].startswith("data:image/webp;base64,"))
+        self.assertFalse(ImageAsset.objects.exists())
+        self.assertFalse(OrganizationImageSelection.objects.exists())
+        self.assertFalse(ActorImageDraftReceipt.objects.exists())
+        self.choice = dict(draft_id=self.draft["draft_id"], approval_ref=response.data["approval_ref"],
+                           rights_confirmed=True, alt_text="Stage", public_credit="Synthetic")
+        self.payload = dict(name=self.draft["name"], note="Only here", image_draft=self.choice)
+
+    def test_actor_draft_binds_once_with_profile_and_preserves_private_fields(self):
+        self._new_actor_draft()
+        response = self.api.post(self.create_url, self.payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn("image_draft", response.data)
+        selected = OrganizationImageSelection.objects.get()
+        self.assertEqual(selected.organization_id, response.data["id"])
+        self.assertEqual(selected.organization.note, "Only here")
+        self.assertEqual(selected.alt_text, "Stage")
+        self.assertEqual(selected.public_credit, "Synthetic")
+        self.assertEqual(float(selected.rendition_set.zoom), 1.25)
+        self.assertEqual(float(selected.rendition_set.focus_x), 0.25)
+        self.assertEqual(ActorImageDraftReceipt.objects.count(), 1)
+        self.assertFalse(OrganizationImageRelease.objects.exists())
+        self.assertEqual(self.api.post(self.create_url, dict(self.payload, name="Duplicate"), format="json").status_code, 400)
+        self.assertFalse(Organization.objects.filter(name="Duplicate").exists())
+
+    def test_actor_draft_rejects_cross_user_tenant_tab_denied_and_expired_without_partial_create(self):
+        self._new_actor_draft()
+        other = get_user_model().objects.create_user(username="other")
+        TenantMembership.objects.create(tenant=self.tenant, user=other, role=TenantMembership.Role.REDIGERER)
+        self.api.force_authenticate(other)
+        self.assertEqual(self.api.post(self.create_url, self.payload, format="json").status_code, 400)
+        self.api.force_authenticate(self.actor)
+        office = Tenant.objects.create(name="Another", slug="another")
+        TenantMembership.objects.create(tenant=office, user=self.actor, role=TenantMembership.Role.REDIGERER)
+        self.assertEqual(self.api.post(f"/api/tenants/{office.pk}/organizations/", self.payload, format="json").status_code, 400)
+        for invalid in (dict(draft_id=str(uuid4())), dict(rights_confirmed=False), dict(approval_ref="wrong")):
+            payload = dict(self.payload, image_draft={**self.choice, **invalid})
+            self.assertEqual(self.api.post(self.create_url, payload, format="json").status_code, 400)
+        from crm.services.images.safety_guards import ImageSourceChecksumDenied
+        with override_settings(PUBLIC_IMAGE_RELEASE_MATERIALIZATION_ENABLED=True), patch(
+            "crm.services.images.selections.require_source_checksum_allowed", side_effect=ImageSourceChecksumDenied()
+        ):
+            self.assertEqual(self.api.post(self.create_url, self.payload, format="json").status_code, 400)
+        with patch("django.core.signing.time.time", return_value=time.time()+1801):
+            self.assertEqual(self.api.post(self.create_url, self.payload, format="json").status_code, 400)
+        self.assertFalse(Organization.objects.filter(name=self.draft["name"]).exists())
+        self.assertFalse(ActorImageDraftReceipt.objects.exists())
+        self.assertFalse(ImageAsset.objects.exists())
+        self.assertFalse(OrganizationImageSelection.objects.exists())
+
+    @override_settings(IMPORT_IMAGE_TRANSIENT_ROOT="isolated")
+    def test_actor_draft_unused_source_swept_without_existing_profile_or_asset(self):
+        self._new_actor_draft()
+        from crm.services.import_v2 import transient_image
+
+        source, = self.draft_root.iterdir()
+        self.assertTrue(transient_image.ACTOR_FILE_FORMAT.fullmatch(source.name))
+        transient_image.sweep()
+        self.assertTrue(source.exists())
+        with patch("time.time", return_value=time.time()+1801):
+            transient_image.sweep()
+        self.assertFalse(source.exists())
+        self.assertEqual(self.api.post(self.create_url, self.payload, format="json").status_code, 400)
+        self.assertFalse(Organization.objects.filter(name=self.draft["name"]).exists())
+        self.assertFalse(ImageAsset.objects.exists())
+
+    def test_actor_draft_candidates_preview_and_process_are_scoped_to_one_tab(self):
+        self._new_actor_draft()
+        result = self.api.post(self.draft_url+"search-context/", self.draft, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["suggested_query"], "Draft Venue Bodø")
+        self.assertEqual(result.data["people"], [])
+        result = self.api.post(self.draft_url+"url-candidate/",
+                               dict(self.draft, image_url="https://example.com/photo.jpg"), format="json")
+        candidate = result.data["candidate"]["candidate_ref"]
+        chosen = dict(self.draft, candidate_ref=candidate)
+        with patch("crm.services.images.candidates.fetch_external_resource", side_effect=self.fake_fetch) as fetched:
+            self.assertEqual(self.api.post(self.draft_url+"candidate-preview/", dict(chosen, draft_id=str(uuid4())), format="json").status_code, 400)
+            fetched.assert_not_called()
+            self.assertEqual(self.api.post(self.draft_url+"candidate-preview/", chosen, format="json").status_code, 200)
+        with patch("crm.services.images.fetch.fetch_external_resource", side_effect=self.fake_fetch):
+            result = self.api.post(self.draft_url+"process/", dict(chosen, image_kind="logo"), format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertTrue(result.data["draft_preview"].startswith("data:image/png;base64,"))
+        self.assertFalse(OrganizationImageSelection.objects.exists())
 
     def test_pasted_url_uses_common_preview_processing_and_blank_alt_approval(self):
         source_url = "https://images.example/actor.jpg?size=large"

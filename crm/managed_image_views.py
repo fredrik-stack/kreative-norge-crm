@@ -70,3 +70,21 @@ class ManagedImageReadBackView(ManagedProfileView):
             # Former home may read its own receipt, never new private image state.
             own=bool(row and OrganizationImageHome.objects.filter(organization_id=entity_id,assignment_id=ctx['assignment_id'],revision=row.home_revision).exists())
             return Response({'committed':row is not None,'current':bool(own and OrganizationImageSelection.objects.filter(pk=row.selection_id,organization_id=entity_id,tenant_id=tenant_id,revision=row.selection_revision,status='active').exists()),'result':{'selection_id':row.selection_id,'revision':row.selection_revision,'release_id':str(row.release_id) if row.release_id else None,'status':'active'} if row else None})
+
+
+class ManagedActorImageDraftView(ManagedProfileView):
+    """No existing entity, assignment, legacy profile data or image write grant."""
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, action):
+        from crm.views import OrganizationViewSet
+
+        ctx = self.context(request, tenant_id)
+        with core._boundary():
+            locks.lock_context(ctx, access.Capability.CREATE_SHARED_ORGANIZATION, object_required=False)
+            response = OrganizationViewSet().image_draft(
+                request, tenant_id, action, domain_id=ctx["sharing_domain_id"],
+            )
+            if not access.assess_access(**ctx, capability=access.Capability.CREATE_SHARED_ORGANIZATION).allowed:
+                raise core.CanonicalWriteError("ACCESS_DENIED")
+            return response

@@ -2394,7 +2394,10 @@ select,
 .compact-editor fieldset.field > legend { padding: 0; margin: 0 0 5px; }
 
 .compact-editor .profile-scope { font-size: 11px; margin: 6px 0 0; }
-.profile-image-entry > .editor-card-thumb { width: 72px; height: 72px; }
+.image-picker-trigger { display: grid; gap: 4px; width: 72px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.image-picker-trigger .editor-card-thumb { width: 72px; height: 72px; }
+.image-picker-trigger > span { text-decoration: underline; }
+#organization-image-heading { scroll-margin-top: 90px; }
 .compact-editor .link-section > .profile-section { margin-top: 8px; }
 .compact-editor .hero-card { flex-direction: row; }
 fieldset.field { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
