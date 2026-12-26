@@ -11,7 +11,7 @@ from typing import Mapping
 from django.conf import settings
 
 from image_safety.release_keys import (
-    REQUIRED_RELEASE_VARIANTS,
+    complete_artifacts,
     build_public_release_key,
     canonical_release_id,
 )
@@ -303,6 +303,13 @@ class ImageSafetyBridgeClient:
         rendition_set_id: int,
         renditions: tuple[BridgeRenditionSnapshot, ...],
     ) -> BridgeReservation:
+        if not complete_artifacts((
+            (r.variant, r.artifact_storage_key, r.output_format, r.artifact_checksum_sha256)
+            for r in renditions
+        ), tenant_id=tenant_id):
+            raise ImageSafetyBridgeError(
+                "invalid_request", "Reservation renditions are incomplete.", retryable=False,
+            )
         request_payload = {
             "tenant_id": tenant_id,
             "organization_id": organization_id,
@@ -369,16 +376,10 @@ class ImageSafetyBridgeClient:
                 retryable=True,
             )
         public_keys = reservation["public_keys"]
-        if not isinstance(public_keys, dict) or set(public_keys) != REQUIRED_RELEASE_VARIANTS:
+        formats = {item.variant: item.output_format for item in renditions}
+        if not isinstance(public_keys, dict) or set(public_keys) != set(formats):
             raise ImageSafetyBridgeUnavailable(
                 "safety_unavailable", "Reservation public keys are incomplete.", retryable=True
-            )
-        formats = {item.variant: item.output_format for item in renditions}
-        if set(formats) != REQUIRED_RELEASE_VARIANTS:
-            raise ImageSafetyBridgeError(
-                "invalid_request",
-                "Reservation renditions are incomplete.",
-                retryable=False,
             )
         for variant, key in public_keys.items():
             if key != build_public_release_key(release_id, variant, formats[variant]):

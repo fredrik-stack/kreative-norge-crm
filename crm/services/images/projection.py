@@ -11,7 +11,6 @@ from crm.models import (
     OrganizationImageRelease,
     OrganizationImageSelection,
 )
-from image_safety.release_keys import REQUIRED_RELEASE_VARIANTS
 
 from .bridge_client import ImageSafetyBridgeClient, ImageSafetyBridgeError
 from .home_scope import annotate_history,selection_scope_valid
@@ -36,11 +35,15 @@ class PublicImageProjection:
     alt_text: str
     credit: str | None
     square: PublicImageVariant
-    landscape: PublicImageVariant
-    share: PublicImageVariant
+    landscape: PublicImageVariant | None = None
+    share: PublicImageVariant | None = None
 
     def as_dict(self) -> dict[str, object]:
-        return asdict(self)
+        data = asdict(self)
+        for variant in ("landscape", "share"):
+            if data[variant] is None:
+                del data[variant]
+        return data
 
 
 @dataclass(frozen=True)
@@ -96,8 +99,8 @@ def _fallback(reason: str, *, authorize_count: int = 0) -> PublicImageProjection
             alt_text="",
             credit=None,
             square=variants["square"],
-            landscape=variants["landscape"],
-            share=variants["share"],
+            landscape=variants.get("landscape"),
+            share=variants.get("share"),
         ),
         reason=reason,
         authorize_count=authorize_count,
@@ -213,7 +216,7 @@ def project_public_image(
     bridge = bridge or ImageSafetyBridgeClient(timeout=5.0)
     cursors: list[int] = []
     authorize_count = 0
-    for variant in sorted(REQUIRED_RELEASE_VARIANTS):
+    for variant in sorted(mappings):
         mapping = mappings[variant]
         authorize_count += 1
         try:
@@ -226,7 +229,7 @@ def project_public_image(
         cursors.append(authorization.read_cursor)
 
     variants = {}
-    for variant in REQUIRED_RELEASE_VARIANTS:
+    for variant in mappings:
         mapping = mappings[variant]
         rendition = mapping.rendition
         variants[variant] = PublicImageVariant(
@@ -244,8 +247,8 @@ def project_public_image(
             alt_text=selection.alt_text,
             credit=credit,
             square=variants["square"],
-            landscape=variants["landscape"],
-            share=variants["share"],
+            landscape=variants.get("landscape"),
+            share=variants.get("share"),
         ),
         reason="asset",
         authorize_count=authorize_count,
@@ -267,7 +270,7 @@ def project_public_image_catalog(organizations, *, bridge=None, for_editor=False
         if not isinstance(scope, PublicImageProjectionResult):
             _, release, mappings = scope
             payloads.extend(_authorization_payload(release, mappings[v], v)
-                            for v in sorted(REQUIRED_RELEASE_VARIANTS))
+                            for v in sorted(mappings))
     decisions = {}
     key = lambda payload: tuple(sorted(payload.items()))
     for start in range(0, len(payloads), 24):

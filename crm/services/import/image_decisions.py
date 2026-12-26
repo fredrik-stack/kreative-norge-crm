@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from image_safety.release_keys import complete_renditions
 from crm.models import (
     ImageAsset,
     ImageRendition,
@@ -24,7 +25,6 @@ from crm.services.images.selections import (
     AssetApprovalEvidence,
     IMAGE_APPROVAL_TEXT,
     IMAGE_APPROVAL_TEXT_VERSION,
-    REQUIRED_RENDITION_VARIANTS,
     lock_organization_image_selection,
     remove_organization_image_to_fallback,
     validate_asset_approval_evidence,
@@ -175,16 +175,11 @@ def _prepared_asset(
         )
     if asset is None or rendition_set is None:
         raise ImportImageDecisionNotReady("The approved asset is not ready in the import tenant.")
-    variants = list(
-        ImageRendition.objects.select_for_update().filter(
-            tenant_id=tenant_id,
-            rendition_set=rendition_set,
-        ).values_list("variant", flat=True)
-    )
-    if len(variants) != len(REQUIRED_RENDITION_VARIANTS) or set(variants) != REQUIRED_RENDITION_VARIANTS:
-        raise ImportImageDecisionNotReady(
-            "The approved rendition set must contain square, landscape, and share."
-        )
+    renditions = list(ImageRendition.objects.select_for_update().filter(rendition_set=rendition_set))
+    if any(r.tenant_id != tenant_id for r in renditions) or not complete_renditions(
+        rendition_set.processing_version, renditions
+    ):
+        raise ImportImageDecisionNotReady("The approved rendition set is incomplete.")
     return asset, rendition_set
 
 

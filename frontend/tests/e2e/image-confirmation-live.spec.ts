@@ -8,7 +8,7 @@ test('actual synthetic approval, public afterwork and perceived browser wait',as
  const entries:{approval_ms:number;completion_ms:number;state_ms:number;browser_idle_ms:number;perceived_chain_ms:number}[]=[];
  for(let index=0;index<3;index++){
   await page.getByRole('button',{name:'Last opp bilde',exact:true}).click();await page.locator('input[type=file][accept^="image/"]').setInputFiles(new URL('../fixtures/editor-image-synthetic.png',import.meta.url).pathname);
-  await page.getByRole('button',{name:'Prosesser valgt bilde',exact:true}).click();await expect(page.getByLabel('Serverens bildeformater').getByRole('img')).toHaveCount(3);await page.getByRole('checkbox',{name:/Jeg bekrefter/}).check();
+  await page.getByRole('button',{name:'Prosesser valgt bilde',exact:true}).click();await expect(page.getByLabel('Bearbeidet utsnitt').getByRole('img')).toHaveCount(1);await page.getByRole('checkbox',{name:/Jeg bekrefter/}).check();
   const button=page.getByRole('button',{name:/^Bekreft og (bruk|erstatt) bildet$/,exact:true});
   await page.evaluate(()=>{performance.clearMeasures();performance.clearMarks();});
   await button.evaluate(node=>node.addEventListener('click',()=>{

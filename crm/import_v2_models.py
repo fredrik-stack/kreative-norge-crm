@@ -235,6 +235,30 @@ class ImportReviewRevision(models.Model):
         ]
 
 
+class ImportImageRenewal(models.Model):
+    """One explicit reviewer reservation. No values from a result or search text."""
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT, related_name="image_renewals")
+    ordinal = models.PositiveIntegerField()
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_id = models.UUIDField()
+    scope_digest = models.CharField(max_length=64)
+    provider = models.CharField(max_length=12)
+    number = models.PositiveSmallIntegerField()
+    lease_until = models.DateTimeField()
+    outcome = models.CharField(max_length=24, default="LEASED")
+    cache_id = models.CharField(max_length=32, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["lease_until"], name="import_image_renew_lease")]
+        constraints = [
+            models.UniqueConstraint(fields=["run", "operation_id"], name="import_image_renew_operation"),
+            models.UniqueConstraint(fields=["run", "ordinal", "number"], name="import_image_renew_budget"),
+            models.CheckConstraint(condition=models.Q(number__range=(1, 2), provider__in=["OFFICIAL", "BRAVE"]),
+                                   name="import_image_renew_range"),
+        ]
+
+
 class ImportImagePreparation(models.Model):
     class Kind(models.TextChoices):
         UPLOAD = "UPLOAD"
@@ -312,3 +336,27 @@ class ImportDelivery(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["completion", "ordinal"], name="import_delivery_once"),
         ]
+
+
+class ImportInactivityNotice(models.Model):
+    job = models.OneToOneField('ImportJob', on_delete=models.PROTECT)
+    sent_at = models.DateTimeField()
+
+
+class ImportErasureReceipt(models.Model):
+    """Original snapshot UUID, never the file key, content hash or uploader."""
+    reference = models.UUIDField(unique=True)
+    erased_at = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=[(x,x) for x in ('COMPLETED','CANCELLED','INACTIVE')])
+    version = models.PositiveSmallIntegerField(default=1)
+    files = models.PositiveIntegerField()
+    revisions = models.PositiveIntegerField()
+    transaction_id = models.BigIntegerField(editable=False)
+
+
+class ImportOriginal(models.Model):
+    asset = models.OneToOneField('ImageAsset', on_delete=models.PROTECT)
+
+
+class ImportRenditions(models.Model):
+    rendition_set = models.OneToOneField('ImageRenditionSet', on_delete=models.PROTECT)

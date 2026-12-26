@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from image_safety.release_keys import complete_renditions
 from crm.models import (
     ImageAsset,
     ImageRendition,
@@ -34,13 +35,6 @@ IMAGE_APPROVAL_TEXT = (
     "Bildet brukes for aktøren i Editor CRM og følger med når aktøren vises offentlig."
 )
 
-REQUIRED_RENDITION_VARIANTS = frozenset(
-    {
-        ImageRendition.Variant.SQUARE,
-        ImageRendition.Variant.LANDSCAPE,
-        ImageRendition.Variant.SHARE,
-    }
-)
 ALLOWED_SELECTION_ROLES = frozenset(
     {
         TenantMembership.Role.SUPERADMIN,
@@ -293,11 +287,8 @@ def _locked_asset_context(tenant_id: int, rendition_set_id: int):
         raise ImageSelectionNotFoundError(
             "A rendition does not belong to the target tenant."
         )
-    variants = [rendition.variant for rendition in renditions]
-    if len(variants) != len(REQUIRED_RENDITION_VARIANTS) or set(variants) != REQUIRED_RENDITION_VARIANTS:
-        raise IncompleteRenditionSetError(
-            "The rendition set must contain exactly square, landscape, and share."
-        )
+    if not complete_renditions(rendition_set.processing_version, renditions):
+        raise IncompleteRenditionSetError("The versioned rendition set is incomplete.")
     return rendition_set, asset
 
 
