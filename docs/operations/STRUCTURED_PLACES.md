@@ -337,3 +337,14 @@ mandat og ADR-013. KART-V1 kan bygges separat på Place/OrganizationPlace etter
 sine koordinat-/provider-/juridiske porter. Reell shared-tilgang, godkjent mapping
 og offentlig overgang er ikke aktivert. Personer får aldri kart. Ingen ny
 produktetappe eller produksjonsutrulling startes av dokumentasjonsleveransen.
+
+
+## Sluttkontroll i Import 2.0
+
+Frem til en godkjent stedsovergang beholdes eldre stedstekst for både
+aktører og personer. Offentlige stedskoblinger vises separat i samme
+rekkefølge som i PUBLIC. Når autoritetsmarkøren er satt, avledes også
+teksten fra de offentlige koblingene. Råtekst fra import og private
+koblinger er aldri en del av den offentlige planen. Kollisjon med en
+eksisterende privat kobling eller to hovedsteder stanser sluttkontrollen
+før brukeren blir bedt om å bekrefte.

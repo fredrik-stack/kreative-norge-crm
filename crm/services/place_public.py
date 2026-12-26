@@ -40,9 +40,16 @@ def _project(entity,kind):
     if cache is not None and key in cache['projections']:return cache['projections'][key]
     rows=getattr(entity,'_public_place_links',None)
     if rows is None:rows=link_query(model).filter(**{kind+'_id':entity.pk},sharing_domain_id=entity.sharing_domain_id)
+    result=project_links(entity.sharing_domain_id, rows)
+    if cache is not None:cache['projections'][key]=result
+    return result
+
+
+def project_links(domain, rows):
+    """Use the same PUBLIC rules for stored links and uncommitted import choices."""
     result=[];seen=set()
     for row in rows:
-        if row.sharing_domain_id!=entity.sharing_domain_id or not row.active or not row.is_public:continue
+        if row.sharing_domain_id!=domain or not row.active or not row.is_public:continue
         place=row.place;seen_chain=set()
         while place.status=='REDIRECTED':
             if place.pk in seen_chain or len(seen_chain)>=20:raise PublicProjectionUnavailable()
@@ -53,7 +60,6 @@ def _project(entity,kind):
         seen.add(pair)
         label=', '.join(dict.fromkeys(v for v in (place.name,place.region,place.country_code if place.country_code!='NO'else'')if v))
         result.append({'place_id':place.pk,'name':place.name,'country_code':place.country_code,'kind':place.kind,'region':place.region,'municipality':place.municipality,'role':row.role,'is_primary':row.is_primary,'label':label,'attributions':attributions(place)})
-    if cache is not None:cache['projections'][key]=result
     return result
 
 

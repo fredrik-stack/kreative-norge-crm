@@ -29,6 +29,43 @@ class PlacePublicTests(TransactionTestCase):
         place_relations.write(revision=state['revision'],operation_id=str(uuid.uuid4()),rows=[dict(key='new',id=None,place_id=place_id,role='BASE',is_primary=True,is_public=public,active=True,raw_text='Private provenance is never PUBLIC',action='SET')],confirmed_public=public,**ctx)
     def api(self,i=0):return self.client.get(f'/api/public/actors/id/{self.actors[i].pk}/')
     def cutover(self):PlaceDomainAuthority.objects.create(sharing_domain=self.domain,source_digest='a'*64,approval_reference='SYNTHETIC MAPPING ONLY',actor_id=self.user.pk)
+    def test_import_cannot_promise_to_publish_existing_private_link_or_two_primary_places(self):
+        from types import SimpleNamespace
+        from crm.models import Place
+        from crm.services.import_v2.completion_plan import _places
+        from crm.services.import_v2 import jobs
+        actor = Organization.objects.get(pk=self.actors[0].pk)
+        for index, code in enumerate(["PLACE_LINK_CONFLICT", "MULTIPLE_PRIMARY_PLACES"]):
+            profile = SimpleNamespace(ctx={"entity_type": "organization"}, places=[
+                (Place.objects.get(pk=self.locations[index]), {"is_public": True, "is_primary": True}, 0, ""),
+            ])
+            with self.assertRaisesMessage(jobs.DraftError, code):
+                _places(actor, profile)
+
+    def test_import_plan_keeps_legacy_text_and_projects_additional_places_like_public(self):
+        from types import SimpleNamespace
+        from crm.models import Place
+        from crm.services.import_v2.completion_plan import _places
+        person = Person.objects.get(pk=self.person.pk)
+        profile = SimpleNamespace(ctx={"entity_type": "person"}, places=[
+            (Place.objects.get(pk=self.locations[0]), {"is_public": False}, 0, "private"),
+            (Place.objects.get(pk=self.locations[1]), {"is_public": True}, 1, "private"),
+        ])
+        for marker in (False, True):
+            if marker:
+                self.cutover()
+            current = self.api().json()["people"][0]
+            before, after = _places(person, profile)
+            self.assertEqual(before, (current["municipality"], current["structured_places"]))
+            self.assertEqual([p["place_id"] for p in after[1]], [self.locations[2], self.locations[1]])
+            self.assertNotIn("private", str(after).lower())
+            self.assertEqual(after[0], "; ".join(p["label"] for p in after[1]) if marker else person.municipality)
+            actor = Organization.objects.get(pk=self.actors[1].pk)
+            original = self.api(1).json()
+            old, new = _places(actor, SimpleNamespace(ctx={"entity_type": "organization"}, places=[]))
+            self.assertEqual(old, new)
+            self.assertEqual(old, (original["municipalities"], original["structured_places"]))
+
     def test_additive_target_preserves_real_legacy_until_mapping(self):
         response=self.api();self.assertEqual(response.status_code,200,response.content);payload=response.json()
         self.assertEqual(payload['municipalities'],'Legacy visible actor place');self.assertEqual(payload['structured_places'],[])

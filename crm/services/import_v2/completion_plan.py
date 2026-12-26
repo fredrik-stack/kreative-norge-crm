@@ -5,7 +5,7 @@ from django.conf import settings
 
 from crm.models import (ImportReviewRevision, ImportPreparedImageApproval, Organization, Person,
                         OrganizationTenantAssignment, PersonTenantAssignment, OrganizationPerson,
-                        OrganizationImageSelection, SharedOrganizationTag, Place)
+                        OrganizationImageSelection, SharedOrganizationTag, Place, OrganizationPlace, PersonPlace)
 from crm.services import contact_writes, managed_profiles, place_public, place_relations, sharing_access
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
@@ -124,11 +124,46 @@ def _image(state, run, profile, user_id):
 
 
 def _places(entity, profile):
-    current = [row["label"] for row in place_public._project(entity, profile.ctx["entity_type"] if profile else "person")] if entity else []
-    added = [", ".join(dict.fromkeys(v for v in (place.name, place.region,
-             place.country_code if place.country_code != "NO" else "") if v))
-             for place, flags, _, _ in profile.places if flags.get("is_public")] if profile else []
-    return current, list(dict.fromkeys(current + added))
+    actor = profile is not None and profile.ctx["entity_type"] == "organization"
+    kind = "organization" if actor else "person"
+    domain = entity.sharing_domain_id if entity else profile.ctx["sharing_domain_id"]
+    model = OrganizationPlace if actor else PersonPlace
+    owner = entity or (Organization if actor else Person)(sharing_domain_id=domain)
+    legacy = (owner.municipalities if actor else owner.municipality) or ""
+    if profile and profile.places:
+        active = list(model.objects.filter(**{kind + "_id": entity.pk}, sharing_domain_id=domain,
+                      active=True).values("place_id", "role", "is_primary", "is_public")) if entity else []
+        for place, flags, _, _ in profile.places:
+            same = next((r for r in active if r["place_id"] == place.pk and r["role"] == "BASE"), None)
+            if same:
+                if any(same[k] != v for k, v in flags.items()):
+                    raise jobs.DraftError("PLACE_LINK_CONFLICT")
+            else:
+                active.append(dict(place_id=place.pk, role="BASE", is_primary=flags.get("is_primary", False),
+                                   is_public=flags.get("is_public", False)))
+        if sum(row["is_primary"] for row in active) > 1:
+            raise jobs.DraftError("MULTIPLE_PRIMARY_PLACES")
+    enabled = settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True
+    authoritative = place_public.authoritative(owner)
+    if not enabled:
+        if authoritative or (profile and any(f.get("is_public") for _, f, _, _ in profile.places)):
+            raise jobs.DraftError("PLACE_PUBLIC_UNAVAILABLE")
+        return (legacy, []), (legacy, [])
+    links = list(place_public.link_query(model).filter(
+        **{kind + "_id": entity.pk}, sharing_domain_id=domain)) if entity else []
+
+    def visible(rows):
+        places = place_public.project_links(domain, rows)
+        text = "; ".join(item["label"] for item in places) if authoritative else legacy
+        return text, places
+
+    before = visible(links)
+    for place, flags, _, _ in (profile.places if profile else []):
+        if flags.get("is_public"):
+            links.append(model(place=place, sharing_domain_id=domain, active=True, role="BASE",
+                               is_primary=flags.get("is_primary", False), is_public=True))
+    # Match the PUBLIC query order. New links follow existing rows of equal priority.
+    return before, visible(sorted(links, key=lambda row: not row.is_primary))
 
 
 def _actor_fields(profile, will_publish, stamp):
@@ -191,11 +226,11 @@ def _effects(profiles, state, run, user_id, rows):
         new = p.values.get("is_published", old)
         if old != new:
             actions.append("PUBLICATION")
-        prior_places, resulting_places = _places(p.entity, p)
-        before = dict(_actor_fields(p, new, stamps[p.ordinal]), **current, places=prior_places)
+        (prior_text, prior_places), (resulting_text, resulting_places) = _places(p.entity, p)
+        before = dict(_actor_fields(p, new, stamps[p.ordinal]), **current, municipality=prior_text, places=prior_places)
         after = {**before, **{k: v for k, v in p.values.items() if k in {
             "name", "description", "email", "website", "org_number"}}}
-        after.update(proposed, places=resulting_places)
+        after.update(proposed, municipality=resulting_text, places=resulting_places)
         if "editorial_tags" in p.values:
             shared = p.values["editorial_tags"]
             after["editorial_tags"] = sorted(shared if isinstance(shared, list) else [
@@ -229,9 +264,7 @@ def _effects(profiles, state, run, user_id, rows):
         entity = p.entity if p else Person.objects.get(pk=person_id, sharing_domain_id=state.sharing_domain_id)
         old_name = entity.full_name if entity else ""
         new_name = p.values.get("full_name", old_name) if p else old_name
-        location = entity.municipality if entity else ""
-        prior_places, resulting_places = _places(entity, p)
-        use_places = bool((entity and place_public.authoritative(entity)) or resulting_places)
+        (prior_text, prior_places), (resulting_text, resulting_places) = _places(entity, p)
         source = (contact_writes._snapshot(entity, p.ctx if p else dict(tenant_id=state.job.tenant_id,
                   sharing_domain_id=state.sharing_domain_id, entity_id=person_id, assignment_id=None))
                   if entity else dict(contacts=[], relations=[], publications=[]))
@@ -251,8 +284,13 @@ def _effects(profiles, state, run, user_id, rows):
                 actor = Organization.objects.get(pk=actor_id, sharing_domain_id=state.sharing_domain_id)
                 actor_states[actor_id] = (actor.is_published, actor.is_published, p.ordinal, actor.name)
             was, will, ordinal, label = actor_states[actor_id]
-            old = projection(before.get(actor_id), was, old_name, original, "; ".join(prior_places) if use_places else location)
-            new = projection(after.get(actor_id), will, new_name, contacts, "; ".join(resulting_places) if use_places else location)
+            old = projection(before.get(actor_id), was, old_name, original, prior_text)
+            new = projection(after.get(actor_id), will, new_name, contacts, resulting_text)
+            if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True:
+                if old is not None:
+                    old["structured_places"] = prior_places
+                if new is not None:
+                    new["structured_places"] = resulting_places
             if old != new:
                 link_ordinal = next((n for link, _, n in p.links if actors[review_basis.references(link)[0]] == actor_id),
                                     p.ordinal if p else ordinal) if p else ordinal

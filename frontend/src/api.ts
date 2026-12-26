@@ -999,7 +999,8 @@ export type ImportPublicImage = {
 };
 export type ImportPublicView = Record<string,unknown> & {
   name?:string; full_name?:string; image?:ImportPublicImage|null; phone?:string|null;
-  public_contacts?:{type:string;value:string}[]; places?:string[]; municipality?:string;
+  public_contacts?:{type:string;value:string}[]; places?:(string|{label:string;place_id:number})[];
+  structured_places?:{label:string;place_id:number}[]; municipality?:string;
 };
 export type ImportPublicChange = {
   ordinal:number; kind:"actor"|"person"; actor?:string; before:ImportPublicView|null; after:ImportPublicView|null;
