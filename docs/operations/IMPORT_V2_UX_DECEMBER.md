@@ -27,7 +27,7 @@ virkelige profilverdier følger bildene.
 | --- | --- | --- |
 | newimport | Checkin lå på toppnivå, historikk tok plass ved opplastingen. Tre kildekort, Checkin under egen fil og egen importoversikt. | Velg fil, se navneforslag, velg kontor og reviewer. Filbytte respekterer overskrevne og bevisst tømte navn. |
 | packagecheck | Det manglet et klart skille mellom strukturkontroll og innholdsavklaring. Pakkestatus og rader er samlet med ett tips. | Gyldig standardpakke går direkte til jobbregler. Kildeavklaringer følger jobben videre. |
-| sheets | Eget kort og forklaring om kopi. Tidligere versjon hadde ingen Sheets-reise. | Ingen simulerte tilkoblinger. Faktisk tilkobling, faner og import ligger i 7E. |
+| sheets | Eget kort og forklaring om kopi. Tidligere versjon hadde ingen Sheets-reise. | [7E viser nå tilkobling, fanevalg og lagring](IMPORT_V2_SHEETS_UI.md). Google-svarene i den lokale testen er simulerte. |
 | mapping | Tidligere åpnet et felt automatisk. Nå står eksempler, tolkning og behov for valg på korte, lukkede rader. | Avklar tvetydig telefon og sted. Bekreft alle feltene samlet. Retur uten endring bevarer regelsettet. |
 | rules | Løse kontrollfelt er samlet i fire lukkede grupper med virkning i sammendraget. Filtrert liste viser bare treff. | Frosset utvalg inkluderer også treff etter rad 50. Stedsverdier og berørte profiler telles separat. Tre kort forklarer hvert berikelsesnivå. Sluttfeltet samler omfang, kontor og faktisk berikelse per profil, med bilderegel. |
 | analysis | Teknisk oppstart og doble delsteg er erstattet av jobbnavn, oppgavestatus og delsteg fra serveren. | Ved pågående analyse står «Etter analysen» ved delstegene. Nylige jobber vises på oversikten etterpå. Manglende bilde stopper ikke analysen. |
