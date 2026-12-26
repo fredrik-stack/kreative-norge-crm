@@ -53,7 +53,7 @@ export function AuthGate(props: {
     setLoginBusy(true);
     try {
       const next = await loginSession(loginForm.username, loginForm.password);
-      window.history.replaceState({}, "", "/organizations");
+      // Preserve the router entry, including its index and any authorized deep link.
       setSession(next);
       setLoginForm((s) => ({ ...s, password: "" }));
     } catch (err) {

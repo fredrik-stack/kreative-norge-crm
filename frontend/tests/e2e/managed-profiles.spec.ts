@@ -41,7 +41,10 @@ for(const width of [1280,390])for(const entity of ['organization','person'] as c
     await expect(page.getByRole('button',{name:'Fjern intern tag Privat gul',exact:true})).toHaveCSS('background-color','rgb(200, 250, 0)');
     await page.getByRole('button',{name:'Lagre profil',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();
     expect(f.counts().puts).toBe(1);expect(f.record().note.value).toBe('  Private exact\n');
-    await page.reload();if(entity==='person')await page.getByRole('link',{name:'Personer',exact:true}).click();await page.getByRole('link',{name:'Updated canonical',exact:true}).last().click();await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Updated canonical');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('  Private exact\n');
+    await page.reload();
+    await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toBeVisible();
+    await page.getByRole('link',{name:entity==='person'?'Personer':'Aktører',exact:true}).click();
+    await page.getByRole('link',{name:'Updated canonical',exact:true}).last().click();await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Updated canonical');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('  Private exact\n');
     expect(f.requests.some(r=>r.path.match(/\/organizations\/|\/persons\/|\/internal-tags\//))).toBe(false);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     await page.screenshot({path:`test-results/managed-profile-${entity}-${width}.png`,fullPage:true});
