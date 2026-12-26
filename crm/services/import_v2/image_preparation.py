@@ -275,6 +275,12 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                     cursor.execute("SELECT set_config('crm.image_operation_id',%s,true)", [str(operation)])
                 stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
                 asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
+                # Ownership never follows a checksum match or an existing CRM image.
+                from crm.models import ImportOriginal, ImportRenditions
+                if stored.original_storage_created and stored.asset_created:
+                    ImportOriginal.objects.get_or_create(asset_id=asset_id)
+                if stored.set_created and all(stored.artifact_storage_created):
+                    ImportRenditions.objects.get_or_create(rendition_set_id=rendition_id)
             row = Preparation.objects.create(
                 run=run, ordinal=scope["ordinal"], reviewer_id=scope["user_id"], home_id=tenant_id,
                 organization_id=scope["organization_id"], asset_id=asset_id, rendition_set_id=rendition_id,

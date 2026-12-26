@@ -179,11 +179,18 @@ def read_back(*,job_id,user_id,tenant_id,operation_id):
 def list_jobs(*, user_id, tenant_id):
  with boundary():
   domain,_=authorize(user_id=user_id,tenant_id=tenant_id)
+  from .retention import notice_deadlines
+  deadlines=notice_deadlines(user_id,tenant_id)
   drafts=list(ImportDraftRevision.objects.filter(
    Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
-  ).order_by('-job_id').values('job_id','job__status','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  ).order_by('-job_id').values('job_id','job__status','job__created_by_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
   by_job={draft['job_id']:draft for draft in drafts}
+  for item in ImportDraftRevision.objects.filter(job_id__in=set(deadlines)-by_job.keys(),job__created_by_id=user_id,
+    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision')
+  ).values('job_id','job__status','job__created_by_id','revision','payload__settings__name','job__v2_draft__source__availability'):
+   drafts.insert(0,item)
+   by_job[item['job_id']]=item
   states={}
   if settings.IMPORT_V2_DASHBOARD_ENABLED is True:
    latest=ImportAnalysisRun.objects.filter(draft__job_id__in=by_job,analysis_version__gte=5).order_by(
@@ -198,5 +205,5 @@ def list_jobs(*, user_id, tenant_id):
     states[job_id]=status
   # Job history reports recording, not verified results. Opening the individual
   # job uses analysis.status for scope, current progress and terminal file proof.
-  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=d['job__status'] if d['job__status'] != 'DRAFT' else states.get(d['job_id'],'DRAFT'))
+  return [dict(id=d['job_id'],is_owner=d['job__created_by_id']==user_id,delete_after=deadlines.get(d['job_id']),name=d['payload__settings__name'],revision=d['revision'],status=d['job__status'] if d['job__status'] != 'DRAFT' else states.get(d['job_id'],'DRAFT'))
           for d in drafts]

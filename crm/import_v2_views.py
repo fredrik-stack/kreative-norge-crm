@@ -80,3 +80,10 @@ class DraftDownloadView(DraftView):
   elif artifact=='prompt':content=schema.ai_prompt().encode();mime='text/plain; charset=utf-8';name='KN_IMPORT_1_prompt.txt'
   else:raise NotFound()
   response=HttpResponse(content,content_type=mime);response['Content-Disposition']='attachment; filename="'+name+'"';return response
+
+
+class RetentionActionView(DraftView):
+    def post(self,request,tenant_id,job_id):
+        from crm.services.import_v2 import retention
+        command = self.data(request,('expected_revision','action'))
+        return Response(retention.action(job_id=job_id,**command,**self.ctx(request,tenant_id)))
