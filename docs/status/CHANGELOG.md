@@ -1,4 +1,11 @@
 # Changelog
+## 2026-12-26 – Lokal verifikasjon av sluttkontroll i Editor
+
+[Samlet kontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)
+er prøvd med syntetiske data og API for 7D. Fem nettleserprøver omfatter
+også tapt svar, gjenåpning og separat gjenopptak av rapport og bildelevering.
+Dette dokumenterer ingen endring av staging.
+
 ## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
 
 Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede
