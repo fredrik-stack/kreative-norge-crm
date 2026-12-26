@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import "./AccessManagementPage.css";
 import {
-  ApiError, getManagementContext, getManagedMemberships, saveManagedMembership,
+  ApiError, getSession, getManagementContext, getManagedMemberships, saveManagedMembership,
   publishSharingAgreement, acceptSharingAgreement, revokeSharingAcceptance,
   type ManagementContext, type ManagementMembership,
 } from "../api";
@@ -8,61 +9,148 @@ import {
 const roles = ["leser", "redigerer", "gruppeadmin", "superadmin"];
 const emptyMember: ManagementMembership = {username: "", role: "leser", is_active: true, expected_updated_at: null};
 
-export function AccessManagementPage({ username }: {username: string}) {
+type Member = ManagementContext["memberships"][number];
+type Agreement = NonNullable<Member["agreement"]>;
+type Props = {
+  username: string;
+  userId?: number;
+  tenantId: number | null;
+  onAccessChanged?: () => void;
+};
+
+export function pendingAgreement(context: ManagementContext, tenantId: number | null) {
+  if (!context.enabled) return null;
+  const active = context.memberships.find(m => m.tenant_id === tenantId);
+  const agreement = active?.agreement;
+  if (!active || !agreement || acceptedByUser(context, active.domain_id, agreement.id)) return null;
+  return {tenantId, office: active.tenant_name, version: agreement.version};
+}
+
+function acceptedByUser(context: ManagementContext, domain: number, id: number) {
+  return context.acceptances.some(a => !a.revoked && a.domain_id === domain && a.agreement_id === id);
+}
+
+function sameVersion(a: Agreement | null, b: Agreement | null) {
+  return a?.id === b?.id && a?.version === b?.version && a?.text === b?.text && a?.effective_at === b?.effective_at;
+}
+
+export function AccessManagementPage({username, userId, tenantId, onAccessChanged}: Props) {
   const [context, setContext] = useState<ManagementContext | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const refresh = async () => setContext(await getManagementContext());
-  useEffect(() => { void refresh().catch(() => setError("Kunne ikke hente tilgangsstatus.")); }, []);
-  async function run(action: () => Promise<unknown>) {
+  const [showManagement, setShowManagement] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const saving = useRef(false);
+  useEffect(() => {
+    let active = true;
+    getManagementContext().then(value => {if (active) setContext(value);})
+      .catch(() => {if (active) setError("Kunne ikke hente tilgangsstatus.");});
+    return () => {active = false;};
+  }, []);
+  async function run(action?: () => Promise<unknown>) {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true); setError(""); setMessage("");
-    try { await action(); await refresh(); setMessage("Handlingen er registrert. Delt CRM-tilgang er fortsatt av."); }
-    catch (e) {
+    try {
+      if (userId !== undefined) {
+        const session = await getSession();
+        if (!session.authenticated || session.user?.id !== userId || session.user.username !== username) {
+          setError("Kontoen er endret. Last inn Editor på nytt før du fortsetter.");
+          return;
+        }
+      }
+      if (action) await action();
+      const updated = await getManagementContext();
+      setContext(updated);
+      setGeneration(n => n + 1);
+      setMessage(action ? "Endringen er registrert." : "Tilgangsstatusen er oppdatert.");
+      onAccessChanged?.();
+    } catch (e) {
       const code = e instanceof ApiError ? (e.data as {code?: string})?.code : null;
-      setError(code ? `Handlingen ble ikke bekreftet (${code}). Hent status på nytt før et nytt forsøk.` : "Handlingen ble ikke bekreftet. Hent status på nytt før et nytt forsøk.");
-    } finally { setBusy(false); }
+      setError(action ? "Handlingen ble ikke bekreftet" + (code ? " (" + code + ")" : "") +
+        ". Hent status på nytt før et nytt forsøk." : "Kunne ikke hente tilgangsstatus.");
+    } finally { saving.current = false; setBusy(false); }
   }
-  if (!context) return <section className="panel access-management-page"><h1>Tilgang og avtale</h1><p>{error || "Henter status…"}</p></section>;
+  const reload = <button className="ghost-button" type="button" disabled={busy}
+    onClick={() => void run()}>Hent status på nytt</button>;
+  if (!context) return <section className="panel access-management-page"><h1>Tilgang og avtale</h1>
+    {error ? <><p role="alert">{error}</p>{reload}</> : <p>Henter status…</p>}</section>;
   if (!context.enabled) return <section className="panel access-management-page"><h1>Tilgang og avtale</h1><p>Tilgangsforvaltning er ikke aktivert.</p></section>;
+
+  const active = context.memberships.find(m => m.tenant_id === tenantId);
+  const domains = new Map<number, Member[]>();
+  if (active) domains.set(active.domain_id, []);
+  for (const member of context.memberships) {
+    const group = domains.get(member.domain_id) ?? [];
+    group.push(member);
+    domains.set(member.domain_id, group);
+  }
+  const disabled = busy || !!error;
+  const hasManagement = context.grants.length > 0;
+  const multipleRoles = context.memberships.length > 0 || context.grants.length > 1;
   return <section className="panel access-management-page">
-    <h1>Tilgang og avtale</h1>
-    <p>Denne siden åpner ikke delt CRM-tilgang. Dagens legacytilgang styres fortsatt separat.</p>
+    <header className="access-heading">
+      <div><h1>Tilgang og avtale</h1>
+        <div>Konto <strong>{username}</strong>{active && <> · Aktivt kontor <strong>{active.tenant_name}</strong></>}</div>
+      </div>
+      {reload}
+    </header>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    <button className="ghost-button" type="button" disabled={busy} onClick={() => void run(refresh)}>Hent status på nytt</button>
-    {context.memberships.map(m => {
-      const a = m.agreement;
-      const accepted = a && context.acceptances.some(x => x.agreement_id === a.id && !x.revoked);
-      return <section key={m.tenant_id} className="panel">
-        <h2>Delingsavtale – {m.tenant_name}</h2>
-        {!a ? <p>Ingen gjeldende avtale.</p> : <AgreementAcceptance key={a.id} text={a.text} version={a.version}
-          accepted={!!accepted} busy={busy} accept={() => run(() => acceptSharingAgreement(m.domain_id, m.tenant_id, a.id))} />}
+    {Array.from(domains, ([domain, members]) => {
+      const agreement = members[0].agreement;
+      const current = active?.domain_id === domain ? active : undefined;
+      const consistent = members.every(m => sameVersion(m.agreement, agreement));
+      const accepted = agreement && acceptedByUser(context, domain, agreement.id);
+      return <section key={domain} className="panel access-agreement">
+        <h2>Delingsavtale{domains.size > 1 && " – " + members[0].tenant_name}</h2>
+        <p>Gjelder for {members.map(m => m.tenant_name).join(", ")}.</p>
+        {!consistent ? <p role="alert">Avtaleversjonene stemmer ikke overens. Hent status på nytt.</p>
+          : !agreement ? <p>Ingen gjeldende avtale.</p>
+          : <AgreementAcceptance key={[username, tenantId, agreement.id, generation].join("/")}
+              agreement={agreement} accepted={!!accepted} busy={disabled} office={current?.tenant_name}
+              accept={() => current ? run(() => acceptSharingAgreement(domain, current.tenant_id, agreement.id)) : Promise.resolve()}/>}
       </section>;
     })}
     {context.acceptances.filter(a => !a.revoked).map(a => <p key={a.id}>
-      Egen aksept, domene {a.domain_id}, versjon {a.version}. <button className="ghost-button" type="button" disabled={busy}
+      Egen aksept, domene {a.domain_id}, versjon {a.version}. <button className="ghost-button" type="button" disabled={disabled}
         onClick={() => void run(() => revokeSharingAcceptance(a.id))}>Tilbakekall min aksept</button>
     </p>)}
-    {context.grants.filter(g => g.action === "manage_tenant_memberships" && g.tenant_id).map(g =>
-      <Memberships key={`${g.domain_id}-${g.tenant_id}`} domain={g.domain_id} tenant={g.tenant_id!} name={g.tenant_name || ""}
-        username={username} run={run} busy={busy} />)}
-    {context.published_agreements.map(a => <details key={a.id}><summary>Publisert i domene {a.domain_id}: versjon {a.version}, gjelder fra {a.effective_at}</summary>
-      <p>Juridisk referanse: {a.legal_approval_reference}</p><pre style={{whiteSpace:"pre-wrap", font:"inherit"}}>{a.text}</pre></details>)}
-    {context.grants.filter(g => g.action === "publish_sharing_agreement").map(g =>
-      <Publication key={g.domain_id} domain={g.domain_id} name={g.domain_name} run={run} busy={busy} />)}
+    {hasManagement && multipleRoles && <button type="button" className="ghost-button access-admin-toggle"
+      disabled={busy} aria-expanded={showManagement} onClick={() => setShowManagement(v => !v)}>
+      {showManagement ? "Skjul forvaltning" : "Vis medlemskap og forvaltning"}</button>}
+    {(!multipleRoles || showManagement) && <>
+      {context.grants.filter(g => g.action === "manage_tenant_memberships" && g.tenant_id).map(g =>
+        <Memberships key={g.domain_id + "-" + g.tenant_id} domain={g.domain_id} tenant={g.tenant_id!} name={g.tenant_name || ""}
+          username={username} run={run} busy={disabled} />)}
+      {context.published_agreements.map(a => <details key={a.id}>
+        <summary>Publisert i domene {a.domain_id}, versjon {a.version}, gjelder fra {a.effective_at}</summary>
+        <p>Juridisk referanse: {a.legal_approval_reference}</p>
+        {domains.get(a.domain_id)?.every(m => sameVersion(m.agreement, a))
+          ? <p>Avtaleteksten står under Delingsavtale.</p>
+          : <pre className="agreement-text">{a.text}</pre>}
+      </details>)}
+      {context.grants.filter(g => g.action === "publish_sharing_agreement").map(g =>
+        <Publication key={g.domain_id} domain={g.domain_id} name={g.domain_name} run={run} busy={disabled} />)}
+    </>}
   </section>;
 }
 
-function AgreementAcceptance({text, version, accepted, busy, accept}: {
-  text: string; version: number; accepted: boolean; busy: boolean; accept: () => Promise<void>;
+function AgreementAcceptance({agreement, office, accepted, busy, accept}: {
+  agreement: Agreement; office?: string; accepted: boolean; busy: boolean; accept: () => Promise<void>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
-  useEffect(() => setConfirmed(false), [accepted]);
-  return <><p>Gjeldende versjon: {version}. {accepted ? "Du har akseptert denne versjonen." : "Du har ikke akseptert denne versjonen."}</p>
-    <pre style={{whiteSpace: "pre-wrap", font: "inherit"}}>{text}</pre>
-    {!accepted && <><label className="access-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-      Jeg har lest og aksepterer denne avtaleversjonen.</label>
-      <button className="primary-button" type="button" disabled={busy || !confirmed} onClick={() => void accept()}>Aksepter delingsavtalen</button></>}
+  return <>
+    <p className="agreement-status"><strong>Versjon {agreement.version}</strong> · {accepted
+      ? "Du har akseptert denne versjonen." : "Du har ikke akseptert denne versjonen."}</p>
+    <pre className="agreement-text">{agreement.text}</pre>
+    {!accepted && (office ? <>
+      <label className="access-check"><input type="checkbox" checked={confirmed} disabled={busy}
+        onChange={e => setConfirmed(e.target.checked)} />
+        Jeg har lest og aksepterer denne avtaleversjonen for alle kontorene ovenfor.</label>
+      <button className="primary-button" type="button" disabled={busy || !confirmed}
+        onClick={() => void accept()}>Aksepter delingsavtalen</button>
+    </> : <p>Velg et av disse kontorene som aktivt kontor for å akseptere avtalen.</p>)}
   </>;
 }
 
@@ -74,10 +162,18 @@ function Memberships({domain, tenant, name, username, run, busy}: {
   const [draft, setDraft] = useState<ManagementMembership>(emptyMember);
   const [loaded, setLoaded] = useState(false);
   const reload = async () => {setRows(await getManagedMemberships(domain, tenant)); setLoaded(true);};
-  useEffect(() => {void run(reload);}, [domain, tenant]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getManagedMemberships(domain, tenant).then(data => {
+      if (active) { setRows(data); setLoaded(true); }
+    }).catch(() => {if (active) setFailed(true);});
+    return () => {active = false;};
+  }, [domain, tenant]);
   return <section className="panel"><h2>Medlemskap – {name}</h2>
-    <p>Medlemskap og rolle kan påvirke dagens legacytilgang. Inaktivmarkering gir ikke full tilgangsstenging.</p>
-    <button className="ghost-button" type="button" disabled={busy} onClick={() => void run(reload)}>Hent medlemskap på nytt</button>
+    <p>Rollen bestemmer hvilke handlinger medlemmet kan utføre på dette kontoret.</p>
+    {failed && <p role="alert">Kunne ikke hente medlemskap.</p>}
+    <button className="ghost-button" type="button" disabled={busy} onClick={() => void reload().then(() => setFailed(false)).catch(() => setFailed(true))}>Hent medlemskap på nytt</button>
     <ul>{rows.map(row => <li key={row.username}>{row.username}: {row.role}, {row.is_active ? "aktiv" : "inaktiv"} <button
       type="button" disabled={busy || row.username === username} onClick={() => setDraft(row)}>Endre medlemskap</button></li>)}</ul>
     <form onSubmit={e => {e.preventDefault(); void run(async () => {

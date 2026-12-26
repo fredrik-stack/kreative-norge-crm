@@ -1331,6 +1331,32 @@ Ingen av disse rutene bruker legacyrollefallback eller gir shared capabilities.
 Positive policytester aktiverer shared bare isolert med syntetiske fixtures;
 ingen runtimegate endres. Endepunktene returnerer ikke et gjenbrukbart grant.
 
+### Editor ved innlogging og flere kontorer – 26. desember 2026
+
+Når tilgangsforvaltning er aktiv, gir Editor en direkte lenke til
+`/access` hvis den innloggede kontoen mangler aksept for den gjeldende
+avtalen på aktivt kontor. Avslått forvaltning gir ingen slik lenke og
+endrer ingen ordinær Editor-rute.
+
+Én avtale gjelder på tvers av kontorer i samme delingsdomene. Siden viser
+kontonavn, aktivt kontor, berørte kontorer, versjon og nøyaktig tekst.
+Avvik mellom gjeldende avtaler i samme domene stanser aksept og krever
+ny status. Kontorbytte nullstiller avkryssingen. Et annet domene krever
+valg av et kontor i det domenet. Forvaltningshandlinger vises separat
+når brukeren også er medlem.
+
+Brukeren må selv krysse av og deretter godkjenne. Editor kontrollerer
+sesjonskontoen på nytt før innsending. Serveren kontrollerer fortsatt
+autorisasjon og versjon. Ved ubekreftet svar må brukeren hente status
+før nytt forsøk. Etter en endring eller manuell oppdatering henter Editor
+tilgang til profiler, import og steder på nytt for det valgte kontoret.
+En registrert aksept alene gir ingen garanti om tilgang til en gitt profil.
+
+Lokale syntetiske prøver i Vitest og Chromium dekker flere kontorer,
+innlogging, kontobytte, foreldet versjon, tilbakekalling, medlemsadministrasjon
+og publisering. Dette er en klientendring under ADR-011 §9a. Prøvene
+registrerer ingen reell avtale, rolle eller aksept.
+
 ### Kontrollert oppstart og separat aktivering
 
 `ACCESS_MANAGEMENT_ENABLED=False` er ny fail-closed standard; context gir bare

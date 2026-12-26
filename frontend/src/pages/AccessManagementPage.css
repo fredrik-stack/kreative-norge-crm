@@ -1,0 +1,39 @@
+.access-invitation, .access-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.access-invitation {
+  margin-bottom: 16px;
+  padding: 18px 20px;
+  border: 1px solid #e3c767;
+  border-radius: 14px;
+  background: #fff7d7;
+}
+.access-invitation p { margin: 4px 0 0; }
+.access-invitation .primary-button { color: var(--ink); background: #ffd558; font-weight: 650; text-decoration: none; }
+.access-invitation .primary-button:hover { background: #ffc72d; }
+.access-management-page { max-width: 980px; margin-inline: auto; overflow-wrap: anywhere; }
+.access-management-page .access-heading h1 { margin: 0 0 6px; }
+.access-management-page .access-agreement h2 { margin: 0; }
+.access-management-page .agreement-text {
+  white-space: pre-wrap;
+  padding: clamp(12px, 3vw, 28px);
+  border-block: 1px solid var(--line);
+  background: var(--panel-strong);
+  font: inherit;
+  line-height: 1.6;
+}
+.access-management-page .access-admin-toggle { margin-block: 18px 0; }
+.access-management-page .access-check input { width: 18px; height: 18px; }
+.access-management-page [role="alert"] { color: var(--danger); }
+.access-management-page [role="status"] { color: var(--accent); }
+.editor-nav .agreement-link span:last-child { display: none; }
+@media (max-width: 900px) {
+  .editor-sidebar .editor-nav.has-access { grid-template-columns: repeat(auto-fit, minmax(53px, 1fr)); }
+  .editor-nav .agreement-link span:first-of-type { display: none; }
+  .editor-nav .agreement-link span:last-child { display: initial; }
+}

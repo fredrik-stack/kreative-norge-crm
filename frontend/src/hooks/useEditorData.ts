@@ -145,7 +145,7 @@ const emptyLinkedPersonDraft: LinkedPersonDraft = {
   status: "ACTIVE",
 };
 
-export function useEditorData() {
+export function useEditorData(accessRevision = 0) {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [managedMode,setManagedMode]=useState<"checking"|"legacy"|"shared"|"blocked">("checking");
   const [contactJourney,setContactJourney]=useState(false);
@@ -282,7 +282,7 @@ export function useEditorData() {
     return () => {
       cancelled = true;
     };
-  }, [tenantId]);
+  }, [tenantId, accessRevision]);
 
   // Private suggestions must neither block ordinary Editor loading nor cross a tenant switch.
   useEffect(() => {
