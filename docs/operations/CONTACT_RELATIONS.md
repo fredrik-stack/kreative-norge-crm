@@ -367,3 +367,25 @@ sortering også når to adresser med ulik tegnsetting eller bokstavstørrelse
 ennå ikke er lagret. Begge visninger bruker bare kanalene som er valgt
 på den aktive personkoblingen. Kontroller dette med
 `crm.test_public_channel_order` og sammenlign både HTML og API ved overgang.
+
+## Bevar rekkefølgen på eksisterende personkort
+
+Før 6B har detaljsiden ingen garantert rekkefølge på personkortene.
+Les derfor den gjeldende HTML-visningen for hver publisert aktør i et
+skrivebeskyttet øyeblikksbilde etter skrivestans. Sammenlign mot godkjent
+grunnlag før den første oppdateringen av koblingene.
+
+Ved behov for uendret rekkefølge angir drift `PUBLIC_CONTACT_LAYOUT` i
+privat konfigurasjon. Verdien er en kompakt JSON-liste med delingsdomene,
+aktør og tidligere synlige koblings-ID-er i visningsrekkefølge, eksempelvis
+`[[8,12,[52,51]],[8,14,[]]]` for fiktive data. Tom underliste beholder
+et tidligere tomt kontaktfelt uten hjelpetekst. Ta kun med de kortene som
+trenger denne presentasjonen. Ingen navn, kanaler eller skjulte koblinger
+skal inn i konfigurasjonen eller Git.
+
+Tilgang og publisering avgjøres før sortering. Ukjente og skjulte
+koblinger gir ingen nye kort. Nye synlige koblinger følger etter de
+tidligere kortene, sortert som i API-et. API-rekkefølgen er uendret.
+Uten innstilling er personrekkefølgen alfabetisk. Kontroller konfigurasjonen
+etter omstart eller gjenoppretting. Sammenlign alle synlige felter,
+kanaler, rekkefølge, bilder og merkelapper før redigering åpnes.

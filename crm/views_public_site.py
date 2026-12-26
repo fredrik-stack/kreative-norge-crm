@@ -130,7 +130,10 @@ class PublicActorDetailView(DetailView):
         from crm.services.contact_public import target_mode as contacts_target, target_people
         context['contact_projection_active'] = contacts_target()
         if context['contact_projection_active']:
-            context['contact_people'] = target_people(context['actor'], html=True)
+            actor = context["actor"]
+            layout = settings.PUBLIC_CONTACT_LAYOUT.get((actor.sharing_domain_id, actor.pk))
+            context["preserve_blank_contact_list"] = layout == ()
+            context["contact_people"] = target_people(actor, html=True, edge_order=layout or ())
         if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:
             projection = project_public_image(context["actor"]).projection
             context["actor"].public_image_projection = projection
