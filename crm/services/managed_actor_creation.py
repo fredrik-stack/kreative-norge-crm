@@ -40,7 +40,8 @@ def create(*, actor, ctx, command):
         raise profiles.ManagedProfileError("INVALID_FIELDS")
     operation = tags.operation_uuid(command["operation_id"])
     values, patch, note = command["values"], command["tags"], command["note"]
-    if (not isinstance(values, dict) or set(values) != {"name", "org_number", "website_url", "description", "email"}
+    if (not isinstance(values, dict) or not {"name", "org_number", "website_url", "description", "email"} <= set(values)
+            or set(values) - (profiles.CORE_FIELDS["organization"] - {"is_published"}) - set(profiles.CLASSIFICATION)
             or not isinstance(values["name"], str) or not values["name"].strip()
             or not isinstance(patch, dict) or set(patch) != {"shared_ids", "internal_names"}
             or not isinstance(patch["shared_ids"], list) or not isinstance(patch["internal_names"], list)
@@ -50,7 +51,14 @@ def create(*, actor, ctx, command):
         raise profiles.ManagedProfileError("INVALID_FIELDS")
     try:
         for key, value in values.items():
-            if value is not None and not isinstance(value, str):
+            if key in profiles.CLASSIFICATION:
+                if not isinstance(value, list):
+                    raise ValidationError("classification")
+                continue
+            if key == "publish_phone":
+                if type(value) is not bool:
+                    raise ValidationError("publish_phone")
+            elif value is not None and not isinstance(value, str):
                 raise ValidationError("type")
             Organization._meta.get_field(key).clean(value, None)
     except ValidationError:
@@ -63,7 +71,8 @@ def create(*, actor, ctx, command):
         _defer()
         target = dict(ctx, entity_type="organization", entity_id=result["entity_id"], assignment_id=result["assignment_id"])
         entity, _ = tags.lock_context(target, access.Capability.READ_PRIVATE_OVERLAY)
-        more = {key: values[key] for key in ("org_number", "website_url") if values[key]}
+        more = {key: value for key, value in values.items() if key not in initial and value
+                and (key != "phone_normalization_region" or values.get("phone"))}
         if more or note or any(patch.values()):
             revision = profiles._token(profiles._snapshot(entity, target))
             profiles._write_profile_locked(revision, uuid4(), more, {"action": "set", "value": note} if note else None,

@@ -13,6 +13,21 @@ class ContactCreationTests(TransactionTestCase):
         ctx={k:self.ctx[k] for k in ('user_id','tenant_id','sharing_domain_id')}
         payload=dict(organization_id=self.actors[0].pk,operation_id=op or str(uuid.uuid4()),full_name='New synthetic person',contact_patch={'action':'EDIT','rows':[dict(key='email',id=None,type='EMAIL',value='new@example.invalid',region=None,is_primary=True,action='SET')]},relation_patch=[dict(action='SET',organization_id=self.actors[0].pk,role='Booking',title='Coordinator',status='ACTIVE',publish_person=False,public_contact_keys=[])],confirmed_public=True)
         return writer.create_contact_person(**(payload|patches),**ctx)
+    def test_editor_create_without_actor(self):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+        payload = dict(operation_id=str(uuid.uuid4()), full_name="New independent person",
+                       contact_patch={"action":"KEEP"}, relation_patch=[], confirmed_public=False)
+        url = f"/api/tenants/{self.tenant.pk}/contact-persons/new/"
+        response = client.post(url, payload, format="json")
+        self.assertEqual(response.status_code, 201, response.content[:200])
+        pk = response.json()["person_id"]
+        self.assertEqual(PersonTenantAssignment.objects.filter(person_id=pk,tenant=self.tenant).count(), 1)
+        self.assertFalse(OrganizationPerson.objects.filter(person_id=pk).exists())
+        self.assertEqual(client.post(url, payload, format="json").status_code, 409)
+        self.assertEqual(Person.objects.filter(full_name=payload["full_name"]).count(), 1)
+
     def test_creation_is_atomic_private_with_explicit_single_assignment(self):
         result=self.create();person=Person.objects.get(pk=result['person_id'])
         self.assertIsNone(person.email);self.assertIsNone(person.phone);self.assertIsNone(person.title)

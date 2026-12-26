@@ -20,6 +20,10 @@ from crm.services import places
 class ManagedActorCreationTests(TransactionTestCase):
     def setUp(self):
         test_image_home.ImageHomeTests.setUp(self)
+        if self._testMethodName == "test_editor_round_trip":
+            from crm.models import Category, Subcategory
+            self.main = Category.objects.create(name="Test")
+            self.sub = Subcategory.objects.create(category=self.main, name="Test variant")
         test_image_home.ImageHomeTests.mark(self)
         self.api = APIClient()
         self.api.force_authenticate(self.user)
@@ -32,6 +36,50 @@ class ManagedActorCreationTests(TransactionTestCase):
 
     def submit(self, payload=None):
         return self.api.post(self.root+"new/", payload or self.command, format="json")
+
+    def test_editor_round_trip(self):
+        values = self.command["values"]
+        values.update(phone="90000002", phone_normalization_region="NO", publish_phone=True,
+                      category_ids=[self.main.pk], subcategory_ids=[self.sub.pk],
+                      instagram_url="https://example.org/social")
+        created = self.submit()
+        self.assertEqual(created.status_code, 201, created.content)
+        actor = created.json()["entity_id"]
+        url = self.root+f"{actor}/"
+        profile = self.api.get(url).json()
+        self.assertEqual({key:profile["core"][key] for key in values}, values)
+        original = OrganizationImageHome.objects.get(organization_id=actor).pk
+        patch = dict(values={"email":"updated@example.invalid"}, operation_id=str(uuid4()),
+                     revision=profile["revision"], confirmed_public=False, note_patch=None, tag_patch=None)
+        self.assertEqual(self.api.put(url, patch, format="json").status_code, 200)
+        current = self.api.get(url).json()
+        self.assertEqual(current["core"], {**profile["core"], **patch["values"]})
+        self.assertEqual(current["note"], profile["note"])
+        self.assertEqual(current["internal"], profile["internal"])
+        self.assertEqual(OrganizationImageHome.objects.get(organization_id=actor).pk, original)
+        patch.update(operation_id=str(uuid4()), values={"phone":"invalid"})
+        self.assertEqual(self.api.put(url, patch, format="json").status_code, 409)
+        patch.update(revision=current["revision"])
+        self.assertEqual(self.api.put(url, patch, format="json").json()["code"], "INVALID_PHONE")
+        self.member.role="leser"
+        self.member.save()
+        patch.update(values={"name":"No permission"})
+        self.assertEqual(self.api.put(url, patch, format="json").status_code, 403)
+        self.assertEqual(self.api.get(url).json()["core"], current["core"])
+
+    def test_editor_short_place_uses_exact_alias_and_new_selection(self):
+        from types import SimpleNamespace
+        from crm.services.managed_cards import _location_label
+        for raw, expected in [("HARSTAD","Harstad"), ("Hárstták","Hárstták"), ("Bodø","Bodø"),
+                              ("Vadsø","Vadsø"), ("Vesisaari","Vesisaari"), ("Mo i Rana","Mo i Rana"),
+                              ("Bø i Vesterålen", "Bø i Vesterålen"), ("Nord-Aurdal", "Nord-Aurdal")]:
+            place = SimpleNamespace(pk=2, name=expected+" - annen form", aliases=[expected])
+            row = SimpleNamespace(place_id=2, raw_text=raw, revision=1)
+            self.assertEqual(_location_label(raw, row, place), expected)
+            row.raw_text = place.name
+            self.assertEqual(_location_label(raw, row, place), place.name)
+            row.revision = 2
+            self.assertEqual(_location_label("Eldre tekst", row, place), place.name)
 
     def test_profile_fields_overlay_tags_place_and_receipt(self):
         place = places.create(operation_id=str(uuid4()), manual=test_places.PlaceTests.manual(self), **self.ctx)["place"]

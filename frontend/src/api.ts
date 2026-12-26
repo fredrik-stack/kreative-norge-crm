@@ -803,17 +803,20 @@ export function readBackEditorialTags(tenant: number, kind: "organization" | "pe
 export type ManagedCardChannel = {id:number; type:"EMAIL"|"PHONE"; value:string; is_primary:boolean;
   phone_dial_uri:string|null; phone_country_calling_code_hint:string|null};
 export type ManagedCardRelation = ContactRelation & {actor_published:boolean; organization_name:string};
-export type ManagedCardTag = {id:number; name:string; slug:string};
+export type ManagedCardTag = {category_id?:number;id:number; name:string; slug:string};
 export type ManagedProfileRow = {id:number; org_number?:string|null; website_url?:string|null; place_text?:string;
+  place_names?:string[]; place_search?:string;phone?:string|null; phone_dial_uri?:string|null;phone_country_calling_code_hint?:string|null;publish_phone?:boolean;
+  facebook_url?:string|null;instagram_url?:string|null;tiktok_url?:string|null;linkedin_url?:string|null;youtube_url?:string|null;
   categories?:ManagedCardTag[]; subcategories?:ManagedCardTag[]; contacts?:ManagedCardChannel[]; relations?:ManagedCardRelation[]; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
-export type ManagedProfile = {core:Record<string,string|boolean|null>; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
+export type ManagedValues = Record<string,string|boolean|number[]|null>;
+export type ManagedProfile = {core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
 export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
   return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});
 }
 export function getManagedProfile(tenant:number,entity:EditorialEntity,id:number) {
   return request<ManagedProfile>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,undefined,{forbiddenIsLocal:true});
 }
-export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:number,payload:{revision:string;operation_id:string;values:Record<string,string|boolean|null>;note_patch:{action:"set";value:string|null}|{action:"delete"}|null;tag_patch:{shared_ids:number[];internal_names:string[]}|null;confirmed_public:boolean}) {
+export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:number,payload:{revision:string;operation_id:string;values:ManagedValues;note_patch:{action:"set";value:string|null}|{action:"delete"}|null;tag_patch:{shared_ids:number[];internal_names:string[]}|null;confirmed_public:boolean}) {
   return request<{saved:boolean;revision:string}>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,{method:"PUT",body:JSON.stringify(payload)});
 }
 export function readBackManagedProfile(tenant:number,entity:EditorialEntity,id:number,before_revision:string,operation_id:string) {
@@ -838,7 +841,7 @@ export const getContactProfile=(tenant:number,person:number)=>request<ContactPro
 export const saveContactProfile=(tenant:number,person:number,payload:ContactPayload)=>request<{saved:true;revision:string}>(contactPath(tenant,person),{method:"PUT",body:JSON.stringify(payload)});
 export const readBackContact=(tenant:number,person:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(contactPath(tenant,person)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})});
 export const previewContact=(tenant:number,person:number,payload:unknown)=>request<ContactPreview>(contactPath(tenant,person)+"preview/",{method:"POST",body:JSON.stringify(payload)});
-export const createContactPerson=(tenant:number,actor:number,payload:Omit<ContactPayload,"revision">)=>request<{person_id:number;saved:true}>(`/api/tenants/${tenant}/contact-persons/at/${actor}/`,{method:"POST",body:JSON.stringify(payload)});
+export const createContactPerson=(tenant:number,actor:number|null,payload:Omit<ContactPayload,"revision">)=>request<{person_id:number;saved:true}>(`/api/tenants/${tenant}/contact-persons/${actor===null?"new":"at/"+actor}/`,{method:"POST",body:JSON.stringify(payload)});
 export const readBackContactCreation=(tenant:number,operation_id:string)=>request<{committed:boolean;current:boolean;person_id:number|null}>(`/api/tenants/${tenant}/contact-persons/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});
 export const previewNewContact=(tenant:number,actor:number,payload:unknown)=>request<ContactPreview>(`/api/tenants/${tenant}/contact-persons/at/${actor}/preview/`,{method:"POST",body:JSON.stringify(payload)});
 export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:number;person__full_name:string;title:string|null;role:string|null;status:string;publish_person:boolean}[]>(`/api/tenants/${tenant}/contact-actors/${actor}/`,undefined,{forbiddenIsLocal:true});
@@ -1108,7 +1111,7 @@ export function lookupOrganizationRegistry(
 
 export function createManagedActor(tenant: number, command: {
   operation_id: string;
-  values: Record<string, string | null>;
+  values: ManagedValues;
   note: string;
   tags: { shared_ids: number[]; internal_names: string[] };
   image_draft: ActorImageDraftChoice | null;

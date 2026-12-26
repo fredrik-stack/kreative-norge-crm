@@ -11,6 +11,18 @@ from crm.services.organization_archive import visible_assignments
 from crm.services.phone_writes import phone_country_calling_code_hint, phone_dial_uri
 
 
+def _location_label(legacy, link, place):
+    # The initial mapping retained the exact original string on the link.
+    # Only restore a spelling that is actually a name of this same place.
+    source = (legacy or "").strip()
+    if (source and link.raw_text.strip() == source and link.revision == 1
+            and link.place_id == place.pk):
+        for name in [place.name, *place.aliases]:
+            if name.casefold() == source.casefold():
+                return name if source.isupper() else source
+    return place.name
+
+
 def _locations(ctx, kind, entities):
     from . import place_relations, places
     from .managed_profiles import ManagedProfileError
@@ -21,16 +33,28 @@ def _locations(ctx, kind, entities):
     model, links, field, legacy = place_relations.CASES[kind]
     scope = dict(sharing_domain_id=ctx["sharing_domain_id"])
     all_text = dict(model.objects.filter(pk__in=entities, **scope).values_list("id", legacy))
-    names = defaultdict(list)
-    rows = links.objects.filter(**scope, **{field+"__in": entities}, active=True).select_related("place")
+    labels, terms = defaultdict(list), defaultdict(list)
+    rows = links.objects.filter(**scope, **{field+"__in": entities}).select_related("place")
+    mapped = set()
     for link in rows.order_by("-is_primary", "id"):
+        key = getattr(link, field)
+        mapped.add(key)
+        if not link.active:
+            continue
         try:
             place = places.resolve(link.place)
         except places.PlaceError as exc:
             raise ManagedProfileError("INVALID_PLACE") from exc
         if place.status == "ACTIVE":
-            names[getattr(link, field)].extend((place.name, place.municipality))
-    return {key: " · ".join(dict.fromkeys(filter(None, [*names[key], text]))) for key,text in all_text.items()}
+            labels[key].append(_location_label(all_text[key], link, place))
+            terms[key].extend([place.name, place.municipality, link.raw_text, *place.aliases,
+                               link.place.name, *link.place.aliases])
+    result = {}
+    for key, original in all_text.items():
+        names = list(dict.fromkeys(labels[key])) if key in mapped else [original] if original else []
+        result[key] = {"place_text": names[0] if names else "", "place_names": names,
+                       "place_search": " ".join(dict.fromkeys(filter(None, [original, *terms[key]])))}
+    return result
 
 
 def _people(ctx, people):
@@ -69,7 +93,7 @@ def _people(ctx, people):
 
 
 def details(ctx, kind, ids):
-    fields = {pk: {"place_text": label} for pk, label in _locations(ctx, kind, ids).items()}
+    fields = _locations(ctx, kind, ids)
     if (kind == "person" and settings.CONTACT_WRITER_ENABLED is True and
             ContactDomainAuthority.objects.filter(sharing_domain_id=ctx["sharing_domain_id"]).exists()):
         for pk, values in _people(ctx, ids).items():

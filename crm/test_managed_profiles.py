@@ -15,6 +15,10 @@ class ManagedProfileTests(TransactionTestCase):
     mark=canonical_fixtures.CanonicalPublicProjectionTests.mark
     def setUp(self):
         fixtures.EditorialTagTests.setUp(self)
+        if self._testMethodName.startswith("test_editor_"):
+            from crm.models import Category, Subcategory
+            self.category = Category.objects.create(name="Testscene")
+            self.sub = Subcategory.objects.create(name="Visning", category=self.category)
         with override_settings(STRICT_TENANT_ACCESS_ENABLED=False):self.apply()
         self.auth();self.ctx=self.context
         if self._testMethodName=='test_absent_null_empty_whitespace_text_delete_and_no_legacy_resurrection':
@@ -31,6 +35,37 @@ class ManagedProfileTests(TransactionTestCase):
     def read(self,**changes):return profiles.read_profile(**(self.ctx|changes))
     def save(self,*,values=None,note=None,tags_patch=None,revision=None,op=None,confirmed=False,**changes):
         return profiles.write_profile(expected_revision=revision or self.read()['revision'],operation_id=op or str(uuid.uuid4()),values=values or {},note_patch=note,tag_patch=tags_patch,confirmed_public=confirmed,**(self.ctx|changes))
+    def test_editor_classification_phone_and_links_are_revision_bound(self):
+        before = self.read()
+        values = dict(phone="90000001", phone_normalization_region="NO", publish_phone=True,
+                      category_ids=[self.category.pk], subcategory_ids=[self.sub.pk],
+                      **{key+"_url": "https://example.invalid/"+key for key in
+                         ("facebook", "instagram", "tiktok", "youtube", "linkedin")})
+        self.save(values=values)
+        after = self.read()
+        self.assertEqual(after["core"], {**before["core"], **values})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.phone_normalized, "+4790000001")
+        self.save(values={"description": "Only this"})
+        self.assertEqual(self.read()["core"], {**after["core"], "description":"Only this"})
+        with self.assertRaisesMessage(profiles.ManagedProfileError, "INVALID_CLASSIFICATION"):
+            self.save(values={"category_ids":[]})
+        with self.assertRaises(DatabaseError),transaction.atomic():
+            self.org.categories.clear()
+        token = self.read()["revision"]
+        self.save(values={"category_ids":[], "subcategory_ids":[]})
+        with self.assertRaisesMessage(profiles.ManagedProfileError, "STALE_REVISION"):
+            self.save(revision=token,values={"description":"Stale"})
+        self.save(values={"is_published":True},confirmed=True)
+        with self.assertRaisesMessage(core.CanonicalWriteError,"GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED"):
+            self.save(values={"category_ids":[self.category.pk]})
+        self.save(values={"category_ids":[self.category.pk]},confirmed=True)
+        self.assertEqual(self.read()["core"]["category_ids"],[self.category.pk])
+        with self.assertRaisesMessage(profiles.ManagedProfileError,"INVALID_PHONE"):
+            self.save(values={"phone":"garbage"},confirmed=True)
+        with self.assertRaises(profiles.ManagedProfileError):
+            self.save(values={"phone_normalized":"+4790000002"},confirmed=True)
+
     def test_core_note_and_tags_one_atomic_save_and_exact_readback(self):
         before=self.read();op=str(uuid.uuid4());legacy=self.org.note
         result=self.save(values={'name':'Exact canonical name '},note={'action':'set','value':' \nPrivate exact\r\n '},tags_patch={'shared_ids':[],'internal_names':['Own internal']},revision=before['revision'],op=op)

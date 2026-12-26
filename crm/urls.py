@@ -48,6 +48,7 @@ tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export
 urlpatterns = [
     path("tenants/<int:tenant_id>/actor-archive/", ActorArchiveView.as_view()),
     path("tenants/<int:tenant_id>/actor-archive/<int:actor_id>/", ActorArchiveView.as_view()),
+    path("tenants/<int:tenant_id>/contact-persons/new/", ContactCreateView.as_view(), {"organization_id": None}),
     path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/", ContactCreateView.as_view()),
     path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/preview/", ContactNewPreviewView.as_view()),
     path("tenants/<int:tenant_id>/contact-actors/<int:organization_id>/", ActorContactsView.as_view()),

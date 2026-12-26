@@ -1,40 +1,49 @@
-.compact-editor .editor-card-grid.assigned-grid > .editor-card {
-  height: auto;
-  grid-template-columns: 80px minmax(0, 1fr);
-  grid-template-rows: auto;
-  align-content: start;
-  overflow: visible;
-}
-.assigned-grid .assigned-thumbnail {
-  display: grid;
-  align-self: start;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  padding: 0;
-}
-.compact-editor .editor-card-grid.assigned-grid .editor-card-thumb { width: 80px; height: 80px; }
-.assigned-grid h3 { margin: 0; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
-.assigned-grid h3 a { color: inherit; }
-.assigned-grid h3 a:hover { text-decoration: underline; }
-.assigned-dialog .editor-card-body, .assigned-grid .editor-card-body { min-width: 0; overflow-wrap: anywhere; }
+.assigned-dialog .editor-card-body, .managed-profiles .editor-card-body { min-width: 0; overflow-wrap: anywhere; }
 .assigned-dialog .meta-row { flex-wrap: wrap; }
 .assigned-dialog .mini-pill { white-space: normal; overflow-wrap: anywhere; }
-.compact-editor .editor-card-grid.assigned-grid .actor-tag-types { flex: none; flex-direction: column; }
-.assigned-grid .actor-tag-types .card-fit { flex: none; height: 26px; }
-.assigned-grid .meta-row { display: flex; }
-.assigned-person, .assigned-edge { display: grid; grid-column: 1 / -1; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.assigned-edge { gap: 2px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
+.assigned-edge { display: grid; min-width: 0; overflow-wrap: anywhere; gap: 2px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
 .assigned-edge button { justify-self: start; text-align: left; overflow-wrap: anywhere; }
-.assigned-tools { position: relative; display: grid; gap: 8px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-.assigned-tools > * { min-width: 0; }
-.assigned-tools .overview-tag-suggestions { max-height: 240px; overflow: auto; z-index: 3; }
+.managed-profiles .overview-tag-suggestions { max-height: 240px; overflow: auto; z-index: 3; }
+.managed-profiles .hero-actions a { display: inline-flex; align-items: center; text-decoration: none; }
+.managed-profiles .overview-panel > .sidebar-header { flex-wrap: wrap; gap: 8px; }
+.managed-profiles .archive-list { font-size: 12px; max-width: 100%; }
+.managed-profiles .archive-list[open] { flex: 1 0 100%; order: 3; }
+.managed-profiles .public-like:has(.card-name:focus-visible) { outline: 3px solid #017954; outline-offset: 2px; }
+.managed-profiles .person-results .meta-row { flex-wrap: wrap; }
+.managed-profiles .person-results .mini-pill { white-space: normal; }
+:is(.managed-profiles,.assigned-dialog) .mini-pill:is(.category,.subcategory,.tag) { color: white; }
+:is(.managed-profiles,.assigned-dialog) .mini-pill.internal-tag { color: black; }
+.managed-profiles .managed-profile-form { max-width: none; min-width: 0; }
+.managed-profiles .profile-header h2 { overflow-wrap: anywhere; }
+.managed-profiles .profile-heading { min-width: 0; }
+.managed-profiles .profile-fields > *, .managed-profiles .grid.two > * { min-width: 0; }
+.managed-profiles .profile-fields .inline-check { display: flex; gap: 6px; align-items: center; }
+.managed-profiles .profile-fields input[type="checkbox"] { width: auto; }
+.managed-profiles .profile-form-actions .primary-button { white-space: nowrap; }
+.managed-profiles .profile-form-actions { align-items: center; }
+.managed-profiles .profile-section summary small { overflow-wrap: anywhere; }
+.managed-profiles .profile-header { flex-wrap: wrap; }
 @media (max-width: 600px) {
-  .managed-profiles { padding: 6px; }
-  .assigned-tools { grid-template-columns: minmax(0, 1fr); }
-  .assigned-grid .meta, .assigned-dialog .meta { font-size: 14px; }
+  .managed-profiles .grid.two { grid-template-columns: minmax(0,1fr); }
+  .managed-profiles .hero-actions { flex-wrap: wrap; }
 }
+.compact-editor .managed-profiles .editor-card-grid :is(.card-tag-probe,.mini-pill) {
+  height: 22px;
+  box-sizing: border-box;
+  padding-block: 2px;
+}
+.managed-profiles .editor-card-grid :is(.tag-count,.tag-count-probe) { padding-inline: 3px; }
+.managed-profiles .editor-card-grid .editor-card-thumb { object-fit: contain; }
+.compact-editor main.managed-profiles { padding: 0; }
+.managed-profiles .profile-image-entry { margin-top: 14px; }
+.managed-profiles .editor > :is(section,details,.actions) { margin-top: 14px; }
+.managed-profiles .editor > section { border-top: 1px solid var(--line); padding-top: 12px; }
+.managed-profiles .editor > section :is(h2,p) { margin-block: 4px; }
+.managed-profiles .editor > section ul { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr)); gap: 8px; padding: 0; list-style: none; }
+.managed-profiles .editor > section li { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.managed-profiles .editor a.ghost-button { display: inline-block; margin-top: 6px; text-decoration: none; }
+.managed-profiles .editor .profile-section-body { overflow-wrap: anywhere; }
+.managed-profiles .image-source-panel { position: relative; }
+.managed-profiles input.visually-hidden-input { left: 0; top: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; }
+.managed-profiles .editor-form .confirm-public { display: flex; gap: 8px; align-items: center; }
+.managed-profiles .editor-form .confirm-public input { width: auto; }

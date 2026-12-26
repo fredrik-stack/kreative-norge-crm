@@ -305,19 +305,23 @@ def preview_contact(*, full_name, contact_patch, relation, **ctx):
 
 
 def create_contact_person(*, organization_id, operation_id, full_name, contact_patch, relation_patch, confirmed_public, **ctx):
-    """Explicit new person + own assignment + contacts + actor edge, one commit."""
+    """Explicit new person + own assignment + contacts + optional explicit actor edge, one commit."""
     from django.db import models
     from crm.models import PersonTenantAssignment
     operation_id=_operation_id(operation_id)
     if not isinstance(full_name,str) or not full_name.strip() or len(full_name)>255:
         raise ContactWriteError('INVALID_NAME')
-    if type(organization_id) is not int or type(confirmed_public) is not bool:
+    if (organization_id is not None and type(organization_id) is not int) or type(confirmed_public) is not bool:
         raise ContactWriteError('INVALID_CONTEXT')
-    if not isinstance(relation_patch,list) or len(relation_patch)>100 or not any(isinstance(p,dict) and p.get('organization_id')==organization_id and p.get('action')=='SET' for p in relation_patch):
+    if organization_id is None:
+        if relation_patch != [] or confirmed_public:
+            raise ContactWriteError('INVALID_CONTEXT')
+    elif not isinstance(relation_patch,list) or len(relation_patch)>100 or not any(isinstance(p,dict) and p.get('organization_id')==organization_id and p.get('action')=='SET' for p in relation_patch):
         raise ContactWriteError('EXPLICIT_ACTOR_RELATION_REQUIRED')
     with boundary(ctx['sharing_domain_id']):
         locks.lock_context(ctx,access.Capability.CREATE_SHARED_PERSON,False)
-        _authorize_actor(organization_id,ctx)
+        if organization_id is not None:
+            _authorize_actor(organization_id,ctx)
         if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
         person=Person(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],full_name=full_name)
         models.QuerySet(model=Person).bulk_create([person])
