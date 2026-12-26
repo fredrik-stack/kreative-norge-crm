@@ -1,5 +1,47 @@
 # Shared editorial tags – inaktiv grunnmur
 
+## Kontrollert etterføring før overgang til felles profiler, 2026-12-26
+
+Første kopi etter ADR-011 §7 har et uforanderlig vedtak for 62 kilder.
+Den vanlige kartleggingen avviser en tidligere kartlagt kilde. Kopien kan
+derfor ikke kjøres på nytt når det senere er kommet nye kilder og koblinger.
+Bruk den eksplisitte utvidelsen nedenfor ved et nytt komplett eiervedtak.
+Dette er en separat dataoperasjon uten skjemamigrasjon. Ingen kilder
+er godkjent eller flyttet som følge av kodeendringen alene.
+
+1. Stans skriving etter avtalt rutine. Ta fersk førverdi, fullverifisert
+   backup og isolert restore. Bruk operatørkommandoen før streng
+   tenanttilgang og første delte skriveautoritet. Behold alle triggere.
+2. Kontroller den tidligere kvitteringen med `--read-batch` og overfør
+   `receipt.plan.approval` til et nytt privat manifest. Alle gamle kilder,
+   musikkontor, navn, slug og målnøkler må bestå. Legg til hver ny kilde
+   med sin uttrykkelig godkjente målnøkkel. Oppgi ny `approval_reference`.
+   Det historiske vedtaket avgjør aldri senere kilder.
+3. Bruk den ordinære skrivebeskyttede planen under med tillegget
+   `--extend-batch <tidligere-batch-id>`. Les hele planen privat. Kontroller
+   særlig `extension.new_sources`, `extension.missing_links` for aktører
+   og personer og sammendraget for nye mål. Nytolkning, ufullstendig
+   grunnlag, bortfall eller endring av en gammel kobling, uventet mål,
+   fremmed kontor, delte revisjonsspor og tom endring stopper operasjonen.
+4. Etter kontroll av hele den nye planen bruker operatøren samme tilleggsvalg
+   ved `--apply` sammen med fersk digest, en **ny** `--batch-id` og en ledig
+   privat kvitteringssti. Kommandoen låser kilde, mål, private tabeller
+   og autoritet, beregner planen på nytt og legger bare til manglende
+   kartlegginger, begreper og koblinger. Den prøver PostgreSQL-kontrollen
+   `crm_tag_cutover_ready` innen samme transaksjon. Ingen eksisterende rad
+   oppdateres. Interne tags og koblinger kontrolleres mot ferske førverdier.
+5. Kontroller ny kvittering med `--read-batch` uten `--extend-batch`.
+   Krev `source_matches` og `targets_match`, sammenlign alle gamle
+   rader og verifiser ny backup og isolert restore før videre overgang.
+   Ved tapt svar brukes samme lesekontroll. Ved avvik stans innføringen og
+   rett fremover. Behold alle data og begge kvitteringer. Ingen automatisk
+   gjentakelse, reversering eller gjenoppretting over levende data.
+
+Lokale PostgreSQL-prøver bruker fiktive opplysninger. De dekker blant annet
+14 nye kilder og 47 nye koblinger, bare nye koblinger, oppdatert privat
+grunnlag, venting på annen skriver, tapt svar og feil etter oppretting av
+nye mål. Faktisk operasjon i staging dokumenteres separat.
+
 ## Leveranse B – teknisk stagingverifisert, fortsatt inaktiv 2026-11-28
 
 [PR #128](https://github.com/fredrik-stack/kreative-norge-crm/pull/128) er ordinært
