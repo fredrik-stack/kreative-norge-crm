@@ -237,6 +237,20 @@ test("direct URL can be previewed, cropped live, processed, and approved with bl
       body: JSON.stringify({ candidates: [] }),
     });
   });
+  await page.route("**/api/tenants/1/organizations/10/images/search-context/", route => route.fulfill({
+    json: {suggested_query: "Kreativ Demo AS Oslo", query_sources: ["organization_name", "municipality"],
+      municipalities: ["Oslo"], categories: [], people: []},
+  }));
+  let fallbackSearches = 0;
+  await page.route("**/api/tenants/1/organizations/10/images/brave-search/", async route => {
+    fallbackSearches++;
+    expect(route.request().postDataJSON()).toEqual({
+      query: "Kreativ Demo AS Oslo", municipality: "Oslo", category_id: null, person_id: null, query_edited: false,
+    });
+    await route.fulfill({json: {
+      search_query: "Kreativ Demo AS Oslo", query_sources: ["organization_name", "municipality"], candidates: [],
+    }});
+  });
   await page.route("**/api/tenants/1/organizations/10/images/url-candidate/", async (route) => {
     expect(route.request().postDataJSON()).toEqual({ image_url: "https://images.example/scene.png" });
     await route.fulfill({
@@ -312,6 +326,8 @@ test("direct URL can be previewed, cropped live, processed, and approved with bl
   await page.getByRole("dialog").getByRole("button", { name: "Rediger" }).click();
   await page.locator("summary").filter({hasText:"Endre bilde"}).click();
   await page.getByRole("button", { name: "Finn bilder" }).click();
+  await expect(page.getByText("Brave fant ingen egnede treff.")).toBeVisible();
+  expect(fallbackSearches).toBe(1);
   await page.getByRole("button", { name: "Lim inn bilde-URL" }).click();
   await page.getByRole("textbox", { name: "Direkte bilde-URL" }).fill("https://images.example/scene.png");
   await page.getByRole("button", { name: "Hent bilde" }).click();
@@ -562,7 +578,6 @@ test("Brave search is mocked with exact manual query, first result focus, privat
   await page.locator(".editor-card-grid").getByRole("button", { name: "Kreativ Demo AS" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Rediger" }).click();
   await page.locator("summary").filter({hasText:"Endre bilde"}).click();
-  await page.getByRole("button", { name: "Finn bilder" }).click();
   await page.getByRole("button", { name: "Søk etter flere bilder" }).click();
   await expect(page.getByText(/Søket sendes til Brave/)).toHaveCount(0);
   const query = page.getByLabel("Forslått søk");

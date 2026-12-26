@@ -371,7 +371,8 @@ def current(**scope):
     return {"image": _approved(row) if row and not row_error else None, "revision": revision,
             "prepared": _receipt(prepared) if prepared and not prepared_error else None,
             "stale_image": stale_image, "image_error": prepared_error or row_error,
-            "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=urlsplit(c["url"]).hostname) for c in candidates],
+            "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=c.get("domain") or urlsplit(c["url"]).hostname,
+                                suggested_kind=c.get("suggested_kind", "photo")) for c in candidates],
             "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True, "keep_status": keep_status,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
 
@@ -388,7 +389,7 @@ def preview_candidate(*, candidate_ref, **scope):
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     try:
-        fetched = fetch.fetch_external_resource(selected["url"], expected="image", max_redirects=0)
+        fetched = fetch.fetch_external_resource(selected.get("preview") or selected["url"], expected="image", max_redirects=0)
         _deny_check(scope["tenant_id"], sha256(fetched.body).hexdigest())
         rendered = candidates.render_ephemeral_candidate_preview(fetched.body)
     except (fetch.SecureImageFetchError, candidates.ImageCandidateFlowError):
