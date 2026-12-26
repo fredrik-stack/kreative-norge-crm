@@ -21,6 +21,12 @@ justert mot godkjent v6 rev. 4 / O-24 i eksisterende Editor.
 Dette var et lokalt mellomsteg før den samlede bestillingen.
 [Startreise](../operations/IMPORT_V2_START.md) · [Gjennomgang](../operations/IMPORT_V2_REVIEW.md).
 
+## Import 2.0 og Editor – eiermandat 2026-12-26
+
+7D, 7E, bildevalg, Editor og nødvendig aktivering er bestilt til staging.
+Ny kontroll bekrefter 0062, avslått import og endret redaksjonelt grunnlag.
+[Mandat, faktisk utgangspunkt og delstatus](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## Fase 7C – samlet teknisk stagingverifisert – 2026-12-05
 
 PR #161–162 er ordinært merget med grønne PR- og main-kontroller. Staging

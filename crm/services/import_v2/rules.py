@@ -143,4 +143,9 @@ def summary(payload):
   if rule['field']=='place_mode':
    effect['profiles']=len(profiles & {(c['type'],c['source_id']) for c in candidates if c['type'] in schema.PROFILES})
   effects.append(effect)
- return {'counts':counts,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}
+ levels={level:0 for level in schema.ENRICHMENT}
+ for candidate in candidates:
+  if candidate['type'] in schema.PROFILES and not candidate.get('excluded'):
+   level=candidate['fields']['enrichment']
+   if level in levels:levels[level]+=1
+ return {'counts':counts,'enrichment_counts':levels,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}

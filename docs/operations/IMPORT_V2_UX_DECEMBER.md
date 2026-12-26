@@ -29,8 +29,8 @@ virkelige profilverdier følger bildene.
 | packagecheck | Det manglet et klart skille mellom strukturkontroll og innholdsavklaring. Pakkestatus og rader er samlet med ett tips. | Gyldig standardpakke går direkte til jobbregler. Kildeavklaringer følger jobben videre. |
 | sheets | Eget kort og forklaring om kopi. Tidligere versjon hadde ingen Sheets-reise. | Ingen simulerte tilkoblinger. Faktisk tilkobling, faner og import ligger i 7E. |
 | mapping | Tidligere åpnet et felt automatisk. Nå står eksempler, tolkning og behov for valg på korte, lukkede rader. | Avklar tvetydig telefon og sted. Bekreft alle feltene samlet. Retur uten endring bevarer regelsettet. |
-| rules | Løse kontrollfelt er samlet i fire lukkede grupper med virkning i sammendraget. Filtrert liste viser bare treff. | Frosset utvalg inkluderer også treff etter rad 50. Stedsverdier og berørte profiler telles separat. Én kontroll før analyse. |
-| analysis | Teknisk oppstart og doble delsteg er erstattet av jobbnavn, oppgavestatus og delsteg fra serveren. | Forlat og åpne jobben igjen. Manglende bilde stopper ikke analysen. |
+| rules | Løse kontrollfelt er samlet i fire lukkede grupper med virkning i sammendraget. Filtrert liste viser bare treff. | Frosset utvalg inkluderer også treff etter rad 50. Stedsverdier og berørte profiler telles separat. Tre kort forklarer hvert berikelsesnivå. Sluttfeltet samler omfang, kontor og faktisk berikelse per profil, med bilderegel. |
+| analysis | Teknisk oppstart og doble delsteg er erstattet av jobbnavn, oppgavestatus og delsteg fra serveren. | Ved pågående analyse står «Etter analysen» ved delstegene. Nylige jobber vises på oversikten etterpå. Manglende bilde stopper ikke analysen. |
 | dashboard | Aktiv jobb stod spredt mellom status, arbeid og lister. Innhold og nylige jobber ligger i høyre kolonne. | Fire grupper viser fordelingen. Start eller fortsett i samme kø. |
 | review | Topptekst og varsler tok plass over detaljene. Kompakt fremdrift, individuelle rullefelt, sammendrag, relevante gule valg og fast handlingsrad. | Se CRM-kort ved tilgang og sammenlign felt. Bevar posisjon ved avhengigheter og arbeid med tastaturet. |
 | finalcheck | Fantes bare i prototypen ved denne sammenligningen. | Serverberegnet plan og retur til retting hører til 7D. |
@@ -67,7 +67,7 @@ gjennomgangen fremdeles beskjed om behov for større skjerm. På 1366 × 768
 ender handlingsfeltet innenfor skjermen med søk og filter synlige.
 Funksjonsprøvene inkluderer lange navn og Alt + piler.
 
-51 Django-tester for start, dashboard og gjennomgang, 103 Vitest-tester,
+51 Django-tester for start, dashboard og gjennomgang, 104 Vitest-tester,
 TypeScript og Vite-bygg besto. 21 Playwright-prøver besto med ekte API og
 isolert PostgreSQL 16. Eksempler inkluderer dobbeltklikk, tapte svar,
 versjonskonflikt, null treff, 100 og 500 kandidater, avklaring av Vik,
@@ -82,6 +82,21 @@ som aktørtelefon og distrikt som sted ga seks kandidater etter arbeid i
 den separate analyseprosessen. Ingen profiler ble importert. Eksterne
 tjenester var deaktivert. Resultatet sier ingenting om kvaliteten på
 levende treff.
+
+## Rettet etter separat gjennomgang
+
+Etter samordning med navneforslagene i #165 ble 61 tester for oppstart,
+navn, matching og gjennomgang kjørt. En kilde med «DAMA DI AS» treffer
+den eksisterende skrivemåten «dama Di AS» og bevarer originalen og
+CRM-navnet. «Virksomhetsnavn» foreslås som aktørnavn.
+
+Vanlig SETTINGS fra en eldre fane avvises etter første lagrede valg i
+gjennomgangen. En uendret navnverdi sender ingen kommando når fokus
+flyttes. Innstillingene er låst under gjennomgang. Ny analyse for en
+ny revisjon etter påbegynt gjennomgang krever et uttrykkelig
+`new_analysis: true` i innstillingskommandoen og en egen oppstart.
+Nettleseren sender aldri dette ved automatisk lagring. Uendrede
+feltvalg kan hentes frem igjen. Godkjenninger arves ikke.
 
 ## Datagrense
 
