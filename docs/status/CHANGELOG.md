@@ -1,5 +1,15 @@
 # Changelog
 
+## 26. desember 2026 – Import 2.0 er aktiv i staging
+
+Eier kan bruke **Import** hos valgt kontor. De 53 gamle jobbene
+tilhører **Tidligere importhistorikk** og kan bare leses. Delt skriving,
+kontorprivate notater, redaksjonelle tagger, bildeansvar, stedskoblinger
+og kontaktvalg er etterført. To historiske testaktører er arkivert.
+PUBLIC sorterer personkort alfabetisk med norsk sortering.
+
+[Kontroll av grunnlag, tilgang og drift](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## 26. desember 2026 – Editor, Import 2.0 og kontoetablering
 
 Ny Editor med forbedret søk, navigasjon, kontaktvisning, BRREG og kvadratiske

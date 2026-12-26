@@ -116,11 +116,16 @@ PostgreSQL 16 uten nettverk, migrasjon opp/ned/opp og en faktisk eldre
 pg_dump. To jobber ble opprettet. Én ble slettet etter at kopien ble tatt.
 Etter to avstemminger gjensto én kilde, én jobb og én kvittering.
 Negative tester dekker uavklart COMMIT, feil historie, feil filområde og
-aktivt eller delt bilde. Driftsinstallasjon og ekstern kontroll i staging
-gjenstår. Denne endringen åpner ingen tilgang eller kildeopplasting.
+aktivt eller delt bilde.
 
 
 ## Operatør i staging
+
+[Aktivering 26. desember](../status/IMPORT_EDITOR_STAGING_2026-12-26.md)
+er gjennomført. Timeren er aktiv, første bevisarkiv er verifisert og
+testen av tjenesten med tom kø er bestått. Følgende installasjonstrinn
+beskriver førstegangsetableringen. Behold låsefilen og bevisrekken ved
+senere vedlikehold. Ikke kjør `init` på nytt.
 
 Installer backupmodulene sammen etter 0067 med timeren inaktiv.
 Kontroller at API, arbeidere og operatør har riktig databaseidentitet,

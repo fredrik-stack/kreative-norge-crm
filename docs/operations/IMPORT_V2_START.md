@@ -1,4 +1,18 @@
-# Import 2.0 – syntetisk 7A
+# Import 2.0 – start og historikk
+
+## Aktivert på staging 26. desember 2026
+
+Etter [kontrollert overgang](../status/IMPORT_EDITOR_STAGING_2026-12-26.md)
+er [Import](https://staging.northernsound.no/import) felles inngang.
+Eldre beskrivelser av avslåtte funksjoner nedenfor gjelder de angitte
+leveransene. Se også [historikk og eksport](#tidligere-importhistorikk-og-overgang-26-desember-2026).
+
+Ved driftskontroll med etablert delt skriving skal både `/admin/` og
+`/admin/login/` gi 403 med `managed_admin_unavailable`. Den tidligere
+aktørinngangen under kontoret skal gi 403 med `managed_legacy_route_closed`.
+Sjekk at svarene inkluderer `no-store`. Den tidligere videresendingen til
+adminlogin gjelder bare før overgangen. Ved avvik skal drift bevare den
+nye datatilstanden, holde berørte skrivere stengt og rette fremover.
 
 ## Mandat, avhengighet og faktisk grense – 2026-11-29
 

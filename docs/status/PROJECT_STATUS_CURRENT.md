@@ -1,6 +1,19 @@
 # Project Status Current
 
-## 26. desember 2026 kl. 07.54 – verifisert staging
+## 26. desember 2026 kl. 10.56 – aktivert på staging
+
+Personlig avtaleaksept er bekreftet. Staging kjører `b0fd57b3` med
+skjema 0067 og 21 av 25 kontrollerte funksjonsvalg på. Delt skriving,
+Import 2.0, én analysearbeider og fire timere er verifisert. Alle
+307 profiler er bevart. To bekreftede testaktører er arkivert.
+På 30 av 123 offentlige sider er bare rekkefølgen på personkort endret.
+Begge sikkerhetskopiene bestod fullverifisering og isolert gjenoppretting.
+Alle 53 tidligere importjobber er skrivebeskyttet. Den nye køen var
+tom ved åpning. Google-klient og innlogget integrasjonsprøve gjenstod.
+
+[Verifisert overgang og neste steg](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
+## Historikk 26. desember 2026 kl. 07.54 – verifisert staging
 
 Alle 35 PR-er til og med #198 er ordinært merget med grønn PR- og main-CI.
 Staging har API og web `b0fd57b3`, 0067, 103 tabeller og sju

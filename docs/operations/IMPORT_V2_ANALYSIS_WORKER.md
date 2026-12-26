@@ -1,5 +1,10 @@
 # Import 2.0 – analyseworker og dashboard i fase 7B
 
+[Staging 26. desember 2026](../status/IMPORT_EDITOR_STAGING_2026-12-26.md)
+har én aktiv arbeider og delt privat minnelager. Oppstart, helsesjekk og
+omstart er verifisert med tom kø. Se [driftsmåten for staging](#e--separat-startmåte-for-staging-26-desember).
+Tidligere fasegrenser og ventende retensjonsvalg er historiske.
+
 7B-A etablerte vedvarende grunnlagskontroll på én lagret 7A-utkastrevisjon.
 7B-B–E leverer matching, berikelse, privat bildeforberedelse og dashboard på
 samme arbeidsgrunnlag. Den detaljerte gjennomgangen av kandidater og offentlig
