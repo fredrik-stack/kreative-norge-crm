@@ -115,8 +115,8 @@ type ReviewDraft = {
 
 export function ImportExportPage({ mode = "import" }: { mode?: "import" | "export" }) {
   const editor = useEditor();
-  const importJobs = useImportJobs(editor.tenantId);
-  const exportJobs = useExportJobs(editor.tenantId);
+  const importJobs = useImportJobs(mode === "import" ? editor.tenantId : null);
+  const exportJobs = useExportJobs(mode === "export" ? editor.tenantId : null, editor.managedMode==="shared");
   const [sourceType, setSourceType] = useState<"CSV" | "XLSX">("CSV");
   const [importMode, setImportMode] = useState<"COMBINED" | "ORGANIZATIONS_ONLY" | "PEOPLE_ONLY">("COMBINED");
   const selectedTenant = editor.tenants.find((tenant) => tenant.id === editor.tenantId) ?? null;

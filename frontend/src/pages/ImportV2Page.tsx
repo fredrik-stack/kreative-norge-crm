@@ -1,3 +1,4 @@
+import {LegacyHistory} from "../components/LegacyHistory";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {ImportReviewWorkspace,emptyReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
@@ -342,6 +343,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     <button type="button" className="primary-button" onClick={()=>setHistory(false)}>{dirty?"Tilbake til utkast":"Ny importjobb"}</button>
   </header>
   <section className="panel"><h2>Nylige jobber</h2>
+   {!jobs.length&&<p className="meta">Ingen nye importjobber for dette kontoret.</p>}
    {dirty&&<p className="meta">Lagre eller forkast utkastet før du åpner en annen jobb.</p>}
    <ul>{jobs.map(job=><li key={job.id}>
     <div><strong>{job.name}</strong><span className="meta">{tenantName} · {importJobStatusLabel(job.status)}</span></div>
@@ -350,12 +352,13 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    </li>)}</ul>
    {dirty&&status!=="unknown"&&<button type="button" className="ghost-button" disabled={disabled} onClick={resetSource}>Forkast utkast</button>}
   </section>
+  {editor.managedMode==="shared"&&<LegacyHistory key={tenantId} tenantId={tenantId}/>}
  </section>;
  return <section className={"import-v2 import-flow"+(step===3?" import-flow-overview":"")} aria-label="Import 2.0">
   {step!==3&&<header className="import-page-header">
    {state&&(step===1||step===2)&&<p className="import-job-context">{state.payload.settings.name}</p>}
    <div className="import-panel-heading"><h1>{heading}</h1>
-   {step===0&&!state&&jobs.length>0&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
+   {step===0&&!state&&(editor.managedMode==="shared"||jobs.length>0)&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
    {descriptions[step]&&<p>{descriptions[step]}</p>}
   </header>}
   <div className="import-flow-grid">

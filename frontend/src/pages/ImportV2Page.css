@@ -486,3 +486,8 @@
   .import-preflight-summary { grid-template-columns: minmax(0,1fr); }
   .import-preflight-summary span, .import-analysis-bottom.is-running dd { font-size: 14px; }
 }
+
+.import-history {overflow-wrap:anywhere}
+.import-history summary {cursor:pointer;padding-block:8px}
+.import-history details {border-top:1px solid var(--border);padding-inline-start:8px}
+.import-history pre {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}

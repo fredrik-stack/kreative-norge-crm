@@ -1,4 +1,10 @@
 # Project Status Current
+## 26. desember 2026 – Historikk ved overgang
+
+Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
+eksportkø er lokalt testet. [Overgang og bruk](../operations/IMPORT_V2_START.md).
+Ingen dataovergang eller aktivering følger av denne kodeendringen.
+
 ## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
 
 Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede
