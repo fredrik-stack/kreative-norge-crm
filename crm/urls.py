@@ -142,3 +142,8 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/managed-export-jobs/', ManagedExportView.as_view()),
  path('tenants/<int:tenant_id>/managed-export-jobs/<int:job_id>/', ManagedExportView.as_view()),
 ]
+
+from .import_v2_views import RetentionActionView
+urlpatterns += [
+    path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/retention/',RetentionActionView.as_view()),
+]

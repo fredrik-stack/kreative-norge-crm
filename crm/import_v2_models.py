@@ -336,3 +336,27 @@ class ImportDelivery(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["completion", "ordinal"], name="import_delivery_once"),
         ]
+
+
+class ImportInactivityNotice(models.Model):
+    job = models.OneToOneField('ImportJob', on_delete=models.PROTECT)
+    sent_at = models.DateTimeField()
+
+
+class ImportErasureReceipt(models.Model):
+    """Original snapshot UUID, never the file key, content hash or uploader."""
+    reference = models.UUIDField(unique=True)
+    erased_at = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=[(x,x) for x in ('COMPLETED','CANCELLED','INACTIVE')])
+    version = models.PositiveSmallIntegerField(default=1)
+    files = models.PositiveIntegerField()
+    revisions = models.PositiveIntegerField()
+    transaction_id = models.BigIntegerField(editable=False)
+
+
+class ImportOriginal(models.Model):
+    asset = models.OneToOneField('ImageAsset', on_delete=models.PROTECT)
+
+
+class ImportRenditions(models.Model):
+    rendition_set = models.OneToOneField('ImageRenditionSet', on_delete=models.PROTECT)
