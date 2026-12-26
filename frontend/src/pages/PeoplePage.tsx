@@ -1,3 +1,4 @@
+import { relationText, type RelationFields } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
@@ -76,12 +77,12 @@ function PeopleOverviewPanel(props: {
     ? editor.persons.find(row => row.id === Number(params.get("openPerson"))) : null;
   const organizationsById = useMemo(() => new Map(editor.organizations.map((organization) => [organization.id, organization])), [editor.organizations]);
   const linkedOrganizationsByPersonId = useMemo(() => {
-    const grouped = new Map<number, Array<{ id: number; name: string }>>();
+    const grouped = new Map<number, Array<{ id: number; name: string } & RelationFields>>();
     for (const link of editor.organizationPeople) {
       const organization = organizationsById.get(link.organization);
       if (!organization) continue;
       const current = grouped.get(link.person) ?? [];
-      current.push({ id: organization.id, name: organization.name });
+      current.push({ id: organization.id, name: organization.name, title: link.title, role: link.role });
       grouped.set(link.person, current);
     }
     return grouped;
@@ -105,8 +106,9 @@ function PeopleOverviewPanel(props: {
           <tbody>{persons.map(person => {
             const linkedOrganizations = linkedOrganizationsByPersonId.get(person.id) ?? [];
             return <tr key={person.id} className={editor.selectedPersonId === person.id ? "selected-result" : undefined}>
-              <td data-label="Navn og tittel"><button type="button" className="table-link person-name" onClick={() => { editor.setSelectedPersonId(person.id); openCard("openPerson", person.id); }}>{person.full_name}</button>{person.title ? <span className="result-secondary">{person.title}</span> : null}</td>
-              <td data-label="Aktører">{linkedOrganizations.length ? <div className="table-linked-items">{linkedOrganizations.map(organization => <button key={organization.id} type="button" className="table-link secondary" onClick={() => { editor.setSelectedPersonId(person.id); openCard("openOrg", organization.id); }}>{organization.name}</button>)}</div> : <span className="meta">Ingen aktørtilknytning</span>}</td>
+              <td data-label="Navn og tittel"><button type="button" className="table-link person-name" onClick={() => { editor.setSelectedPersonId(person.id); openCard("openPerson", person.id); }}>{person.full_name}</button>{!linkedOrganizations.length && person.title ? <span className="result-secondary">{person.title}</span> : null}</td>
+              <td data-label="Aktører">{linkedOrganizations.length ? <div className="table-linked-items">{linkedOrganizations.map(organization => <div key={organization.id}><button type="button" className="table-link secondary" onClick={() => { editor.setSelectedPersonId(person.id); openCard("openOrg", organization.id); }}>{organization.name}</button>
+                <span className="result-secondary">{relationText(organization, person.title)}</span></div>)}</div> : <span className="meta">Ingen aktørtilknytning</span>}</td>
               <td data-label="Kontakt"><div className="result-contact"><ContactChannels person={person} /></div></td>
               <td data-label="Sted">{person.municipality || "—"}</td>
               <td data-label="Kategorier og tags"><div className="result-taxonomy">
@@ -132,7 +134,7 @@ function PeopleOverviewPanel(props: {
 
 export function PersonOverviewModal(props: {
   person: ReturnType<typeof useEditor>["persons"][number];
-  linkedOrganizations: Array<{ id: number; name: string }>;
+  linkedOrganizations: Array<{ id: number; name: string } & RelationFields>;
   onClose: () => void;
   onEdit: (() => void) | null;
   onOpenOrganization: (organizationId: number) => void;
@@ -159,7 +161,7 @@ export function PersonOverviewModal(props: {
               <div>
 
                 <div className="person-modal-meta">
-                  <span className="person-modal-role">{person.title || "Ingen tittel"}</span>
+                  {!linkedOrganizations.length && person.title && <span className="person-modal-role">{person.title}</span>}
                   {person.municipality ? <span className="meta">{person.municipality}</span> : null}
                 </div>
               </div>
@@ -199,8 +201,8 @@ export function PersonOverviewModal(props: {
                 {linkedOrganizations.length > 0 ? (
                   <div className="table-linked-items modal-linked-items">
                     {linkedOrganizations.map((organization) => (
+                      <div key={organization.id}>
                       <button
-                        key={`${person.id}-${organization.id}`}
                         type="button"
                         className="table-link secondary"
                         data-card={`openOrg-${organization.id}`}
@@ -208,6 +210,8 @@ export function PersonOverviewModal(props: {
                       >
                         {organization.name}
                       </button>
+                      <span className="result-secondary">{relationText(organization, person.title)}</span>
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -318,14 +322,35 @@ function PeopleEditorPanel(props: {
                   required
                 />
               </Field>
-              <Field label="Tittel">
-                <input
-                  value={editor.personDraft.title ?? ""}
-                  onChange={(e) => editor.setPersonDraft((s) => ({ ...s, title: e.target.value }))}
-                  placeholder="f.eks. daglig leder, produsent eller booking"
-                />
-              </Field>
+              {!selectedPersonLinks.length && editor.personDraft.title && <p className="meta">
+                Tidligere tittel · {editor.personDraft.title}
+              </p>}
             </div>
+            {selectedPersonLinks.map(link => {
+              const actor = editor.organizations.find(org => org.id === link.organization);
+              if (!actor) return null;
+              const change = editor.titleChanges[link.id];
+              const visible = actor.is_published && link.status === "ACTIVE" && link.publish_person;
+              return <fieldset key={link.id} className="actor-relation">
+                <legend>{actor.name}</legend>
+                <div className="grid two">
+                  <Field label="Tittel"><input maxLength={255}
+                    value={change?.title ?? link.title ?? editor.personDraft.title ?? ""}
+                    onChange={e => editor.editTitle(link, {title:e.target.value})} /></Field>
+                  <Field label="Rolle"><input maxLength={255}
+                    value={change?.role ?? link.role ?? ""}
+                    onChange={e => editor.editTitle(link, {role:e.target.value})} /></Field>
+                </div>
+                <span className="meta">{link.status === "ACTIVE" ? "Aktiv" : "Inaktiv"} · {visible ? "Vises offentlig" : "Skjult offentlig"}
+                  {link.title == null && editor.personDraft.title && change?.title === undefined ? " · Tidligere felles tittel" : ""}
+                </span>
+                {change && visible && <label className="inline-check">
+                  <input type="checkbox" checked={change.confirmed_public} required
+                    onChange={e => editor.editTitle(link, {confirmed_public:e.target.checked})} />
+                  Jeg bekrefter endringen på den offentlige siden til {actor.name}
+                </label>}
+              </fieldset>;
+            })}
 
             <div className="grid two">
               <Field label="Kommune">

@@ -1,3 +1,4 @@
+import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
@@ -150,7 +151,7 @@ function OrganizationOverviewPanel(props: {
   const linkedPerson = activeOrganization ? editor.persons.find(person => person.id === modalPersonId) : null;
   const linkedOrganizations = linkedPerson ? editor.organizationPeople.filter(link => link.person === linkedPerson.id).flatMap(link => {
     const organization = editor.organizations.find(item => item.id === link.organization);
-    return organization ? [{ id: organization.id, name: organization.name }] : [];
+    return organization ? [{ id: organization.id, name: organization.name, title: link.title, role: link.role }] : [];
   }) : [];
 
   return (
@@ -2067,6 +2068,7 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 <div key={link.id} className="link-row">
                   <div>
                     <div className="link-person">{person?.full_name ?? `Person #${link.person}`}</div>
+                    <div className="meta">{relationText(link, person?.title)}</div>
                     <div className="meta">{person?.municipality || "Ingen kommune"} · ID {link.person}</div>
                     <div className={`publication-status ${effectivePublication.tone}`}>
                       {effectivePublication.message}
@@ -2165,6 +2167,10 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </div>
               )}
             </div>
+            <div className="grid two" key={`${editor.selectedOrgId}-${editor.linkPersonId}`}>
+              <Field label="Tittel hos aktøren"><input name="link_title" maxLength={255} /></Field>
+              <Field label="Rolle hos aktøren"><input name="link_role" maxLength={255} /></Field>
+            </div>
             <select
               value={editor.linkStatus}
               onChange={(e) => editor.setLinkStatus(e.target.value as "ACTIVE" | "INACTIVE")}
@@ -2212,13 +2218,17 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </Field>
                 <Field label="Tittel">
                   <input
-                    value={editor.linkedPersonDraft.title}
+                    maxLength={255} value={editor.linkedPersonDraft.title}
                     onChange={(e) => editor.setLinkedPersonDraft((s) => ({ ...s, title: e.target.value }))}
                     placeholder="f.eks. daglig leder, booking eller produsent"
                   />
                 </Field>
               </div>
 
+              <Field label="Rolle">
+                <input maxLength={255} value={editor.linkedPersonDraft.role}
+                  onChange={e => editor.setLinkedPersonDraft(s => ({...s, role:e.target.value}))} />
+              </Field>
               <div className="grid two">
                 <Field label="Kommune">
                   <input
@@ -2434,13 +2444,14 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
                 <dd>{selectedSubcategoryNames(editor.subcategories, editor.draft.subcategory_ids) || "Ingen valgt"}</dd>
               </div>
             </dl>
-            {editor.selectedOrganization?.active_people?.length ? (
+            {editor.selectedOrganizationLinks.some(link => link.status === "ACTIVE") ? (
               <div className="people-preview">
                 <h4>Kontaktpersoner</h4>
                 <ul>
-                  {editor.selectedOrganization.active_people.map((link) => (
+                  {editor.selectedOrganizationLinks.filter(link => link.status === "ACTIVE").map((link) => (
                     <li key={link.id}>
-                      <span>{link.person?.full_name ?? "Ukjent person"}</span>
+                      <span>{editor.personsById.get(link.person)?.full_name ?? "Ukjent person"}</span>
+                      <small>{relationText(link, editor.personsById.get(link.person)?.title)}</small>
                       <small>
                         {link.publish_person ? "Publiseres" : "Skjult"} · {link.status}
                       </small>
