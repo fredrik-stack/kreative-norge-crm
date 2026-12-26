@@ -32,6 +32,7 @@ dokumenteres separat for hvert miljø.
 Ingest, godkjenning, importbeslutning, reservasjon, materialisering,
 projeksjon, bytelevering, takedown og historisk oppslag kontrollerer det
 påkrevede settet. Én gjenværende fil fra et eldre sett er ufullstendig.
+V4 krever den reserverte kildesjekksummen ved aktivering, lesing og takedown.
 Katalog og delingsmetadata bruker det godkjente kvadratet, også for eldre
 sett. API utelater `landscape` og `share` på nye assets. Eksisterende
 leveranseadresser og statiske reservefiler forblir gyldige med sine vanlige

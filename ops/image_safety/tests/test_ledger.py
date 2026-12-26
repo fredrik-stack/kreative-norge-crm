@@ -117,7 +117,9 @@ class LedgerContractTests(LedgerFixture):
             with self.assertRaises(InvalidLedgerError):
                 self.ledger.reserve_release(**scope, renditions=invalid)
         self.ledger.reserve_release(**scope, renditions=(square,))
-        self.ledger.activate_release(event_id="activation.two", release_id=release)
+        with self.assertRaises(InvalidTransitionError):
+            self.ledger.activate_release(event_id="activation.two", release_id=release)
+        self.ledger.activate_or_get(release_id=release, tenant_id=1, source_checksum_sha256="d"*64)
         payload = self.ledger.release_state(release)["reservation"]
         self.assertEqual(payload["schema_version"], 3)
         self.assertEqual(set(payload["variants"]), {"square"})
@@ -128,6 +130,8 @@ class LedgerContractTests(LedgerFixture):
         restored.rebuild()
         self.assertEqual(restored.release_state(self.release_id), old)
         self.assertEqual(restored.release_state(release)["reservation"], payload)
+        with self.assertRaises(InvalidTransitionError):
+            restored.activate_or_get(release_id=release, tenant_id=1, source_checksum_sha256="a"*64)
         self.assertEqual(restored.bundle_bytes(), self.ledger.bundle_bytes())
 
     def test_reservation_generates_canonical_keys_and_binding_snapshot(self):

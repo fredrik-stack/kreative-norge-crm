@@ -1,4 +1,4 @@
-import {useState, useEffect} from "react";
+import {useState} from "react";
 
 export function LogoPreview({url}: {url: string}) {
   return <div className="image-logo-frame">
@@ -12,8 +12,8 @@ export function LiveCropPreviewGrid(props: {
   focusY: number;
   zoom: number;
 }) {
-  const [sourceSize, setSourceSize] = useState<readonly [number, number] | null>(null);
-  useEffect(() => setSourceSize(null), [props.url]);
+  const [loaded, setLoaded] = useState<{url:string; size:readonly [number,number]}>();
+  const sourceSize = loaded && loaded.url === props.url ? loaded.size : null;
   const geometry = sourceSize
     ? calculateCoverCrop(sourceSize, [512, 512], props.focusX, props.focusY, props.zoom)
     : null;
@@ -23,9 +23,13 @@ export function LiveCropPreviewGrid(props: {
           <div className="image-live-crop-frame square">
             {props.url ? (
               <img
+                key={props.url}
                 src={props.url}
                 alt="Live crop-preview: square"
-                onLoad={(event) => setSourceSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])}
+                onLoad={({currentTarget}) => setLoaded({
+                  url: currentTarget.getAttribute("src") ?? "",
+                  size: [currentTarget.naturalWidth, currentTarget.naturalHeight],
+                })}
                 style={geometry ? {
                   width: `${(sourceSize![0] / geometry.width) * 100}%`,
                   height: `${(sourceSize![1] / geometry.height) * 100}%`,

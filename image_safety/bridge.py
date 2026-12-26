@@ -22,6 +22,7 @@ from .ledger import (
     InvalidTransitionError,
     PublicImageSafetyLedger,
     ReservationRendition,
+    matches_reserved_source,
 )
 
 
@@ -478,6 +479,7 @@ class SafetyBridgeOperations:
                     reservation["tenant_id"] == payload["tenant_id"]
                     and reservation["organization_id"]
                     == payload["organization_id"]
+                    and matches_reserved_source(reservation, payload["source_checksum_sha256"])
                     and rendition is not None
                     and rendition["public_storage_key"]
                     == payload["public_storage_key"]

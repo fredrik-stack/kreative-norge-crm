@@ -171,6 +171,16 @@ def _require_sha256(label: str, value: str) -> str:
     return value
 
 
+def matches_reserved_source(reservation, source_checksum_sha256):
+    if reservation["schema_version"] == SCHEMA_VERSION:
+        return True  # Historical reservations had no source-key requirement.
+    if reservation["schema_version"] != SQUARE_RESERVATION_SCHEMA:
+        return False
+    # The v4 key was validated on reservation and on every ledger replay.
+    key = reservation["variants"]["square"]["artifact_storage_key"]
+    return key.split("/")[4] == source_checksum_sha256
+
+
 def _complete_reservation(variants, tenant_id):
     return complete_artifacts((
         (variant, item["artifact_storage_key"], item["output_format"], item["artifact_checksum_sha256"])
@@ -508,6 +518,7 @@ class PublicImageSafetyLedger:
                     event_type="release_activated",
                     release_id=canonical_id,
                     payload=payload,
+                    checked_source=source_checksum_sha256,
                 )
                 connection.commit()
                 return event
@@ -574,6 +585,7 @@ class PublicImageSafetyLedger:
                 if (
                     reservation["tenant_id"] != tenant_id
                     or reservation["organization_id"] != organization_id
+                    or not matches_reserved_source(reservation, source_checksum_sha256)
                 ):
                     raise InvalidTransitionError("Release scope does not match the request.")
                 release_event = self._append_event_in_transaction(
@@ -703,6 +715,7 @@ class PublicImageSafetyLedger:
         event_type: str,
         release_id: uuid.UUID | str,
         payload: Mapping[str, Any],
+        checked_source: str | None = None,
     ) -> AppendedEvent:
         _require_event_id(event_id)
         if event_type not in ALL_EVENT_TYPES:
@@ -714,6 +727,12 @@ class PublicImageSafetyLedger:
         canonical_payload = _canonical_json(payload)
         decoded_payload = json.loads(canonical_payload)
         self._validate_payload(event_type, canonical_id, decoded_payload)
+        if event_type == "release_activated":
+            state = connection.execute(
+                "SELECT reservation_payload_json FROM release_state WHERE release_id = ?", (canonical_id,)
+            ).fetchone()
+            if state and not matches_reserved_source(json.loads(state["reservation_payload_json"]), checked_source):
+                raise InvalidTransitionError("Activation must verify the reserved source checksum.")
         payload_hash = _sha256(canonical_payload)
         existing = self._event_row_by_id(connection, event_id)
         if existing is not None:
