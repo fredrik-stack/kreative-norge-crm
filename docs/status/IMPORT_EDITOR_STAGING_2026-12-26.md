@@ -261,9 +261,10 @@ uavhengig lesekontroll viser følgende.
   hos den midlertidige operatøren.
 - Én publisert avtaleversjon for staging. Ingen aksept ble registrert
   ved etablering. Eier må selv åpne **Tilgang og avtale** og akseptere.
-- Før- og etterkopi med fullverifisering, isolert gjenoppretting og
-  identisk innhold. Timerne ble startet igjen. De to siste vinduene ga
-  fire forskjellige sikkerhetskopier med verifiserte kvitteringer.
+- Begge kopiene ble fullverifisert. Hver isolerte gjenoppretting samsvarte
+  med datagrunnlaget på sitt tidspunkt. Timerne ble startet igjen. De to
+  siste vinduene ga fire forskjellige sikkerhetskopier med verifiserte
+  kvitteringer.
 - Tilgangsadministrasjon var aktiv. Streng delt tilgang, Import 2.0 og
   analysearbeideren var fortsatt av. Alle 53 eldre jobber var bevart.
 
