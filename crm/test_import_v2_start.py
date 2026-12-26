@@ -39,6 +39,15 @@ class ImportStartTests(TransactionTestCase):
  def create(self,rows=None,**kw):
   return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices,target_tenant_id=self.tenant.pk)|kw))
  def command(self,state,action,**kw):return jobs.update(job_id=state['id'],**self.ctx,**(dict(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),action=action)|kw))
+ def test_preflight_counts_effective_enrichment_per_included_profile(self):
+  state=self.create({'AKTØRER':[{'actor_source_id':'a','name':'Act One'},{'actor_source_id':'b','name':'Act Two'}],
+                     'PERSONER':[{'person_source_id':'p','full_name':'Person One'}]})
+  state=self.command(state,{'kind':'SELECT','selection':{'scope':'TYPE','type':'actor'}})
+  state=self.command(state,{'kind':'RULE','field':'enrichment','mode':'REPLACE','value':'TARGETED'})
+  self.assertEqual(state['summary']['enrichment_counts'],{'TARGETED':2,'EXTENDED':0,'NONE':1})
+  state=self.command(state,{'kind':'RULE','field':'enrichment','mode':'KEEP','value':''})
+  self.assertEqual(state['summary']['enrichment_counts'],{'TARGETED':0,'EXTENDED':0,'NONE':3})
+
  def test_package_template_prompt_contract_multi_contact_blank_false_and_reopen(self):
   rows={'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor','is_published':'false'}],
   'PERSONER':[{'person_source_id':'p','full_name':'Synthetic person','contact_source_id':f'c{i}','contact_type':'PHONE','contact_value':f'12345{i}','contact_primary':'false'}for i in range(5)]+[{'person_source_id':'empty','full_name':'No contact'}],
@@ -63,6 +72,41 @@ class ImportStartTests(TransactionTestCase):
   self.assertEqual(next(c for c in state['payload']['candidates']if c['type']=='place')['fields']['entity_type'],'actor')
   self.assertIn('DEFERRED_COLUMN_REQUIRES_REVIEW',{p['code']for c in state['payload']['candidates']for p in c['problems']})
   with self.assertRaises(sources.SourceError):self.command(state,{'kind':'MAPPING','mapping':{'CSV':{'entities':{'AKTØRER':{'name':'Navn'}}}}})
+ def test_mixed_phones_and_place_owner_follow_physical_rows(self):
+  content=('Aktørnavn;Personnavn;Mobil / kontor;Distrikt\n'
+           'Scene A;Person A;12345678;Bodø\nScene B;Person B;22345678;BODØ\n'
+           'Scene C;Person C;;\nScene D;Person D;42345678;\n').encode()
+  state=self.create(content=content,format='CSV',branch='CUSTOM')
+  suggestions=jobs.source_details(job_id=state['id'],**self.ctx)['suggestions']['CSV']
+  self.assertEqual([row['row'] for row in suggestions[2]['phones']],[2,3,5])
+  self.assertEqual([column['target'] for column in suggestions],[['AKTØRER','name'],['PERSONER','full_name'],None,None])
+  entities={'AKTØRER':{'name':'Aktørnavn'},'PERSONER':{'full_name':'Personnavn'},'STEDER':{'original_place_value':'Distrikt'}}
+  phone={'column':'Mobil / kontor','owners':{'2':'actor','3':'person','5':'omit'}}
+  selection={'entities':entities,'phone':phone,'place_owner':'actor'}
+  def action(changes):
+   return {'kind':'MAPPING','mapping':{'CSV':selection|changes}}
+  for changes,reason in [
+    ({'phone':phone|{'owners':{'2':'actor'}}},'PHONE_OWNER_REQUIRED'),
+    ({'phone':phone|{'owners':phone['owners']|{'4':'actor'}}},'PHONE_OWNER_REQUIRED'),
+    ({'place_owner':None},'PLACE_OWNER_REQUIRED'),
+    ({'entities':entities|{'AKTØRER':{'phone':'Aktørnavn'}}},'DUPLICATE_PHONE_MAPPING'),
+  ]:
+   with self.assertRaisesMessage(sources.SourceError,reason):self.command(state,action(changes))
+  state=self.command(state,action({}))
+  records=state['payload']['candidates']
+  actors=[c for c in records if c['type']=='actor']
+  self.assertEqual([c['fields'].get('phone') for c in actors],['12345678',None,None,None])
+  people=[c for c in records if c['type']=='person']
+  self.assertEqual([len(c['contacts']) for c in people],[0,1,0,0])
+  contact=people[1]['contacts'][0]
+  self.assertEqual((contact['contact_type'],contact['contact_value']),('PHONE','22345678'))
+  self.assertEqual(contact['refs'][0]['mapping']['contact_value'],'Mobil / kontor')
+  self.assertEqual([c['fields']['entity_source_id'] for c in records if c['type']=='place'],[c['source_id'] for c in actors[:2]])
+  self.assertEqual(jobs.read(job_id=state['id'],**self.ctx)['payload']['mapping'],{'CSV':selection})
+  state=self.command(state,{'kind':'RULE','field':'place_mode','mode':'REPLACE','value':'GROUP_EQUAL'})
+  effect=state['summary']['effects'][0]
+  self.assertEqual((effect['profiles'],effect['place_values']),(2,1))
+
  def test_all_three_filters_actor_person_zero_and_nonzero_all_four_groups(self):
   for kind in ('actor','person'):
    sheet='AKTØRER'if kind=='actor'else'PERSONER';identity='actor_source_id'if kind=='actor'else'person_source_id';name='name'if kind=='actor'else'full_name'
