@@ -708,20 +708,20 @@ export type ExportJobCreatePayload = {
   selected_fields_json: string[];
 };
 
-export async function getExportJobs(tenantId: number): Promise<ExportJob[]> {
-  const data = await request<ExportJob[] | Paginated<ExportJob>>(`/api/tenants/${tenantId}/export-jobs/`);
+export async function getExportJobs(tenantId: number, managed=false): Promise<ExportJob[]> {
+  const data = await request<ExportJob[] | Paginated<ExportJob>>(`/api/tenants/${tenantId}/${managed?"managed-":""}export-jobs/`);
   return isPaginated(data) ? data.results : data;
 }
 
-export async function createExportJob(tenantId: number, payload: ExportJobCreatePayload): Promise<ExportJob> {
-  return request<ExportJob>(`/api/tenants/${tenantId}/export-jobs/`, {
+export async function createExportJob(tenantId: number, payload: ExportJobCreatePayload, managed=false): Promise<ExportJob> {
+  return request<ExportJob>(`/api/tenants/${tenantId}/${managed?"managed-":""}export-jobs/`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export async function getExportJob(tenantId: number, exportJobId: number): Promise<ExportJob> {
-  return request<ExportJob>(`/api/tenants/${tenantId}/export-jobs/${exportJobId}/`);
+export async function getExportJob(tenantId: number, exportJobId: number, managed=false): Promise<ExportJob> {
+  return request<ExportJob>(`/api/tenants/${tenantId}/${managed?"managed-":""}export-jobs/${exportJobId}/`);
 }
 
 export function getExportJobFileUrl(fileUrl: string | null): string | null {
@@ -1030,3 +1030,11 @@ export const deliverImportResult = (tenant:number,job:number,ordinal:number) =>
 export const importReportUrl = (tenant:number,job:number) => API_BASE+completionPath(tenant,job)+"report/";
 export const readImportReport = (tenant:number,job:number) =>
   request<{job_id:number;rows:ImportFinalRow[]}>(completionPath(tenant,job)+"report/",{},{forbiddenIsLocal:true});
+
+export type PriorJob = {id:number;name:string;status:string;created_at:string;updated_at:string;committed_at:string|null;
+  source_available:boolean;preview_available:boolean;error_available:boolean;row_count:number};
+export type PriorDetail = {summary:Record<string,unknown>;rows:ImportRow[];next:number|null};
+export const priorJobs=(tenant:number)=>request<PriorJob[]>(importV2Path(tenant)+"history/",undefined,{forbiddenIsLocal:true});
+export const priorDetail=(tenant:number,id:number,after:number)=>request<PriorDetail>(
+  importV2Path(tenant)+`history/${id}/?after=${after}`,undefined,{forbiddenIsLocal:true});
+export const priorReport=(tenant:number,id:number,kind:string)=>`${API_BASE}${importV2Path(tenant)}history/${id}/${kind}/`;

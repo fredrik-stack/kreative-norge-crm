@@ -12,6 +12,12 @@ Dette dokumenterer ingen endring av staging.
 er prøvd med simulerte Google-svar og lokalt API for 7E. Pakkekontroll og
 mapping bruker samme lagrede kopi ved gjenåpning. Levende pålogging gjenstår.
 
+## 26. desember 2026 – Historikk ved overgang
+
+Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
+eksportkø er lokalt testet. [Overgang og bruk](../operations/IMPORT_V2_START.md).
+Ingen dataovergang eller aktivering følger av denne kodeendringen.
+
 ## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
 
 Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede

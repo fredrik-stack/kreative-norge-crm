@@ -9,10 +9,18 @@ def build_error_report_content(import_job) -> str:
     from crm.tenant_access import require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(import_job.tenant_id, WRITE_ROLES)
+    return render_issues(import_job.rows.order_by("row_number"))
+
+
+def render_issues(rows) -> str:
+    def cell(value):
+        text = str(value)
+        return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
+
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(["row_number", "row_status", "proposed_action", "validation_errors", "warnings"])
-    for row in import_job.rows.all().order_by("row_number"):
+    for row in rows:
         if not row.validation_errors_json and not row.warnings_json:
             continue
         writer.writerow(
@@ -20,8 +28,8 @@ def build_error_report_content(import_job) -> str:
                 row.row_number,
                 row.row_status,
                 row.proposed_action,
-                " | ".join(row.validation_errors_json),
-                " | ".join(row.warnings_json),
+                cell(" | ".join(map(str, row.validation_errors_json))),
+                cell(" | ".join(map(str, row.warnings_json))),
             ]
         )
     return buffer.getvalue()
