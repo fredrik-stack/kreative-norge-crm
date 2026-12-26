@@ -30,6 +30,40 @@ class PlaceRelationTests(TransactionTestCase):
     def old_rows(self,ctx=None):
         return [dict(key=str(r['id']),**{k:r[k]for k in ('id','place_id','role','is_primary','is_public','active','raw_text')},action='KEEP')for r in self.read(ctx)['rows']]
 
+    def test_editor_preserves_alias_when_public_flag_changes_and_disambiguates_names(self):
+        from crm.services import managed_cards, place_sources
+        source = place_fixtures.PlaceTests.source(self, "5503")
+        selected = places.create(operation_id=str(uuid.uuid4()),
+                                  source_key=place_sources.record_key(source), **self.base)["place"]
+        Organization.objects.filter(pk=self.actor.pk).update(municipalities="HARSTAD")
+        twin = places.create(operation_id=str(uuid.uuid4()), manual=place_fixtures.PlaceTests.manual(
+            self, region="Trøndelag", municipality="Trondheim"), **self.base)["place"]
+        def card():
+            return managed_cards.details(self.base, "organization", [self.actor.pk])[self.actor.pk]
+        self.save([self.row(selected["id"], is_primary=True, raw_text="HARSTAD"),
+                   self.row(self.place), self.row(twin["id"])])
+        self.assertEqual(card()["place_text"], "Harstad")
+        self.assertIn("Hárstták", card()["place_search"])
+        rows = self.old_rows()
+        primary = next(r for r in rows if r["is_primary"])
+        primary.update(action="SET", is_public=True)
+        self.save(rows, confirmed_public=True)
+        self.assertEqual(card()["place_text"], "Harstad")
+        with override_settings(STRUCTURED_PLACE_PUBLIC_ENABLED=True), patch(
+                "crm.services.place_public.authoritative", return_value=True):
+            visible = managed_cards.actor_preview(self.base, self.actor)["places"]
+            self.assertEqual(len(visible), 1)
+            self.assertIn("Harstad", visible[0])
+        self.assertEqual(len(set(card()["place_names"])), 3)
+        self.assertTrue(any("Bodø" in s for s in card()["place_names"]))
+        self.assertTrue(any("Trondheim" in s for s in card()["place_names"]))
+        rows = self.old_rows()
+        for row in rows:
+            row.update(action="SET", is_primary=row["place_id"]==self.place)
+        self.save(rows, confirmed_public=True)
+        self.assertEqual(card()["place_text"], "Synthetic locality")
+        self.assertIn("Harstad", card()["place_names"])
+
     def test_multiple_places_primary_swap_and_all_legacy_fields_preserved(self):
         self.save([self.row(is_primary=True),self.row(self.other,role='ACTIVITY_LOCATION')])
         rows=self.old_rows()

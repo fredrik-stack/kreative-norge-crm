@@ -2,22 +2,23 @@
 
 ## Omfang og driftsstatus
 
-Editor beholder den ordinære reisen frem til aktivering av felles profiler.
-Begge reiser bruker samme registerfelt og navigasjonsregel. De kontrollerer
-tilgang og lagrer gjennom hver sin API-rute. Den ordinære API-ruten stenges
-når felles skriveautoritet overtar. Prøvene her er lokale. Stagingdeploy,
-kontroll av faktisk registertrafikk fra staging og visuell eiergodkjenning
-må dokumenteres separat.
+Etter aktivering av delt skriveautoritet bruker Editor tildelte profiler
+og kontorets egne data. Eldre redigering forblir stengt. Se
+[regresjon og verifikasjon](../status/EDITOR_RESTORE_2026-12-26.md).
 
 ## Felles aktør- og personkort
 
-Bruk «Vis kort» ved miniatyren, en teller ved taggene eller aktørnavnet
-under en person. Navnet øverst på hvert resultat åpner profilen direkte.
+Hele aktørkortet åpner lesekortet. Navnet er kortets eneste tastaturstopp.
+«Vis kort» og direkte redigering fra navnet er fjernet. Velg **Rediger**
+på kortet. Personer starter med «Finn en person». Treff vises i tabell
+med personnavn, aktører, kontakt, sted og kategorisering. Velg person-
+eller aktørnavnet for å åpne tilhørende kort over søkeresultatet.
+«Ny person» kan brukes uten en aktør. Legg eventuelt til koblingen etterpå.
 Resultatlenker fra fullført import til `/organizations/{id}` og
 `/people/{id}` går også til redigering.
 
 Kortene åpnes over samme søk og filter. Lukk med krysset, Escape,
-klikk utenfor, «Tilbake» eller nettleserens tilbakeknapp. Lenker som
+klikk utenfor, «Lukk» eller nettleserens tilbakeknapp. Lenker som
 `/people?openOrg={id}` åpner også kortet ved direkte inngang.
 Knappen «Editor CRM» nullstiller filtrene når navigasjonen godtas.
 
@@ -71,12 +72,22 @@ organisasjonsnummer eller duplikatnummer i samme delingsdomene avviser
 hele opprettingen. Nye steder opprettet i Steder lagres separat.
 
 Krever den utvidede skrivekontrollen fra 0063 og bildekvitteringen fra
-0064. Ingen nye brytere eller migrasjoner. De to nye feltene i profilens
+0064. Kategorier og sosiale lenker i delt Editor krever også 0068. Utvidet
 revisjon kan kreve ny innlesing av en allerede åpen profil. Ved driftsfeil
 stans berørt skriving og bevar lagrede data, kvitteringer og bildeansvar.
 Lokale PostgreSQL-prøver dekker tilbakeføring, avtale- og rollekontroll,
 nye felt, privat bilde, sted og kvittering. Chromium-prøvene bruker
 kontrollerte svar og dekker blant annet feltvalg, opplasting og tapt svar.
+
+## Forhåndsvisning
+
+Utkastet viser felt med etiketter, valgt telefonpublisering, kategorier og
+felles tags. Lagrede offentlige stedskoblinger, offentlig bilde og publiserte
+kontaktpersoner innenfor kontorets tilgang hentes separat fra profilen.
+Hver kobling viser egne titler og eksplisitt valgte kanaler. Private bilder,
+notater, interne tags og ikke valgte kanaler holdes utenfor. Ny aktør
+lagres upublisert. Bildetjenesten med godkjent kvadratisk utsnitt erstatter
+tidligere oppdatering fra Open Graph i skjemaet.
 
 ## Slik brukes Editor
 
@@ -84,7 +95,7 @@ kontrollerte svar og dekker blant annet feltvalg, opplasting og tapt svar.
   beholder utkastet og søket. Vanlig retur fra detalj beholder filtrene.
   Innlogging beholder valgt rute og nettleserens historikk.
 - Søk i Personer og trykk på en aktør. Aktørkortet åpner over listen.
-  Lukk med krysset, Escape, klikk i bakgrunnen eller Tilbake.
+  Bruk «Lukk», krysset, Escape, klikk i bakgrunnen eller nettleserens tilbakeknapp.
   Fra et personkort går samme handling tilbake til personkortet, også når
   du startet i Aktører og åpnet en annen aktør fra kontaktpersonen.
   En direkte adresse som `/people?openOrg=<id>` bruker det valgte kontorets
@@ -140,8 +151,11 @@ tom treffliste gir 200 og kildesvikt gir 502. API-et lagrer ingenting.
   filtrering, kontorbytte, navigasjonsvern og
   selektiv bruk av registerverdier med forsinket svar.
 - Editor bruker #017954 for ordmerke, handlinger og aktiv navigasjon.
-  Kontrast mot hvitt er 5,43:1. Kategorier mot hvit tekst og underkategorier,
-  redaksjonelle og interne tags mot svart tekst har minst 4,8:1.
+  Kontrast mot hvitt er 5,43:1. På delte Editor-kort er teksten hvit på
+  hovedkategori (7,94:1), underkategori (2,63:1) og vanlig tag (4,30:1).
+  Intern tag har svart tekst (17,13:1). Hvit tekst på blått og grønt
+  er under 4,5:1. Eier valgte disse fargene 26. desember 2026.
+  Lesbarhetskonflikten står åpen til visuell vurdering.
 
 Ved én brikke og en teller reserverer nettleseren plassen telleren trenger.
 Teksten forkortes ved behov. Dette bevarer telleren på samme linje også

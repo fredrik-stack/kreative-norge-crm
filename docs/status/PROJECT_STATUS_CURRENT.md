@@ -1,5 +1,13 @@
 # Project Status Current
 
+## 26. desember 2026 – gjenoppretting av Editor
+
+[Kontrollgrunnlag for delt Editor](EDITOR_RESTORE_2026-12-26.md).
+Førmåling på staging bekreftet delt visning og skjema 0067. Rettelsen
+er prøvd lokalt med skjema 0068. Deploy og innlogget verifikasjon
+registreres først når de er gjennomført. Eiers visuelle godkjenning
+og den separate importprøven gjenstår.
+
 ## 26. desember 2026 kl. 11.32 – Google-klient i staging
 
 Den offentlige klient-ID-en er tilgjengelig fra autorisert importkontekst

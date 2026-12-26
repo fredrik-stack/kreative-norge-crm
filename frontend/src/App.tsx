@@ -322,7 +322,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
 
       {editor.error && !accessRoute && !waitingForAgreement ? <div className="banner error">{editor.error}</div> : null}
 
-      {placeEnabled&&profilePath?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
+      {placeEnabled&&profilePath&&(!managed||onPeoplePage)?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
       <EditorProvider value={editor}>
         {!(waitingForAgreement && onOverviewPage) && <Routes>
           <Route path="/organizations/:orgId/places" element={placeEnabled&&editor.tenantId?<PlaceProfilePage key={`place-org:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm}/>:<p role="status">Stedshåndtering er ikke aktivert eller tilgangen er uavklart.</p>}/>

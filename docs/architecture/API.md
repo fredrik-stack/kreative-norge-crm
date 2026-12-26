@@ -1,5 +1,22 @@
 # API
 
+## Delt Editor etter 0068
+
+Under `/api/tenants/{tenant_id}/` gir `managed-profiles/organization/{id}/`
+kjernefeltene for den aktive tildelingen. PUT bruker fortsatt revisjon, unik
+operasjon, eksplisitt PUBLIC-bekreftelse og egne patcher for notat og tags.
+Send bare endrede verdier i `values`. Telefon og `phone_normalization_region`
+normaliseres på serveren. `publish_phone` krever publiseringstilgang. De fem
+sosiale URL-feltene har samme skrivevern som nettsiden. `category_ids` og
+`subcategory_ids` er komplette ID-lister per medsendt type. Alle underkategorier
+må høre til valgt hovedkategori. Utelatte verdier beholdes. Nye aktører
+opprettes private, publisering bekreftes ved redigering.
+
+`POST contact-persons/new/` med tom `relation_patch` og `confirmed_public=false`
+oppretter person, kontortildeling og eventuelle kontaktkanaler atomisk.
+`contact-persons/at/{id}/` krever fortsatt aktørkoblingen. Begge bruker
+`contact-persons/read-back/` ved tapt svar. Ingen import- eller PUBLIC-ruter endres.
+
 ## 7C – redaksjonell gjennomgang
 
 Under `/api/tenants/{tenant_id}/import-v2/jobs/{job_id}/` leverer

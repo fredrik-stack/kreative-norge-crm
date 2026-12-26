@@ -7,7 +7,7 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
   kind?: keyof typeof names;
   tags: Array<{ id: number; name: string }>;
   name: string;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
       if (count === 0 && tags.length > 1) {
         counter.textContent = `+${tags.length - 1}`;
         const available = width - counter.getBoundingClientRect().width - gap;
-        if (available >= 24 && sizes[0].height <= height) {
+        if (available >= (onOpen ? 24 : 12) && sizes[0].height <= height) {
           count = 1;
           firstMaxWidth = available;
         }
@@ -59,16 +59,16 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
     observer.observe(area);
     void document.fonts?.ready.then(measure);
     return () => { cancelled = true; observer.disconnect(); };
-  }, [tags, kind]);
+  }, [tags, kind, !!onOpen]);
   if (!tags.length) return null;
   const label = (text: string) => kind === "category" ? text.toLocaleUpperCase("nb") : text;
   const taxonomy = kind === "category" || kind === "subcategory";
   return <div className={`${taxonomy ? "card-categories" : "card-tags"} card-fit card-fit-${kind}`} ref={areaRef}>
     {tags.slice(0, visible).map(tag => <span key={tag.id} className={`mini-pill ${kind}`} style={firstMaxWidth ? { maxWidth: firstMaxWidth } : undefined} title={tag.name}>{label(tag.name)}</span>)}
-    {visible < tags.length ? <button type="button" className="tag-count" aria-label={`Vis ${tags.length - visible} flere ${names[kind]} for ${name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>+{tags.length - visible}</button> : null}
+    {visible < tags.length ? !onOpen ? <span className="tag-count">+{tags.length - visible}</span> : <button type="button" className="tag-count" aria-label={`Vis ${tags.length - visible} flere ${names[kind]} for ${name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>+{tags.length - visible}</button> : null}
     <div className="card-tags-probe" ref={probeRef} aria-hidden="true">
       {tags.map(tag => <span className="card-tag-probe" key={tag.id}>{label(tag.name)}</span>)}
-      <button type="button" tabIndex={-1} disabled className="tag-count-probe">+{tags.length}</button>
+      {onOpen ? <button type="button" tabIndex={-1} disabled className="tag-count-probe">+{tags.length}</button> : <span className="tag-count-probe">+{tags.length}</span>}
     </div>
   </div>;
 }

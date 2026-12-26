@@ -53,9 +53,11 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
   await page.goto("/organizations");await loginAsEditor(page);
   await page.getByRole("link",{name:"Ny aktør"}).click();
   await page.getByRole("textbox",{name:/^Navn/}).fill(profile.name);
+  await page.locator("summary").filter({hasText:"Internt notat"}).click();
+  await page.locator("summary").filter({hasText:"Kategorisering og tags"}).click();
   await page.getByRole("textbox",{name:/Privat notat/}).fill("Testnotat");
   await page.getByRole("textbox",{name:/Interne tags/}).fill("Test");
-  await page.getByRole("textbox",{name:/Offisiell aktøre-post/}).fill(profile.email);
+  await page.getByRole("textbox",{name:/E-post/}).fill(profile.email);
   await page.locator("summary").filter({hasText:"Felles tags"}).click();
   await page.getByRole("checkbox",{name:"Felles musikk"}).check();
   await page.getByRole("button",{name:"Velg bilde",exact:true}).click();
@@ -72,9 +74,10 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
   await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue(profile.name);
   await expect(page.getByRole("textbox",{name:/Privat notat/})).toHaveValue("Testnotat");
   await expect(page.getByText("Bildevalget er godkjent")).toBeVisible();
-  await page.getByRole("button",{name:"Opprett aktør",exact:true}).click();
+  await page.getByRole("button",{name:"Opprett aktør",exact:true}).last().click();
   await page.getByRole("link",{name:"Åpne lagret aktør"}).click();
   await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue(profile.name);
+  await page.locator("summary").filter({hasText:"Lenker og sosiale medier"}).click();
   await expect(page.getByRole("textbox",{name:/Nettside/})).toHaveValue(profile.website_url);
   await page.getByRole("button",{name:"Hent fra BRREG"}).click();
   await expect(page.getByText("Ny scene AS · enhet")).toBeVisible();

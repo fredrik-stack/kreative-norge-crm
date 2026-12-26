@@ -15,7 +15,8 @@ from crm.services.domain_backfill import _hash
 
 
 class ManagedProfileError(Exception): pass
-CORE_FIELDS={'organization':frozenset({'name','description','email','is_published','org_number','website_url'}),'person':frozenset({'full_name'})}
+CORE_FIELDS={'organization':frozenset({'name','description','email','is_published','org_number','website_url',
+    'phone','phone_normalization_region','publish_phone','facebook_url','instagram_url','linkedin_url','tiktok_url','youtube_url'}),'person':frozenset({'full_name'})}
 OVERLAYS={'organization':OrganizationNoteOverlay,'person':PersonNoteOverlay}
 
 
@@ -32,9 +33,81 @@ def note_state(ctx):
         'value':row['note'],'revision':row['revision']}
 
 
+CLASSIFICATION = {"category_ids": "categories", "subcategory_ids": "subcategories"}
+
+
+def _classification(entity):
+    return {key: list(getattr(entity, name).order_by("id").values_list("id", flat=True))
+            for key, name in CLASSIFICATION.items()}
+
+
+def _classify(values, state, ctx, confirmed):
+    from crm.models import Category, Subcategory
+    target = {}
+    baseline = {}
+    for key in CLASSIFICATION:
+        current = state["core"][key]
+        ids = values.pop(key, current)
+        if (not isinstance(ids, list) or any(type(i) is not int or i < 1 or i >= 2**63 for i in ids)
+                or len(set(ids)) != len(ids)):
+            raise ManagedProfileError("INVALID_CLASSIFICATION")
+        target[key] = sorted(ids)
+        baseline[key] = current
+    if target == baseline:
+        return None, None
+    published = state["core"]["is_published"]
+    capability = access.Capability.EDIT_PUBLISHED_CORE if published else access.Capability.EDIT_SHARED_CORE
+    check = access.assess_access(**ctx, capability=capability)
+    if not check.allowed:
+        raise ManagedProfileError(check.code)
+    if (published or values.get("is_published") is True) and confirmed is not True:
+        raise core.CanonicalWriteError("GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED")
+    cats, subs = target["category_ids"], target["subcategory_ids"]
+    if (Category.objects.filter(pk__in=cats).count() != len(cats) or
+            Subcategory.objects.filter(pk__in=subs, category_id__in=cats).count() != len(subs)):
+        raise ManagedProfileError("INVALID_CLASSIFICATION")
+    return target, {"before": baseline, "after": target, "confirmed": confirmed is True}
+
+
+def validate_actor_field(key, value):
+    from django.core.exceptions import ValidationError
+    try:
+        if key in ("publish_phone", "is_published"):
+            if type(value) is not bool:
+                raise ValidationError("boolean")
+        elif value is not None and not isinstance(value, str):
+            raise ValidationError("type")
+        if key == "name" and not (value or "").strip():
+            raise ValidationError("empty")
+        Organization._meta.get_field(key).clean(value, None)
+    except ValidationError:
+        field = {"org_number":"ORGANIZATION_NUMBER", "phone_normalization_region":"PHONE",
+                 "phone_normalized":"PHONE"}.get(key, key.upper())
+        raise ManagedProfileError(f"INVALID_{field}") from None
+
+
+def _phone(values, current):
+    from crm.services.phone_writes import prepare_phone_write, PhoneWriteValidationError
+    if not {"phone", "phone_normalization_region"}.intersection(values):
+        return
+    number = values.get("phone", current["phone"])
+    region = values.get("phone_normalization_region", current["phone_normalization_region"])
+    if any(v is not None and not isinstance(v, str) for v in (number, region)):
+        raise ManagedProfileError("INVALID_PHONE")
+    try:
+        phone = prepare_phone_write(number, region=region)
+    except PhoneWriteValidationError:
+        raise ManagedProfileError("INVALID_PHONE") from None
+    values.update(phone=phone.raw_value, phone_normalized=phone.normalized_value,
+                  phone_normalization_region=phone.normalization_region)
+
+
 def _snapshot(entity,ctx):
     model=tags.CASES[ctx['entity_type']][0]
-    return {'core':model.objects.filter(pk=entity.pk).values(*sorted(CORE_FIELDS[ctx['entity_type']])).get(),
+    fields = model.objects.filter(pk=entity.pk).values(*sorted(CORE_FIELDS[ctx['entity_type']])).get()
+    if ctx["entity_type"] == "organization":
+        fields.update(_classification(entity))
+    return {'core':fields,
         'canonical_revision':core._revision(ctx['entity_type'],entity.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':entity.canonical_write_stamp}),
         'tags':tags.snapshot(entity,ctx),'note':note_state(ctx)}
 
@@ -56,6 +129,9 @@ def read_profile(**ctx):
             _,links,field,_=place_relations.CASES[ctx['entity_type']]
             place_relations._lock_places(set(links.objects.filter(**{field:entity.pk}).values_list('place_id',flat=True)))
             structured={'structured_places':place_relations._visible(entity,ctx)}
+        if ctx["entity_type"] == "organization":
+            from .managed_cards import actor_preview
+            structured["preview"] = actor_preview(ctx, entity)
         return {**structured,'core':state['core'],'note':state['note'],'revision':_token(state),
             'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
             'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),
@@ -86,7 +162,7 @@ def _write_note(ctx,decision,patch,operation_id):
 
 def write_profile(*, expected_revision, operation_id, values, note_patch=None, tag_patch=None, confirmed_public=False, **ctx):
     enabled(ctx['sharing_domain_id']);operation_id=tags.operation_uuid(operation_id)
-    if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset()):raise ManagedProfileError('INVALID_FIELDS')
+    if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset())-(set(CLASSIFICATION) if ctx['entity_type']=='organization' else set()):raise ManagedProfileError('INVALID_FIELDS')
     with tags.boundary():
         return _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx)
 
@@ -99,14 +175,22 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
     if not isinstance(expected_revision,str) or before!=expected_revision:raise ManagedProfileError('STALE_REVISION')
     changed=False
     allowed=CORE_FIELDS[ctx['entity_type']]
-    if import_fields and ctx['entity_type']=='organization':
-        allowed=allowed | {'org_number','website_url','phone','phone_normalized','phone_normalization_region','publish_phone'}
+    classification = delta = None
+    values = dict(values)
+    if ctx["entity_type"] == "organization":
+        if not import_fields:
+            if "phone_normalized" in values:
+                raise ManagedProfileError("INVALID_FIELDS")
+            _phone(values, state["core"])
+            classification, delta = _classify(values, state, ctx, confirmed_public)
+            changed = bool(delta)
+        allowed = allowed | {"phone_normalized"}
     if set(values) - allowed:
         raise ManagedProfileError('INVALID_FIELDS')
     patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
     if ctx["entity_type"] == "organization" and not import_fields:
-        if "name" in patch and (not isinstance(patch["name"], str) or not patch["name"].strip()):
-            raise ManagedProfileError("INVALID_VALUES")
+        for key, value in patch.items():
+            validate_actor_field(key, value)
         if patch.get("org_number"):
             from crm.services.import_v2.matching import organization_number
             number = organization_number(patch["org_number"]) if isinstance(patch["org_number"], str) else None
@@ -137,8 +221,16 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
             if str(error)!='NO_CHANGES':raise
     if not changed:raise ManagedProfileError('NO_CHANGES')
     enabled(ctx['sharing_domain_id'])
-    after=_token(_snapshot(entity,ctx))
-    ManagedProfileCommit.objects.create(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],before_token=before,after_token=after,occurred_at=timezone.now())
+    final = _snapshot(entity,ctx)
+    if classification:
+        final["core"].update(classification)
+    after = _token(final)
+    ManagedProfileCommit.objects.create(classification=delta,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],before_token=before,after_token=after,occurred_at=timezone.now())
+    if classification:
+        for key, name in CLASSIFICATION.items():
+            getattr(entity, name).set(classification[key])
+        if _token(_snapshot(entity, ctx)) != after:
+            raise ManagedProfileError("STALE_REVISION")
     with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
     return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 
@@ -171,7 +263,7 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
             own = own.exclude(organization_id__in=archived_ids(ctx['tenant_id']))
         own_rows=list(own.values('id',field));by_entity={r[field]:r['id'] for r in own_rows}
         columns=['id','sharing_domain_id','created_at','updated_at',*CORE_FIELDS[entity_type]]
-        if entity_type=='organization':columns.append('tenant_id') # existing public image identity, never serialized
+        if entity_type=='organization':columns.extend(['tenant_id','phone_normalized']) # existing public image identity, never serialized
         queryset=model.objects.filter(pk__in=by_entity,sharing_domain_id=ctx['sharing_domain_id']).only(*columns).order_by('name' if entity_type=='organization' else 'full_name')
         shared=link.objects.filter(tag__sharing_domain_id=ctx['sharing_domain_id']).select_related('tag').order_by('tag__name','tag_id')
         queryset=queryset.prefetch_related(Prefetch('shared'+entity_type+'tag_set',queryset=shared,to_attr='_managed_shared'),Prefetch('internal_tags',queryset=InternalTag.objects.filter(tenant_id=ctx['tenant_id']).order_by('name','pk'),to_attr='_managed_internal'),'categories','subcategories__category')
@@ -188,6 +280,10 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
             images.update(project_public_image_catalog([e for e in entities if e.pk in home_ids],for_editor=True,managed_editor=True,private_tenant_id=ctx['tenant_id']))
         from .managed_cards import details
         cards = details(ctx, entity_type, list(by_entity))
+        if entity_type == "organization":
+            from crm.models import Tenant
+            from .phone_writes import phone_dial_uri, phone_country_calling_code_hint
+            default_region = Tenant.objects.values_list("default_phone_region", flat=True).get(pk=ctx["tenant_id"])
         result=[]
         for entity in entities:
             row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]}
@@ -196,10 +292,14 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
                 tags=[{'id':l.tag_id,'name':l.tag.name,'slug':l.tag.slug,'kind':'shared_editorial'} for l in entity._managed_shared],
                 internal_tags=[{'id':t.pk,'name':t.name,'slug':t.slug,'kind':'internal'} for t in entity._managed_internal],
                 categories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.categories.all()],
-                subcategories=[{'id':t.pk,'name':t.name,'slug':t.slug} for t in entity.subcategories.all()])
+                subcategories=[{'id':t.pk,'name':t.name,'slug':t.slug,'category_id':t.category_id} for t in entity.subcategories.all()])
             if entity_type=='organization':row['image']=images[entity.pk].projection.as_dict() if entity.pk in images else None
+            if entity_type == 'organization':
+                row["phone_country_calling_code_hint"] = phone_country_calling_code_hint(
+                    normalization_region=entity.phone_normalization_region, default_region=default_region)
+                row['phone_dial_uri'] = phone_dial_uri(entity.phone_normalized)
             row.update(cards.get(entity.pk, {}))
-            searchable=[row.get(k) for k in ('name','full_name','description','email','note','place_text')]+[t['name'] for key in ('tags','internal_tags','categories','subcategories') for t in row[key]]
+            searchable=[row.get(k) for k in ('name','full_name','description','email','note','place_text','place_search','phone')]+[t['name'] for key in ('tags','internal_tags','categories','subcategories') for t in row[key]]
             searchable.extend(c["value"] for c in row.get("contacts", ()))
             searchable.extend(edge[key] for edge in row.get("relations", ()) for key in ("role", "title", "organization_name"))
             if query and query.casefold() not in ' '.join(str(v or '') for v in searchable).casefold():continue

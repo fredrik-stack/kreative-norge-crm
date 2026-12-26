@@ -24,7 +24,7 @@ const errorMessage=(error:unknown)=>{
 
 export function ContactProfilePage({tenantId,register}:{tenantId:number;register:(form:ManagedForm|null)=>void}) {
   const params=useParams();const [search]=useSearchParams();const navigate=useNavigate();
-  const person=Number(params.personId)||null;const actor=Number(params.orgId??search.get("actor"))||null;
+  const person=Number(params.personId)||null;const actor=Number(params.orgId??(person?search.get("actor"):null))||null;
   const [profile,setProfile]=useState<ContactProfile|null>(null);const [draft,setDraft]=useState<Draft|null>(null);const [baseline,setBaseline]=useState("");
   const [actors,setActors]=useState<ContactProfile["actors"]>([]);const [chosenActor,setChosenActor]=useState("");
   const [navigateAfterSave,setNavigateAfterSave]=useState<number|null>(null);
@@ -35,6 +35,10 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
   const apply=useCallback((state:ContactProfile)=>{const next=draftFrom(state,null);setProfile(state);setDraft(next);setBaseline(JSON.stringify(next));setActors(state.actors);setConfirmed(false);setUncertain(false);setPreview(null);},[]);
   useEffect(()=>{const current=++generation.current;setNavigateAfterSave(null);busy.current=false;pendingOperation.current=null;setSaving(false);setPreviewBusy(false);setProfile(null);setDraft(null);setError(null);setStatus(null);setPreview(null);setUncertain(false);setConfirmed(false);
     if(person)void getContactProfile(tenantId,person).then(state=>{if(current!==generation.current)return;const base=draftFrom(state,null);const next=draftFrom(state,actor);setProfile(state);setDraft(next);setBaseline(JSON.stringify(base));setActors(state.actors);}).catch(()=>{if(current===generation.current)setError("Kontakter kunne ikke hentes. Ingen annen kontaktkilde brukes.");});
+    else if(params.personId==="new"){
+      const next:Draft={full_name:"",rows:[],relations:[]};
+      setDraft(next);setBaseline(JSON.stringify(next));setActors([]);
+    }
     else if(actor)void getManagedProfiles(tenantId,"organization").then(rows=>{if(current!==generation.current)return;const list=rows.map(r=>({id:r.id,name:r.name??"Aktør",is_published:r.is_published===true}));if(!list.some(a=>a.id===actor))throw new Error("scope");setActors(list);const next={full_name:"",rows:[],relations:[relationDraft(actor)]};setDraft(next);setBaseline(JSON.stringify(next));}).catch(()=>{if(current===generation.current)setError("Aktørtilgangen kunne ikke bekreftes.");});
     return()=>{generation.current++;};
   },[tenantId,person,actor]);
@@ -51,7 +55,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
     pendingOperation.current={operation_id:payload.operation_id,before_revision:payload.revision,person};
     try {
       let savedPerson=person;
-      try {if(person)await saveContactProfile(tenantId,person,payload);else if(actor){const {revision:_,...creation}=payload;savedPerson=(await createContactPerson(tenantId,actor,creation)).person_id;}else return false;}
+      try {if(person)await saveContactProfile(tenantId,person,payload);else {const {revision:_,...creation}=payload;savedPerson=(await createContactPerson(tenantId,actor,creation)).person_id;}}
       catch(error){if(error instanceof ApiError&&error.status<500)throw error;
         if(person){const receipt=await readBackContact(tenantId,person,payload.revision,payload.operation_id);if(!receipt.committed||!receipt.current)throw new Error("unknown");}
         else {const receipt=await readBackContactCreation(tenantId,payload.operation_id);if(!receipt.committed||!receipt.current||!receipt.person_id)throw new Error("unknown");savedPerson=receipt.person_id;}
@@ -90,7 +94,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
   }
   return <section className="contact-profile-page">
     <Link className="ghost-button" to={actor?`/organizations/${actor}`:person?`/people/${person}`:"/people"}>Tilbake til profilen</Link>
-    <h1>{person?"Person og kontakter":"Ny kontaktperson"}</h1>
+    <h1>{person?"Person og kontakter":actor?"Ny kontaktperson":"Ny person"}</h1>
     <p>Kontaktkanalene brukes internt. Offentlig visning velges separat hos hver aktør.</p>
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
     {!draft?<p role="status">Henter kontaktgrunnlag…</p>:<form onSubmit={e=>{e.preventDefault();void save();}}>
@@ -125,7 +129,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
             <button type="button" className="ghost-button" onClick={()=>profile?.relations.some(r=>r.organization_id===relation.organization_id)?editRelation(relation.organization_id,{deleted:true}):update(d=>({...d,relations:d.relations.filter(r=>r.organization_id!==relation.organization_id)}))}>Fjern aktørkobling</button>
           </>}
         </section>)}
-        <Field label="Koble personen til en annen aktør"><select value={chosenActor} onChange={e=>setChosenActor(e.target.value)}><option value="">Velg aktør</option>{actors.filter(a=>!draft.relations.some(r=>r.organization_id===a.id)).map(a=><option value={a.id} key={a.id}>{a.name}</option>)}</select></Field><button type="button" className="ghost-button" disabled={!chosenActor} onClick={()=>{update(d=>({...d,relations:[...d.relations,relationDraft(Number(chosenActor))]}));setChosenActor("");}}>Legg til aktørkobling</button>
+        {person||actor?<><Field label="Koble personen til en annen aktør"><select value={chosenActor} onChange={e=>setChosenActor(e.target.value)}><option value="">Velg aktør</option>{actors.filter(a=>!draft.relations.some(r=>r.organization_id===a.id)).map(a=><option value={a.id} key={a.id}>{a.name}</option>)}</select></Field><button type="button" className="ghost-button" disabled={!chosenActor} onClick={()=>{update(d=>({...d,relations:[...d.relations,relationDraft(Number(chosenActor))]}));setChosenActor("");}}>Legg til aktørkobling</button></>:<p>Du kan velge aktør og tittel etter at personen er opprettet.</p>}
       </fieldset>
       {preview?<aside className="contact-preview" aria-label="Offentlig kontaktforhåndsvisning"><h2>Offentlig forhåndsvisning · utkast</h2>{!preview.actor_published?<p>Aktøren er ikke publisert.</p>:preview.people.length===0?<p>Kontaktpersonen vises ikke offentlig.</p>:preview.people.map((p,i)=><article key={i}><strong>{p.full_name}</strong>{p.title?<p>{p.title}</p>:null}{p.role?<p>{p.role}</p>:null}{p.public_contacts.map((c,j)=><p key={j}>{c.value}</p>)}{p.public_contacts.length===0?<p>Ingen offentlige kontaktkanaler.</p>:null}</article>)}</aside>:null}
       {publicEffect&&dirty?<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter at endringen kan påvirke kontaktpersonen på offentlige aktørsider.</label>:null}

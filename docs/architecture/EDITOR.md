@@ -1,5 +1,15 @@
 # Editor
 
+## Aktiv delt visning, 26. desember 2026
+
+`ManagedProfilesPage` bruker 7C-oppsettet med aktiv avtale og delte
+tjenester fra ADR-011 og ADR-012. `ManagedCards` bruker faste aktørkort,
+personrader og en lesemodal med navigasjon over samme filtrerte liste.
+`ManagedActorFields` brukes ved oppretting og redigering. Bildeansvar,
+sted og kontaktkoblinger har egne lagringsoperasjoner.
+[Se arbeidsflyt og kontrastmålinger](../operations/EDITOR_CARD_AND_REGISTRY.md).
+Historiske beskrivelser av eldre redigering nedenfor gjelder tidligere modus.
+
 ## 7C – redaksjonell gjennomgang
 
 Gjennomgang bruker eksisterende Editor-shell og typografi. På desktop og

@@ -1,5 +1,13 @@
 # Changelog
 
+## 26. desember 2026 – Aktører og Personer i delt Editor
+
+[Editor](../operations/EDITOR_CARD_AND_REGISTRY.md) bruker igjen kompakte
+aktørkort, lesemodal før redigering og søkestyrt persontabell. Nye personer
+kan opprettes uten kobling. Telefon, telefonpublisering, sosiale lenker og
+kategorier kan lagres gjennom autoriserte tjenester. Skjema 0068 utvider
+revisjonssporet. Faktisk utrulling føres i prosjektstatus.
+
 ## 26. desember 2026 – Google-klient for Import
 
 [Google Sheets](../operations/IMPORT_V2_GOOGLE_SHEETS.md) har nå

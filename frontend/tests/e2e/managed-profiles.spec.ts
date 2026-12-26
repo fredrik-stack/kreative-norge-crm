@@ -26,6 +26,8 @@ async function setup(page:Page,entity:'organization'|'person',lost=false,stale=f
   await page.route(`**/api/tenants/1/managed-profiles/${entity}/${id}/read-back/`,async r=>{readbacks++;expect(r.request().postDataJSON()).toEqual({operation_id:operation,before_revision:before});await r.fulfill({json:{committed:true,current:true,revision:record.revision}});});
   await page.goto(`/${entity==='organization'?'organizations':'people'}/${id}`);await loginAsEditor(page);
   await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue(name);
+  await page.locator('summary').filter({hasText:'Kategorisering og tags'}).click();
+  await page.locator('summary').filter({hasText:'Internt notat'}).click();
   await expect(page.getByRole('group',{name:'Valgte tags',exact:true})).toBeVisible();
   return {name,record:()=>record,counts:()=>({puts,readbacks}),requests};
 }
@@ -39,32 +41,36 @@ for(const width of [1280,390])for(const entity of ['organization','person'] as c
     await page.getByRole('radio',{name:'Intern tag',exact:true}).check();
     await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('Privat gul, Ny privat');
     await expect(page.getByRole('button',{name:'Fjern intern tag Privat gul',exact:true})).toHaveCSS('background-color','rgb(200, 250, 0)');
-    await page.getByRole('button',{name:'Lagre profil',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();
+    await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();
     expect(f.counts().puts).toBe(1);expect(f.record().note.value).toBe('  Private exact\n');
     await page.reload();
     await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toBeVisible();
     await page.getByRole('link',{name:entity==='person'?'Personer':'Aktører',exact:true}).click();
-    await page.getByRole('link',{name:'Updated canonical',exact:true}).last().click();await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Updated canonical');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('  Private exact\n');
+    await page.getByRole('searchbox').fill('Updated canonical');
+    await page.getByRole('button',{name:'Updated canonical',exact:true}).click();
+    await page.getByRole('dialog').getByText('Rediger',{exact:true}).click();
+    await page.locator('summary').filter({hasText:'Internt notat'}).click();
+    await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toHaveValue('Updated canonical');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('  Private exact\n');
     expect(f.requests.some(r=>r.path.match(/\/organizations\/|\/persons\/|\/internal-tags\//))).toBe(false);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     await page.screenshot({path:`test-results/managed-profile-${entity}-${width}.png`,fullPage:true});
   });
 }
 test('managed lost reply reads exact receipt, never retries',async({page})=>{
-  const f=await setup(page,'organization',true);await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Committed once');await page.getByRole('button',{name:'Lagre profil',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();expect(f.counts()).toEqual({puts:1,readbacks:1});
+  const f=await setup(page,'organization',true);await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Committed once');await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();expect(f.counts()).toEqual({puts:1,readbacks:1});
 });
 test('stale managed save preserves the draft',async({page})=>{
-  const f=await setup(page,'person',false,true);await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Keep draft');await page.getByRole('button',{name:'Lagre profil',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Utkastet er beholdt');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('Keep draft');expect(f.counts().puts).toBe(1);
+  const f=await setup(page,'person',false,true);await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Keep draft');await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByRole('alert')).toContainText('Utkastet er beholdt');await expect(page.getByRole('textbox',{name:'Privat notat',exact:true})).toHaveValue('Keep draft');expect(f.counts().puts).toBe(1);
 });
 test('managed draft uses existing navigation guard',async({page})=>{
-  await setup(page,'organization');await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Unsaved');await page.getByRole('link',{name:'Tilbake til oversikten'}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('dialog').getByRole('button',{name:/forlat uten å lagre/i}).click();await expect(page).toHaveURL(/\/organizations$/);
+  await setup(page,'organization');await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('Unsaved');await page.getByRole('link',{name:/Til aktøroversikt/}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('dialog').getByRole('button',{name:/forlat uten å lagre/i}).click();await expect(page).toHaveURL(/\/organizations$/);
 });
 test('pending atomic PUT locks tag editing until commit readback',async({page})=>{
   await setup(page,'organization');let release!:()=>void;const gate=new Promise<void>(resolve=>release=resolve);let pending=false;
   await page.route('**/api/tenants/1/managed-profiles/organization/*/',async route=>{
     if(route.request().method()==='PUT'){pending=true;await gate;}await route.fallback();
   });
-  await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Wait for commit');await page.getByRole('button',{name:'Lagre profil',exact:true}).click();
+  await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Wait for commit');await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();
   await expect.poll(()=>pending).toBe(true);
   const tag=page.getByRole('button',{name:'Fjern felles tag Felles musikk',exact:true});
   await expect(tag).toBeDisabled();await expect(page.getByRole('textbox',{name:'Søk tag',exact:true})).toBeDisabled();
@@ -78,7 +84,7 @@ test('pending catalog creation locks the parent profile save',async({page})=>{
     pending=true;await gate;await route.fulfill({status:201,json:{id:502,name:'Ny felles',slug:'ny',kind:'shared_editorial'}});
   });
   await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Pending catalog');await page.getByRole('textbox',{name:'Søk tag',exact:true}).fill('Ny felles');await page.getByRole('button',{name:'Opprett felles tag',exact:true}).click();
-  await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('button',{name:'Lagre profil',exact:true})).toBeDisabled();release();await expect(page.getByRole('button',{name:'Fjern felles tag Ny felles',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Lagre profil',exact:true})).toBeEnabled();
+  await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeDisabled();release();await expect(page.getByRole('button',{name:'Fjern felles tag Ny felles',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeEnabled();
 });
 test('failed post-commit tag refresh locks discard and next save',async({page})=>{
   const f=await setup(page,'organization');
@@ -86,8 +92,8 @@ test('failed post-commit tag refresh locks discard and next save',async({page})=
     if(f.counts().puts>0){await route.fulfill({status:503,json:{code:'synthetic_unavailable'}});return;}await route.fallback();
   });
   await page.getByRole('radio',{name:'Intern tag',exact:true}).check();await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('New committed private');
-  await page.getByRole('button',{name:'Lagre profil',exact:true}).click();await expect(page.getByText('Lagringen er bekreftet. Last inn gjeldende status før neste endring.',{exact:true})).toBeVisible();
-  const discard=page.getByRole('button',{name:'Forkast endringer',exact:true});await expect(discard).toBeDisabled();await expect(page.getByRole('button',{name:'Lagre profil',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByText('Lagringen er bekreftet. Last inn gjeldende status før neste endring.',{exact:true})).toBeVisible();
+  const discard=page.getByRole('button',{name:'Forkast endringer',exact:true});await expect(discard).toBeDisabled();await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeDisabled();
   await discard.evaluate(button=>(button as HTMLButtonElement).click());expect(f.counts().puts).toBe(1);
   await expect(page.getByRole('button',{name:'Fjern intern tag New committed private',exact:true})).toBeVisible();
 });

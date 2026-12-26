@@ -1,5 +1,21 @@
 # Data Model
 
+## 0068 – aktørprofil i delt Editor
+
+Skjemamigrasjon uten omskriving av eksisterende rader. Nytt valgfritt
+`ManagedProfileCommit.classification` lagrer sorterte kategori-ID-er før og
+etter en eksplisitt endring og bekreftelsesstatus. Låste tildelinger,
+avtale, bruker og revisjon kontrolleres i samme transaksjon. Førtriggeren
+tillater bare de konkrete innsettingene og fjerningene for denne aktøren.
+Utsatt kontroll sammenligner sluttsett og kategori-hierarki. Direkte endring
+av katalog eller koblingsrad er fortsatt sperret. Den separate importplanen
+fra 0063 består. De fem sosiale feltene inngår i samme skrivestempel og
+revisjonskontroll som telefon og nettside. Gamle kvitteringer bevares.
+
+Ved feil stans skriving og kontroller skjema, journal, mediefiler og siste
+fullverifiserte kopi. Reversering til 0067 er sperret etter første lagrede
+kategorikvittering. Bevar data og rett fremover etter gjenåpning.
+
 ## Privat bildevalg ved oppretting
 
 0064 legger bare til ActorImageDraftReceipt. En unik UUID per skjema og

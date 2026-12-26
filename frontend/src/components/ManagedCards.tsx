@@ -7,6 +7,7 @@ import { useCardNavigation } from "../hooks/useCardNavigation";
 import { useReadDialog } from "../hooks/useReadDialog";
 import { CardText } from "./OrganizationOverviewModal";
 import { ContactChannels } from "./ContactChannels";
+import {PhoneLink} from "./PhoneLink";
 import { ProfileThumbnail } from "./ProfileThumbnail";
 import { OverviewTags } from "./OverviewTags";
 import "../managedCards.css";
@@ -39,10 +40,10 @@ function Relations({ person, openCard }: { person: ManagedProfileRow; openCard: 
 
 function AllTags({ row }: { row: ManagedProfileRow }) {
   return <div className="meta-row">
-    {row.categories?.map(t => <span key={`c-${t.id}`} className="mini-pill category">{t.name}</span>)}
+    {row.categories?.map(t => <span key={`c-${t.id}`} className="mini-pill category">{t.name.toLocaleUpperCase("nb")}</span>)}
     {row.subcategories?.map(t => <span key={`s-${t.id}`} className="mini-pill subcategory">{t.name}</span>)}
     {row.tags.map(t => <span key={`t-${t.id}`} className="mini-pill tag">{t.name}</span>)}
-    {row.internal_tags.map(t => <span key={`i-${t.id}`} className="mini-pill internal-tag">{t.name} · intern</span>)}
+    {row.internal_tags.map(t => <span key={`i-${t.id}`} className="mini-pill internal-tag">{t.name}</span>)}
   </div>;
 }
 
@@ -69,19 +70,23 @@ function Dialog({ row, actor, people, busy, failed, canWrite, close, openCard }:
 }) {
   const ref = useReadDialog(close);
   const name = row?.name ?? row?.full_name ?? (actor ? "Aktørkort" : "Personkort");
+  const links = row ? linkFields.flatMap(([key,label])=>{
+    const href=row[key];
+    return href && /^https?:\/\//i.test(href) ? [{href,label}] : [];
+  }) : [];
   return createPortal(<div className="modal-backdrop" onClick={close}>
     <div className="detail-modal assigned-dialog" ref={ref} tabIndex={-1} role="dialog" aria-label={name}
       aria-modal="true" onClick={event => event.stopPropagation()}>
       <div className="sidebar-header modal-header">
         <div><p className="eyebrow small">{actor ? "Aktørkort" : "Personkort"}</p><h2>{name}</h2></div>
-        <button className="ghost-button close-card" type="button" aria-label="Lukk" onClick={close}>×</button>
+        <button className="ghost-button close-card" type="button" aria-label="Lukk kort" onClick={close}>×</button>
       </div>
       {busy ? <p role="status">Henter kort …</p> : failed || !row ? <p role="alert">Kortet er ikke tilgjengelig i dette kontoret.</p> :
         <div className="editor-card modal-card modal-shell">
           <ProfileThumbnail name={name} kind={row.image?.kind} url={row.image?.square.url} className="modal-thumb"/>
           <div className="editor-card-body">
             <div className="editor-card-head">
-              <span className="meta">{row.place_text}</span>
+              <span className="meta">{row.place_names?.join(" · ")||row.place_text}</span>
               {actor && <span className={`save-pill ${row.is_published ? "saved" : "idle"}`}>{row.is_published ? "Publisert" : "Kun intern"}</span>}
             </div>
             <AllTags row={row}/>
@@ -91,18 +96,21 @@ function Dialog({ row, actor, people, busy, failed, canWrite, close, openCard }:
             </div>
             {actor ? <>
               <div className="editor-detail-grid">
-                {row.org_number && <div><span className="meta">Org.nr</span><strong>{row.org_number}</strong></div>}
-                {row.email && <div><span className="meta">E-post</span><a href={"mailto:"+row.email}>{row.email}</a></div>}
-                {row.website_url && /^https?:\/\//i.test(row.website_url) &&
-                  <a href={row.website_url} rel="noreferrer" target="_blank">Nettside</a>}
+                <div><span className="meta">E-post</span>{row.email?<a href={"mailto:"+row.email}>{row.email}</a>:"—"}</div>
+                <div><span className="meta">Telefon · {row.publish_phone?"Offentlig":"Intern"}</span>
+                  <PhoneLink value={row.phone} dialUri={row.phone_dial_uri} countryCallingCodeHint={row.phone_country_calling_code_hint}/></div>
+                <div><span className="meta">Org.nr</span><strong>{row.org_number || "—"}</strong></div>
               </div>
+              {links.length>0 && <div className="editor-detail-section"><h4>Lenker</h4>
+                <div className="editor-link-list">{links.map(({href,label})=><a key={label} href={href} rel="noreferrer" target="_blank">{label}</a>)}</div>
+              </div>}
               {people && <ActorContacts id={row.id} people={people} openCard={openCard}/>}
             </> : <>
               {row.contacts && <ContactChannels channels={row.contacts}/>}
               <Relations person={row} openCard={openCard}/>
             </>}
             <div className="actions modal-footer">
-              <button className="ghost-button compact-button" type="button" onClick={close}>Tilbake</button>
+              <button className="ghost-button compact-button" type="button" onClick={close}>Lukk</button>
               {canWrite && <Link className="primary-button compact-button" to={`/${actor ? "organizations" : "people"}/${row.id}`}>Rediger</Link>}
             </div>
           </div>
@@ -111,9 +119,37 @@ function Dialog({ row, actor, people, busy, failed, canWrite, close, openCard }:
   </div>, document.body);
 }
 
-export function ManagedCards({ rows, visibleRows, tenantId, entity, canWrite, contactJourney, ready }: {
+export const linkFields = [
+  ["website_url","Nettside"],["facebook_url","Facebook"],["instagram_url","Instagram"],
+  ["tiktok_url","TikTok"],["linkedin_url","LinkedIn"],["youtube_url","YouTube"],
+] as const;
+
+function PeopleResults({rows,openCard}:{rows:ManagedProfileRow[];openCard:Open}) {
+  return <div className="overview-table-wrap person-results">
+    <table className="overview-table">
+      <caption className="sr-only">Personer som matcher søk og filtre</caption>
+      <thead><tr><th>Navn og tittel</th><th>Aktører</th><th>Kontakt</th><th>Sted</th><th>Kategorier og tags</th></tr></thead>
+      <tbody>{rows.map(person=><tr key={person.id}>
+        <td data-label="Navn og tittel"><button type="button" className="table-link person-name"
+          onClick={()=>openCard("openPerson",person.id)}>{person.full_name}</button></td>
+        <td data-label="Aktører">{person.relations?.length ? <div className="table-linked-items">
+          {person.relations.map(edge=><div key={edge.id}>
+            <button className="table-link secondary" type="button" data-card={`openOrg-${edge.organization_id}`}
+              onClick={()=>openCard("openOrg",edge.organization_id)}>{edge.organization_name}</button>
+            <span className="result-secondary">{[edge.title,edge.role].filter(Boolean).join(" · ")}</span>
+          </div>)}
+        </div>:<span className="meta">Ingen aktørtilknytning</span>}</td>
+        <td data-label="Kontakt"><div className="result-contact"><ContactChannels channels={person.contacts??[]}/></div></td>
+        <td data-label="Sted">{person.place_text||"—"}</td>
+        <td data-label="Kategorier og tags"><div className="result-taxonomy"><AllTags row={person}/></div></td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+export function ManagedCards({ rows, visibleRows, tenantId, entity, canWrite, contactJourney, ready, constrained }: {
   rows: ManagedProfileRow[]; visibleRows: ManagedProfileRow[]; tenantId: number;
-  entity: EditorialEntity; canWrite: boolean; contactJourney: boolean; ready: boolean;
+  entity: EditorialEntity; canWrite: boolean; contactJourney: boolean; ready: boolean; constrained:boolean;
 }) {
   const actorList = entity === "organization";
   const path = actorList ? "/organizations" : "/people";
@@ -138,33 +174,35 @@ export function ManagedCards({ rows, visibleRows, tenantId, entity, canWrite, co
   }, [tenantId, actorList, needOther, inScope, key]);
   const record = (actor === actorList ? rows : current?.rows)?.find(r => r.id === id);
   return <>
-    <div className="editor-card-grid assigned-grid">{visibleRows.map(row => {
-      const name = row.name ?? row.full_name ?? "";
-      const open = () => openCard(actorList ? "openOrg" : "openPerson", row.id);
-      return <article className="editor-card public-like" key={row.id}>
-        <button type="button" className="assigned-thumbnail" onClick={open} aria-label={`Vis kort for ${name}`}>
+    {!ready ? <p role="status">Henter profiler …</p> : !actorList && !constrained ?
+      <div className="search-entry"><span className="search-entry-icon" aria-hidden="true">⌕</span><h3>Finn en person</h3>
+        <p>Søk etter navn, kontaktinfo, aktør eller sted, eller velg et filter ovenfor.</p></div>
+      : !visibleRows.length ? <div role="status" className="empty-state">Ingen treff i dette kontoret.</div>
+      : !actorList ? <PeopleResults rows={visibleRows} openCard={openCard}/> :
+      <div className="editor-card-grid">{visibleRows.map(row => {
+        const name = row.name ?? "";
+        const open = () => openCard("openOrg",row.id);
+        return <article className="editor-card public-like" key={row.id} onClick={event=>{
+          event.currentTarget.querySelector("button")?.focus({preventScroll:true});
+          open();
+        }}>
           <ProfileThumbnail url={row.image?.square.url} kind={row.image?.kind} name={name}/>
-          <span>Vis kort</span>
-        </button>
-        <div className="editor-card-body">
-          <h3><Link to={`${path}/${row.id}`}>{name}</Link></h3>
-          {row.place_text && <span className="meta">{row.place_text}</span>}
-          <div className="meta-row">
-            <OverviewTags name={name} tags={row.categories ?? []} kind="category" onOpen={open}/>
-            <OverviewTags name={name} tags={row.subcategories ?? []} kind="subcategory" onOpen={open}/>
+          <div className="editor-card-body">
+            <div className="editor-card-head">
+              <h3><button type="button" className="card-name">{name}</button></h3>
+              <span className="meta">{row.place_text || "Ingen kommune"}</span>
+            </div>
+            <div className="meta-row">
+              <OverviewTags name={name} tags={row.categories ?? []} kind="category"/>
+              <OverviewTags name={name} tags={row.subcategories ?? []} kind="subcategory"/>
+            </div>
+            <div className="actor-tag-types">
+              <OverviewTags name={name} tags={row.tags}/>
+              <OverviewTags name={name} tags={row.internal_tags} kind="internal-tag"/>
+            </div>
           </div>
-          <div className="actor-tag-types">
-            <OverviewTags name={name} tags={row.tags} onOpen={open}/>
-            <OverviewTags name={name} tags={row.internal_tags} onOpen={open} kind="internal-tag"/>
-          </div>
-        </div>
-        {!actorList && (row.contacts || row.relations) && <div className="assigned-person">
-          {row.contacts && <ContactChannels channels={row.contacts}/>}
-          <Relations person={row} openCard={openCard}/>
-        </div>}
-      </article>;
-    })}</div>
-    {ready && !visibleRows.length && <p role="status">Ingen treff i dette kontoret.</p>}
+        </article>;
+      })}</div>}
     {id > 0 && <Dialog key={key} row={record} actor={actor} openCard={openCard} close={() => closeCard(kind)}
       canWrite={canWrite} people={contactJourney ? (actorList ? current?.rows : rows) : undefined}
       busy={!ready || (needOther && !current)} failed={needOther && !!current && !current.rows}/>}
