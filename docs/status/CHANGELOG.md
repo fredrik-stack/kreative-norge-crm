@@ -1,4 +1,16 @@
 # Changelog
+
+## 26. desember 2026 – Editor, Import 2.0 og kontoetablering
+
+Ny Editor med forbedret søk, navigasjon, kontaktvisning, BRREG og kvadratiske
+bilder er i staging. Koden for 7A–7E, retensjon, arbeider, delte profiler,
+arkivering og lesbar importhistorikk er merget og rullet ut. Aktivering av
+disse avhenger av den kontrollerte overgangen. Eier har tilgang til å akseptere
+delingsavtalen. Ingen redaksjonelle profiler er omarbeidet eller arkivert i de
+gjennomførte skrivevinduene.
+
+[Samlet kontroll, eierbeslutninger og neste steg](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## 2026-12-26 – Lokal verifikasjon av sluttkontroll i Editor
 
 [Samlet kontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)
