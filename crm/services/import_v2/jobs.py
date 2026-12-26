@@ -184,7 +184,7 @@ def list_jobs(*, user_id, tenant_id):
   drafts=list(ImportDraftRevision.objects.filter(
    Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
-  ).order_by('-job_id').values('job_id','job__status','job__created_by_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  ).order_by('-job__updated_at','-job_id').values('job_id','job__status','job__created_by_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
   by_job={draft['job_id']:draft for draft in drafts}
   for item in ImportDraftRevision.objects.filter(job_id__in=set(deadlines)-by_job.keys(),job__created_by_id=user_id,
     job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision')
