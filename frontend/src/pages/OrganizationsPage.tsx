@@ -1,7 +1,7 @@
+import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
-import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
 import type {ActorImageDraftChoice, ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";

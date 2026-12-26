@@ -25,14 +25,14 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await page.getByRole("textbox",{name:"Brukernavn"}).fill("place-synthetic");
     await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
     await page.getByRole("button",{name:"Logg inn",exact:true}).click();
-    await page.getByRole("link",{name:"Import 2.0",exact:true}).click();
+    await page.getByRole("link",{name:/^Import( 2\.0)?$/}).click();
     await page.getByRole("textbox",{name:/^Jobbnavn/}).fill("Synthetic integrated analysis");
     await page.locator(".import-v2").getByRole("combobox",{name:/^Musikkontor/}).selectOption("1");
     await page.getByRole("combobox",{name:/^Ansvarlig reviewer/}).selectOption("1");
-    await page.getByRole("combobox",{name:"Kilde",exact:true}).selectOption("CUSTOM");
+    await page.getByRole("radio",{name:"Egen CSV eller XLSX",exact:true}).check();
     await page.getByLabel(/^Importfil/).setInputFiles({name:"dashboard.csv",mimeType:"text/csv",
       buffer:Buffer.from("name\nSynthetic Alfa\nSynthetic Beta\nSynthetic Beta\n")});
-    await page.getByRole("button",{name:"Lagre kilde og fortsett"}).click();
+    await page.getByRole("button",{name:"Lagre og gå til mapping"}).click();
     await page.getByRole("button",{name:"Bekreft mapping og fortsett"}).click();
     location=new URL(page.url());
     location.searchParams.set("step","analysis");

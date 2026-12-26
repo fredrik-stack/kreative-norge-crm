@@ -1,7 +1,7 @@
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
   ApiError, getImportAnalysisStatus, readBackImportAnalysis, startImportAnalysis,
-  type ImportAnalysisStatus, type ImportV2Candidate,
+  type ImportAnalysisStatus, type ImportJobSummary,type ImportV2Candidate,
 } from "../api";
 
 const ImportAnalysisResults = lazy(()=>import("./ImportAnalysisResults").then(module=>({default:module.ImportAnalysisResults})));
@@ -16,10 +16,15 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
   SOURCE_UNAVAILABLE: "Kjøringen ble stoppet fordi kilden er utilgjengelig.",
 };
 
-export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=false,candidates=[],recentJobs=[],onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,onOpenReview}: {
-  tenantId:number; jobId:number; revision:number; canStart:boolean; dashboard?:boolean; candidates?:ImportV2Candidate[];
-  recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
-  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; onOpenReview?:()=>void;
+export function ImportAnalysisPanel({
+  tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
+  onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,
+  reviewStarted=false,onOpenReview,onNewJob,onFinal,
+}: {
+  tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
+  dashboard?:boolean; candidates?:ImportV2Candidate[];
+  recentJobs?:ImportJobSummary[]; onOpenJob?:(id:number)=>void;
+  onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void; onFinal?:()=>void;
 }) {
   const [result, setResult] = useState<ImportAnalysisStatus | null>(null);
   const [hasStatus, setHasStatus] = useState(false);
@@ -116,30 +121,54 @@ export function ImportAnalysisPanel({tenantId,jobId,revision,canStart,dashboard=
 
   const integratedLabels = {...statusLabel,RUNNING:"Behandler",COMPLETED:"Analysen er ferdig",FAILED:"En eller flere analyseoppgaver feilet"};
   const workLabel=dashboard?"analyse":"grunnlagskontroll";
-  return (
-    <div className="panel" aria-label={dashboard?"Analyse":"Grunnlagskontroll"}>
-      <h2>{dashboard?"Analyse":"Grunnlagskontroll"}</h2>
-      <p className="meta">{dashboard?"Analysen oppdaterer ikke aktør- eller personprofilene. Importjobben og valgene dine lagres underveis.":"Kontrollerer det lagrede analysegrunnlaget. Matching, berikelse og bildeforslag kommer i senere etapper."}</p>
-      <p role="status">
-        {statusError ? "Kunne ikke hente oppdatert status." : result ? (dashboard?integratedLabels:statusLabel)[result.status]
-          : hasStatus ? dashboard?"Analysen kan startes når kilde og jobbregler er lagret.":"Ingen grunnlagskontroll er startet." : "Henter status …"}
-      </p>
-      {result && !statusError && result.mode==="INTEGRATED"&&result.revision===revision&&dashboard&&result.candidate_groups&&
-        <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}><ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision}
-          status={result} candidates={candidates} recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey}
-          onRefresh={()=>setRefreshKey(value=>value+1)} canOpenJobs={canOpenJobs} canEditImages={canEditImages} reviewMode={reviewMode} onOpenReview={onOpenReview}/></Suspense>}
-      {result && !statusError && result.mode!=="INTEGRATED" &&
-        <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>}
-      {commandError && <p role="alert" className="form-error">{commandError}</p>}
-      {pending ? (
-        <button type="button" className="ghost-button" disabled={busy || (unobserved && !canStart)} onClick={() => void submit()}>
-          {unobserved ? "Prøv samme oppstart igjen" : "Kontroller registrert oppstart"}
-        </button>
-      ) : canStart && (!dashboard||result?.revision!==revision) && (
-        <button type="button" className="primary-button" disabled={busy || !hasStatus || statusError || result?.revision === revision} onClick={() => void submit()}>
-          Start {workLabel}
-        </button>
-      )}
-    </div>
-  );
+  const currentResult=result?.revision===revision;
+  const statusMessage=statusError?"Kunne ikke hente oppdatert status.":result
+    ?(dashboard?integratedLabels:statusLabel)[result.status]
+    :hasStatus?(dashboard?"Klar til å starte analysen.":"Ingen grunnlagskontroll er startet."):"Henter status …";
+  const actions=<>
+    {commandError&&<p role="alert" className="form-error">{commandError}</p>}
+    {pending?<button type="button" className="ghost-button" disabled={busy||(unobserved&&!canStart)} onClick={()=>void submit()}>
+      {unobserved?"Prøv samme oppstart igjen":"Kontroller registrert oppstart"}
+    </button>:canStart&&(!dashboard||!currentResult)&&
+      <button type="button" className="primary-button" disabled={busy||!hasStatus||statusError||currentResult} onClick={()=>void submit()}>
+        Start {workLabel}
+      </button>}
+  </>;
+  if(inline)return <div className="import-analysis-inline">
+    {statusError&&<p role="alert" className="form-error">{statusMessage}</p>}
+    {!dashboard&&result&&<p role="status">{statusMessage} · {result.completed} av {result.total} kontrollert</p>}
+    {!dashboard&&<p className="meta">Bare grunnlagskontroll er tilgjengelig for denne jobben.</p>}
+    {dashboard&&currentResult&&canOpenJobs&&<button type="button" className="ghost-button" onClick={onAnalysisStarted}>Vis analyse</button>}
+    {actions}
+  </div>;
+
+  const terminal=dashboard&&currentResult&&(result.status==="COMPLETED"||result.status==="FAILED");
+  const running=dashboard&&currentResult&&(result.status==="WAITING"||result.status==="RUNNING");
+  const dashboardTitle=terminal?"Import":"Analyse og fremdrift";
+  return <section className={dashboard?"import-analysis-overview":"panel"} aria-label={dashboard?"Analyse":"Grunnlagskontroll"}>
+    {dashboard?<header className="import-analysis-title">
+      <div>{!terminal&&<p className="import-job-context">{jobName}</p>}<h1>{dashboardTitle}</h1></div>
+      {onNewJob&&<button type="button" className="ghost-button" disabled={!canOpenJobs} onClick={onNewJob}>Ny importjobb</button>}
+    </header>:<h2>Grunnlagskontroll</h2>}
+    {(!terminal||!reviewMode||statusError||result.mode!=="INTEGRATED")&&<div className={dashboard?"panel import-analysis-state":undefined}>
+      <div className="import-panel-heading">
+        {running&&result.total>0&&<strong className="import-running-percent">{Math.floor(result.completed*100/result.total)} % av analysen er ferdig</strong>}
+        <p className={dashboard?"import-analysis-state-label":undefined} role="status">{statusMessage}</p>
+        {(running||terminal)&&<span className="meta">{result.completed} av {result.total} oppgaver ferdig</span>}
+      </div>
+      {running&&result.total>0&&<progress aria-label="Analyseoppgaver ferdig" value={result.completed} max={result.total}/>}
+      {!terminal&&<p className="meta">{dashboard?"Analysen klargjør kandidater til gjennomgang. Profilene i CRM oppdateres først ved fullføring."
+        :"Kontrollerer det lagrede analysegrunnlaget. Bare grunnlagskontroll er tilgjengelig for denne jobben."}</p>}
+      {result&&!statusError&&result.mode!=="INTEGRATED"&&
+       <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>}
+      {actions}
+    </div>}
+    {result&&!statusError&&result.mode==="INTEGRATED"&&currentResult&&dashboard&&result.candidate_groups&&
+      <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}>
+        <ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision} status={result} candidates={candidates} office={office} source={source} jobName={jobName}
+         recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey} onRefresh={()=>setRefreshKey(value=>value+1)}
+         canOpenJobs={canOpenJobs} canEditImages={canEditImages} reviewMode={reviewMode} reviewStarted={reviewStarted}
+         onOpenReview={onOpenReview} onFinal={onFinal}/>
+      </Suspense>}
+  </section>;
 }

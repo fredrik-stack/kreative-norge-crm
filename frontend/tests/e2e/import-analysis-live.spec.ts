@@ -18,16 +18,16 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
   await page.getByRole("textbox", {name: "Brukernavn"}).fill("place-synthetic");
   await page.getByLabel("Passord", {exact: true}).fill("synthetic-import-only");
   await page.getByRole("button", {name: "Logg inn", exact: true}).click();
-  await page.getByRole("link", {name: "Import 2.0", exact: true}).click();
+  await page.getByRole("link", {name:/^Import( 2\.0)?$/}).click();
   await page.getByRole("textbox", {name: /^Jobbnavn/}).fill("Synthetic analysis recovery");
   await page.locator(".import-v2").getByRole("combobox", {name: /^Musikkontor/}).selectOption("1");
   await page.getByRole("combobox", {name: /^Ansvarlig reviewer/}).selectOption("1");
-  await page.getByRole("combobox", {name: "Kilde", exact: true}).selectOption("CUSTOM");
+  await page.getByRole("radio", {name: "Egen CSV eller XLSX", exact: true}).check();
   const csv = "name\n" + Array.from({length: 100}, (_, index) => `Synthetic actor ${index}`).join("\n");
   await page.getByLabel(/^Importfil/).setInputFiles({
     name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
   });
-  await page.getByRole("button", {name: "Lagre kilde og fortsett"}).click();
+  await page.getByRole("button", {name: "Lagre og gå til mapping"}).click();
   await page.getByRole("button", {name: "Bekreft mapping og fortsett"}).click();
   const location = page.url();
   const id = new URL(location).searchParams.get("job");
@@ -41,7 +41,7 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
     await route.abort("failed");
   });
   await page.getByRole("button", {name: "Start grunnlagskontroll"}).click();
-  await expect(page.getByText("Venter på arbeid", {exact: true})).toBeVisible();
+  await expect(page.getByText(/^Venter på arbeid/)).toBeVisible();
   expect(committedStarts).toBe(1);
   const storageState = await context.storageState();
   await context.close();
@@ -60,13 +60,14 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
 
     const mobile = await reopened.newPage();
     await mobile.goto(location);
-    await expect(mobile.getByText("Grunnlagskontroll ferdig", {exact: true})).toBeVisible();
+    await expect(mobile.getByText(/^Grunnlagskontroll ferdig/)).toBeVisible();
     await expect(mobile.getByText(/100 av 100 kontrollert/)).toBeVisible();
     await expect(mobile.getByText(/Matching, berikelse og bildeforslag kommer/)).toBeVisible();
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await mobile.getByRole("button", {name: "Jobbregler", exact: true}).click();
-    await mobile.getByRole("combobox", {name: "Omfang", exact: true}).selectOption("TYPE");
-    await expect(mobile.getByText("Grunnlaget er endret. Denne kjøringen er utdatert.")).toBeVisible();
+    await mobile.getByRole("radio", {name: "Én datatype", exact: true}).click();
+    await expect(mobile.getByRole("radio", {name: "Én datatype", exact: true})).toBeChecked();
+    await expect(mobile.getByText(/^Grunnlaget er endret. Denne kjøringen er utdatert./)).toBeVisible();
     await reopened.close();
   } finally {
     if (worker.exitCode === null) {

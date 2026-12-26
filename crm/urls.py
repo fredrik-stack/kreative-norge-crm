@@ -1,4 +1,5 @@
 from .archive_views import ActorArchiveView
+from .import_history_views import HistoryView, HistoryReportView, ManagedExportView
 from .import_completion_views import FinalView, ResultView, ReportView
 from .managed_profile_views import ManagedActorCreateView, ManagedActorRegistryView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView,ManagedActorImageDraftView
@@ -109,7 +110,7 @@ urlpatterns += [
     path('tenants/<int:tenant_id>/places/geography/suggestions/',GeographicSuggestionsView.as_view(),name='place-geographic-suggestions'),
 ]
 
-from crm.import_image_preparation_views import ImageCandidatePreviewView, ImageApprovalView, ImagePreparationView, ImageRenditionView
+from crm.import_image_preparation_views import ImageCandidatePreviewView, ImageRenewalView, ImageApprovalView, ImagePreparationView, ImageRenditionView
 from crm.import_analysis_views import AnalysisReadBackView, AnalysisResultView, AnalysisView
 from crm.import_review_views import ReviewCandidateView, ReviewQueueView, ReviewReadBackView
 from .import_v2_views import DraftContextView,DraftListView,DraftDetailView,DraftSourceView,DraftReadBackView,DraftCreateReadBackView,DraftDownloadView
@@ -124,6 +125,7 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/', AnalysisView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/results/', AnalysisResultView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/', ImagePreparationView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/renew/', ImageRenewalView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/approve/', ImageApprovalView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/preview/<int:preparation_id>/<str:variant>/', ImageRenditionView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/candidate-preview/<str:candidate_ref>/', ImageCandidatePreviewView.as_view()),
@@ -134,4 +136,12 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/', ReviewQueueView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
+]
+
+urlpatterns += [
+ path('tenants/<int:tenant_id>/import-v2/history/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/<str:kind>/', HistoryReportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/', ManagedExportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/<int:job_id>/', ManagedExportView.as_view()),
 ]
