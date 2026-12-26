@@ -1,6 +1,6 @@
 from .permissions import InternalTagPermission
 from django.conf import settings
-from django.db.models import Prefetch
+from django.db.models import Case, Prefetch, When
 from django.contrib.auth import authenticate, login, logout
 import importlib
 from dataclasses import asdict
@@ -191,7 +191,11 @@ class TenantViewSet(viewsets.ReadOnlyModelViewSet):
         queryset = Tenant.objects.all().order_by("name")
         from .tenant_access import strict_tenant_access, active_memberships
         if strict_tenant_access():
-            return queryset.filter(id__in=active_memberships(self.request.user).values("tenant_id"))
+            allowed = queryset.filter(id__in=active_memberships(self.request.user).values("tenant_id"))
+            preferred = settings.EDITOR_DEFAULT_OFFICES.get(str(self.request.user.pk))
+            if preferred:
+                return allowed.order_by(Case(When(slug=preferred, then=0), default=1), "name", "pk")
+            return allowed
         if self.request.user.is_superuser:
             return queryset
         memberships = TenantMembership.objects.filter(user=self.request.user).select_related("tenant")

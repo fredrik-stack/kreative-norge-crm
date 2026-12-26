@@ -554,3 +554,10 @@ IMPORT_V2_REVIEW_ENABLED = _read_fail_closed_bool("IMPORT_V2_REVIEW_ENABLED")
 # Pin the supervised worker independently from its connection and CLI arguments.
 IMPORT_WORKER_ENVIRONMENT = os.getenv("IMPORT_WORKER_ENVIRONMENT", "").strip()
 IMPORT_WORKER_DATABASE_IDENTITY = os.getenv("IMPORT_WORKER_DATABASE_IDENTITY", "").strip()
+
+# Presentation only. A configured slug is looked up inside active memberships.
+EDITOR_DEFAULT_OFFICES = {
+    entry.partition(":")[0].strip(): entry.partition(":")[2].strip()
+    for entry in os.getenv("EDITOR_DEFAULT_OFFICES", "").split(",")
+    if entry.count(":") == 1 and entry.partition(":")[0].strip().isdecimal()
+}
