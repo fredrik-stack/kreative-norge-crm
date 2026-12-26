@@ -78,7 +78,7 @@ def create_organization(*,values,tenant_ids,home_tenant_id,operation_id,**ctx):
         return _create_organization_locked(values, tenant_ids, home_tenant_id, operation_id, ctx)
 
 
-def _create_organization_locked(values, tenant_ids, home_tenant_id, operation_id, ctx):
+def _create_organization_locked(values, tenant_ids, home_tenant_id, operation_id, ctx, *, matching_number=None):
     decision=_context(ctx,access.Capability.CREATE_SHARED_ORGANIZATION)
     if CanonicalAssignmentAudit.objects.filter(operation_id=operation_id).exists():raise AssignmentError('OPERATION_ALREADY_COMMITTED')
     # Platform status only narrows multi-assignment creation. Every selected
@@ -87,7 +87,9 @@ def _create_organization_locked(values, tenant_ids, home_tenant_id, operation_id
     for tenant_id in sorted(tenant_ids):
         locks.lock_context({**ctx,'tenant_id':tenant_id},access.Capability.CREATE_SHARED_ORGANIZATION,False)
     from .organization_archive import archived_match
-    if archived_match(ctx["tenant_id"], values["name"], values.get("org_number")):
+    # Managed creation and Import set the number through a later writer
+    # in the same transaction. Include it in the identity check here too.
+    if archived_match(ctx["tenant_id"], values["name"], matching_number or values.get("org_number")):
         raise AssignmentError("ARCHIVED_MATCH")
     entity=Organization(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],is_published=False,**values)
     models.QuerySet(model=Organization).bulk_create([entity])

@@ -168,7 +168,8 @@ def apply(profiles):
             if profile.create:
                 tenant = ctx["tenant_id"]
                 receipt = canonical_assignments._create_organization_locked(
-                    {"name": profile.values["name"]}, [tenant], tenant, uuid4(), _ctx(profile))
+                    {"name": profile.values["name"]}, [tenant], tenant, uuid4(), _ctx(profile),
+                    matching_number=profile.values.get("org_number"))
                 _defer()
                 ctx.update(entity_id=receipt["entity_id"], assignment_id=receipt["assignment_id"])
                 profile.entity = Organization.objects.get(pk=receipt["entity_id"])

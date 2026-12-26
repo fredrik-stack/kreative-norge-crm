@@ -615,6 +615,9 @@ def update_relation_titles(person, changes):
              .select_for_update().filter(pk__in=ids, tenant_id=person.tenant_id, person=person,
                                         organization__tenant_id=person.tenant_id, sharing_domain__isnull=True)
              .order_by("pk")}
+    from .services.organization_archive import archived_ids
+    if archived_ids(person.tenant_id).filter(organization_id__in=[edge.organization_id for edge in edges.values()]).exists():
+        raise serializers.ValidationError({"relation_changes": "En koblet aktør er arkivert. Last inn på nytt."})
     for item in changes:
         edge = edges.get(item["id"])
         if (not edge or edge.organization_id != item["organization"]
