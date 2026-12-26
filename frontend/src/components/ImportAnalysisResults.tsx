@@ -32,9 +32,9 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
   return String(candidate?.fields.name??candidate?.fields.full_name??candidate?.fields.original_place_value??candidate?.source_id??`Kandidat ${ordinal+1}`);
 }
 
-export function ImportAnalysisResults({status,source,office,jobName,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,reviewStarted=false,onOpenReview}: {
+export function ImportAnalysisResults({status,source,office,jobName,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,reviewStarted=false,onOpenReview,onFinal}: {
   status:ImportAnalysisStatus;source?:string;office?:string;jobName?:string;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;reviewStarted?:boolean;onOpenReview?:(continuePending:boolean)=>void;
+  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;reviewStarted?:boolean;onFinal?:()=>void;onOpenReview?:(continuePending:boolean)=>void;
 }) {
   const [allJobs,setAllJobs]=useState(false);
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
@@ -121,6 +121,7 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
         <p>{failed?"Kontroller feilene i behandlingsfremdriften.":!available?"Ansvarlig reviewer må åpne gjennomgangen.":
           remaining?`Kontroller kandidatene i køen. ${status.candidate_groups?.NEEDS_CHOICE??0} trenger valg og ${status.candidate_groups?.BLOCKED??0} er blokkert.`:
           "Alle kandidater er godkjent eller utelatt."}</p>
+        {available&&onFinal&&<button type="button" className={remaining?"ghost-button":"primary-button"} onClick={onFinal}>Samlet sluttkontroll →</button>}
       </section>}
       </div>
       {reviewMode&&<aside className="import-dashboard-details">
@@ -162,7 +163,7 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
         {recentJobs.length>5&&<button type="button" className="ghost-button" onClick={()=>setAllJobs(previous=>!previous)}>{allJobs?"Vis færre":"Se alle"}</button>}
       </div><ul>
         {recentJobs.slice(0,allJobs?undefined:5).map(job=><li key={job.id}>
-          <div><strong>{job.name}</strong><span className="meta">{importJobStatusLabel(job.id===jobId?status.status:job.status)}</span></div>
+          <div><strong>{job.name}</strong><span className="meta">{importJobStatusLabel(job.id===jobId?(status.status==="COMPLETED"?"ANALYZED":status.status):job.status)}</span></div>
           {job.id===jobId?<span className="import-choice-pill">Aktiv</span>:
             <button type="button" className="ghost-button" aria-label={`Åpne ${job.name}`} disabled={!canOpenJobs} onClick={()=>onOpenJob(job.id)}>Åpne</button>}
         </li>)}

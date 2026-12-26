@@ -131,9 +131,9 @@ export const emptyReviewPosition = (): ImportReviewPosition => ({
   query: "", filter: "ALL", offset: 0, ordinal: null, queueScroll: 0, candidates: {},
 });
 
-export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack}: {
+export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, editingPlan}: {
   tenantId: number; jobId: number; revision: number; office: string; jobName?: string; position: ImportReviewPosition;
-  register: (form: ManagedForm | null) => void; onBack: () => void; context:ImportV2Context;
+  register: (form: ManagedForm | null) => void; onBack: () => void; onFinal?:()=>void; editingPlan?:boolean; context:ImportV2Context;
 }) {
   const [query, setQuery] = useState(position.query);
   const [filter, setFilter] = useState(position.filter);
@@ -529,7 +529,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
 
   return <section className="import-v2 import-review" ref={shell} aria-label="Gjennomgang">
     <header className="profile-header import-review-header">
-      <button type="button" className="ghost-button" disabled={navigationDisabled} onClick={() => { remember(); onBack(); }}>← Importoversikt</button>
+      <button type="button" className="ghost-button" disabled={navigationDisabled} onClick={() => { remember(); onBack(); }}>← {editingPlan?"Samlet sluttkontroll":"Importoversikt"}</button>
       <div className="import-review-title">
         <h1 className="sr-only">Gjennomgang</h1>
         <div>{jobName && <strong title={jobName}>{jobName}</strong>}
@@ -563,6 +563,8 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
           <button type="button" className="ghost-button" disabled={navigationDisabled || queue?.next_offset == null}
             onClick={() => { position.queueScroll = 0; void loadQueue({offset: queue?.next_offset ?? 0, anchor: activeOrdinal ?? undefined}); }}>Neste pulje</button>
         </div>}
+        {onFinal&&!editingPlan&&<button type="button" disabled={navigationDisabled} className="ghost-button import-review-final"
+          onClick={()=>{remember();onFinal();}}>Samlet sluttkontroll →</button>}
       </aside>
 
       <article className="panel import-review-column" aria-label="Aktiv kandidat" aria-busy={loadingCandidate}>

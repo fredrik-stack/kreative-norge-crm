@@ -834,7 +834,7 @@ export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:str
 export type ImportPhoneOwner = "actor"|"person"|"omit";
 export type ImportV2Mapping = Record<string,{phone?:{column:string;owners:"actor"|"person"|Record<string,ImportPhoneOwner>};place_owner?:"actor"|"person";entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
-export type ImportV2State = {id:number;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
+export type ImportV2State = {id:number;status?:string;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
 export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
 export type ImportV2Source = {suggestions:Record<string,{column:string;phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
@@ -923,7 +923,7 @@ export const importImageCandidatePreview = (tenant:number,job:number,ordinal:num
   `${API_BASE}${importImagePath(tenant,job,ordinal)}candidate-preview/${encodeURIComponent(reference)}/?${scopeQuery(scope)}`;
 
 export function importJobStatusLabel(code:string) {
-  const labels:Record<string,string>={DRAFT:"Utkast",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Analysert",FAILED:"Feilet",
+  const labels:Record<string,string>={DRAFT:"Utkast",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Fullført",ANALYZED:"Analysert",FAILED:"Feilet",
     STALE:"Utdatert",ACCESS_REVOKED:"Tilgang endret",SOURCE_UNAVAILABLE:"Kilde utilgjengelig"};
   return labels[code]??"Ukjent status";
 }
@@ -992,3 +992,41 @@ export const saveImportReview = (tenant: number, job: number, ordinal: number, c
 export const readBackImportReview = (tenant: number, job: number, revision: number, ordinal: number, operationId: string) =>
   request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/read-back/`,
     {method: "POST", body: JSON.stringify({revision, operation_id: operationId})}, {forbiddenIsLocal: true});
+
+// The server's plan covers the entire job, including relationships outside the current review page.
+export type ImportPublicImage = {
+  kind:string; square?:string; preparation?:number; organization_id?:number|null; alt?:string; credit?:string;
+};
+export type ImportPublicView = Record<string,unknown> & {
+  name?:string; full_name?:string; image?:ImportPublicImage|null; phone?:string|null;
+  public_contacts?:{type:string;value:string}[]; places?:string[]; municipality?:string;
+};
+export type ImportPublicChange = {
+  ordinal:number; kind:"actor"|"person"; actor?:string; before:ImportPublicView|null; after:ImportPublicView|null;
+};
+export type ImportFinalCounts = {approved:number;unresolved:number;skipped:number;approved_links?:number;approved_places?:number};
+export type ImportFinalRow = ImportReviewRow & {actions:string[]};
+export type ImportFinalPlan = {
+  contract:number; job_id:number; revision:number; run_id:number; counts:ImportFinalCounts; rows:ImportFinalRow[];
+  public_changes:ImportPublicChange[]; version:string|null;
+};
+export type ImportFinishCommand = {
+  revision:number; operation_id:string; version:string; public_confirmation:string|null;
+};
+export type ImportCompletionReceipt = {
+  committed:true; expired?:boolean; job_id:number; revision?:number; operation_id?:string; version?:string; saved_at:string; counts:ImportFinalCounts;
+  pending:number[]; public_changes:ImportPublicChange[];
+  profiles:{ordinal:number;kind:"actor"|"person";id:number;created:boolean;assignment_id:number;label?:string;actions?:string[]}[];
+};
+const completionPath = (tenant:number,job:number) => importV2Path(tenant)+`jobs/${job}/`;
+export const getImportFinalPlan = (tenant:number,job:number,revision:number,signal?:AbortSignal) =>
+  request<ImportFinalPlan>(completionPath(tenant,job)+`final/?revision=${revision}`,{signal},{forbiddenIsLocal:true});
+export const finishImport = (tenant:number,job:number,command:ImportFinishCommand) =>
+  request<ImportCompletionReceipt>(completionPath(tenant,job)+"final/",{method:"POST",body:JSON.stringify(command)},{forbiddenIsLocal:true});
+export const getImportResult = (tenant:number,job:number,signal?:AbortSignal) =>
+  request<ImportCompletionReceipt|{committed:false}>(completionPath(tenant,job)+"result/",{signal},{forbiddenIsLocal:true});
+export const deliverImportResult = (tenant:number,job:number,ordinal:number) =>
+  request<ImportCompletionReceipt>(completionPath(tenant,job)+"result/",{method:"POST",body:JSON.stringify({ordinal})},{forbiddenIsLocal:true});
+export const importReportUrl = (tenant:number,job:number) => API_BASE+completionPath(tenant,job)+"report/";
+export const readImportReport = (tenant:number,job:number) =>
+  request<{job_id:number;rows:ImportFinalRow[]}>(completionPath(tenant,job)+"report/",{},{forbiddenIsLocal:true});
