@@ -60,7 +60,7 @@ class PublicPersonSerializer(serializers.Serializer):
 
 
 class TargetPublicPersonSerializer(PublicPersonSerializer):
-    role = serializers.CharField(allow_blank=True, allow_null=True, required=False)
+    """Keep the same omission of absent roles as in the legacy projection."""
 
 
 class PublicImageVariantSerializer(serializers.Serializer):
