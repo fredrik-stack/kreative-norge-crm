@@ -44,13 +44,41 @@ grunnlagskontroll i eksisterende appimage. Migrasjon 0057 og avstengt analysepor
 er verifisert i staging. Den vedtatte worker- og bildekontrakten består.
 [Kontrakt og verifikasjon](../operations/IMPORT_V2_ANALYSIS_WORKER.md).
 
+## Avklaringer for staging vedtatt av eier 26. desember 2026
+
+- [Endelig retensjonspolicy](../operations/IMPORT_V2_RETENTION.md) fastsetter
+  90 dager uten aktivitet, varsel i Editor og 30 dager til å gjenoppta.
+  Driftsansvarlig følger opp. Ingen automatiske unntak. Minimal kvittering
+  i 12 måneder. Slettingsbevis dekker også levetiden til de berørte kopiene.
+- Etter teknisk verifisert overgang beholdes alle 53 eldre importjobber
+  som lesbar, tilgangsstyrt «Tidligere importhistorikk» med opprinnelig
+  status, datoer og tilgjengelige opplysninger. Ingen av de 38 uferdige
+  jobbene gjenopptas. De inngår aldri i nye lister, statistikk eller
+  bakgrunnsarbeid. Eksport beholdes. Ingen automatisk konvertering.
+- Eierkontoen skal ha rollen Superadmin og eksplisitte medlemskap ved
+  samtlige sju Musikkontor. Nord skal være aktivt ved innlogging. Kravene
+  om fullmakter og personlig avtaleaksept i ADR-011 består.
+- Google Sheets bruker den enkelte brukerens egen Google-konto og en
+  uttrykkelig kopi av valgte faner, uten tilbakeskriving eller synkronisering.
+  Et eget Google Cloud-prosjekt er godkjent til staging.
+- Reelle oppslag hos BRREG og eierbegrenset Brave innenfor eksisterende
+  kostnadsramme er godkjent. Automatisk bildesøk gjelder også uten
+  hjemmeside og ved utilstrekkelige egne treff. Kallgrensene i §4 består.
+  Ingen nye betalte modellkall eller kostnadsøkninger.
+- Den avgrensede eierprøven hos Nord skal alltid være upublisert.
+  Reelle søk, bildevalg, lagring og gjenåpning inngår. Offentlig endring
+  prøves med isolerte data. Ingen test endrer etablerte redaksjonelle
+  profiler. Kontrollert opprydding skjer etter avsluttet eiergjennomgang
+  med bevaring av nødvendig revisjonshistorikk.
+
+Beslutningene fastsetter mål og omfang. De dokumenterer ingen aktivering.
+
 ## Retensjons- og typografipresisering – eierbeslutning 2026-11-29
 
 [Importretensjon](../operations/IMPORT_V2_RETENTION.md) fastsetter målretningen:
 aktive jobber beholdes, inaktive varsles etter90 dager før kontrollert sletting,
 rå-/arbeidsdata30 dager etter fullført/avbrutt og ferdige utilknyttede bilder30 dager
-uten andre gyldige referanser. Minimal historikk/kvittering har fortsatt uavklart
-varighet; varslingsfrist/unntak er åpne. Uvalgte providerkandidater≤30 min uten
+uten andre gyldige referanser. Varighet, frister og unntak ble avklart 26. desember. Uvalgte providerkandidater≤30 min uten
 persistens/backup, brukte bilder følger eksisterende ADR-er, Borg 14/8/12 består.
 Dette godkjenner ikke fysisk sletting eller samlet implementert retensjon; reell
 upload er HOLD til implementering og operativ verifikasjon er gjennomført.
