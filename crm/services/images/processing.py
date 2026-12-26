@@ -7,6 +7,7 @@ from io import BytesIO
 import math
 import warnings
 
+from image_safety.release_keys import SQUARE_PROFILE, SQUARE_SIZE
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 
@@ -15,9 +16,7 @@ MAX_SOURCE_PIXELS = 36_000_000
 MIN_COVER_ZOOM = 0.1
 DEFAULT_COVER_ZOOM = 1.0
 MAX_COVER_ZOOM = 3.0
-PROCESSING_PROFILE = "phase3c-pillow-v1"
-ZOOM_OUT_PROCESSING_PROFILE = "phase3c-pillow-white-frame-v2"
-ONLINE_PROCESSING_PROFILE = "phase3c-pillow-online-v3"
+PROCESSING_PROFILE = SQUARE_PROFILE
 VALIDATION_VERSION = "phase3c-validation-v1"
 
 SOURCE_MIME_TYPES = {
@@ -27,11 +26,7 @@ SOURCE_MIME_TYPES = {
 }
 SOURCE_FORMATS = {key: key.lower() for key in SOURCE_MIME_TYPES}
 SOURCE_EXTENSIONS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
-VARIANT_SIZES = {
-    "square": (512, 512),
-    "landscape": (800, 450),
-    "share": (1200, 630),
-}
+VARIANT_SIZES = {"square": SQUARE_SIZE}
 
 
 class ImageProcessingError(ValueError):
@@ -391,15 +386,6 @@ def process_uploaded_image(
     if color_status == "untagged_assumed_srgb":
         processing_warnings.append("untagged_assumed_srgb")
 
-    # Resolution is advisory/editorial. Fixed output sizes bound allocations;
-    # keep historical profile identities where the old recipe is unchanged.
-    needs_upscale = False
-    for target in VARIANT_SIZES.values():
-        if fit_mode == "contain":
-            needs_upscale |= min(round(target[0] * 0.84) / width, round(target[1] * 0.84) / height) > 1
-        else:
-            crop = _cover_crop_box((width, height), target, (normalized_focus_x, normalized_focus_y), normalized_zoom)
-            needs_upscale |= crop[2] - crop[0] < target[0] or crop[3] - crop[1] < target[1]
     renditions: list[ProcessedRendition] = []
     for variant, target in VARIANT_SIZES.items():
         rendered = (
@@ -412,7 +398,7 @@ def process_uploaded_image(
                 normalized_zoom,
             )
         )
-        output_format = "png" if fit_mode == "contain" else "jpeg" if variant == "share" else "webp"
+        output_format = "png" if fit_mode == "contain" else "webp"
         encoded = _encode(rendered, output_format)
         renditions.append(
             ProcessedRendition(
@@ -444,5 +430,5 @@ def process_uploaded_image(
         focus_x=normalized_focus_x,
         focus_y=normalized_focus_y,
         zoom=normalized_zoom,
-        processing_version=ONLINE_PROCESSING_PROFILE if needs_upscale else ZOOM_OUT_PROCESSING_PROFILE if fit_mode == "cover" and normalized_zoom < 1 else PROCESSING_PROFILE,
+        processing_version=PROCESSING_PROFILE,
     )

@@ -1,16 +1,19 @@
+import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
-import type {ImageApiMode} from "../api";
+import type {ActorImageDraftChoice, ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
 import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
-import { ProfileThumbnail } from "../components/ProfileThumbnail";
+import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
+export { calculateCoverCrop } from "../components/ImageCrop";
+import { ImagePickerTrigger, ProfileThumbnail } from "../components/ProfileThumbnail";
 import { OverviewTags } from "../components/OverviewTags";
 import { PersonOverviewModal } from "./PeoplePage";
 import { ProfileFormActions } from "../components/ProfileFormActions";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useLocation } from "react-router-dom";
 import { Field } from "../components/Field";
 import { PhoneRegionSelect } from "../components/PhoneRegionSelect";
@@ -148,7 +151,7 @@ function OrganizationOverviewPanel(props: {
   const linkedPerson = activeOrganization ? editor.persons.find(person => person.id === modalPersonId) : null;
   const linkedOrganizations = linkedPerson ? editor.organizationPeople.filter(link => link.person === linkedPerson.id).flatMap(link => {
     const organization = editor.organizations.find(item => item.id === link.organization);
-    return organization ? [{ id: organization.id, name: organization.name }] : [];
+    return organization ? [{ id: organization.id, name: organization.name, title: link.title, role: link.role }] : [];
   }) : [];
 
   return (
@@ -263,7 +266,7 @@ function OrganizationEditorPanel(props: {
                 <button type="button" className="profile-back" onClick={() => navigate("/organizations")}>← Til aktøroversikt</button>
                 <p className="eyebrow small">{editor.selectedOrgId === "new" ? "Ny aktør" : `Aktør #${editor.selectedOrgId}`}</p>
                 <h2>{editor.draft.name || "Ny aktør"}</h2>
-                <p className="meta profile-scope">Bilde og personkoblinger lagres separat.</p>
+                <p className="meta profile-scope">{editor.canDraftImage ? "Godkjent bildevalg lagres sammen med aktøren." : "Bilde og personkoblinger lagres separat."}</p>
               </div>
               <ProfileFormActions
                 model="aktør" isNew={editor.selectedOrgId === "new"}
@@ -473,7 +476,7 @@ function OrganizationEditorPanel(props: {
 
           {typeof editor.selectedOrgId === "number" && editor.selectedOrganization?.image_asset_feature_enabled ? (
             <div className="profile-image-entry">
-              <ProfileThumbnail url={editor.selectedOrganization?.preview_image_url} kind={editor.selectedOrganization?.preview_image_kind} name={editor.selectedOrganization?.name ?? ""} />
+              <ImagePickerTrigger url={editor.selectedOrganization?.preview_image_url} kind={editor.selectedOrganization?.preview_image_kind} name={editor.selectedOrganization?.name ?? ""} />
               <ProfileSection key={`${editor.tenantId}:${editor.selectedOrgId}`} title="Endre bilde" summary="Velg og godkjenn bilde">
             <OrganizationImagePanel
               key={`${editor.tenantId}:${editor.selectedOrgId}`}
@@ -486,6 +489,18 @@ function OrganizationEditorPanel(props: {
             </div>
           ) : null}
 
+          {editor.canDraftImage && editor.newActorImage.id ? (
+            <ActorImageDraftPicker
+              tenantId={editor.tenantId!}
+              name={editor.draft.name}
+              website={editor.draft.website_url ?? ""}
+              municipalities={editor.draft.municipalities}
+              value={editor.newActorImage}
+              onChange={editor.setNewActorImage}
+              onBusy={editor.setNewActorImageBusy}
+              disabled={editor.saveState === "saving"}
+            />
+          ) : null}
           <OrganizationLinksPanel navigate={navigate} />
         </>
       )}
@@ -493,18 +508,41 @@ function OrganizationEditorPanel(props: {
   );
 }
 
-type ImageVariant = "square" | "landscape" | "share";
-const IMAGE_VARIANTS: ImageVariant[] = ["square", "landscape", "share"];
-const IMAGE_VARIANT_LABELS: Record<ImageVariant, string> = {
-  square: "Kvadrat",
-  landscape: "Landskap",
-  share: "Deling",
-};
-const IMAGE_VARIANT_SIZES: Record<ImageVariant, readonly [number, number]> = {
-  square: [512, 512],
-  landscape: [800, 450],
-  share: [1200, 630],
-};
+export type ActorImageForm = { id: string; choice?: ActorImageDraftChoice; preview?: string };
+
+export function ActorImageDraftPicker({ tenantId, name, website = "", municipalities = "", value, onChange, onBusy, disabled, managed }: {
+  tenantId: number;
+  name: string;
+  website?: string;
+  municipalities?: string;
+  value: ActorImageForm;
+  onChange: Dispatch<SetStateAction<ActorImageForm>>;
+  onBusy: (busy: boolean) => void;
+  disabled: boolean;
+  managed?: boolean;
+}) {
+  return <div className="profile-image-entry">
+    <ImagePickerTrigger url={value.preview} name={name || "Ny aktør"} />
+    <ProfileSection key={value.id} title="Aktørbilde (valgfritt)"
+      summary={value.choice ? "Godkjent. Lagre aktøren for å knytte til bildet." : "Velg og godkjenn bilde før lagring"}>
+      <OrganizationImagePanel
+        tenantId={tenantId}
+        organizationId={0}
+        organizationName={name}
+        apiMode={{ managed, draft_id: value.id, name: name.trim(), website_url: website.trim(), municipalities }}
+        disabled={disabled}
+        onBusyChange={onBusy}
+        onDraftApproved={(choice, preview) => onChange(current =>
+          current.id === choice.draft_id ? { ...current, choice, preview } : current)}
+        approvedPreview={value.preview}
+      />
+      <button type="button" className="ghost-button" disabled={disabled}
+        onClick={() => onChange({ id: crypto.randomUUID() })}>Fortsett uten bilde</button>
+    </ProfileSection>
+  </div>;
+}
+
+type ImageVariant = "square";
 const MIN_COVER_ZOOM = 0.1;
 const DEFAULT_COVER_ZOOM = 1;
 const MAX_COVER_ZOOM = 3;
@@ -549,6 +587,8 @@ function imageFlowError(error: unknown, operation: ImageFlowOperation = "generic
   }
 
   switch (code) {
+    case "draft_unavailable":
+      return "Midlertidig bildelagring er utilgjengelig. Lagre gjerne aktøren uten bilde og legg til bildet etterpå.";
     case "invalid_zoom":
     case "invalid_crop_recipe":
       return "Utsnittet er ugyldig. Tilbakestill utsnittet og prøv igjen.";
@@ -648,6 +688,8 @@ function candidateSourceDetails(candidate: OrganizationImageCandidate): string {
 
 export function OrganizationImagePanel(props: {
   apiMode?: ImageApiMode;
+  onDraftApproved?: (choice: ActorImageDraftChoice, preview: string) => void;
+  approvedPreview?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
   tenantId: number;
@@ -656,6 +698,8 @@ export function OrganizationImagePanel(props: {
   onImageChanged?: (url: string | null, kind?: "asset" | "system_fallback" | "legacy") => void;
 }) {
   const { tenantId, organizationId, organizationName, apiMode = "legacy" } = props;
+  const draft = typeof apiMode === "object" ? apiMode : null;
+  const scopeKey = typeof apiMode === "object" ? apiMode.draft_id : apiMode;
   const objectUrls = useRef<string[]>([]);
   const scopeGeneration = useRef(0);
   const candidateSetVersion = useRef(0);
@@ -695,7 +739,14 @@ export function OrganizationImagePanel(props: {
   const [processedPreviews, setProcessedPreviews] = useState<Partial<Record<ImageVariant, string>>>({});
   const [activeExpanded, setActiveExpanded] = useState(false);
   const [activePreviews, setActivePreviews] = useState<Partial<Record<ImageVariant, string>>>({});
-  const [imageState, setImageState] = useState<OrganizationImageState | null>(null);
+  const [loadedImageState, setImageState] = useState<OrganizationImageState | null>(null);
+  const municipalities = (draft?.municipalities ?? "").split(",").map(value => value.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const singlePlace = new Set(municipalities.map(name => name.toLocaleLowerCase("nb"))).size === 1;
+  const imageState = loadedImageState && draft ? {
+    ...loadedImageState,
+    website_registered: Boolean(draft.website_url),
+    brave_default_query: [draft.name.replace(/\s+/g, " "), singlePlace ? municipalities[0] : ""].filter(Boolean).join(" "),
+  } : loadedImageState;
   const [altText, setAltText] = useState("");
   const [publicCredit, setPublicCredit] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
@@ -712,7 +763,10 @@ export function OrganizationImagePanel(props: {
   const [busy, setBusy] = useState<
     "state" | "discover" | "search-context" | "brave" | "url" | "process" | "approve" | "publish" | "fallback" | null
   >(null);
-  useEffect(()=>{props.onBusyChange?.(busy !== null);},[busy,props.onBusyChange]);
+  const needsDraftDecision = Boolean(draft && (processed || uploadSelected || selectedRef));
+  useEffect(() => {
+    props.onBusyChange?.((busy !== null && (!draft || busy !== "state")) || needsDraftDecision);
+  }, [busy, props.onBusyChange, needsDraftDecision, scopeKey]);
   useEffect(()=>()=>props.onBusyChange?.(false),[props.onBusyChange]);
   const [error, setError] = useState<string | null>(null);
 
@@ -733,7 +787,7 @@ export function OrganizationImagePanel(props: {
     urls: Partial<Record<ImageVariant, string>> | Record<string, string | null>,
   ) {
     const revoked = new Set(Object.values(urls).filter(Boolean));
-    revoked.forEach((url) => URL.revokeObjectURL(url!));
+    revoked.forEach((url) => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); });
     objectUrls.current = objectUrls.current.filter((url) => !revoked.has(url));
   }
 
@@ -843,17 +897,11 @@ export function OrganizationImagePanel(props: {
     previewRef: string,
     generation: number,
   ): Promise<Partial<Record<ImageVariant, string>>> {
-    const entries = await Promise.all(
-      IMAGE_VARIANTS.map(async (variant) => [
-        variant,
-        rememberObjectUrl(
-          await getRenditionPreview(tenantId, organizationId, previewRef, variant, apiMode),
-          generation,
-        ),
-      ] as const),
+    const square = rememberObjectUrl(
+      await getRenditionPreview(tenantId, organizationId, previewRef, "square", apiMode),
+      generation,
     );
-    if (scopeGeneration.current !== generation) return {};
-    return Object.fromEntries(entries);
+    return scopeGeneration.current === generation ? {square} : {};
   }
 
   async function loadState(generation: number) {
@@ -867,7 +915,7 @@ export function OrganizationImagePanel(props: {
     if (state.active_selection) {
       setAltText(state.active_selection.alt_text);
       setPublicCredit(state.active_selection.public_credit);
-      // The three full-size previews are optional details, not a save gate.
+      // The full-size preview is loaded on expansion.
       if (imageState?.active_selection?.revision !== state.active_selection.revision) {
         revokePreviewUrls(activePreviews); setActivePreviews({});
       }
@@ -972,7 +1020,19 @@ export function OrganizationImagePanel(props: {
     };
     // Organization identity is the lifecycle boundary for all transient refs and blobs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, organizationId, apiMode]);
+  }, [tenantId, organizationId, scopeKey]);
+
+  useEffect(() => {
+    if (typeof apiMode !== "object") return;
+    searchRequest.current += 1;
+    fallbackRequest.current = null;
+    setSearchContext(null);
+    setSourcePanel(current => current === "brave" ? null : current);
+    setSourceStatus("");
+    setBusy(current => current === "discover" || current === "brave" || current === "search-context" ? null : current);
+    // Only the fields used in a search can invalidate its result.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.name, draft?.municipalities, draft?.website_url]);
 
   useEffect(() => {
     if (!resultScroll) return;
@@ -1091,6 +1151,7 @@ export function OrganizationImagePanel(props: {
   }
 
   async function onOpenBraveSearch() {
+    const request = ++searchRequest.current;
     fallbackRequest.current = null;
     setSourcePanel("brave");
     if (searchContext) return;
@@ -1099,12 +1160,12 @@ export function OrganizationImagePanel(props: {
     setError(null);
     try {
       const context = await getImageSearchContext(tenantId, organizationId, apiMode);
-      if (scopeGeneration.current !== generation) return;
+      if (request !== searchRequest.current || scopeGeneration.current !== generation) return;
       applySearchContext(context);
     } catch (nextError) {
-      if (scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
+      if (request === searchRequest.current && scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
     } finally {
-      if (scopeGeneration.current === generation) setBusy(null);
+      if (request === searchRequest.current && scopeGeneration.current === generation) setBusy(null);
     }
   }
 
@@ -1346,7 +1407,9 @@ export function OrganizationImagePanel(props: {
             ...processingPayload,
           }, apiMode);
       if (scopeGeneration.current !== generation) return;
-      const previews = await loadPreviews(result.rendition_preview_ref, generation);
+      const previews = result.status === "draft"
+        ? { square: result.draft_preview }
+        : await loadPreviews(result.rendition_preview_ref, generation);
       if (scopeGeneration.current !== generation) return;
       revokePreviewUrls(processedPreviews);
       setProcessed(result);
@@ -1363,6 +1426,19 @@ export function OrganizationImagePanel(props: {
 
   async function onApprove() {
     if (!processed || !imageState || !rightsConfirmed) return;
+    if (draft) {
+      if (processed.status !== "draft") return;
+      props.onDraftApproved?.({
+        draft_id: draft.draft_id,
+        approval_ref: processed.approval_ref,
+        rights_confirmed: true,
+        alt_text: altText.trim(),
+        public_credit: publicCredit.trim(),
+      }, processed.draft_preview);
+      invalidateProcessing();
+      clearSelectedCandidate();
+      return;
+    }
     const timingStart=performance.now();
     const generation = scopeGeneration.current;
     setBusy("approve");
@@ -1444,7 +1520,7 @@ export function OrganizationImagePanel(props: {
       <div className="sidebar-header">
         <div>
           <p className="eyebrow small">Aktørens bilde</p>
-          <h2 id="organization-image-heading">Aktørbilde</h2>
+          <h2 id="organization-image-heading" tabIndex={-1}>Aktørbilde</h2>
         </div>
 
       </div>
@@ -1455,7 +1531,14 @@ export function OrganizationImagePanel(props: {
           : "Ved behov søker vi i Brave med lagret navn og eventuell entydig kommune.")}
       </p>
       {error ? <div className="inline-banner warn" role="alert">{error}</div> : null}
-      {imageState?.active_selection ? (
+      {draft && !draft.name ? <p className="muted">Fyll ut navn før bildesøk. Du kan også laste opp en fil eller lime inn en bildelenke.</p> : null}
+      {props.approvedPreview ? (
+        <div className="image-active-state" role="status">
+          <strong>Bildevalget er godkjent</strong>
+          <p>Lagre aktøren innen 30 minutter etter behandling. Fullfør deretter bildebekreftelsen for å gjøre bildet klart til offentlig bruk.</p>
+          <ImagePreviewGrid urls={{ square: props.approvedPreview }} label="Godkjent utsnitt" />
+        </div>
+      ) : imageState?.active_selection ? (
         <details open={activeExpanded} className="image-active-state image-current-picture" onToggle={event => setActiveExpanded(event.currentTarget.open)}>
           <summary><strong>{imageState.active_selection.kind === "asset" ? "Godkjent aktørbilde" : "Standardbilde valgt"}</strong>
           <span className="meta">Revisjon {imageState.active_selection.revision}</span></summary>
@@ -1469,10 +1552,10 @@ export function OrganizationImagePanel(props: {
 
         <div className="image-source-section">
           <div className="image-source-actions" aria-label="Alternative bildekilder">
-        <button type="button" className="ghost-button" onClick={onDiscover} disabled={busy !== null}>
+        <button type="button" className="ghost-button" onClick={onDiscover} disabled={busy !== null || Boolean(draft && !draft.name)}>
           {busy === "discover" ? "Finner bilder..." : "Finn bilder"}
         </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled} onClick={onOpenBraveSearch}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled || Boolean(draft && !draft.name)} onClick={onOpenBraveSearch}>
               Søk etter flere bilder
             </button>
             <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={busy !== null} onClick={() => { fallbackRequest.current = null; setSourcePanel("url"); }}>
@@ -1877,7 +1960,7 @@ export function OrganizationImagePanel(props: {
             ) : (
               <div className="image-logo-preview-block">
                 <p className="muted">Logo vises uten beskjæring.</p>
-                {selectedPreviewUrl ? <img className="image-logo-preview" src={selectedPreviewUrl} alt="Forhåndsvisning av hele logoen" /> : null}
+                {selectedPreviewUrl ? <LogoPreview url={selectedPreviewUrl} /> : null}
               </div>
             )}
           </div>
@@ -1889,7 +1972,7 @@ export function OrganizationImagePanel(props: {
 
       {processed ? (
         <div className="image-approval-panel">
-          <ImagePreviewGrid urls={processedPreviews} label="Serverens bildeformater" />
+          <ImagePreviewGrid urls={processedPreviews} label="Bearbeidet utsnitt" />
           {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").length > 0 ? (
             <div className="inline-banner warn">Tekniske varsler: {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").join(", ")}</div>
           ) : null}
@@ -1909,6 +1992,7 @@ export function OrganizationImagePanel(props: {
           <button type="button" className="primary-button" onClick={onApprove} disabled={busy !== null || !rightsConfirmed}>
             {busy === "approve"
               ? "Godkjenner..."
+              : draft ? "Godkjenn bildevalget"
               : imageState?.active_selection
                 ? "Bekreft og erstatt bildet"
                 : "Bekreft og bruk bildet"}
@@ -1931,81 +2015,7 @@ export function OrganizationImagePanel(props: {
 
     </section>
   );
-  return apiMode === "managed" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
-}
-
-function LiveCropPreviewGrid(props: {
-  url: string | null;
-  focusX: number;
-  focusY: number;
-  zoom: number;
-}) {
-  const [sourceSize, setSourceSize] = useState<readonly [number, number] | null>(null);
-  useEffect(() => setSourceSize(null), [props.url]);
-  return (
-    <div className="image-live-crop-grid" aria-label="Live crop-preview">
-      {IMAGE_VARIANTS.map((variant) => {
-        const geometry = sourceSize
-          ? calculateCoverCrop(sourceSize, IMAGE_VARIANT_SIZES[variant], props.focusX, props.focusY, props.zoom)
-          : null;
-        return (
-        <figure key={variant}>
-          <div className={`image-live-crop-frame ${variant}`}>
-            {props.url ? (
-              <img
-                src={props.url}
-                alt={`Live crop-preview: ${variant}`}
-                onLoad={(event) => setSourceSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])}
-                style={geometry ? {
-                  width: `${(sourceSize![0] / geometry.width) * 100}%`,
-                  height: `${(sourceSize![1] / geometry.height) * 100}%`,
-                  left: `${(-geometry.left / geometry.width) * 100}%`,
-                  top: `${(-geometry.top / geometry.height) * 100}%`,
-                } : undefined}
-              />
-            ) : (
-              <div className="empty-state compact">Laster preview...</div>
-            )}
-          </div>
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      );})}
-    </div>
-  );
-}
-
-function roundHalfEven(value: number): number {
-  const floor = Math.floor(value);
-  const fraction = value - floor;
-  if (fraction < 0.5) return floor;
-  if (fraction > 0.5) return floor + 1;
-  return floor % 2 === 0 ? floor : floor + 1;
-}
-
-export function calculateCoverCrop(
-  source: readonly [number, number],
-  target: readonly [number, number],
-  focusX: number,
-  focusY: number,
-  zoom: number,
-) {
-  const sourceRatio = source[0] / source[1];
-  const targetRatio = target[0] / target[1];
-  let width: number;
-  let height: number;
-  if (sourceRatio > targetRatio) {
-    height = Math.max(1, roundHalfEven(source[1] / zoom));
-    width = Math.max(1, roundHalfEven(height * targetRatio));
-  } else {
-    width = Math.max(1, roundHalfEven(source[0] / zoom));
-    height = Math.max(1, roundHalfEven(width / targetRatio));
-  }
-  const position = (size: number, crop: number, alignment: number) => crop > size
-    ? roundHalfEven((size - crop) * alignment) || 0
-    : Math.min(Math.max(0, roundHalfEven(alignment * size - crop / 2)), size - crop);
-  const left = position(source[0], width, focusX);
-  const top = position(source[1], height, focusY);
-  return { left, top, width, height };
+  return apiMode !== "legacy" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
 }
 
 function ImagePreviewGrid(props: {
@@ -2014,12 +2024,10 @@ function ImagePreviewGrid(props: {
 }) {
   return (
     <div className="image-preview-grid" aria-label={props.label}>
-      {IMAGE_VARIANTS.map((variant) => (
-        <figure key={variant}>
-          {props.urls[variant] ? <img src={props.urls[variant]} alt={`${props.label}: ${variant}`} /> : <div className="empty-state compact">Laster...</div>}
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      ))}
+      <figure>
+        {props.urls.square ? <img src={props.urls.square} alt={props.label + ": square"} /> : <div className="empty-state compact">Laster...</div>}
+        <figcaption>Kvadrat</figcaption>
+      </figure>
     </div>
   );
 }
@@ -2060,6 +2068,7 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 <div key={link.id} className="link-row">
                   <div>
                     <div className="link-person">{person?.full_name ?? `Person #${link.person}`}</div>
+                    <div className="meta">{relationText(link, person?.title)}</div>
                     <div className="meta">{person?.municipality || "Ingen kommune"} · ID {link.person}</div>
                     <div className={`publication-status ${effectivePublication.tone}`}>
                       {effectivePublication.message}
@@ -2158,6 +2167,10 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </div>
               )}
             </div>
+            <div className="grid two" key={`${editor.selectedOrgId}-${editor.linkPersonId}`}>
+              <Field label="Tittel hos aktøren"><input name="link_title" maxLength={255} /></Field>
+              <Field label="Rolle hos aktøren"><input name="link_role" maxLength={255} /></Field>
+            </div>
             <select
               value={editor.linkStatus}
               onChange={(e) => editor.setLinkStatus(e.target.value as "ACTIVE" | "INACTIVE")}
@@ -2205,13 +2218,17 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </Field>
                 <Field label="Tittel">
                   <input
-                    value={editor.linkedPersonDraft.title}
+                    maxLength={255} value={editor.linkedPersonDraft.title}
                     onChange={(e) => editor.setLinkedPersonDraft((s) => ({ ...s, title: e.target.value }))}
                     placeholder="f.eks. daglig leder, booking eller produsent"
                   />
                 </Field>
               </div>
 
+              <Field label="Rolle">
+                <input maxLength={255} value={editor.linkedPersonDraft.role}
+                  onChange={e => editor.setLinkedPersonDraft(s => ({...s, role:e.target.value}))} />
+              </Field>
               <div className="grid two">
                 <Field label="Kommune">
                   <input
@@ -2365,7 +2382,7 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
               <img
                 src={editor.selectedOrganization.preview_image_url}
                 alt={editor.draft.name || "Preview"}
-                style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, marginBottom: 12 }}
+                style={{ width: "min(100%, 180px)", aspectRatio: "1", height: "auto", objectFit: "contain", borderRadius: 10, marginBottom: 12 }}
               />
             ) : null}
             <h3>{editor.draft.name || "Ikke navngitt aktør"}</h3>
@@ -2427,13 +2444,14 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
                 <dd>{selectedSubcategoryNames(editor.subcategories, editor.draft.subcategory_ids) || "Ingen valgt"}</dd>
               </div>
             </dl>
-            {editor.selectedOrganization?.active_people?.length ? (
+            {editor.selectedOrganizationLinks.some(link => link.status === "ACTIVE") ? (
               <div className="people-preview">
                 <h4>Kontaktpersoner</h4>
                 <ul>
-                  {editor.selectedOrganization.active_people.map((link) => (
+                  {editor.selectedOrganizationLinks.filter(link => link.status === "ACTIVE").map((link) => (
                     <li key={link.id}>
-                      <span>{link.person?.full_name ?? "Ukjent person"}</span>
+                      <span>{editor.personsById.get(link.person)?.full_name ?? "Ukjent person"}</span>
+                      <small>{relationText(link, editor.personsById.get(link.person)?.title)}</small>
                       <small>
                         {link.publish_person ? "Publiseres" : "Skjult"} · {link.status}
                       </small>

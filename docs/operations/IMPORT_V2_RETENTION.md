@@ -1,17 +1,16 @@
-# Import 2.0 – godkjent retensjonsretning og åpne gjennomføringsporter
+# Retensjon i Import 2.0
 
-**Eierbeslutning: 2026-11-29. Status: produktpolicy vedtatt; samlet retensjon er ikke implementert eller operativt verifisert. Reell upload er fortsatt HOLD.**
-
-Dette presiserer ADR-013s navngitte før-reell-lagring-port. Beslutningen autoriserer
-ikke fysisk sletting av eksisterende data, bilder eller backuphistorikk. Ingen
-scheduler, purge, nye rettighetsunntak eller SQL-bypass innføres med dokumentet.
+**Endelig eierbeslutning 26. desember 2026.** Beslutningen presiserer
+[ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+og vedtaket 29. november. Implementering, isolerte feiltester og operativ
+restorekontroll kreves før bruk av virkelige kilder.
 
 | Materiale | Godkjent målretning |
 | --- | --- |
 | Aktiv importjobb | Beholdes mens arbeidet pågår. |
-| Inaktiv, uferdig jobb | Varsles etter 90 dager før kontrollert sletting. Varslingsfrist og unntak er uavklart. |
+| Inaktiv, uferdig jobb | Jobbeier varsles i Editor etter 90 dager uten aktivitet. Deretter har eier 30 dager til å gjenoppta arbeidet. Driftsansvarlig følger opp. Ingen automatiske unntak. |
 | Original, rådata, analysegrunnlag, utkast og rapport med personopplysninger | 30 dager etter fullført eller avbrutt jobb. |
-| Minimal historikk/kvittering | Egen dataminimert sporbarhetspolicy; endelig varighet og feltsett er uavklart. |
+| Minimal historikk/kvittering | 12 måneder. Kun tilfeldig referanse, tidspunkt, status, antall, versjon og slettingsbevis. |
 | Godkjent bilde tatt i bruk | Eksisterende ADR-007/008/009/011 og gyldige referanser gjelder. |
 | Ferdigbehandlet, utilknyttet importbilde | 30 dager etter fullført/avbrutt jobb, bare når ingen annen gyldig referanse finnes. |
 | Uvalgt providerkandidat | Eksisterende maksimalt 30 minutter; ingen persistent lagring eller backup. |
@@ -40,80 +39,80 @@ Providerresponsen, rå HTML og modellprompt ligger utenfor varig arbeidsdata.
 Berikelsesresultatene og forsøkskvitteringene følger jobbens senere
 arbeidsretensjon og inngår i restoreavstemming før arbeidsdata åpnes igjen.
 
-Minimal sporbarhet bør avgrenses til nødvendig tilfeldig jobb-/operasjonsreferanse,
-status, relevante tidspunkt, resultat-/versjonskoder og slettingsbevis. Dette er en
-foreslått dataminimering, ikke godkjent endelig feltliste eller oppbevaringstid.
-Kildenavn, rå verdier, kontaktopplysninger, providerpayload og hele revisjonsutkast
-skal ikke omklassifiseres til «kvittering» for å beholde dem uten egen vurdering.
-7D-fullføringskvitteringen finnes ennå ikke; 7A-beviset omfatter jobb, manifest,
-kilde, DraftState og append-only DraftRevision, ikke en ferdig 7D-kjede.
+Etter sletting av arbeidsdata beholdes den minimale kvitteringen i 12 måneder.
+Kildenavn, råverdier, profilreferanser, kontaktopplysninger, providersvar og
+hele revisjoner inngår aldri i minimumskvitteringen. Fullføringsplanen i 7D,
+rapporten, profilnavn og før/etter i resultatet følger arbeidsdataene.
 
-## Nødvendig samordning før gjennomføring
+Bare drift har tilgang til eldre sikkerhetskopier. Eksisterende rotasjon
+gjelder. Slettingsbevis som kreves for sikker restore må oppbevares minst
+til alle berørte kopier er utløpt, også dersom kvitteringen utløper før det.
+Etter restore skal nyere slettingsbeslutninger være gjentatt og kontrollert
+før data kan åpnes. Ingen ekstra fysisk rydding i eldre arkiver er godkjent.
+Importretensjon skal aldri slette etablerte CRM-data eller tatt-i-bruk-bilder.
 
-1. Definer entydig fullført/avbrutt/inaktiv, klokkekilde og relevante tidsstempler.
-   7A har ingen fullføringsmotor. Avklar varslingsfrist, unntak, eierskap og
-   dataminimert kvitteringsvarighet før scheduler eller reell upload.
-2. Kartlegg hele jobbens rå/avledede data og alle gyldige bilde-/CRM-referanser.
-   Kontroller tilgang, stale/revisjon og samtidighet. Sletting av importarbeidsdata
-   må ikke slette et tatt-i-bruk-bilde eller en annen gyldig referanse.
-3. Samordne DB, immutable revisjoner, manifest, tombstones og audit. Eksisterende
-   SQL-vern skal bestå inntil en uttrykkelig godkjent, testet retensjonsoperasjon
-   finnes. Ingen generell guards-off-, superuser- eller legacybypass er godkjent.
-   Audit/minimalhistorikk må selv dataminimeres, ikke kopiere slettet råinnhold.
-4. Bruk samme storageflock og faste DB-låsrekkefølge som lagringskontrakten.
-   `delete_snapshot` kan registrere permanent tombstone før unlink/fsync og tåle
-   crash/retry. Det er bare en filprimitiv: ingen rute/scheduler, ingen samlet
-   rådata-/revisjons-/bilde-/backupretensjon. Flerstegsfeil krever deterministisk
-   gjenopptak og fersk read-back før materialet erklæres utilgjengelig.
-5. Registrer dataminimerte slettingsbeslutninger utenfor et eldre restorepunkt,
-   slik at en eldre DB-tombstone ikke er eneste fasit. Endelig autoritativ plassering,
-   integritet, tilgang og recovery for denne historikken må implementeres og prøves.
-6. Borg arkiverer en konsistent DB og privat importroot under sharedflock.
-   Generell 14/8/12-retensjon er ikke endret til 30 dager. Eldre krypterte arkiver
-   kan fortsatt inneholde bytes etter aktiv sletting. Ingen purge av disse er
-   utført eller godkjent her. Nødvendig avklaring av backupkopiers lovlige levetid,
-   tilgang og expiry består før retensjonsporten kan åpnes; 30-dagersmålet er ikke
-   bevist av en vellykket live-unlink.
-7. Storage Box-snapshots og Hetzner Cloud Backups er egne kopilag. Deres faktiske
-   innhold, retention/expiry, tilgang og restorepunkter må inventeres og inngå i
-   gjennomføringsplanen. Borg-policy alene beviser ingen sletting i disse lagene.
-8. Restore skjer i karantene uten Editor/API/PUBLIC-tilgang. Kontroller alle
-   manifester/checksums og hele implementerte referansekjeden. Avstem mot senere
-   autoritative slettinger, fjern/avskjær utløpte rå-/revisjons-/fil-/bildekopier med
-   godkjent mekanisme og kjør negative tilgangs-/gjenoppstandelsestester FØR åpning.
-   Et arkiv som passerer pg_restore eller filchecksum alene kan ikke åpnes dersom
-   senere slettinger ennå ikke er avstemt. Manglende slettingsgrunnlag er fail-closed.
+## Gjennomføring ved migrasjon 0067
 
-## Faktisk status og port
+Databasens klokke styrer fristene. Siste aktivitet er siste tidspunkt for
+jobb, utkastrevisjon, analysestart, review, bildebehandling, godkjenning eller
+manuell fornying. Verken lesing, automatisk polling eller omstart teller.
+Drift kjører daglig kontroll. Etter 90 døgn legges varsel i jobbeierens
+Editor hos riktig kontor. Alle egne varsler er med også utenfor de 200
+nyeste jobbene. Ny frist er 30 døgn fra faktisk varsel. Gjenopptak
+nullstiller fristen. Bare eieren med aktuell tilgang kan gjenoppta eller
+avbryte, med kontroll av revisjon. Avbrudd stopper køen og lukker jobben.
 
-Manifest-/tombstonevern, privat filprimitiv, samordnet backup og full manifest-
-verifikasjon ved isolert restore er implementert. Jobbens samlede tidsstyrte
-retensjon, varslingsløp, rå-/revisjonspurge, referansebeskyttet bilderydding og
-sikker avstemming av senere slettinger på tvers av alle backuplag er ikke levert.
-Ingen eksisterende brukerdata eller historiske arkiver slettes under dette mandatet.
+Ved fullføring eller avbrudd gjelder 30 døgn. Filområdet er låst mot
+backup og ny opplasting. Sletting tar domenelås, kontrollerer jobben,
+avviser aktive transportforsøk og tar bildelagerets eksklusive lås.
+Bare utløpte jobber i versjon 2 omfattes. Eldre importhistorikk ligger
+utenfor denne operasjonen. SQL kontrollerer frist, antall og
+opprinnelig filreferanse. Unntaket for DELETE gjelder bare under den
+samme transaksjonen som oppretter slettingskvitteringen. Vanlige
+fremmednøkler, revisjonsvern og bildeforbud består.
 
-Før reell upload kreves avklarte åpne produktvalg, godkjent gjennomføringskontrakt,
-implementering, positive/negative isolerte tester (inkludert crash, concurrency,
-stale og eldre restore) og operativ verifikasjon. Også eksplisitt tilgang/avtale-
-grunnlag og relevante aktiveringsporter må foreligge. Reell import forblir
-HOLD etter teknisk stagingverifikasjon av 7A og 7B-A–E.
-[Samlet stagingverifikasjon](PHASE7B_INTEGRATED_VERIFICATION.md).
+Dette omfatter alle utkast, kontaktvalg, bilderettigheter, godkjennings-
+og reviewhistorikk, alle forsøk og fornyinger, resultater, fullføringsplan,
+etterarbeid, rapport, original og manifest. Blant bildene kan bare
+originaler og varianter med både nye filer og nye metadata fra import
+ryddes. Andre jobber, bildesett, valg, utgivelser, historiske hendelser og
+andre gyldige referanser beskytter bildet. Godkjent CRM-innhold overlever
+oppryddingen. Sletteoperasjonen gjør ingen endring i sikkerhetsloggen.
 
-7B-D lagrer valgt kildegrunnlag, reviewer, tenant/image-home-binding, alt-tekst,
-kreditering, godkjenning og asset-/renditionreferanser i jobbens analysekjede.
-Disse dataene kan identifisere personer og inneholde opplysninger om valgte
-bilder. En framtidig retensjonsoperasjon må rydde jobbens historikk og bare
-frigjøre et bildegrunnlag når gyldige referanser fra andre valg, analysejobber,
-profiler og releases er kontrollert. Uvalgte providerresultater blir i tmpfs og
-kan utløpe uten at det varige godkjente valget forsvinner.
+## Avbrudd og gjenoppretting
 
-## Reviewdata fra 7C
+`maintain_imports` krever eksplisitt databaseidentitet. Daglig kjøring
+bruker `check` for antall og `apply` med uavhengig kontrollsum. Bare
+`notify` kan brukes når drift kun skal opprette varsler. Ved avbrudd brukes
+`recover` etter kontroll av gjeldende database, aldri på en eldre kopi.
 
-Append-only `ImportReviewRevision` kan inneholde redaksjonelle feltvalg,
-kontaktopplysninger, private notater, valgte CRM-mål og kilde- eller
-bildereferanser. De følger jobbens arbeidsretensjon også i gamle
-revisjoner. En senere kontrollert purge må håndtere reviewreferansene før
-analyse og kilde, respektere bevaringsplikt og validere alle gjenværende
-bildehenvisninger. Ved restore må senere slettingsbeslutninger avstemmes før
-tilgang åpnes. Stagingverifikasjon av migrasjon 0062 åpner ingen retensjons-
-eller importgate. [Staging- og restorestatus](PHASE7C_STAGING_VERIFICATION.md).
+1. Før COMMIT fsync-es lokal venteliste og intensjon i separat driftsområde.
+   De er ikke slettingsbevis. Uklar status eller ukjent fil stanser arbeidet.
+2. Etter COMMIT må en ny lesing bekrefte kvitteringen før et varig bevis
+   opprettes. Opprydding av hver fil kontrollerer referanser på nytt og
+   sammenligner innholdet før unlink og fsync. Gjenopptak tåler manglende
+   bytes etter en fullført fjerning. Usikkerhet medfører driftsavvik.
+3. Arbeidskvitteringen utløper etter 12 kalendermåneder. Det eksterne
+   beviset inneholder bare tilfeldig UUID, tidspunkt, status og versjon.
+   Det er uavhengig av den eldre sikkerhetskopien. Drift beholder det
+   minst til alle kopier, inkludert Cloud Backups og snapshots, er utløpt.
+4. Gjenopprett i nettverksisolert PostgreSQL 16 med navnet
+   `restore_smoke`. Bruk bare kopier under `/run/kn-import-restore/`
+   i katalogene `imports`, `originals`, `renditions` og `proof`.
+   Ingen live-volumer, apptilgang eller stagingkonfigurasjon er tillatt.
+   Valider Borg-identitet og senere slettingshistorikk fra separat
+   driftskilde før `maintain_imports restore`. Manglende kontrollsum,
+   uavklart intensjon, ugyldig rot eller manglende bevis betyr stans.
+5. Gjenta avstemmingen og kontroller gjenværende filer før åpning. En
+   vanlig restore-smoke alene godkjenner aldri åpning av en eldre kopi.
+   Normal rotasjon består. Ingen endring av tidligere arkiver inngår.
+
+## Verifisert lokalt 26. desember 2026
+
+`bash scripts/verify_import_restore.sh` bruker en lokal API-avbildning,
+PostgreSQL 16 uten nettverk, migrasjon opp/ned/opp og en faktisk eldre
+pg_dump. To jobber ble opprettet. Én ble slettet etter at kopien ble tatt.
+Etter to avstemminger gjensto én kilde, én jobb og én kvittering.
+Negative tester dekker uavklart COMMIT, feil historie, feil filområde og
+aktivt eller delt bilde. Driftsinstallasjon og ekstern kontroll i staging
+gjenstår. Denne endringen åpner ingen tilgang eller kildeopplasting.

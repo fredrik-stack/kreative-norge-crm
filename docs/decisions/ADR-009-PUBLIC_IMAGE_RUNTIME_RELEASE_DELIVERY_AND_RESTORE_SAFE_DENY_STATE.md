@@ -2,6 +2,12 @@
 
 ## Status
 
+**Eierbeslutning 26. desember 2026 om kvadratisk levering.** Kun nye sett
+med behandlingsprofil `pillow-square-v4` leveres med én variant. En
+reservasjon av dette settet bruker hendelsesformat 3. Alle eldre sett
+krever fortsatt tre varianter og alle tilhørende sikkerhetskontroller.
+[Kontroll og gjenoppretting](../operations/PUBLIC_IMAGE_SAFETY_LEDGER.md#ett-kvadratisk-bilde).
+
 **Eierpresisering 2026-11-08:** [ADR-007s samlede bildebekreftelse](ADR-007-IMAGE_ASSET_ARCHITECTURE.md#status)
 erstatter to separate UI-avgjørelser. Release kan klargjøres for et godkjent
 bilde mens aktøren er upublisert. Dette er ingen offentlig tilgang: ordinær

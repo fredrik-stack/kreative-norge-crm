@@ -771,9 +771,9 @@ class PublicImageProjectionTests(TestCase):
 
         self.assertContains(public_list, f'src="{square_url}"')
         self.assertContains(public_detail, f'src="{square_url}"')
-        self.assertContains(public_detail, f'content="{share_url}"')
-        self.assertContains(public_detail, 'content="1200"')
-        self.assertContains(public_detail, 'content="630"')
+        self.assertContains(public_detail, f'content="{square_url}"')
+        self.assertNotContains(public_detail, f'content="{share_url}"')
+        self.assertContains(public_detail, 'content="512"', count=2)
         self.assertContains(public_detail, 'alt="Scene under nordlyset"')
         self.assertContains(public_detail, "Foto: Testfotograf")
         self.assertContains(
@@ -839,15 +839,11 @@ class PublicImageProjectionTests(TestCase):
             "https://public.example.no/static/crm/public-image-fallback/v1/"
             "fallback-square.png"
         )
-        fallback_share = (
-            "https://public.example.no/static/crm/public-image-fallback/v1/"
-            "fallback-share.png"
-        )
         self.assertEqual(api_detail.json()["image"]["kind"], "system_fallback")
         self.assertEqual(api_detail.json()["image"]["alt_text"], "")
         self.assertContains(public_list, f'src="{fallback_square}" alt=""')
         self.assertContains(public_detail, f'src="{fallback_square}" alt=""')
-        self.assertContains(public_detail, f'content="{fallback_share}"')
+        self.assertContains(public_detail, f'content="{fallback_square}"')
         self.assertNotContains(public_detail, "og:image:alt")
         self.assertNotContains(public_detail, "twitter:image:alt")
         self.assertNotContains(public_list, "legacy.example.no")
@@ -879,7 +875,7 @@ class PublicImageProjectionTests(TestCase):
                 self.assertNotContains(public_list, "legacy.example.no")
                 self.assertNotContains(public_detail, "legacy.example.no")
                 self.assertContains(public_list, "fallback-square.png")
-                self.assertContains(public_detail, "fallback-share.png")
+                self.assertContains(public_detail, "fallback-square.png")
 
     @override_settings(
         PUBLIC_IMAGE_API_SCHEMA_ENABLED=True,

@@ -1,4 +1,17 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
+## Reversibel arkivering i staging – eierbeslutning 2026-12-26
+
+Eierens bestilling §5 presiserer §§4 og 11. «Arkiver for mitt musikkontor»
+skjuler aktøren i kontorets arbeidsgrunnlag og bevarer kontortilknytning,
+bildeansvar, historiske bilder, roller, personer og kontaktverdier.
+Gjenoppretting og arkivering loggføres som separate hendelser.
+Ingen tilknytning slettes eller flyttes. Ingen annen tenant overtar bilder.
+Hvis dette var siste synlige kontor avpubliseres aktøren i samme transaksjon.
+Gjenoppretting publiserer aldri automatisk. Ved flere synlige kontorer
+står publisering og andres arbeid urørt. Bilder følger eksisterende
+leveringsregler, inkludert blokkering og takedown.
+Fysisk sletting er et separat valg for en ubeskyttet eldre aktør.
+Arkivet gir ingen adgang til å slette beskyttede rader eller historikk.
 
 ## 6C-implementeringsnote – 2026-11-29
 

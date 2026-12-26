@@ -5,6 +5,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 
+from image_safety.release_keys import complete_renditions
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -25,7 +26,7 @@ from .runtime_lock import (
 from .storage import ImmutableStorageResult, _save_immutable
 
 
-REQUIRED_VARIANTS = ("square", "landscape", "share")
+REQUIRED_VARIANTS = ("square",)
 
 
 class ImageIngestError(RuntimeError):
@@ -49,6 +50,8 @@ class ImageIngestResult:
     asset: ImageAsset
     rendition_set: ImageRenditionSet
     renditions: tuple[ImageRendition, ...]
+    asset_created: bool
+    set_created: bool
     aggregate_created: bool
     original_storage_created: bool
     artifact_storage_created: tuple[bool, ...]
@@ -152,7 +155,7 @@ def _create_or_reuse_database_aggregate(
     processed: ProcessedImage,
     source_key: str,
     render_config_hash: str,
-) -> tuple[ImageAsset, ImageRenditionSet, tuple[ImageRendition, ...], bool]:
+) -> tuple[ImageAsset, ImageRenditionSet, tuple[ImageRendition, ...], bool, bool]:
     asset_values = {
         "checksum_sha256": processed.source.checksum_sha256,
         "original_format": processed.source.original_format,
@@ -213,7 +216,7 @@ def _create_or_reuse_database_aggregate(
                     ImageRendition.objects.filter(rendition_set=rendition_set).order_by("variant")
                 )
             if (
-                len(existing_renditions) != 3
+                len(existing_renditions) != len(REQUIRED_VARIANTS)
                 or {item.variant for item in existing_renditions} != set(expected_renditions)
             ):
                 raise ImageIngestConflictError(
@@ -240,7 +243,7 @@ def _create_or_reuse_database_aggregate(
     except (IntegrityError, ValidationError) as error:
         raise ImageIngestConflictError("Image aggregate conflicts with persisted data.") from error
 
-    return asset, rendition_set, tuple(existing_renditions), asset_created or set_created
+    return asset, rendition_set, tuple(existing_renditions), asset_created, set_created
 
 
 def ingest_uploaded_image(
@@ -279,6 +282,10 @@ def ingest_uploaded_image(
 
 def _persist_processed_image(*, tenant: Tenant, processed: ProcessedImage) -> ImageIngestResult:
     """Persist a validated aggregate after an entry point authorizes its exact tenant."""
+    if processed.processing_version != PROCESSING_PROFILE or not complete_renditions(
+        processed.processing_version, processed.renditions
+    ):
+        raise ImageIngestError("Invalid processing profile or rendition set.")
     render_config_hash = _canonical_hash(_render_config(processed))
     source_key = _source_key(tenant.pk, processed)
     try:
@@ -310,7 +317,7 @@ def _persist_processed_image(*, tenant: Tenant, processed: ProcessedImage) -> Im
                     )
                 )
 
-            asset, rendition_set, renditions, aggregate_created = (
+            asset, rendition_set, renditions, asset_created, set_created = (
                 _create_or_reuse_database_aggregate(
                     tenant=tenant,
                     processed=processed,
@@ -325,7 +332,8 @@ def _persist_processed_image(*, tenant: Tenant, processed: ProcessedImage) -> Im
         asset=asset,
         rendition_set=rendition_set,
         renditions=renditions,
-        aggregate_created=aggregate_created,
+        aggregate_created=asset_created or set_created,
+        asset_created=asset_created, set_created=set_created,
         original_storage_created=original_storage.created,
         artifact_storage_created=tuple(item.created for item in artifact_storage),
         warnings=processed.source.warnings,
