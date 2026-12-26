@@ -1,5 +1,16 @@
 # Project Status Current
 
+## 26. desember 2026 kl. 11.32 – Google-klient i staging
+
+Den offentlige klient-ID-en er tilgjengelig fra autorisert importkontekst
+på `b0fd57b3`. En uavhengig kontroll bekreftet samme 10 341 rader før
+og etter konfigurasjonsendringen, to fullverifiserte sikkerhetskopier,
+isolert gjenoppretting av begge og normal drift. Den nye køen var fortsatt
+tom etter vinduet. Personlig innlogging, samtykke og en faktisk kopi av
+valgte faner er separate deler av den innloggede prøven.
+
+[Driftskontroll og avgrensning](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## 26. desember 2026 kl. 10.56 – aktivert på staging
 
 Personlig avtaleaksept er bekreftet. Staging kjører `b0fd57b3` med

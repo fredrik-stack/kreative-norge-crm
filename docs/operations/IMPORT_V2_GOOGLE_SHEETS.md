@@ -1,8 +1,17 @@
 # Google Sheets i Import 2.0
 
 Serverdelen av 7E tar imot en versjonert kopi av valgte faner.
-Den er testet med syntetisk innhold. Innlogging, samtykke og faktisk
-nettleserflyt må også prøves på staging før integrasjonen kan godkjennes.
+Den er testet med syntetisk innhold. [Staging fikk en konfigurert
+nettklient 26. desember](../status/IMPORT_EDITOR_STAGING_2026-12-26.md).
+API-et gjør offentlig klient-ID tilgjengelig i autorisert
+importkontekst. Feltene nedenfor beskriver oppsettet. Bruk den
+etablerte klienten ved verifikasjon. Det er ingen grunn til å opprette
+en ny klient for hvert Musikkontor.
+
+En gyldig klient-ID i API-et bekrefter ikke i seg selv at kontoen er
+lagt til som testbruker eller at Google godtar opprinnelsen. Prøv
+[innlogging og lesing](IMPORT_V2_SHEETS_UI.md) med en konto som har
+tilgang til arket. Kontroller valgte faner, antall og gjenåpning.
 
 ## Oppsett for staging
 

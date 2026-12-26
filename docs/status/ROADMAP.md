@@ -5,7 +5,8 @@
 Mandatet omfatter 7D, 7E, sikker overgang og reell eiertest. Kode,
 migrasjoner, eiertilgang, personlig aksept og kontrollert dataovergang
 er verifisert i staging. Import, retensjon og analysearbeider er aktive.
-Videre arbeid omfatter integrasjonsprøver og eiergjennomgang. Produksjon
+Den offentlige Google-klienten er satt opp i staging. Videre arbeid
+omfatter innloggede integrasjonsprøver og eiergjennomgang. Produksjon
 og endelig brukeravtale kommer senere.
 
 [Samlet kontroll, eierbeslutninger og neste steg](IMPORT_EDITOR_STAGING_2026-12-26.md).
