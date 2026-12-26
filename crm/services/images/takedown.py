@@ -17,7 +17,7 @@ from crm.models import (
 )
 from image_safety.release_keys import (
     PUBLIC_RELEASE_EXTENSIONS,
-    REQUIRED_RELEASE_VARIANTS,
+    complete_renditions,
     build_public_release_key,
 )
 
@@ -145,7 +145,7 @@ def _target_from_release(
     ):
         raise ImageTakedownConflict("Release scope is inconsistent.")
     mappings = tuple(release.renditions.all())
-    if len(mappings) != 3 or {item.variant for item in mappings} != REQUIRED_RELEASE_VARIANTS:
+    if not complete_renditions(release.rendition_set.processing_version, [m.rendition for m in mappings]):
         raise ImageTakedownConflict("Release mapping set is incomplete.")
     items = []
     for mapping in mappings:

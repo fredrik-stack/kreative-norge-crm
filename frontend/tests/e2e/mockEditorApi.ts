@@ -103,6 +103,8 @@ type Person = {
   contacts: PersonContact[];
 };
 type OrganizationPerson = {
+  role?: string | null;
+  title?: string | null;
   id: number;
   tenant: number;
   organization: number;
@@ -593,7 +595,15 @@ export async function setupMockEditorApi(page: Page, seed?: Partial<MockState>) 
       return;
     }
     if (method === "PATCH") {
-      const payload = route.request().postDataJSON() as Partial<Person>;
+      const {relation_changes, ...payload} = route.request().postDataJSON() as Partial<Person> & {
+        relation_changes?: {id: number; title?: string; role?: string}[];
+      };
+      for (const change of relation_changes ?? []) {
+        const link = state.organizationPeople.find(item => item.id === change.id && item.person === state.persons[idx].id);
+        if (!link) return route.fulfill({status:400, json:{relation_changes:"Ukjent kobling"}});
+        if (change.title !== undefined) link.title = change.title.trim();
+        if (change.role !== undefined) link.role = change.role.trim();
+      }
       state.persons[idx] = {
         ...state.persons[idx],
         ...payload,
@@ -636,6 +646,8 @@ export async function setupMockEditorApi(page: Page, seed?: Partial<MockState>) 
         id: nextId,
         tenant: 1,
         organization: Number(payload.organization),
+        title: payload.title ?? "",
+        role: payload.role ?? null,
         person: Number(payload.person),
         status: (payload.status ?? "ACTIVE") as "ACTIVE" | "INACTIVE",
         publish_person: Boolean(payload.publish_person),

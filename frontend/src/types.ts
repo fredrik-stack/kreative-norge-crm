@@ -43,6 +43,8 @@ export type OrganizationPersonNested = {
   id: number;
   status: "ACTIVE" | "INACTIVE";
   publish_person: boolean;
+  title?: string | null;
+  role?: string | null;
   created_at: string;
   person?: {
     id: number;
@@ -94,6 +96,8 @@ export type OrganizationPerson = {
   person: number;
   status: "ACTIVE" | "INACTIVE";
   publish_person: boolean;
+  title?: string | null;
+  role?: string | null;
   created_at: string;
 };
 
@@ -224,8 +228,8 @@ export type OrganizationImageState = {
       alt_text: string;
       credit: string | null;
       square: {url: string; width: number; height: number};
-      landscape: {url: string; width: number; height: number};
-      share: {url: string; width: number; height: number};
+      landscape?: {url: string; width: number; height: number};
+      share?: {url: string; width: number; height: number};
     };
   };
   expected_revision: number;

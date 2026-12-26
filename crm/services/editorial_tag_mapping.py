@@ -4,7 +4,7 @@ A pre-schema plan can run on existing runtime code in an isolated READ ONLY
 operator process. No API, startup hook, import or legacy writer calls this.
 """
 import re
-from django.apps import apps
+from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.core.management.base import CommandError
 from django.db import connection, transaction
@@ -94,7 +94,76 @@ def target_state(domain):
     return dict(tags=tags,links=links,mappings=mappings)
 
 
-def plan(approval,ctx):
+def _extension(p, batch_id):
+    """Append to an exact committed copy before cutover, never repair or replace it."""
+    from crm.models import EditorialTagAudit, EditorialTagMappingBatch
+
+    if not p["schema_present"] or not isinstance(batch_id, str) or not IDENTIFIER.fullmatch(batch_id):
+        raise CommandError("TAG_MAPPING_EXTENSION_REFERENCE")
+    ctx, approved, targets = p["context"], p["approval"], p["targets"]
+    domain = approved["domain"]["id"]
+    prior = EditorialTagMappingBatch.objects.filter(
+        environment=ctx["environment"], database_identity=ctx["expected_database"], batch_id=batch_id,
+    ).first()
+    if not prior or prior.receipt["plan"]["approval"]["domain"] != approved["domain"]:
+        raise CommandError("TAG_MAPPING_EXTENSION_BASE_UNKNOWN")
+    old = prior.receipt["plan"]
+    if old["digest"] != prior.plan_digest or old["digest"] != _hash({k:v for k,v in old.items() if k != "digest"}):
+        raise CommandError("TAG_MAPPING_EXTENSION_BASE_INVALID")
+
+    def block(code):
+        p["blockers"].append({"code": code})
+
+    if approved["approval_reference"].strip() == old["approval"]["approval_reference"].strip():
+        block("NEW_APPROVAL_REQUIRED")
+    if p["excluded_new_sources"]:
+        block("UNAPPROVED_DOMAIN_SOURCE")
+    if any(t not in approved["tenants"] for t in old["approval"]["tenants"]):
+        block("PREVIOUS_TENANT_SCOPE_CHANGED")
+    if targets != prior.receipt["targets"]:
+        block("PREVIOUS_TARGETS_CHANGED")
+    if EditorialTagAudit.objects.filter(sharing_domain_id=domain).exists():
+        block("SHARED_WRITES_PRESENT")
+
+    sources = {s["id"]: s for s in approved["sources"]}
+    previous = {s["id"]: s for s in old["approval"]["sources"]}
+    if any(sources.get(key) != source for key,source in previous.items()):
+        block("PREVIOUS_APPROVAL_CHANGED")
+    mapped = {source: target for source,target,*_ in targets["mappings"]}
+    concepts = {t["id"]: (t["name"], t["slug"]) for t in targets["tags"]}
+    if set(mapped) != set(previous) or set(mapped.values()) != set(concepts) or any(
+        concepts.get(mapped.get(key)) != (s["name"], s["slug"]) for key,s in previous.items()
+    ):
+        block("PREVIOUS_MAPPING_INCOMPLETE")
+    desired = {s["target"]: (s["name"], s["slug"]) for s in sources.values()}
+    if any(len({pair[index] for pair in desired.values()}) != len(desired) for index in (0, 1)):
+        block("TARGET_IDENTITY_CONFLICT")
+
+    missing = {}
+    for label,model in (("organization", Organization), ("person", Person)):
+        own = Q(**{label+"__sharing_domain_id":domain}) | Q(**{label+"__tenant__sharing_domain_id":domain})
+        if model.tags.through.objects.filter(own).exclude(tag_id__in=list(sources)).exists():
+            block("UNAPPROVED_PROFILE_LINK")
+        current = {tuple(row) for row in p["links"][label]}
+        if not all(tuple(row) in current for row in old["links"][label]):
+            block("PREVIOUS_SOURCE_LINK_MISSING")
+        expected = {(key, mapped[source]) for key,source,_,_ in current if source in mapped}
+        actual = {tuple(row) for row in targets["links"][label]}
+        if actual - expected:
+            block("EXTRA_TARGET_LINK")
+        missing[label] = [[key,source] for key,source,_,_ in p["links"][label]
+                          if (key, mapped.get(source)) not in actual]
+
+    unmapped = sorted(set(sources) - set(mapped))
+    if not unmapped and not any(missing.values()):
+        block("NO_ADDITIONS")
+    p["extension"] = {"batch_id":batch_id, "base_digest":prior.plan_digest,
+                      "new_sources":unmapped, "missing_links":missing}
+    p["summary"].update(new_sources=len(unmapped), new_concepts=len(set(desired.values()) - set(concepts.values())),
+                        new_actor_links=len(missing["organization"]), new_person_links=len(missing["person"]))
+
+
+def plan(approval,ctx, *, extend_batch=None):
     approved=approval_scope(approval);require_context(**ctx)
     domain=approved['domain']['id'];sources=approved['sources'];ids=[s['id'] for s in sources]
     current=list(Tag.objects.filter(pk__in=ids).order_by('pk').values('id','tenant_id','name','slug'))
@@ -116,7 +185,7 @@ def plan(approval,ctx):
                 blockers.append({'code':'PROFILE_TAG_SCOPE','model':label,'profile_id':pk,'source_id':tag})
     present=schema_present()
     targets=target_state(domain) if present else {'tags':[],'links':{'organization':[],'person':[]},'mappings':[]}
-    if any(m[0] in ids for m in targets['mappings']): blockers.append({'code':'SOURCE_ALREADY_MAPPED_USE_READ_BACK'})
+    if extend_batch is None and any(m[0] in ids for m in targets['mappings']): blockers.append({'code':'SOURCE_ALREADY_MAPPED_USE_READ_BACK'})
     for s in sources:
         for t in targets['tags']:
             if (t['name']==s['name'] or t['slug']==s['slug']) and (t['name'],t['slug'])!=(s['name'],s['slug']):
@@ -126,6 +195,8 @@ def plan(approval,ctx):
         'blockers':blockers,'summary':{'approved_sources':len(sources),'target_concepts':len({s['target'] for s in sources}),
             'actor_links':len(links['organization']),'person_links':len(links['person']),
             'excluded_new_sources':len(extras),'changed_or_missing_sources':sum(by_id.get(s['id'])!=s for s in expected)}}
+    if extend_batch is not None:
+        _extension(result, extend_batch)
     result['digest']=_hash(result);return result
 
 
@@ -142,9 +213,9 @@ def setup(read_only):
         c.execute("SET LOCAL lock_timeout='5s'");c.execute("SET LOCAL statement_timeout='30s'")
 
 
-def dry_run(approval,**ctx):
+def dry_run(approval,*,extend_batch=None,**ctx):
     with boundary(True):
-        setup(True);p=plan(approval,ctx)
+        setup(True);p=plan(approval,ctx,extend_batch=extend_batch)
     return {'mode':'DRY_RUN','state':'BLOCKED' if p['blockers'] else 'READY' if p['schema_present'] else 'READY_PENDING_SCHEMA','writes':0,'plan':p}
 
 
@@ -162,10 +233,13 @@ def read_batch(*,environment,expected_database,operator_id,batch_id):
             'targets_match':now==expected,'receipt':b.receipt}
 
 
-def apply_mapping(*,approval,expected_digest,batch_id,**ctx):
+def apply_mapping(*,approval,expected_digest,batch_id,extend_batch=None,**ctx):
     if not isinstance(batch_id,str) or not IDENTIFIER.fullmatch(batch_id) or not re.fullmatch('[0-9a-f]{64}',expected_digest or ''):
         raise CommandError('TAG_MAPPING_REQUEST_IDENTITY')
-    request_digest=_hash({'approval':approval,'context':ctx,'expected_digest':expected_digest})
+    request={'approval':approval,'context':ctx,'expected_digest':expected_digest}
+    if extend_batch is not None:
+        request['extend_batch']=extend_batch
+    request_digest=_hash(request)
     result=None
     try:
         with boundary(False):
@@ -176,6 +250,8 @@ def apply_mapping(*,approval,expected_digest,batch_id,**ctx):
             with connection.cursor() as c:
                 for table in sorted(NEW_TABLES|set(PRIVATE_TABLES)|{'crm_tag','crm_organization_tags','crm_person_tags'}) + sorted(set(SOURCE_TABLES)-{'crm_tag','crm_organization_tags','crm_person_tags'}|{get_user_model()._meta.db_table}):
                     c.execute(f'LOCK TABLE "{table}" IN SHARE ROW EXCLUSIVE MODE')
+                if extend_batch is not None:
+                    c.execute('LOCK TABLE crm_sharingdomainauthority IN SHARE ROW EXCLUSIVE MODE')
             from crm.models import (EditorialTagMappingBatch,SharedEditorialTag,SharedOrganizationTag,SharedPersonTag,LegacyEditorialTagMapping)
             key=dict(environment=ctx['environment'],database_identity=ctx['expected_database'],batch_id=batch_id)
             existing=EditorialTagMappingBatch.objects.filter(**key).first()
@@ -183,25 +259,37 @@ def apply_mapping(*,approval,expected_digest,batch_id,**ctx):
                 if existing.request_digest!=request_digest:raise CommandError('TAG_MAPPING_BATCH_REQUEST_CONFLICT')
                 result=True
             else:
-                p=plan(approval,ctx)
+                p=plan(approval,ctx,extend_batch=extend_batch)
                 if p['digest']!=expected_digest:raise CommandError('TAG_MAPPING_STALE_PLAN')
                 if p['blockers']:raise CommandError('TAG_MAPPING_BLOCKED_PLAN')
-                targets={};by_source={}
-                for s in p['approval']['sources']:
+                domain = p['approval']['domain']['id']
+                extension = p.get('extension')
+                by_source = {source:target for source,target,*_ in p['targets']['mappings']}
+                targets = {}
+                pending = [s for s in p['approval']['sources'] if s['id'] not in by_source]
+                for s in pending:
                     if s['target'] not in targets:
-                        targets[s['target']],_=SharedEditorialTag.objects.get_or_create(sharing_domain_id=p['approval']['domain']['id'],name=s['name'],slug=s['slug'])
+                        targets[s['target']],_=SharedEditorialTag.objects.get_or_create(
+                            sharing_domain_id=domain,name=s['name'],slug=s['slug'])
                     by_source[s['id']]=targets[s['target']].pk
                 for label,model,field in (('organization',SharedOrganizationTag,'organization_id'),('person',SharedPersonTag,'person_id')):
-                    for pk,source,_,_ in p['links'][label]:model.objects.get_or_create(**{field:pk,'tag_id':by_source[source]})
+                    links = extension['missing_links'][label] if extension else p['links'][label]
+                    for pk,source,*_ in links:
+                        model.objects.get_or_create(**{field:pk,'tag_id':by_source[source]})
                 # Build immutable receipt before its FK-dependent provenance rows.
-                state=target_state(p['approval']['domain']['id'])
-                state['mappings']=sorted(state['mappings']+[[s['id'],by_source[s['id']],s['tenant_id'],s['name'],s['slug']] for s in p['approval']['sources']])
+                state=target_state(domain)
+                state['mappings']=sorted(state['mappings']+[[s['id'],by_source[s['id']],s['tenant_id'],s['name'],s['slug']] for s in pending])
                 receipt={'plan':p,'targets':state}
                 batch=EditorialTagMappingBatch.objects.create(**key,request_digest=request_digest,plan_digest=expected_digest,
                     operator_id=ctx['operator_id'],code_baseline=ctx['code_baseline'],receipt=receipt)
-                for s in p['approval']['sources']:
+                for s in pending:
                     LegacyEditorialTagMapping.objects.create(source_id=s['id'],target_id=by_source[s['id']],batch=batch,
                         source_tenant_id=s['tenant_id'],source_name=s['name'],source_slug=s['slug'])
+                if extension:
+                    with connection.cursor() as cursor:
+                        cursor.execute('SELECT crm_tag_cutover_ready(%s)', [domain])
+                        if cursor.fetchone()[0] is not True:
+                            raise CommandError('TAG_MAPPING_EXTENSION_INCOMPLETE')
                 after=plan(approval,ctx)
                 if any(after[k]!=p[k] for k in ('source_rows','links','excluded_new_sources','private')) or target_state(p['approval']['domain']['id'])!=state:
                     raise CommandError('TAG_MAPPING_POSTCONDITION')

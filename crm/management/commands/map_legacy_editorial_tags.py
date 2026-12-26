@@ -13,13 +13,14 @@ class Command(BaseCommand):
         for name in ('environment','expected-database','operator-id'):
             p.add_argument('--'+name,required=True,type=int if name=='operator-id' else str)
         p.add_argument('--approval');p.add_argument('--code-baseline');p.add_argument('--plan-path');p.add_argument('--receipt-path')
+        p.add_argument('--extend-batch',help='Require exact earlier batch and a complete new approval. Add only missing mappings and links.')
         p.add_argument('--batch-id');p.add_argument('--expected-digest')
         mode=p.add_mutually_exclusive_group();mode.add_argument('--apply',action='store_true');mode.add_argument('--read-batch',action='store_true')
     def handle(self,**opts):
         try:
             ctx={k:opts[k] for k in ('environment','expected_database','operator_id')}
             if opts['read_batch']:
-                if any(opts[k] for k in ('approval','code_baseline','plan_path','expected_digest')):raise CommandError('TAG_MAPPING_READ_ARGUMENTS')
+                if opts['extend_batch'] is not None or any(opts[k] for k in ('approval','code_baseline','plan_path','expected_digest')):raise CommandError('TAG_MAPPING_READ_ARGUMENTS')
                 report=read_batch(**ctx,batch_id=opts['batch_id'])
             else:
                 if not opts['approval']:raise CommandError('TAG_MAPPING_APPROVAL_REQUIRED')
@@ -30,10 +31,10 @@ class Command(BaseCommand):
                     from crm.services.phone_backfill import _validate_manifest_parent
                     path=_validate_manifest_parent(Path(opts['receipt_path']))
                     if path.exists() or path.is_symlink():raise CommandError('TAG_MAPPING_RECEIPT_EXISTS')
-                    report=apply_mapping(approval=approval,expected_digest=opts['expected_digest'],batch_id=opts['batch_id'],**ctx)
+                    report=apply_mapping(approval=approval,extend_batch=opts['extend_batch'],expected_digest=opts['expected_digest'],batch_id=opts['batch_id'],**ctx)
                 else:
                     if not opts['plan_path'] or any(opts[k] for k in ('receipt_path','batch_id','expected_digest')):raise CommandError('TAG_MAPPING_PLAN_ARGUMENTS')
-                    report=dry_run(approval,**ctx);write_phone_backfill_manifest(opts['plan_path'],report)
+                    report=dry_run(approval,extend_batch=opts['extend_batch'],**ctx);write_phone_backfill_manifest(opts['plan_path'],report)
             if opts['receipt_path']:write_phone_backfill_manifest(opts['receipt_path'],report)
         except Exception as error:
             code=str(error) if isinstance(error,CommandError) and str(error).startswith('TAG_MAPPING_') else 'TAG_MAPPING_FAILED_USE_READ_BACK'

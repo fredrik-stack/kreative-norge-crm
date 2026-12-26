@@ -58,7 +58,7 @@ def image_use_state(selection):
         decisions = ImageSafetyBridgeClient(timeout=5).authorize_many([
             _authorization_payload(release, mappings[v], v) for v in variants
         ])
-        if len(decisions) != 3 or not all(decision.authorized for decision in decisions):
+        if len(decisions) != len(variants) or not all(decision.authorized for decision in decisions):
             return {"pending": True, "ready": False}
         for mapping in mappings.values():
             verify_materialized_rendition(_materialization_input(release, mapping))

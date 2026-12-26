@@ -163,7 +163,8 @@ class ImageProcessingAdapterTests(TestCase):
                 self.assertEqual(context.exception.code, "invalid_focus")
 
     def test_cover_zoom_defaults_to_existing_crop_and_validates_range_and_type(self):
-        data = image_bytes("JPEG", size=(3600, 2400))
+        # Keep the asymmetric mark in the default square but outside the zoomed crop.
+        data = image_bytes("JPEG", size=(2400, 2400))
         default = process_uploaded_image(upload(data), fit_mode="cover")
         explicit = process_uploaded_image(upload(data), fit_mode="cover", zoom=1)
         zoomed = process_uploaded_image(upload(data), fit_mode="cover", zoom=2)
@@ -185,7 +186,7 @@ class ImageProcessingAdapterTests(TestCase):
         data=image_bytes("PNG",size=(1600,900))
         result=process_uploaded_image(upload(data,name="image.png",content_type="image/png"),fit_mode="cover",zoom=0.5)
         self.assertEqual(result.source.original_bytes,data)
-        self.assertEqual(result.processing_version,"phase3c-pillow-white-frame-v2")
+        self.assertEqual(result.processing_version,"pillow-square-v4")
         for rendition in result.renditions:
             with Image.open(BytesIO(rendition.encoded_bytes)) as image:
                 self.assertEqual(image.size,(rendition.width,rendition.height))
@@ -241,7 +242,7 @@ class ImageProcessingAdapterTests(TestCase):
         with Image.open(BytesIO(default.renditions[0].encoded_bytes)) as rendered:
             alpha_box = rendered.convert("RGBA").getchannel("A").getbbox()
         self.assertEqual((alpha_box[2] - alpha_box[0], alpha_box[3] - alpha_box[1]), (430, 215))
-        self.assertEqual(default.processing_version, "phase3c-pillow-online-v3")
+        self.assertEqual(default.processing_version, "pillow-square-v4")
 
     def test_small_sources_and_tight_crop_produce_all_online_variants_losslessly_at_source(self):
         for size, zoom in (((300, 300), 1), ((640, 360), 1), ((1600, 900), 3)):
@@ -250,9 +251,9 @@ class ImageProcessingAdapterTests(TestCase):
                 result = process_uploaded_image(upload(data), fit_mode="cover", zoom=zoom)
                 replay = process_uploaded_image(upload(data), fit_mode="cover", zoom=zoom)
                 self.assertEqual(result.source.original_bytes, data)
-                self.assertEqual(result.processing_version, "phase3c-pillow-online-v3")
+                self.assertEqual(result.processing_version, "pillow-square-v4")
                 self.assertEqual([(r.variant, r.width, r.height) for r in result.renditions],
-                                 [("square", 512, 512), ("landscape", 800, 450), ("share", 1200, 630)])
+                                 [("square", 512, 512)])
                 self.assertEqual([r.checksum_sha256 for r in result.renditions],
                                  [r.checksum_sha256 for r in replay.renditions])
                 for rendition in result.renditions:
@@ -317,8 +318,6 @@ class ImageProcessingAdapterTests(TestCase):
         )
         expected = {
             "square": ((512, 512), "WEBP"),
-            "landscape": ((800, 450), "WEBP"),
-            "share": ((1200, 630), "JPEG"),
         }
         for rendition in processed.renditions:
             with self.subTest(variant=rendition.variant):
@@ -326,8 +325,6 @@ class ImageProcessingAdapterTests(TestCase):
                     rendered.load()
                     self.assertEqual((rendered.size, rendered.format), expected[rendition.variant])
                     self.assertFalse({"exif", "icc_profile", "comment", "xmp"} & set(rendered.info))
-                    if rendition.variant == "share":
-                        self.assertNotIn("progressive", rendered.info)
 
     def test_contain_outputs_are_profile_free_png_with_alpha(self):
         processed = process_uploaded_image(
@@ -416,8 +413,8 @@ class ImageIngestServiceTests(TestCase):
         self.assertTrue(result.aggregate_created)
         self.assertEqual(ImageAsset.objects.count(), 1)
         self.assertEqual(ImageRenditionSet.objects.count(), 1)
-        self.assertEqual(ImageRendition.objects.count(), 3)
-        self.assertEqual([item.variant for item in result.renditions], ["square", "landscape", "share"])
+        self.assertEqual(ImageRendition.objects.count(), 1)
+        self.assertEqual([item.variant for item in result.renditions], ["square"])
         self.assertEqual(result.status, "created")
         self.assertEqual(result.asset_id, result.asset.pk)
         self.assertEqual(result.rendition_set_id, result.rendition_set.pk)
@@ -426,7 +423,7 @@ class ImageIngestServiceTests(TestCase):
         self.assertEqual((result.asset.width, result.asset.height), (1400, 1000))
         self.assertEqual(
             [(item.width, item.height) for item in result.renditions],
-            [(512, 512), (800, 450), (1200, 630)],
+            [(512, 512)],
         )
         with storages["image_originals_private"].open(result.asset.private_storage_key, "rb") as stored:
             self.assertEqual(stored.read(), source)
@@ -477,7 +474,7 @@ class ImageIngestServiceTests(TestCase):
         self.assertFalse(second.aggregate_created)
         self.assertEqual(second.status, "reused")
         self.assertFalse(second.original_storage_created)
-        self.assertEqual(second.artifact_storage_created, (False, False, False))
+        self.assertEqual(second.artifact_storage_created, (False,))
         self.assertEqual(first.asset.pk, second.asset.pk)
         self.assertEqual(first.rendition_set.pk, second.rendition_set.pk)
         self.assertEqual([item.pk for item in first.renditions], [item.pk for item in second.renditions])
@@ -502,11 +499,11 @@ class ImageIngestServiceTests(TestCase):
         source = image_bytes("JPEG", size=(300, 200))
         first = self.ingest(source)
         retry = self.ingest(source)
-        self.assertEqual(first.rendition_set.processing_version, "phase3c-pillow-online-v3")
+        self.assertEqual(first.rendition_set.processing_version, "pillow-square-v4")
         self.assertEqual(first.rendition_set.pk, retry.rendition_set.pk)
         self.assertFalse(retry.aggregate_created)
         self.assertFalse(retry.original_storage_created)
-        self.assertEqual(retry.artifact_storage_created, (False, False, False))
+        self.assertEqual(retry.artifact_storage_created, (False,))
         self.assertEqual(ImageRenditionSet.objects.count(), 2)
         for key, data in old_paths.items():
             self.assertEqual(Path(storages["image_renditions_public"].path(key)).read_bytes(), data)
@@ -538,7 +535,7 @@ class ImageIngestServiceTests(TestCase):
 
     def test_storage_failure_at_each_write_position_never_creates_database_rows(self):
         real_save = _save_immutable
-        for failure_position in range(1, 5):
+        for failure_position in range(1, 3):
             with self.subTest(failure_position=failure_position):
                 calls = 0
 
@@ -581,11 +578,11 @@ class ImageIngestServiceTests(TestCase):
                 self.ingest(source)
         self.assertEqual(ImageAsset.objects.count(), 0)
         self.assertTrue(any(self.private_root.rglob("*.*")))
-        self.assertEqual(len(list(self.artifact_root.rglob("*.*"))), 3)
+        self.assertEqual(len(list(self.artifact_root.rglob("*.*"))), 1)
         retry = self.ingest(source)
         self.assertTrue(retry.aggregate_created)
         self.assertFalse(retry.original_storage_created)
-        self.assertEqual(retry.artifact_storage_created, (False, False, False))
+        self.assertEqual(retry.artifact_storage_created, (False,))
 
     def test_database_insert_failure_rolls_back_the_entire_aggregate(self):
         with patch.object(ImageRendition.objects, "bulk_create", side_effect=IntegrityError("simulated")):
@@ -595,7 +592,7 @@ class ImageIngestServiceTests(TestCase):
         self.assertEqual(ImageRenditionSet.objects.count(), 0)
         self.assertEqual(ImageRendition.objects.count(), 0)
         self.assertTrue(any(self.private_root.rglob("*.*")))
-        self.assertEqual(len(list(self.artifact_root.rglob("*.*"))), 3)
+        self.assertEqual(len(list(self.artifact_root.rglob("*.*"))), 1)
 
     def test_unsupported_processing_profile_and_icc_transform_failure_precede_writes(self):
         with self.assertRaises(UnsupportedImageProcessingProfileError):

@@ -43,9 +43,9 @@ for (const width of [1280,390]) test(`same image confirmation uses managed names
   await page.route('**/synthetic-managed-image.png',r=>r.fulfill({contentType:'image/png',body:image}));
   await page.route('**/api/tenants/1/managed-images/10/**',async route=>{
     const action=new URL(route.request().url()).pathname.split('/').filter(Boolean).at(-1);
-    if(action==='state'){await route.fulfill({json:{expected_revision:revision,brave_search_enabled:false,active_selection:revision?{id:1,revision,kind:'asset',alt_text:'Synthetic',public_credit:'',rendition_preview_ref:'active',variants:['square','landscape','share']}:null,image_use:{pending:revision>0&&!ready,ready},public_image:{enabled:true,kind:'system_fallback',reason:'organization_unpublished',image:null},editor_preview_image_url:ready?'/synthetic-managed-image.png':null,editor_preview_image_kind:ready?'asset':'system_fallback'}});return;}
+    if(action==='state'){await route.fulfill({json:{expected_revision:revision,brave_search_enabled:false,active_selection:revision?{id:1,revision,kind:'asset',alt_text:'Synthetic',public_credit:'',rendition_preview_ref:'active',variants:['square']}:null,image_use:{pending:revision>0&&!ready,ready},public_image:{enabled:true,kind:'system_fallback',reason:'organization_unpublished',image:null},editor_preview_image_url:ready?'/synthetic-managed-image.png':null,editor_preview_image_kind:ready?'asset':'system_fallback'}});return;}
     if(action==='legacy-candidates'){await route.fulfill({json:{candidates:[]}});return;}
-    if(action==='upload-process'){await route.fulfill({json:{approval_ref:'synthetic-approval',rendition_preview_ref:'synthetic-preview',asset_id:1,rendition_set_id:1,variants:['square','landscape','share'],warnings:[],status:'created'}});return;}
+    if(action==='upload-process'){await route.fulfill({json:{approval_ref:'synthetic-approval',rendition_preview_ref:'synthetic-preview',asset_id:1,rendition_set_id:1,variants:['square'],warnings:[],status:'created'}});return;}
     if(action==='rendition-preview'){await route.fulfill({contentType:'image/png',body:image});return;}
     if(action==='approve'){pending=true;if(width===1280)await approvalGate;approvals++;expect(route.request().headers()['x-image-operation-id']).toBeTruthy();revision=1;
       // Exercise exact commit read-back on mobile, never a second approval.
@@ -60,7 +60,7 @@ for (const width of [1280,390]) test(`same image confirmation uses managed names
   await page.getByRole('button',{name:'Last opp bilde',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/editor-image-synthetic.png');
   await page.getByRole('button',{name:'Prosesser valgt bilde',exact:true}).click();
-  await expect(page.getByLabel('Serverens bildeformater').getByRole('img')).toHaveCount(3);
+  await expect(page.getByLabel('Bearbeidet utsnitt').getByRole('img')).toHaveCount(1);
   await page.getByRole('checkbox',{name:/Jeg bekrefter.*rett/}).check();await page.getByRole('button',{name:'Bekreft og bruk bildet',exact:true}).click();
   if(width===1280){await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('textbox',{name:'Navn',exact:true})).toBeDisabled();await expect(page.getByRole('region',{name:'Bildeansvar'}).getByRole('combobox')).toBeDisabled();await expect(page.getByRole('button',{name:'Lagre profil',exact:true})).toBeDisabled();finishApproval();}
   await expect(page.getByText('Bildet er bekreftet. Det blir offentlig når du publiserer aktøren.',{exact:true})).toBeVisible();
