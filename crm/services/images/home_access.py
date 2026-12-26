@@ -77,28 +77,34 @@ def boundary(*,action,actor,tenant_id,organization_id,operation_id=None):
     from crm.models import OrganizationTenantAssignment
     ctx['assignment_id']=OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id,organization_id=organization_id).values_list('pk',flat=True).first()
     with core._boundary():
-        profiles.enabled(ctx['sharing_domain_id'])
-        capability=access.Capability.FORMAL_IMAGE_TAKEDOWN if action=='takedown' else access.Capability.READ_IMAGE_HOME if action in PRIVATE_READ_ACTIONS else access.Capability.WRITE_IMAGE_HOME
-        entity,decision=locks.lock_context(ctx,capability)
-        home=homes._home(entity)
-        entity._image_actor=actor
-        active=OrganizationImageSelection.objects.select_for_update().filter(organization_id=organization_id,status='active').only('pk','tenant_id','revision').first()
-        if action=='complete':
-            from .publication import _has_actor_image_approval
-            if active is None or active.tenant_id!=tenant_id or not _has_actor_image_approval(active):raise PermissionDenied('Current actor-image approval required.')
-        target_tenant=tenant_id
-        if action=='takedown' and (active is None or active.tenant_id!=tenant_id):raise PermissionDenied('Formal safety action requires its historical tenant scope.')
-        if action=='takedown' and not TenantMembership.objects.filter(user_id=ctx['user_id'],tenant_id=tenant_id,is_active=True,role__in=('superadmin','gruppeadmin')).exists():raise PermissionDenied('Formal takedown requires the existing administrative image role.')
-        scope=ImageScope(ctx,operation_id,entity,decision,capability,home.revision,action,target_tenant,active.pk if active else None,active.revision if active else 0)
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT set_config('crm.image_operation_id',%s,true),set_config('crm.image_action',%s,true)",[str(operation_id),ACTIONS.get(action,action)])
-        token=_scope.set(scope)
-        try:
+        with _boundary_locked(action, actor, tenant_id, organization_id, operation_id, ctx) as scope:
             yield scope
-            if not transaction.get_rollback():
-                fresh=access.assess_access(**ctx,capability=capability)
-                if not fresh.allowed:raise PermissionDenied('Image authorization expired before commit.')
-        finally:_scope.reset(token)
+
+
+@contextmanager
+def _boundary_locked(action, actor, tenant_id, organization_id, operation_id, ctx):
+    profiles.enabled(ctx['sharing_domain_id'])
+    capability=access.Capability.FORMAL_IMAGE_TAKEDOWN if action=='takedown' else access.Capability.READ_IMAGE_HOME if action in PRIVATE_READ_ACTIONS else access.Capability.WRITE_IMAGE_HOME
+    entity,decision=locks.lock_context(ctx,capability)
+    home=homes._home(entity)
+    entity._image_actor=actor
+    active=OrganizationImageSelection.objects.select_for_update().filter(organization_id=organization_id,status='active').only('pk','tenant_id','revision').first()
+    if action=='complete':
+        from .publication import _has_actor_image_approval
+        if active is None or active.tenant_id!=tenant_id or not _has_actor_image_approval(active):raise PermissionDenied('Current actor-image approval required.')
+    target_tenant=tenant_id
+    if action=='takedown' and (active is None or active.tenant_id!=tenant_id):raise PermissionDenied('Formal safety action requires its historical tenant scope.')
+    if action=='takedown' and not TenantMembership.objects.filter(user_id=ctx['user_id'],tenant_id=tenant_id,is_active=True,role__in=('superadmin','gruppeadmin')).exists():raise PermissionDenied('Formal takedown requires the existing administrative image role.')
+    scope=ImageScope(ctx,operation_id,entity,decision,capability,home.revision,action,target_tenant,active.pk if active else None,active.revision if active else 0)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('crm.image_operation_id',%s,true),set_config('crm.image_action',%s,true)",[str(operation_id),ACTIONS.get(action,action)])
+    token=_scope.set(scope)
+    try:
+        yield scope
+        if not transaction.get_rollback():
+            fresh=access.assess_access(**ctx,capability=capability)
+            if not fresh.allowed:raise PermissionDenied('Image authorization expired before commit.')
+    finally:_scope.reset(token)
 
 
 def record_success(scope,*,operation_id=None):

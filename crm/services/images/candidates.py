@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from io import BytesIO
 import warnings
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core import signing
@@ -22,13 +22,15 @@ from crm.models import (
     Tenant,
     TenantMembership,
 )
-from crm.services.open_graph import MetaParser, _candidate_score, is_fallback_preview_image
+from crm.services.open_graph import is_fallback_preview_image
+from .discovery import classify, website_candidates
 
 from .brave import (
     BraveImageSearchError,
     build_search_context,
     prepare_search_query,
     rank_brave_results,
+    brave_kind,
     search_brave_images,
 )
 from .fetch import SecureImageFetchError, fetch_external_resource, normalize_external_url
@@ -48,7 +50,6 @@ APPROVAL_REF_SALT = "crm.image-approval.v1"
 RENDITION_PREVIEW_REF_SALT = "crm.image-rendition-preview.v1"
 REF_TTL_SECONDS = 30 * 60
 MAX_DISCOVERY_HTML_BYTES = 1_000_000
-MAX_CANDIDATES = 6
 MAX_CANDIDATE_PREVIEW_PIXELS = 12_000_000
 MAX_CANDIDATE_PREVIEW_DIMENSION = 640
 MAX_CANDIDATE_PREVIEW_BYTES = 1_000_000
@@ -83,6 +84,7 @@ class OfficialImageCandidate:
     source_title: str | None = None
     source_publisher: str | None = None
     source_key: str | None = None
+    suggested_kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +264,7 @@ def _candidate_from_payload(payload: dict[str, object]) -> OfficialImageCandidat
         width=payload.get("width") if isinstance(payload.get("width"), int) else None,
         height=payload.get("height") if isinstance(payload.get("height"), int) else None,
         technical_status="ready_for_preview",
+        suggested_kind=payload.get("suggested_kind"),
         source_title=(
             str(payload["source_title"])
             if isinstance(payload.get("source_title"), str)
@@ -278,15 +281,6 @@ def _candidate_from_payload(payload: dict[str, object]) -> OfficialImageCandidat
             else None
         ),
     )
-
-
-def _normalized_candidate_url(page_url: str, value: str) -> str | None:
-    if not value or value.lstrip().casefold().startswith("data:"):
-        return None
-    try:
-        return normalize_external_url(urljoin(page_url, value))
-    except SecureImageFetchError:
-        return None
 
 
 def _normalized_legacy_url(value: str) -> str | None:
@@ -376,50 +370,21 @@ def discover_official_image_candidates(
         return ()
 
     page_url = normalize_external_url(organization.website_url)
-    raw_candidates: list[tuple[int, str, str, int | None, int | None]] = []
-
-    try:
-        page = fetch_external_resource(
-            page_url,
-            expected="html",
-            max_bytes=MAX_DISCOVERY_HTML_BYTES,
-        )
-    except SecureImageFetchError:
-        raise
-    if page is not None:
-        parser = MetaParser()
-        parser.feed(page.body.decode("utf-8", errors="replace"))
-        for candidate in parser.image_candidates:
-            source_type = (
-                ImageReviewEvent.SourceType.OPEN_GRAPH
-                if candidate.source in {"og:image", "twitter:image"}
-                else ImageReviewEvent.SourceType.WEBSITE_IMAGE
-            )
-            priority = 300 if candidate.source == "og:image" else 250 if candidate.source == "twitter:image" else _candidate_score(candidate)
-            raw_candidates.append((priority, candidate.url, source_type, candidate.width, candidate.height))
-
-    results: list[OfficialImageCandidate] = []
-    seen: set[str] = set()
-    for _, candidate_url, source_type, width, height in sorted(raw_candidates, key=lambda item: item[0], reverse=True):
-        source_page_url = page.final_url if page is not None else page_url
-        normalized_url = _normalized_candidate_url(source_page_url, candidate_url)
-        if not normalized_url or normalized_url in seen:
-            continue
-        seen.add(normalized_url)
+    page = fetch_external_resource(page_url, expected="html", max_bytes=MAX_DISCOVERY_HTML_BYTES)
+    ranked, has_svg = website_candidates(page.final_url, page.body, organization.name)
+    if not ranked and has_svg:
+        raise ImageCandidateFlowError("unsupported_svg", "SVG krever en isolert bildekonvertering. Bruk en PNG-utgave.")
+    results = []
+    for image in ranked:
+        source_type = (ImageReviewEvent.SourceType.OPEN_GRAPH if image.source in {"og:image", "twitter:image"}
+                       else ImageReviewEvent.SourceType.WEBSITE_IMAGE)
         payload = _candidate_payload(
-            tenant_id=tenant_id,
-            organization_id=organization_id,
-            actor=actor,
-            source_type=source_type,
-            image_url=normalized_url,
-            source_page_url=source_page_url,
-            provider="official_website",
-            width=width,
-            height=height,
+            tenant_id=tenant_id, organization_id=organization_id, actor=actor,
+            source_type=source_type, image_url=image.url, source_page_url=page.final_url,
+            provider="official_website", width=image.width, height=image.height,
         )
+        payload["suggested_kind"] = classify(image)
         results.append(_candidate_from_payload(payload))
-        if len(results) == MAX_CANDIDATES:
-            break
     return tuple(results)
 
 
@@ -513,6 +478,7 @@ def discover_brave_image_candidates(
             query_sources=prepared_query.query_sources,
             derive_source_domain=False,
         )
+        payload["suggested_kind"] = brave_kind(result)
         candidates.append(_candidate_from_payload(payload))
     return prepared_query.query, prepared_query.query_sources, tuple(candidates)
 
@@ -963,7 +929,7 @@ def get_organization_image_state(
     _validate_actor(actor, tenant_id, allow_reader=True)
     organization = _organization(tenant_id, organization_id)
     from .publication import public_image_state, image_use_state
-    from .brave import brave_user_allowed
+    from .brave import brave_user_allowed, parse_municipalities
     from .selections import IMAGE_APPROVAL_TEXT
     selection = OrganizationImageSelection.objects.filter(
         tenant_id=tenant_id,
@@ -978,10 +944,15 @@ def get_organization_image_state(
     else:
         from .projection import _active_selections
         organization._public_image_projection_selections=list(_active_selections(organization))
+    brave_enabled = brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY)
+    municipalities = parse_municipalities(organization.municipalities)
     common = {
         "image_use": image_use_state(selection),
         "public_image": public_image_state(organization),
-        "brave_search_enabled": brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY),
+        "brave_search_enabled": brave_enabled,
+        "brave_default_query": (" ".join([organization.name, *municipalities]) if len(municipalities) == 1
+                                else organization.name) if brave_enabled else None,
+        "website_registered": bool(organization.website_url),
         "approval_text": IMAGE_APPROVAL_TEXT,
     }
     if settings.PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED:

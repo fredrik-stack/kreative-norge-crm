@@ -1,18 +1,18 @@
+import { useCardNavigation } from "../hooks/useCardNavigation";
+import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
 import type {ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
-import { useReadDialog } from "../hooks/useReadDialog";
+import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
 import { ProfileThumbnail } from "../components/ProfileThumbnail";
 import { OverviewTags } from "../components/OverviewTags";
 import { PersonOverviewModal } from "./PeoplePage";
 import { ProfileFormActions } from "../components/ProfileFormActions";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { Field } from "../components/Field";
-import { PhoneLink } from "../components/PhoneLink";
 import { PhoneRegionSelect } from "../components/PhoneRegionSelect";
 import { useEditor } from "../context/EditorContext";
 import { describeEffectivePublication } from "../editorPublication";
@@ -64,11 +64,11 @@ export function OrganizationsPage() {
     !orgRouteIsNew &&
     (!orgRouteIsNumeric || !editor.organizations.some((org) => org.id === orgRouteParsed));
 
-  const filterSummary = editor.overviewFilterSummary;
+  const { openCard, closeCard, inScope } = useCardNavigation("/organizations", editor.tenantId);
   const params = new URLSearchParams(location.search);
   const readModalId = (key: string) => {
     const value = params.get(key);
-    return value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+    return inScope && value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
   };
   const overviewModalOrgId = readModalId("openOrg");
   const overviewPersonId = readModalId("openPerson");
@@ -100,28 +100,10 @@ export function OrganizationsPage() {
         <OrganizationOverviewPanel
           organizations={editor.filteredOverviewOrganizations}
           navigate={navigate}
-          filterSummary={filterSummary}
           modalOrgId={overviewModalOrgId}
           modalPersonId={overviewPersonId}
-          onModalPersonIdChange={(nextId) => {
-            if (nextId === null && location.state?.personCardParent) { navigate(-1); return; }
-            const params = new URLSearchParams(location.search);
-            if (nextId === null) params.delete("openPerson");
-            else params.set("openPerson", String(nextId));
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations", nextId === null ? { replace: true } : { state: { personCardParent: location.key } });
-          }}
-          onModalOrgIdChange={(nextId) => {
-            const params = new URLSearchParams(location.search);
-            params.delete("openPerson");
-            if (nextId === null) {
-              params.delete("openOrg");
-            } else {
-              params.set("openOrg", String(nextId));
-            }
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations");
-          }}
+          onModalPersonIdChange={id => id === null ? closeCard("openPerson") : openCard("openPerson", id)}
+          onModalOrgIdChange={id => id === null ? closeCard("openOrg") : openCard("openOrg", id)}
         />
       </main>
     );
@@ -154,13 +136,12 @@ export function OrganizationsPage() {
 function OrganizationOverviewPanel(props: {
   organizations: ReturnType<typeof useEditor>["organizations"];
   navigate: (to: string) => void;
-  filterSummary: string | null;
   modalOrgId: number | null;
   modalPersonId: number | null;
   onModalPersonIdChange: (id: number | null) => void;
   onModalOrgIdChange: (nextId: number | null) => void;
 }) {
-  const { organizations, navigate, filterSummary, modalOrgId, modalPersonId, onModalPersonIdChange, onModalOrgIdChange } = props;
+  const { organizations, navigate, modalOrgId, modalPersonId, onModalPersonIdChange, onModalOrgIdChange } = props;
   const editor = useEditor();
   // Resolve both cards from the authorized tenant data; the parent must exist.
   const activeOrganization = modalOrgId ? editor.organizations.find(organization => organization.id === modalOrgId) ?? null : null;
@@ -179,10 +160,9 @@ function OrganizationOverviewPanel(props: {
         </div>
         <span className="meta">{organizations.length} synlige</span>
       </div>
-      {filterSummary ? <div className="filter-summary">{filterSummary}</div> : null}
       <div className="editor-card-grid">
         {organizations.map((organization) => {
-          const overviewPills = getOverviewPills(organization).filter(pill => pill.kind !== "tag");
+          const open = () => onModalOrgIdChange(organization.id);
           return (
           <article
             key={organization.id}
@@ -197,11 +177,13 @@ function OrganizationOverviewPanel(props: {
                 <span className="meta">{organization.municipalities || "Ingen kommune"}</span>
               </div>
               <div className="meta-row">
-                {overviewPills.map((pill) => (
-                  <span key={pill.key} className={`mini-pill ${pill.kind}`}>{pill.label}</span>
-                ))}
+                <OverviewTags kind="category" tags={organization.categories} name={organization.name} onOpen={open} />
+                <OverviewTags kind="subcategory" tags={organization.subcategories} name={organization.name} onOpen={open} />
               </div>
-              <OverviewTags tags={organization.tags} name={organization.name} onOpen={() => onModalOrgIdChange(organization.id)} />
+              <div className="actor-tag-types">
+                <OverviewTags tags={organization.tags} name={organization.name} onOpen={open} />
+                <OverviewTags kind="internal-tag" tags={organization.internal_tags ?? []} name={organization.name} onOpen={open} />
+              </div>
             </div>
           </article>
         )})}
@@ -228,163 +210,6 @@ function OrganizationOverviewPanel(props: {
       ) : null}
     </section>
   );
-}
-
-function OrganizationOverviewModal(props: {
-  organization: ReturnType<typeof useEditor>["organizations"][number];
-  onClose: () => void;
-  onEdit: (() => void) | null;
-  onOpenPerson: (id: number) => void;
-}) {
-  const { organization, onClose, onEdit, onOpenPerson } = props;
-  const editor = useEditor();
-  const externalLinks = getOrganizationLinkRows(organization);
-  const contactsByPersonId = useMemo(() => {
-    const grouped = new Map<number, PersonContact[]>();
-    for (const person of editor.persons) {
-      for (const contact of person.contacts ?? []) {
-        const current = grouped.get(person.id) ?? [];
-        current.push(contact);
-        grouped.set(person.id, current);
-      }
-    }
-    for (const contact of editor.personContacts) {
-      if (!contact.person) continue;
-      const current = (grouped.get(contact.person) ?? []).filter((item) => item.id !== contact.id);
-      current.push(contact);
-      grouped.set(contact.person, current);
-    }
-    return grouped;
-  }, [editor.personContacts, editor.persons]);
-  const dialogRef = useReadDialog(onClose);
-  const modal = (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div ref={dialogRef} className="detail-modal" role="dialog" aria-modal="true" aria-label={organization.name} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-        <div className="sidebar-header modal-header">
-          <div>
-            <p className="eyebrow small">Aktørkort</p>
-            <h2>{organization.name}</h2>
-          </div>
-          <button type="button" className="ghost-button" onClick={onClose}>
-            Lukk
-          </button>
-        </div>
-        <div className="editor-card modal-card modal-shell">
-          <ProfileThumbnail url={organization.preview_image_url} kind={organization.preview_image_kind} name={organization.name} className="modal-thumb" />
-          <div className="editor-card-body">
-            <div className="editor-card-head">
-              <div>
-
-                <span className="meta">{organization.municipalities || "Ingen kommune"}</span>
-              </div>
-              <span className={`save-pill ${organization.is_published ? "saved" : "idle"}`}>
-                {organization.is_published ? "Publisert" : "Kun intern"}
-              </span>
-            </div>
-            <div className="meta-row">
-              {organization.categories.map((category) => (
-                <span key={category.id} className="mini-pill category">{category.name.toUpperCase()}</span>
-              ))}
-              {organization.subcategories.map((subcategory) => (
-                <span key={subcategory.id} className="mini-pill subcategory">{subcategory.name}</span>
-              ))}
-              {organization.tags.map((tag) => (
-                <span key={tag.id} className="mini-pill tag">{tag.name}</span>
-              ))}
-              {(organization.internal_tags ?? []).map(tag => <span key={`internal:${tag.id}`} className="mini-pill internal-tag">{tag.name}</span>)}
-            </div>
-            <p className="muted editor-card-copy">
-              {organization.description || organization.note || "Ingen beskrivelse lagt inn ennå."}
-            </p>
-            <div className="editor-detail-grid">
-              <div>
-                <span className="meta">E-post</span>
-                {organization.email ? <a href={`mailto:${organization.email}`}>{organization.email}</a> : <strong>—</strong>}
-              </div>
-              <div>
-                <span className="meta">Telefon · {organization.publish_phone ? "Offentlig" : "Kun intern"}</span>
-                <PhoneLink
-                  value={organization.phone}
-                  dialUri={organization.phone_dial_uri}
-                  countryCallingCodeHint={organization.phone_country_calling_code_hint}
-                  empty={<strong>—</strong>}
-                />
-              </div>
-              <div>
-                <span className="meta">Org.nr</span>
-                <strong>{organization.org_number || "—"}</strong>
-              </div>
-            </div>
-            {externalLinks.length > 0 ? (
-              <div className="editor-detail-section">
-                <h4>Lenker</h4>
-                <div className="editor-link-list">
-                  {externalLinks.map((link) => (
-                    <a key={`${organization.id}-${link.label}`} href={link.href} target="_blank" rel="noreferrer">
-                      {link.label}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <div className="editor-detail-section">
-              <h4>Kontaktpersoner</h4>
-              {organization.active_people && organization.active_people.length > 0 ? (
-                <div className="editor-contact-list">
-                  {organization.active_people.map((link) => {
-                    const visibleContacts = getEditorVisibleContacts(link, editor.personsById, contactsByPersonId);
-                    return (
-                      <div key={link.id} className="editor-contact-card">
-                        {link.person && editor.persons.some(person => person.id === link.person?.id)
-                          ? <button type="button" className="table-link person-name" onClick={() => onOpenPerson(link.person!.id)}>{link.person.full_name}</button>
-                          : <strong>{link.person?.full_name || "Ukjent person"}</strong>}
-                        <span className="meta">
-                          {[link.person?.title || null, link.person?.municipality || null].filter(Boolean).join(" · ") || "Ingen kommune"}
-                        </span>
-                        {visibleContacts.length > 0 ? (
-                          <div className="editor-inline-links">
-                            {visibleContacts.map((contact, index) => (
-                              <span key={`${link.id}-${contact.type}-${index}-${contact.value}`} className="editor-contact-chip">
-                                {contact.type === "EMAIL" ? (
-                                  <a href={`mailto:${contact.value}`}>{contact.value}</a>
-                                ) : (
-                                  <PhoneLink
-                                    value={contact.value}
-                                    dialUri={contact.phone_dial_uri}
-                                    countryCallingCodeHint={contact.phone_country_calling_code_hint}
-                                  />
-                                )}
-                                <span className="meta">{contact.is_public ? "Offentlig" : "Intern"}</span>
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="meta">Ingen kontaktinfo lagret</span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="empty-state compact">Ingen kontaktpersoner knyttet til aktøren.</div>
-              )}
-            </div>
-            <div className="actions modal-footer">
-              <button type="button" className="ghost-button compact-button" onClick={onClose}>
-                Lukk
-              </button>
-              {onEdit ? (
-                <button type="button" className="primary-button compact-button" onClick={onEdit}>
-                  Rediger
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-  return createPortal(modal, document.body);
 }
 
 function OrganizationEditorPanel(props: {
@@ -455,13 +280,9 @@ function OrganizationEditorPanel(props: {
                   required
                 />
               </Field>
-              <Field label="Org.nr" name="org_number" error={editor.organizationFieldErrors.org_number}>
-                <input
-                  value={editor.draft.org_number ?? ""}
-                  onChange={(e) => editor.setDraft((s) => ({ ...s, org_number: e.target.value }))}
-                  inputMode="numeric"
-                />
-              </Field>
+              <OrganizationNumberField key={`${editor.tenantId}:${editor.selectedOrgId}`} tenantId={editor.tenantId!}
+                draft={editor.draft} change={patch => editor.setDraft(current => ({ ...current, ...patch }))}
+                error={editor.organizationFieldErrors.org_number} />
             </div>
 
             <div className="grid two">
@@ -744,6 +565,8 @@ function imageFlowError(error: unknown, operation: ImageFlowOperation = "generic
     case "image_mismatch":
     case "html_mismatch":
       return "Bildekilden returnerte ikke et støttet bilde.";
+    case "unsupported_svg":
+      return "SVG kan ikke konverteres trygt her. Last opp en PNG-utgave eller velg et annet bilde.";
     case "unsupported_format":
     case "mime_mismatch":
     case "decoder_format_mismatch":
@@ -840,6 +663,12 @@ export function OrganizationImagePanel(props: {
   const candidatePreviewQueue = useRef<CandidatePreviewTask[]>([]);
   const candidatePreviewWorkers = useRef(0);
   const selectedPreviewRequest = useRef(0);
+  const searchRequest = useRef(0);
+  const fallbackRequest = useRef<number | null>(null);
+  const workRef = useRef<HTMLDivElement | null>(null);
+  const [sourceStatus, setSourceStatus] = useState("");
+  const [compactResults, setCompactResults] = useState(true);
+  const [foldResults, setFoldResults] = useState(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const dragDepth = useRef(0);
@@ -870,7 +699,6 @@ export function OrganizationImagePanel(props: {
   const [altText, setAltText] = useState("");
   const [publicCredit, setPublicCredit] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
-  const [officialAttempted, setOfficialAttempted] = useState(false);
   const [sourcePanel, setSourcePanel] = useState<ImageSourcePanel>(null);
   const [searchContext, setSearchContext] = useState<OrganizationImageSearchContext | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -931,6 +759,7 @@ export function OrganizationImagePanel(props: {
           }
         })
         .finally(() => {
+          if (task.generation !== scopeGeneration.current) return;
           candidatePreviewWorkers.current -= 1;
           pumpCandidatePreviewQueue();
         });
@@ -956,7 +785,7 @@ export function OrganizationImagePanel(props: {
     setSelectedOriginalLoading(false);
   }
 
-  function replaceCandidates(nextCandidates: OrganizationImageCandidate[], generation: number) {
+  function replaceCandidates(nextCandidates: OrganizationImageCandidate[], generation: number, braveLimit = 0) {
     candidateSetVersion.current += 1;
     candidatePreviewQueue.current = [];
     candidateRefs.current = new Set(nextCandidates.map((candidate) => candidate.candidate_ref));
@@ -965,17 +794,22 @@ export function OrganizationImagePanel(props: {
     setCandidatePreviews({});
     setCandidateOriginalPreviews({});
     setCandidates(nextCandidates);
-    setBraveVisibleCount(0);
+    setBraveVisibleCount(Math.min(braveLimit, nextCandidates.length));
     setLastSearch(null);
     clearSelectedCandidate();
-    enqueueCandidatePreviews(nextCandidates, generation);
+    enqueueCandidatePreviews(braveLimit ? nextCandidates.slice(0, braveLimit) : nextCandidates, generation);
   }
 
   const braveCandidates = candidates.filter(candidate => candidate.provider === "brave_image_search");
   const visibleBraveRefs = new Set(braveCandidates.slice(0, braveVisibleCount).map(candidate => candidate.candidate_ref));
-  const visibleCandidates = lastSearch
+  const orderedCandidates = lastSearch
     ? [...braveCandidates.filter(candidate => visibleBraveRefs.has(candidate.candidate_ref)), ...candidates.filter(candidate => candidate.provider !== "brave_image_search")]
     : candidates.filter(candidate => candidate.provider !== "brave_image_search" || visibleBraveRefs.has(candidate.candidate_ref));
+  const usefulCandidates = orderedCandidates.filter(item => candidatePreviews[item.candidate_ref] !== null);
+  const visibleCandidates = compactResults
+    ? usefulCandidates.filter((item, index) => item.source_type === "pasted_url" ||
+        index === usefulCandidates.findIndex(other => other.suggested_kind === item.suggested_kind))
+    : orderedCandidates;
   const braveResultIndices = new Map(braveCandidates.map((candidate, index) => [candidate.candidate_ref, index]));
 
   function replaceBraveCandidates(next: OrganizationImageCandidate[], generation: number) {
@@ -1000,6 +834,7 @@ export function OrganizationImagePanel(props: {
   function showMoreBraveResults() {
     const nextCount = Math.min(braveVisibleCount + BRAVE_PAGE_SIZE, braveCandidates.length);
     enqueueCandidatePreviews(braveCandidates.slice(braveVisibleCount, nextCount), scopeGeneration.current);
+    setCompactResults(false);
     setBraveVisibleCount(nextCount);
     setResultScroll({index: braveVisibleCount});
   }
@@ -1071,6 +906,7 @@ export function OrganizationImagePanel(props: {
     candidateSetVersion.current += 1;
     selectedPreviewRequest.current += 1;
     candidateRefs.current = new Set();
+    candidatePreviewWorkers.current = 0;
     candidatePreviewQueue.current = [];
     setCandidates([]);
     setBraveVisibleCount(0);
@@ -1094,7 +930,11 @@ export function OrganizationImagePanel(props: {
     setAltText("");
     setPublicCredit("");
     setActiveExpanded(false);
-    setOfficialAttempted(false);
+    searchRequest.current++;
+    fallbackRequest.current = null;
+    setSourceStatus("");
+    setCompactResults(true);
+    setFoldResults(false);
     setSourcePanel(null);
     setDragActive(false); dragDepth.current = 0;
     setResultScroll(null); setSelectedTagIds([]); setTagQueryBase("");
@@ -1141,23 +981,103 @@ export function OrganizationImagePanel(props: {
     target?.focus({preventScroll: true});
   }, [resultScroll]);
 
-  async function onDiscover() {
+  // Website failures never grant access. The server checks the account again
+  // before accepting the exact, unedited suggestion from its context endpoint.
+  async function fallbackSearch(request: number, reason: string) {
     const generation = scopeGeneration.current;
-    setOfficialAttempted(true);
-    setSourcePanel(null);
-    setBusy("discover");
-    setError(null);
-    invalidateProcessing();
+    const current = () => request === searchRequest.current && generation === scopeGeneration.current;
+    if (!current()) return;
+    fallbackRequest.current = null;
+    if (!imageState?.brave_search_enabled) {
+      setSourceStatus(reason + " Brave er utilgjengelig. Bruk en egen fil eller bildelenke.");
+      return;
+    }
+    setBusy("brave");
+    setSourceStatus(reason + " Søker med Brave …");
     try {
-      const discovered = await discoverOfficialImages(tenantId, organizationId, apiMode);
-      if (scopeGeneration.current !== generation) return;
-      replaceCandidates(discovered, generation);
+      const context = await getImageSearchContext(tenantId, organizationId, apiMode);
+      if (!current()) return;
+      if (imageState.brave_default_query && context.suggested_query !== imageState.brave_default_query) {
+        setSourceStatus("Navn eller kommune er endret. Åpne et nytt søk og kontroller søketeksten.");
+        setSearchContext(null);
+        return;
+      }
+      applySearchContext(context);
+      const result = await searchBraveImages(tenantId, organizationId, {
+        query: context.suggested_query,
+        municipality: defaultSearchMunicipality(context),
+        category_id: null, person_id: null, query_edited: false,
+      }, apiMode);
+      if (!current()) return;
+      replaceCandidates(result.candidates, generation, BRAVE_PAGE_SIZE);
+      setLastSearch({query: result.search_query, sources: result.query_sources});
+      setSourceStatus(result.candidates.length ? `Brave · «${result.search_query}»` : "Brave fant ingen egnede treff.");
     } catch (nextError) {
-      if (scopeGeneration.current === generation) setError(imageFlowError(nextError));
+      if (current()) {
+        setSourceStatus("Brave er utilgjengelig. Bruk en egen fil eller bildelenke.");
+        setError(imageFlowError(nextError, "brave"));
+      }
     } finally {
-      if (scopeGeneration.current === generation) setBusy(null);
+      if (current()) setBusy(null);
     }
   }
+
+  async function onDiscover() {
+    const generation = scopeGeneration.current;
+    const request = ++searchRequest.current;
+    fallbackRequest.current = null;
+    setSourcePanel(null);
+    setFoldResults(false);
+    setCompactResults(true);
+    setBusy("discover");
+    setError(null);
+    setSourceStatus("");
+    invalidateProcessing();
+    if (imageState?.website_registered === false) {
+      replaceCandidates([], generation);
+      setBusy(null);
+      await fallbackSearch(request, "Ingen nettside registrert.");
+      return;
+    }
+    try {
+      const discovered = await discoverOfficialImages(tenantId, organizationId, apiMode);
+      if (scopeGeneration.current !== generation || request !== searchRequest.current) return;
+      replaceCandidates(discovered, generation);
+      if (!discovered.length) {
+        await fallbackSearch(request, "Nettsiden ga ingen egnede treff.");
+      } else {
+        fallbackRequest.current = request;
+        setSourceStatus("Forslag fra nettsiden");
+      }
+    } catch (nextError) {
+      if (scopeGeneration.current !== generation || request !== searchRequest.current) return;
+      if (nextError instanceof ApiError && nextError.status === 400) {
+        replaceCandidates([], generation);
+        await fallbackSearch(request, imageFlowError(nextError));
+      } else {
+        setError(imageFlowError(nextError));
+      }
+    } finally {
+      if (scopeGeneration.current === generation && request === searchRequest.current) setBusy(null);
+    }
+  }
+
+  useEffect(() => {
+    const request = fallbackRequest.current;
+    if (request !== null && !busy && candidates.length && candidates.every(item => candidatePreviews[item.candidate_ref] === null)) {
+      void fallbackSearch(request, "Nettsiden avviste henting av bildene.");
+    }
+  }, [busy, candidates, candidatePreviews]);
+
+  useEffect(() => {
+    if (!uploadSelected || !uploadFile) return;
+    // Native file dialogs return focus to the file input after its change event.
+    const frame = requestAnimationFrame(() => {
+      workRef.current?.focus({preventScroll: true});
+      workRef.current?.scrollIntoView?.({block: "start"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [uploadSelected, uploadFile]);
 
   function applySearchContext(context: OrganizationImageSearchContext) {
     setSelectedTagIds([]); setTagQueryBase("");
@@ -1171,6 +1091,7 @@ export function OrganizationImagePanel(props: {
   }
 
   async function onOpenBraveSearch() {
+    fallbackRequest.current = null;
     setSourcePanel("brave");
     if (searchContext) return;
     const generation = scopeGeneration.current;
@@ -1234,6 +1155,11 @@ export function OrganizationImagePanel(props: {
   async function onBraveSearch() {
     if (!searchContext || !searchQuery.trim()) return;
     const generation = scopeGeneration.current;
+    const request = ++searchRequest.current;
+    fallbackRequest.current = null;
+    setSourceStatus("");
+    setCompactResults(false);
+    setFoldResults(false);
     setBusy("brave");
     setError(null);
     invalidateProcessing();
@@ -1245,20 +1171,22 @@ export function OrganizationImagePanel(props: {
         person_id: searchQueryEdited ? null : selectedPersonId,
         query_edited: searchQueryEdited,
       }, apiMode);
-      if (scopeGeneration.current !== generation) return;
+      if (request !== searchRequest.current || scopeGeneration.current !== generation) return;
       setLastSearch({ query: result.search_query, sources: result.query_sources });
       replaceBraveCandidates(result.candidates, generation);
       setResultScroll({index: 0});
       clearSelectedCandidate();
     } catch (nextError) {
-      if (scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
+      if (request === searchRequest.current && scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
     } finally {
-      if (scopeGeneration.current === generation) setBusy(null);
+      if (request === searchRequest.current && scopeGeneration.current === generation) setBusy(null);
     }
   }
 
   async function onDirectUrlCandidate() {
     if (!directImageUrl.trim()) return;
+    fallbackRequest.current = null;
+    setFoldResults(false);
     const generation = scopeGeneration.current;
     setBusy("url");
     setError(null);
@@ -1288,26 +1216,34 @@ export function OrganizationImagePanel(props: {
     }
   }
 
+  const uploadLocked = busy !== null && busy !== "brave" && busy !== "discover";
   function onUploadFile(nextFile: File | null) {
-    if (busy !== null) return;
-    if (nextFile && !(["image/jpeg", "image/png", "image/webp"].includes(nextFile.type)
+    if (uploadLocked || !nextFile) return;
+    if (!(["image/jpeg", "image/png", "image/webp"].includes(nextFile.type)
       || (!nextFile.type && /\.(jpe?g|png|webp)$/i.test(nextFile.name)))) {
-      setError("Velg et bilde i JPEG, PNG eller WebP."); return;
+      setError("Velg et bilde i JPEG, PNG eller WebP. SVG må først eksporteres til PNG."); return;
     }
-    if (nextFile && nextFile.size > 15 * 1024 * 1024) {
+    if (nextFile.size > 15 * 1024 * 1024) {
       setError("Bildet er for stort. Maksimal filstørrelse er 15 MB."); return;
     }
     setError(null);
+    ++searchRequest.current;
+    fallbackRequest.current = null;
+    setBusy(null);
+    setResultScroll(null);
+    setFoldResults(true);
+    setSourceStatus("");
+    setImageKind("photo");
     if (uploadPreview) revokePreviewUrls({upload: uploadPreview});
     setUploadFile(nextFile); clearSelectedCandidate(); invalidateProcessing();
     setFocusX(0.5); setFocusY(0.5); setZoom(DEFAULT_COVER_ZOOM);
-    setUploadPreview(nextFile ? rememberObjectUrl(nextFile, scopeGeneration.current) : null);
-    setUploadSelected(Boolean(nextFile));
+    setUploadPreview(rememberObjectUrl(nextFile, scopeGeneration.current));
+    setUploadSelected(true);
   }
 
   function onUploadDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault(); event.stopPropagation(); dragDepth.current = 0; setDragActive(false);
-    if (busy !== null) return;
+    if (uploadLocked) return;
     const files = Array.from(event.dataTransfer.files);
     if (files.length !== 1) { setError("Slipp ett bilde om gangen."); return; }
     onUploadFile(files[0]);
@@ -1318,6 +1254,8 @@ export function OrganizationImagePanel(props: {
     const version = candidateSetVersion.current;
     const request = selectedPreviewRequest.current + 1;
     selectedPreviewRequest.current = request;
+    fallbackRequest.current = null;
+    setImageKind(candidates.find(item => item.candidate_ref === candidateRef)?.suggested_kind ?? "photo");
     setSelectedRef(candidateRef);
     setUploadSelected(false);
     setError(null);
@@ -1358,6 +1296,7 @@ export function OrganizationImagePanel(props: {
     if (!uploadFile) return;
     selectedPreviewRequest.current += 1;
     setSelectedRef(null);
+    setFoldResults(true);
     setUploadSelected(true);
     setSelectedOriginalLoading(false);
     setFocusX(0.5);
@@ -1510,7 +1449,10 @@ export function OrganizationImagePanel(props: {
 
       </div>
       <p className="muted">
-        Finn bilder fra aktørens nettside. Du velger hva som skal brukes.
+        {imageState?.website_registered === false ? "Ingen nettside registrert. " : "Vi ser først på aktørens nettside. "}
+        {imageState?.brave_search_enabled && (imageState.brave_default_query
+          ? `Ved behov søker vi med Brave etter «${imageState.brave_default_query}».`
+          : "Ved behov søker vi i Brave med lagret navn og eventuell entydig kommune.")}
       </p>
       {error ? <div className="inline-banner warn" role="alert">{error}</div> : null}
       {imageState?.active_selection ? (
@@ -1533,10 +1475,10 @@ export function OrganizationImagePanel(props: {
             <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled} onClick={onOpenBraveSearch}>
               Søk etter flere bilder
             </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={busy !== null} onClick={() => setSourcePanel("url")}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={busy !== null} onClick={() => { fallbackRequest.current = null; setSourcePanel("url"); }}>
               Lim inn bilde-URL
             </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "upload"} disabled={busy !== null} onClick={() => setSourcePanel("upload")}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "upload"} disabled={uploadLocked} onClick={() => setSourcePanel("upload")}>
               Last opp bilde
             </button>
           </div>
@@ -1704,17 +1646,17 @@ export function OrganizationImagePanel(props: {
                 aria-label="Velg JPEG-, PNG- eller WebP-bilde"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                disabled={busy !== null}
+                disabled={uploadLocked}
                 onChange={(event) => { onUploadFile(event.target.files?.[0] ?? null); event.target.value = ""; }}
               />
               <div className={`image-upload-zone ${dragActive ? "is-dragging" : ""}`} role="group" aria-label="Opplastingsområde"
-                onDragEnter={event => { event.preventDefault(); if (busy === null) { dragDepth.current += 1; setDragActive(true); } }}
-                onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = busy === null ? "copy" : "none"; }}
+                onDragEnter={event => { event.preventDefault(); if (!uploadLocked) { dragDepth.current += 1; setDragActive(true); } }}
+                onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = !uploadLocked ? "copy" : "none"; }}
                 onDragLeave={event => { event.preventDefault(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragActive(false); }}
                 onDrop={onUploadDrop}>
                 <strong>Dra og slipp et bilde her</strong>
                 <div className="file-picker-field">
-                <button type="button" className="ghost-button" disabled={busy !== null} onClick={() => uploadInputRef.current?.click()}>
+                <button type="button" className="ghost-button" disabled={uploadLocked} onClick={() => uploadInputRef.current?.click()}>
                   Velg fil
                 </button>
                 <span className="meta">{uploadFile?.name || "Ingen fil valgt"}</span>
@@ -1726,9 +1668,14 @@ export function OrganizationImagePanel(props: {
         </div>
 
       <div className="image-results" ref={resultsRef} tabIndex={-1} aria-label="Bilderesultater">
+      {sourceStatus && <p role="status" className="meta">{sourceStatus}</p>}
+      {uploadFile && (candidates.length > 0 || legacyCandidates.length > 0) && <button type="button" className="ghost-button"
+        aria-expanded={!foldResults} onClick={()=>setFoldResults(!foldResults)}>
+        {foldResults ? "Tilbake til søkeresultatene" : "Skjul søkeresultatene"}
+      </button>}
       {candidates.length > 0 || uploadFile ? (
         <div className="image-candidate-grid">
-          {visibleCandidates.map((candidate) => (
+          {!foldResults && visibleCandidates.map((candidate) => (
             <button
               type="button"
               key={candidate.candidate_ref}
@@ -1744,7 +1691,8 @@ export function OrganizationImagePanel(props: {
               ) : (
                 <span className="empty-state compact">Laster preview...</span>
               )}
-              <strong>{candidate.source_label}</strong>
+              {candidate.suggested_kind && <strong>{candidate.suggested_kind === "logo" ? "Logoforslag" : "Fotoforslag"}</strong>}
+              <span>{candidate.source_label}</span>
               {candidate.source_title ? <span>{candidate.source_title}</span> : null}
               <span className="meta">{candidateSourceDetails(candidate)}</span>
               <span className="meta">
@@ -1763,18 +1711,19 @@ export function OrganizationImagePanel(props: {
               {uploadPreview ? <img src={uploadPreview} alt="" /> : <span className="empty-state compact">Preview utilgjengelig</span>}
               <strong>Lastet opp</strong>
               <span>{uploadFile.name}</span>
-              <span className="meta">{Math.max(1, Math.round(uploadFile.size / 1024))} kB · kontrolleres av serveren ved processing</span>
+              <span className="meta">{Math.max(1, Math.round(uploadFile.size / 1024))} kB</span>
               <span>{uploadSelected ? "Valgt bilde" : "Velg bilde"}</span>
             </button>
           ) : null}
         </div>
-      ) : busy === null && officialAttempted ? (
-        <div className="empty-state compact">Ingen kandidater funnet fra offisiell nettside. Prøv en alternativ kilde.</div>
-      ) : busy === null ? (
-        <div className="empty-state compact">Klikk «Finn bilder» for å hente kandidater fra offisiell nettside.</div>
       ) : null}
-
-      {lastSearch ? (
+      {!foldResults && compactResults && usefulCandidates.length > visibleCandidates.length && (
+        <button type="button" className="ghost-button" onClick={() => setCompactResults(false)}>Vis flere bilder</button>
+      )}
+      {!foldResults && compactResults && lastSearch && !usefulCandidates.length && braveCandidates.length > 0 && (
+        <p role="status">Brave ga ingen tilgjengelige forhåndsvisninger. Prøv et nytt søk eller last opp en fil.</p>
+      )}
+      {!foldResults && lastSearch && (!compactResults || usefulCandidates.length === visibleCandidates.length) ? (
         <div className="image-source-section" aria-label="Flere søkeresultater" aria-live="polite">
           <p>Viser {Math.min(braveVisibleCount, braveCandidates.length)} av {braveCandidates.length} treff fra dette søket.</p>
           {braveVisibleCount < braveCandidates.length ? (
@@ -1786,7 +1735,7 @@ export function OrganizationImagePanel(props: {
 
       </div>
 
-      {legacyCandidates.length > 0 ? (
+      {!foldResults && legacyCandidates.length > 0 ? (
         <div className="image-source-section" aria-label="Tidligere lagrede bilder">
           <strong>Tidligere lagrede bilder</strong>
           <p className="muted">
@@ -1806,7 +1755,8 @@ export function OrganizationImagePanel(props: {
                 ) : (
                   <span className="empty-state compact">Åpne for å se bildet</span>
                 )}
-                <strong>{candidate.source_label}</strong>
+                {candidate.suggested_kind && <strong>{candidate.suggested_kind === "logo" ? "Logoforslag" : "Fotoforslag"}</strong>}
+              <span>{candidate.source_label}</span>
                 <span className="meta">{candidate.source_domain ?? "Ukjent kilde"}</span>
                 <span>{selectedRef === candidate.candidate_ref ? "Valgt bilde" : "Forhåndsvis og velg"}</span>
               </button>
@@ -1820,7 +1770,7 @@ export function OrganizationImagePanel(props: {
       ) : null}
 
       {hasSelectedCandidate ? (
-        <div className="image-processing-controls">
+        <div className="image-processing-controls" ref={workRef} tabIndex={-1} aria-label="Tilpass valgt bilde">
           <div className="image-processing-layout">
             <Field label="Bildetype">
               <select
@@ -2594,105 +2544,6 @@ function selectedSubcategoryNames(options: Array<{ id: number; name: string; cat
     .filter((item) => ids.includes(item.id))
     .map((item) => `${item.category.name}: ${item.name}`)
     .join(", ");
-}
-
-function getOrganizationLinkRows(organization: {
-  website_url: string | null;
-  instagram_url: string | null;
-  tiktok_url: string | null;
-  linkedin_url: string | null;
-  facebook_url: string | null;
-  youtube_url: string | null;
-}) {
-  return [
-    { label: "Nettside", href: organization.website_url },
-    { label: "Instagram", href: organization.instagram_url },
-    { label: "TikTok", href: organization.tiktok_url },
-    { label: "LinkedIn", href: organization.linkedin_url },
-    { label: "Facebook", href: organization.facebook_url },
-    { label: "YouTube", href: organization.youtube_url },
-  ].filter((link): link is { label: string; href: string } => Boolean(link.href));
-}
-
-function getOverviewPills(organization: {
-  categories: Array<{ id: number; name: string }>;
-  subcategories: Array<{ id: number; name: string }>;
-  tags: Array<{ id: number; name: string }>;
-}) {
-  const pills = [
-    ...organization.categories.map((category) => ({
-      key: `category-${category.id}`,
-      label: category.name.toUpperCase(),
-      kind: "category" as const,
-    })),
-    ...organization.subcategories.map((subcategory) => ({
-      key: `subcategory-${subcategory.id}`,
-      label: subcategory.name,
-      kind: "subcategory" as const,
-    })),
-    ...organization.tags.map((tag) => ({
-      key: `tag-${tag.id}`,
-      label: tag.name,
-      kind: "tag" as const,
-    })),
-  ];
-  if (pills.length <= 5) return pills;
-  return [...pills.slice(0, 4), { key: "more", label: `+${pills.length - 4}`, kind: "tag" as const }];
-}
-
-function getEditorVisibleContacts(
-  link: NonNullable<ReturnType<typeof useEditor>["organizations"][number]["active_people"]>[number],
-  personsById: ReturnType<typeof useEditor>["personsById"],
-  contactsByPersonId: Map<number, PersonContact[]>,
-) {
-  const personId = link.person?.id;
-  if (!personId) return [];
-  const person = personsById.get(personId);
-  const personContacts = contactsByPersonId.get(personId) ?? [];
-  const explicitContacts = personContacts
-    .filter((contact) => contact.value)
-    .sort((left, right) => Number(Boolean(right.is_primary)) - Number(Boolean(left.is_primary)));
-  if (explicitContacts.length > 0) return explicitContacts;
-
-  const fallbackContacts = [
-    ...(person?.email
-      ? [{ type: "EMAIL" as const, value: person.email, phone_dial_uri: null, phone_country_calling_code_hint: null, is_primary: true }]
-      : []),
-    ...(person?.phone
-      ? [
-          {
-            type: "PHONE" as const,
-            value: person.phone,
-            phone_dial_uri: person.phone_dial_uri,
-            phone_country_calling_code_hint: person.phone_country_calling_code_hint,
-            is_primary: true,
-          },
-        ]
-      : []),
-    ...((link.person?.public_contacts ?? []).map((contact) => ({
-      type: contact.type,
-      value: contact.value,
-      phone_dial_uri: contact.phone_dial_uri,
-      phone_country_calling_code_hint: contact.phone_country_calling_code_hint,
-      is_primary: contact.is_primary,
-    }))),
-  ];
-  const unique = new Map<string, PersonContact>();
-  for (const contact of fallbackContacts) {
-    if (!contact.value) continue;
-    unique.set(`${contact.type}-${contact.value}`, {
-      id: 0,
-      type: contact.type as "EMAIL" | "PHONE",
-      value: contact.value,
-      phone_region_used: null,
-      phone_dial_uri: contact.phone_dial_uri,
-      phone_country_calling_code_hint: contact.phone_country_calling_code_hint ?? null,
-      is_primary: Boolean(contact.is_primary),
-      is_public: Boolean("is_public" in contact && contact.is_public),
-      created_at: "",
-    });
-  }
-  return [...unique.values()];
 }
 
 function getPersonContacts(

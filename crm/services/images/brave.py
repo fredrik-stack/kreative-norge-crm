@@ -14,6 +14,8 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
+from .discovery import best_pair_first, classify
+from crm.services.open_graph import ImageCandidate
 
 
 BRAVE_API_HOST = "api.search.brave.com"
@@ -470,6 +472,12 @@ def _search_brave_images(
     return tuple(results)
 
 
+def brave_kind(result: BraveImageResult) -> str | None:
+    if not result.image_url:
+        return None
+    return classify(ImageCandidate(result.image_url, "brave", result.width, result.height, result.title))
+
+
 def rank_brave_results(
     results: tuple[BraveImageResult, ...],
     *,
@@ -482,8 +490,12 @@ def rank_brave_results(
             official_domain = urlsplit(normalize_external_url(organization.website_url)).hostname or ""
         except SecureImageFetchError:
             official_domain = ""
-    organization_name = organization.name.casefold()
-    refinements = tuple(
+    return rank_for_actor(results, organization.name, official_domain, prepared_query)
+
+
+def rank_for_actor(results, name, official_domain="", prepared_query=None):
+    organization_name = name.casefold()
+    refinements = () if prepared_query is None else tuple(
         value.casefold()
         for value in (
             prepared_query.selected_municipality,
@@ -493,16 +505,18 @@ def rank_brave_results(
         if value
     )
 
-    def rank(result: BraveImageResult) -> tuple[int, int, int, int]:
+    def rank(result: BraveImageResult):
         source_domain = result.source_domain or ""
         searchable = " ".join(
             value for value in (result.title, result.publisher) if value
         ).casefold()
         return (
-            int(bool(official_domain and source_domain == official_domain)),
+            int(bool(official_domain and source_domain.removeprefix("www.") == official_domain.removeprefix("www."))),
             int(bool(organization_name and organization_name in searchable)),
             sum(1 for refinement in refinements if refinement in searchable),
+            int(bool(result.width and result.height and 0.65 <= result.width / result.height <= 1.6)),
+            min(512, result.width or 0, result.height or 0),
             -result.provider_index,
         )
 
-    return tuple(sorted(results, key=rank, reverse=True))
+    return tuple(best_pair_first(sorted(results, key=rank, reverse=True), brave_kind))

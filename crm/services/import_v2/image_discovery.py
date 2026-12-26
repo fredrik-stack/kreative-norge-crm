@@ -8,7 +8,7 @@ from django.db.models import Exists, F, OuterRef, Q
 
 from crm.models import ImageReviewEvent, Organization, OrganizationImageSelection
 from crm.services.images import brave, candidates, fetch, publication, safety_guards
-from crm.services.open_graph import MetaParser
+from crm.services.images.discovery import classify, website_candidates
 from . import enrichment, transient_image
 
 
@@ -110,19 +110,15 @@ def verify_keep(data, tenant_id):
     return "KEEP_AVAILABLE"
 
 
-def official_image_lookup(url):
+def official_image_lookup(url, name=""):
     page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES, max_redirects=0)
-    parser = MetaParser()
-    parser.feed(page.body.decode("utf-8", errors="replace"))
+    ranked, _ = website_candidates(page.final_url, page.body, name)
     hits = []
-    for image in parser.image_candidates:
-        if image.source not in {"og:image", "twitter:image"}:
-            continue
-        url = candidates._normalized_candidate_url(page.final_url, image.url)
-        if url and all(hit["url"] != url for hit in hits):
-            hits.append(dict(url=url, page=page.final_url, source_type=ImageReviewEvent.SourceType.OPEN_GRAPH, provider="OFFICIAL"))
-            if len(hits) == 6:
-                break
+    for image in ranked:
+        source_type = (ImageReviewEvent.SourceType.OPEN_GRAPH if image.source in {"og:image", "twitter:image"}
+                       else ImageReviewEvent.SourceType.WEBSITE_IMAGE)
+        hits.append(dict(url=image.url, page=page.final_url, source_type=source_type, provider="OFFICIAL",
+                         suggested_kind=classify(image)))
     return hits
 
 
@@ -131,8 +127,10 @@ def brave_image_lookup(query, leader_id):
     if not actor or not brave.brave_user_allowed(actor):
         return None
     images = brave.search_brave_images(query, actor=actor)
-    return [dict(url=image.image_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH, provider="BRAVE")
-            for image in images[:6]]
+    ranked = brave.rank_for_actor(images, query)
+    return [dict(url=image.image_url, preview=image.thumbnail_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH,
+                 provider="BRAVE", suggested_kind=brave.brave_kind(image), domain=image.source_domain)
+            for image in ranked[:6]]
 
 
 def invoke(provider, *, slot, argument):
@@ -140,7 +138,7 @@ def invoke(provider, *, slot, argument):
     signal.setitimer(signal.ITIMER_REAL, enrichment.TIMEOUT[provider])
     try:
         if slot == WEB_OPERATION:
-            hits = official_image_lookup(argument["website"])
+            hits = official_image_lookup(argument["website"], argument.get("name", ""))
         else:
             hits = brave_image_lookup(argument["name"], argument["actor_id"])
         if hits is None:

@@ -86,9 +86,9 @@ test("dashboard and private image choice survive worker restart and Editor reope
       await route.fulfill({path:image,contentType:"image/jpeg"});
     });
     await openImage();
-    const candidate=mobile.getByRole("button",{name:"Forhåndsvis treff 1 fra synthetic.example"});
+    const candidate=mobile.getByRole("button",{name:"Velg treff 1 fra synthetic.example"});
     await expect(candidate).toBeVisible();
-    expect(previewRequests).toBe(0);
+    await expect.poll(()=>previewRequests).toBe(1);
     await candidate.click();
     const candidateImage=mobile.getByRole("img",{name:"Bildekandidat fra synthetic.example"});
     await expect.poll(()=>candidateImage.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -100,7 +100,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await mobile.getByRole("button",{name:"Bearbeid opplastet bilde"}).click();
     await expect(mobile.getByText("Bildet er bearbeidet og klart for godkjenning.")).toBeVisible();
     await mobile.getByLabel("Zoom",{exact:true}).press("ArrowRight");
-    const saveImage=mobile.getByRole("button",{name:"Lagre bildevalg",exact:true});
+    const saveImage=mobile.getByRole("button",{name:"Godkjenn bildevalget",exact:true});
     const refreshImage=mobile.getByRole("button",{name:"Hent lagret bildestatus"});
     const renderImage=mobile.getByRole("button",{name:"Bearbeid opplastet bilde"});
     await expect(saveImage).toHaveCount(0);
@@ -126,7 +126,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await expect(saveImage).toBeVisible();
     await mobile.locator(".import-image-rights input").check();
     const approvalClock=performance.now();
-    await mobile.getByRole("button",{name:"Lagre bildevalg"}).click();
+    await mobile.getByRole("button",{name:"Godkjenn bildevalget"}).click();
     await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
     await expect(mobile.getByRole("button",{name:"Vis alle kandidater"})).toBeEnabled();
     const clickToContinueMs=Math.round(performance.now()-approvalClock);
@@ -163,7 +163,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
         await expect(mobile.getByText("Det forrige bildevalget er sperret. Velg et annet bilde.")).toBeVisible();
         await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toHaveCount(0);
         await mobile.getByRole("button",{name:"Velg standardbilde"}).click();
-        await mobile.getByRole("button",{name:"Lagre bildevalg",exact:true}).click();
+        await mobile.getByRole("button",{name:"Godkjenn bildevalget",exact:true}).click();
         await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
         await expect(mobile.getByText("Standardbilde",{exact:true})).toBeVisible();
         checksumDenyReplacement=true;

@@ -1,0 +1,47 @@
+import {fireEvent, render, screen, waitFor} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {expect, it, vi} from "vitest";
+import {ImportPrivateImagePanel} from "./ImportPrivateImagePanel";
+import * as api from "../api";
+
+vi.mock("../api", async importOriginal => ({
+  ...await importOriginal<typeof import("../api")>(),
+  getImportImageState:vi.fn(), prepareImportImage:vi.fn(), approveImportImage:vi.fn(),
+}));
+
+it("shows the first logo and photo, replaces a failed preview and prepares only a selected image", async () => {
+  const state:api.ImportImageState = {
+    image:null, prepared:null, revision:0, rights_text:"Test", network_available:true,
+    keep_status:null, stale_image:false, image_error:null,
+    candidates:[
+      {ref:"first",provider:"OFFICIAL",domain:"brand.example",suggested_kind:"logo"},
+      {ref:"second",provider:"OFFICIAL",domain:"photo.example",suggested_kind:"photo"},
+      {ref:"third",provider:"OFFICIAL",domain:"alternative.example",suggested_kind:"logo"},
+    ],
+  };
+  vi.mocked(api.getImportImageState).mockResolvedValue(state);
+  vi.mocked(api.prepareImportImage).mockResolvedValue({
+    id:20, ordinal:499,kind:"DISCOVERED",rendition_set_id:3,status:"PREPARED",operation_id:"fixture",
+  });
+  render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>);
+  const logo = await screen.findByRole("img",{name:/brand.example/});
+  expect(screen.getAllByRole("img")).toHaveLength(2);
+  expect(screen.getByRole("img",{name:/photo.example/})).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:"Vis flere bilder"}));
+  await userEvent.click(screen.getByRole("button",{name:/alternative.example/}));
+  await userEvent.click(screen.getByRole("button",{name:"Vis færre bilder"}));
+  const selected=screen.getByRole("button",{name:/alternative.example/});
+  expect(selected).toHaveAttribute("aria-pressed","true");
+  await userEvent.click(selected);
+  fireEvent.error(logo);
+  await userEvent.click(await screen.findByRole("button",{name:/alternative.example/}));
+  expect(screen.getByLabelText("Bildetype")).toHaveValue("logo");
+  expect(api.prepareImportImage).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button",{name:"Bearbeid dette bildet"}));
+  await waitFor(()=>expect(api.prepareImportImage).toHaveBeenCalledWith(4,21,499,expect.objectContaining({
+    candidate_ref:"third",revision:5,organization_id:null,kind:"DISCOVERED",
+    options:{image_kind:"logo",focus_x:null,focus_y:null,zoom:null},
+  }),undefined));
+  expect(await screen.findByRole("button",{name:"Godkjenn bildevalget"})).toBeDisabled();
+  expect(api.approveImportImage).not.toHaveBeenCalled();
+});
