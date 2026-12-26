@@ -107,6 +107,12 @@ class ManagedActorCreationTests(TransactionTestCase):
                 self.assertEqual(result.status_code,200,result.content)
                 choice = dict(draft_id=key, approval_ref=result.data["approval_ref"], rights_confirmed=True,
                               public_credit="Synthetic", alt_text="")
+                # Refusing rights must neither save the actor nor consume the draft.
+                refused = self.submit(dict(self.command, image_draft=dict(choice, rights_confirmed=False)))
+                self.assertEqual(refused.status_code, 400, refused.content)
+                self.assertEqual(refused.data["code"], "INVALID_IMAGE_DRAFT")
+                self.assertFalse(Organization.objects.exists())
+                self.assertFalse(OrganizationImageSelection.objects.exists())
                 result = self.submit(dict(self.command,image_draft=choice))
                 self.assertEqual(result.status_code,201,result.content)
                 selected = OrganizationImageSelection.objects.get(organization_id=result.data["entity_id"])
