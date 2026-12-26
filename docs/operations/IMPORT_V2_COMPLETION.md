@@ -15,6 +15,15 @@ status og handlinger. Synlige personkoblinger er egne rader under
 bare kanalene som PUBLIC tar med. Den leser aldri private notater som
 offentlig profiltekst.
 
+Før og etter viser kontaktkanalene i samme rekkefølge som på aktørsiden.
+E-post vises før telefon. Innenfor hver type står en synlig primærkontakt
+først, deretter følger de øvrige i opprettelsesrekkefølge. Nye kanaler
+følger den planlagte skriverekkefølgen. En endring som bare flytter en
+synlig adresse, krever også offentlig bekreftelse. Hvis samme person har
+én synlig adresse hos en annen aktør, forblir den visningen uendret.
+Kontakt-ID og primærstatus brukes internt og utelates fra sammenligningen.
+Det offentlige API-et beholder sin egen sortering etter type og verdi.
+
 POST til `final/` krever `revision`, `operation_id`, `version` og
 `public_confirmation`. Siste felt må være versjonen ved offentlig
 endring og ellers null. Behold operasjons-IDen til utfallet er kjent.
@@ -49,7 +58,10 @@ kildeinnhenting. Rapport, profilnavn og offentlig før/etter inngår i
 commit, avbrudd før kvittering, tapt adgang, ny CRM-match, kategorivern,
 tre aktører og én offentlig personrad, to titler, endring hos to aktører
 utenfor kilden og ny levering fra et allerede behandlet bilde med lokal
-sikkerhetslogg. Kjør også eksisterende review-, bilde-, kontakt-, steds-
+sikkerhetslogg. Testene sammenligner også tolv nye adresser med faktisk
+lagring og avviser et ubekreftet bytte av kontaktrekkefølge.
+`ImportCompletion.test.tsx` kontrollerer begge visningene og knappen for
+bekreftelse. Kjør også eksisterende review-, bilde-, kontakt-, steds-
 og profiltester før integrasjon.
 
 Migrasjon 0063 har ingen datakonvertering. Prøv først på isolert kopi

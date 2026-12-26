@@ -107,8 +107,17 @@ def aggregate(candidate, decisions, state, links, actors):
 def projection(edge, published, name, contacts, municipality):
     if edge is None:
         return None
-    selected = [contacts[key] for key in edge["public_contact_keys"]]
-    projected = contact_public.project_people(actor_published=published, rows=[
+    keys = set(edge["public_contact_keys"])
+    if not keys.issubset(contacts):
+        raise jobs.DraftError("CONTACT_CHANNEL_UNAVAILABLE")
+    # The final check shows the public actor page. For new contacts the
+    # insertion order of the parsed patch breaks ties, just as the writer
+    # will assign IDs. The edge's string keys do not encode this order.
+    selected = sorted(
+        (row for key, row in contacts.items() if key in keys),
+        key=lambda row: contact_public.html_order_key(row["type"], row["is_primary"], row["id"]),
+    )
+    projected = contact_public.project_people(actor_published=published, ordered=True, rows=[
         dict(edge, full_name=name, municipality=municipality, selected_contacts=selected)
     ])
     return projected[0] if projected else None

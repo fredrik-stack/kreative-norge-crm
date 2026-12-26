@@ -261,6 +261,71 @@ class CompletionTests(TransactionTestCase):
         self.assertEqual(change["action"], "EDIT")
         self.assertEqual([key for key, row in rows.items() if row["is_primary"]], [str(self.contacts[1].pk)])
 
+    def test_primary_change_requires_confirmation_for_reordered_off_file_actor(self):
+        from crm.services import contact_public, contact_writes
+
+        # Only the first actor publishes both addresses. The second publishes
+        # one address, so changing the primary cannot alter its presentation.
+        ctx = dict(self.ctx, entity_type="person", entity_id=self.person.pk,
+                   assignment_id=self.assignment.pk, sharing_domain_id=self.domain.pk)
+        edge = test_contact_writes.ContactWriteTests.relation(
+            self, 0, public_contact_keys=[str(contact.pk) for contact in self.contacts])
+        contact_writes.write_contact_profile(
+            expected_revision=contact_writes.read_contact_profile(**ctx)["revision"],
+            operation_id=uuid4(), full_name=self.person.full_name, contact_patch={"action": "KEEP"},
+            relation_patch=[edge], confirmed_public=True, **ctx)
+        actor = self.actors[0]
+        api_before = contact_public.target_people(actor)
+        html_before = contact_public.target_people(actor, html=True)[0]["public_contacts"]
+        _, scope = self.ready({"PERSONER": [{"person_source_id": "p", "full_name": self.person.full_name}]})
+        match = review.detail(**scope)["matches"][0]
+        detail = review.save(expected_revision=0, operation_id=uuid4(), command={
+            "type": "IDENTITY", "mode": "EXISTING", "target_id": match["id"], "target_stamp": match["stamp"],
+        }, **scope)
+        target = next(item for item in detail["existing_contacts"] if item["id"] == self.contacts[1].pk)
+        review.save(expected_revision=1, operation_id=uuid4(), command={
+            "type": "CONTACT", "contact_id": target["id"], "expected_stamp": target["stamp"], "source_id": None,
+            "mode": "USE", "kind": "EMAIL", "value": self.contacts[1].value, "primary": True,
+            "country": "", "confirmed": True,
+        }, **scope)
+        review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        scope.pop("ordinal")
+        plan = completion.plan(**scope)
+        self.assertEqual([change["actor"] for change in plan["public_changes"]], [actor.name])
+        change = plan["public_changes"][0]
+        self.assertEqual(change["before"]["public_contacts"], html_before)
+        self.assertEqual(change["after"]["public_contacts"], html_before[::-1])
+        self.assertEqual(set(html_before[0]), {"type", "value", "dial_uri"})
+        command = dict(scope, version=plan["version"], operation_id=uuid4())
+        with self.assertRaisesMessage(jobs.DraftError, "PUBLIC_CONFIRMATION_REQUIRED"):
+            completion.finish(**command, public_confirmation=None)
+        self.assertEqual(contact_public.target_people(actor, html=True)[0]["public_contacts"], html_before)
+        receipt = completion.finish(**command, public_confirmation=plan["version"])
+        self.assertEqual(receipt["public_changes"], [change])
+        self.assertEqual(contact_public.target_people(actor, html=True)[0]["public_contacts"], html_before[::-1])
+        self.assertEqual(contact_public.target_people(actor), api_before)
+
+    def test_new_public_channels_match_write_order_including_two_digit_source_positions(self):
+        from crm.services import contact_public
+
+        addresses = [f"new{12-i:02}@example.invalid" for i in range(12)]
+        plan, command = self.approved({
+            "AKTØRER": [{"actor_source_id": "a", "name": "New contact stage", "is_published": "true"}],
+            "PERSONER": [{"person_source_id": "p", "full_name": "New performer", "contact_source_id": f"c{i}",
+                          "contact_type": "EMAIL", "contact_value": value, "contact_primary": str(i == 6).lower()}
+                         for i, value in enumerate(addresses)],
+            "KOBLINGER": [{"link_source_id": "l", "actor_source_id": "a", "person_source_id": "p",
+                           "role": "Performer", "status": "ACTIVE", "publish_person": "true",
+                           "contact_source_id": f"c{i}", "publish_contact": str(i != 5).lower()}
+                          for i in range(len(addresses))],
+        })
+        shown = next(item for item in plan["public_changes"] if item["kind"] == "person")["after"]["public_contacts"]
+        self.assertEqual([c["value"] for c in shown], [addresses[6], *addresses[:5], *addresses[7:]])
+        self.assertNotIn(addresses[5], str(plan["public_changes"]))
+        completion.finish(**command)
+        actor = Organization.objects.get(name="New contact stage")
+        self.assertEqual(contact_public.target_people(actor, html=True)[0]["public_contacts"], shown)
+
     def test_response_lost_after_commit_can_be_recovered_over_the_api(self):
         from django.db import InterfaceError, connections
         from rest_framework.test import APIClient
