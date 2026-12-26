@@ -22,12 +22,14 @@ fortsatt stenges når felles skriveautoritet overtar.
   Innlogging beholder valgt rute og nettleserens historikk.
 - Søk i Personer og trykk på en aktør. Aktørkortet åpner over listen.
   Lukk med krysset, Escape, klikk i bakgrunnen eller Tilbake.
-  Fra et personkort går samme handling tilbake til personkortet.
+  Fra et personkort går samme handling tilbake til personkortet, også når
+  du startet i Aktører og åpnet en annen aktør fra kontaktpersonen.
   En direkte adresse som `/people?openOrg=<id>` bruker det valgte kontorets
   autoriserte liste. Uten en tidligere kortvisning lukkes kortet til Personer.
 - På kontaktpersoner står e-postene først, deretter telefonene. Primærverdier
   står først innen hver type. Telefonlenker bruker fortsatt serverens
-  oppringingsadresse og eksisterende formatering. Aktørens beskrivelse og
+  oppringingsadresse og eksisterende formatering. En avvikende eldre
+  telefonverdi vises som tekst når lenken gjelder en annen primærtelefon. Aktørens beskrivelse og
   interne notat har hvert sitt felt med «Vis mer» ved behov.
 - Hovedsøket og «Søk tag» bruker samme normalisering av Unicode, store og små
   bokstaver og mellomrom. Fritekst inkluderer profilens interne tags.

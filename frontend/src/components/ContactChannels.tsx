@@ -8,12 +8,15 @@ type Channel = Pick<PersonContact, "type" | "value" | "phone_dial_uri"> &
 /** Prefer the authorized contact rows. Older profiles can have a primary field without a corresponding row. */
 export function contactChannels(person?: Person, nested?: OrganizationPersonNested["person"]): Channel[] {
   const rows: Channel[] = (person?.contacts ?? []).filter(channel => channel.value);
-  if (person?.email && !rows.some(row => row.type === "EMAIL")) {
+  if (person?.email && !rows.some(row => row.type === "EMAIL" && row.value === person.email)) {
     rows.push({ type: "EMAIL", value: person.email, phone_dial_uri: null, is_primary: true });
   }
-  if (person?.phone && !rows.some(row => row.type === "PHONE")) {
-    rows.push({ type: "PHONE", value: person.phone, phone_dial_uri: person.phone_dial_uri,
-      phone_country_calling_code_hint: person.phone_country_calling_code_hint, is_primary: true });
+  if (person?.phone && !rows.some(row => row.type === "PHONE" && row.value === person.phone)) {
+    // The profile dial URI is computed from its primary contact row. Never
+    // apply that link to a different, older phone value on the profile.
+    const otherPrimary = rows.some(row => row.type === "PHONE" && row.is_primary);
+    rows.push({ type: "PHONE", value: person.phone, phone_dial_uri: otherPrimary ? null : person.phone_dial_uri,
+      phone_country_calling_code_hint: otherPrimary ? null : person.phone_country_calling_code_hint, is_primary: true });
   }
   for (const item of person?.contacts?.length ? [] : nested?.public_contacts ?? []) {
     if (!item.value || (item.type !== "EMAIL" && item.type !== "PHONE")) continue;

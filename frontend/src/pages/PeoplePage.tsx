@@ -1,9 +1,10 @@
+import { useCardNavigation } from "../hooks/useCardNavigation";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
 import { useReadDialog } from "../hooks/useReadDialog";
 import { ProfileFormActions } from "../components/ProfileFormActions";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useLocation, type NavigateFunction } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Field } from "../components/Field";
@@ -37,7 +38,6 @@ export function PeoplePage() {
     !personRouteIsNew &&
     (!personRouteIsNumeric || !editor.persons.some((person) => person.id === personRouteParsed));
 
-
   useEffect(() => {
     if (editor.tenantDataLoaded && !inOverviewMode && !editor.canWrite) {
       navigate("/people");
@@ -69,37 +69,11 @@ function PeopleOverviewPanel(props: {
   const editor = useEditor();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  const inScope = !location.state?.cardTenant || location.state.cardTenant === editor.tenantId;
+  const { openCard, closeCard, inScope } = useCardNavigation("/people", editor.tenantId);
   const activeOrganization = inScope && params.has("openOrg")
     ? editor.organizations.find(row => row.id === Number(params.get("openOrg"))) : null;
   const activePerson = inScope && !activeOrganization && params.has("openPerson")
     ? editor.persons.find(row => row.id === Number(params.get("openPerson"))) : null;
-  const returnFocus = useRef(new Map<string, { selector: string; top: number }>());
-  function openCard(kind: "openPerson" | "openOrg", id: number) {
-    const parent = document.activeElement?.closest<HTMLElement>(".detail-modal");
-    if (parent) returnFocus.current.set(location.key, {
-      selector: `[data-card="${kind}-${id}"]`, top: parent.scrollTop,
-    });
-    navigate(`/people?${kind}=${id}`, { state: { cardParent: location.key, cardTenant: editor.tenantId } });
-  }
-  function closeCard() {
-    if (location.state?.cardParent) navigate(-1);
-    else navigate("/people", { replace: true });
-  }
-  useEffect(() => {
-    const saved = returnFocus.current.get(location.key);
-    if (!saved) return;
-    // Restore after the replacement dialog mounts and initializes its focus trap.
-    const frame = requestAnimationFrame(() => {
-      const modal = document.querySelector<HTMLElement>(".detail-modal");
-      if (modal) {
-        modal.scrollTop = saved.top;
-        modal.querySelector<HTMLElement>(saved.selector)?.focus({ preventScroll: true });
-      }
-      returnFocus.current.delete(location.key);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [location.key]);
   const organizationsById = useMemo(() => new Map(editor.organizations.map((organization) => [organization.id, organization])), [editor.organizations]);
   const linkedOrganizationsByPersonId = useMemo(() => {
     const grouped = new Map<number, Array<{ id: number; name: string }>>();
@@ -112,7 +86,6 @@ function PeopleOverviewPanel(props: {
     }
     return grouped;
   }, [editor.organizationPeople, organizationsById]);
-
 
   const constrained = Boolean(editor.overviewQuery.trim() || editor.overviewCategorySlug || editor.overviewSubcategorySlug || editor.overviewTagKey);
   return (
@@ -146,11 +119,11 @@ function PeopleOverviewPanel(props: {
         </table>
       </div>}
       {activeOrganization && <OrganizationOverviewModal key={activeOrganization.id}
-        organization={activeOrganization} onClose={closeCard}
+        organization={activeOrganization} onClose={() => closeCard("openOrg")}
         onOpenPerson={id => openCard("openPerson", id)}
         onEdit={editor.canWrite ? () => { editor.setSelectedOrgId(activeOrganization.id); navigate(`/organizations/${activeOrganization.id}`); } : null} />}
       {activePerson ? <PersonOverviewModal key={activePerson.id} person={activePerson}
-        linkedOrganizations={linkedOrganizationsByPersonId.get(activePerson.id) ?? []} onClose={closeCard}
+        linkedOrganizations={linkedOrganizationsByPersonId.get(activePerson.id) ?? []} onClose={() => closeCard("openPerson")}
         onEdit={editor.canWrite ? () => { editor.setSelectedPersonId(activePerson.id); navigate(`/people/${activePerson.id}`); } : null}
         onOpenOrganization={id => openCard("openOrg", id)} /> : null}
     </section>
@@ -285,7 +258,6 @@ function PeopleEditorPanel(props: {
   const editor = useEditor();
   const selectedPersonLinks = typeof editor.selectedPersonId === "number" ? editor.organizationPeople.filter(link => link.person === editor.selectedPersonId) : [];
   const publicPersonLinks = selectedPersonLinks.filter(link => link.status === "ACTIVE" && link.publish_person).length;
-
 
   return (
     <section className="panel people-editor">

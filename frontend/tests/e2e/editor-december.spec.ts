@@ -14,6 +14,9 @@ async function setup(page: Page) {
   actor.internal_tags = [{ id: 51, name: "Årlig møte", slug: "arlig-mote" }];
   actor.active_people = [{ id: 70, person: { id: person.id, full_name: person.full_name }, status: "ACTIVE", publish_person: false }];
   state.organizationPeople.push({ id: 70, tenant: 1, organization: actor.id, person: person.id, status: "ACTIVE", publish_person: false, created_at: "" });
+  person.email = "nr1@example.invalid";
+  person.phone = "+4700000001";
+  person.phone_dial_uri = "tel:+4700000001";
   person.contacts = ["+4700000002", "nr2@example.invalid", "+4700000001", "nr1@example.invalid"].map((value, i) => ({
     id: 40 + i, tenant: 1, person: person.id, type: value.startsWith("+") ? "PHONE" : "EMAIL", value,
     phone_region_used: null, phone_dial_uri: value.startsWith("+") ? `tel:${value}` : null,
@@ -214,4 +217,41 @@ test("failed office switch never exposes previous private results, search or sug
   await expect(tags).toBeDisabled();
   await expect(page.getByText("0 synlige", { exact: true })).toBeVisible();
   await expect(page.getByRole("listbox", { name: "Tag-forslag" })).toHaveCount(0);
+});
+
+test("Aktører returns from the second actor to the person, then the first actor", async ({page}) => {
+  const { actor, person, state } = await setup(page);
+  person.email = "legacy@example.invalid";
+  person.phone = "+4700000088";
+  const other = { ...actor, id: 11, name: "Annen aktør" };
+  state.organizations.push(other);
+  state.organizationPeople.push({...state.organizationPeople[0], id: 71, organization: other.id});
+  await page.setViewportSize({width:390, height:720});
+  await page.goto("/organizations"); await loginAsEditor(page);
+  const first = page.getByRole("button", { name: actor.name, exact:true });
+  await first.click();
+  const card = page.getByRole("dialog");
+  await expect(card.getByRole("link",{name:person.email})).toBeVisible();
+  await expect(card.getByText(person.phone,{exact:true})).toBeVisible();
+  await expect(card.getByRole("link",{name:person.phone})).toHaveCount(0);
+  const linkedPerson = card.getByRole("button", { name: person.full_name });
+  await linkedPerson.click();
+  const next = card.getByRole("button", { name: other.name });
+  for (const mode of ["x", "escape", "outside", "back"]) {
+    await next.scrollIntoViewIfNeeded();
+    const top = await card.evaluate(el => el.scrollTop);
+    await next.click();
+    await expect(card).toHaveAccessibleName(other.name);
+    if (mode === "x") await card.locator(".close-card").click();
+    else if (mode === "escape") await page.keyboard.press("Escape");
+    else if (mode === "outside") await page.mouse.click(3, 3);
+    else await page.goBack();
+    await expect(next).toBeFocused();
+    expect(await card.evaluate(el=>el.scrollTop)).toBe(top);
+  }
+  await page.keyboard.press("Escape");
+  await expect(linkedPerson).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+  await expect(page).toHaveURL(/\/organizations$/);
 });

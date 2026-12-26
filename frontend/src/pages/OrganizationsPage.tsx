@@ -1,3 +1,4 @@
+import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
 import type {ImageApiMode} from "../api";
@@ -63,10 +64,11 @@ export function OrganizationsPage() {
     !orgRouteIsNew &&
     (!orgRouteIsNumeric || !editor.organizations.some((org) => org.id === orgRouteParsed));
 
+  const { openCard, closeCard, inScope } = useCardNavigation("/organizations", editor.tenantId);
   const params = new URLSearchParams(location.search);
   const readModalId = (key: string) => {
     const value = params.get(key);
-    return value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+    return inScope && value && Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
   };
   const overviewModalOrgId = readModalId("openOrg");
   const overviewPersonId = readModalId("openPerson");
@@ -100,25 +102,8 @@ export function OrganizationsPage() {
           navigate={navigate}
           modalOrgId={overviewModalOrgId}
           modalPersonId={overviewPersonId}
-          onModalPersonIdChange={(nextId) => {
-            if (nextId === null && location.state?.personCardParent) { navigate(-1); return; }
-            const params = new URLSearchParams(location.search);
-            if (nextId === null) params.delete("openPerson");
-            else params.set("openPerson", String(nextId));
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations", nextId === null ? { replace: true } : { state: { personCardParent: location.key } });
-          }}
-          onModalOrgIdChange={(nextId) => {
-            const params = new URLSearchParams(location.search);
-            params.delete("openPerson");
-            if (nextId === null) {
-              params.delete("openOrg");
-            } else {
-              params.set("openOrg", String(nextId));
-            }
-            const nextSearch = params.toString();
-            navigate(nextSearch ? `/organizations?${nextSearch}` : "/organizations");
-          }}
+          onModalPersonIdChange={id => id === null ? closeCard("openPerson") : openCard("openPerson", id)}
+          onModalOrgIdChange={id => id === null ? closeCard("openOrg") : openCard("openOrg", id)}
         />
       </main>
     );
