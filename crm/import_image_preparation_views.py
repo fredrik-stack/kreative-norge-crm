@@ -58,9 +58,10 @@ class ImagePreparationView(ImageView):
 class ImageRenewalView(ImageView):
     def post(self, request, tenant_id, job_id, ordinal):
         from crm.services.import_v2.image_renewal import renew
-        values = self.data(request, ("revision", "organization_id", "operation_id"))
+        optional = {"failed_refs", "query"}.intersection(request.data) if isinstance(request.data, dict) else set()
+        values = self.data(request, {"revision", "organization_id", "operation_id"} | optional)
         scope = self.scope(request, tenant_id, job_id, ordinal, values)
-        return Response(renew(operation_id=values["operation_id"], **scope))
+        return Response(renew(operation_id=values["operation_id"], **{key: values[key] for key in optional}, **scope))
 
 
 class ImageApprovalView(ImageView):

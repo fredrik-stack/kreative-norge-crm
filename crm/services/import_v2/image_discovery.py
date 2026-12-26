@@ -16,6 +16,10 @@ WEB_OPERATION = 8
 BRAVE_OPERATION = 9
 
 
+class SvgOnly(Exception):
+    """The official page contained SVG but no suitable raster candidates."""
+
+
 @dataclass(frozen=True)
 class DiscoveryContext:
     keep: dict
@@ -112,7 +116,9 @@ def verify_keep(data, tenant_id):
 
 def official_image_lookup(url, name=""):
     page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES, max_redirects=0)
-    ranked, _ = website_candidates(page.final_url, page.body, name)
+    ranked, has_svg = website_candidates(page.final_url, page.body, name)
+    if has_svg and not ranked:
+        raise SvgOnly
     hits = []
     for image in ranked:
         source_type = (ImageReviewEvent.SourceType.OPEN_GRAPH if image.source in {"og:image", "twitter:image"}
@@ -144,6 +150,8 @@ def invoke(provider, *, slot, argument):
         if hits is None:
             return "DISABLED", []
         return ("FOUND" if hits else "NO_RESULT"), hits
+    except SvgOnly:
+        return "SVG_ONLY", []
     except enrichment.ProviderTimeout:
         return "RETRYABLE_ERROR", []
     except brave.BraveImageSearchError as error:

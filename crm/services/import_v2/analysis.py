@@ -467,6 +467,8 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
             observed_at = clock()
             for row in refreshed:
                 observed = row.outcome
+                if observed == "SVG_ONLY":
+                    observed = "NO_RESULT"
                 if observed == "LEASED":
                     observed = "PLANNED" if row.lease_until > observed_at else "PROVIDER_ERROR"
                 image_stages.append(dict(
@@ -892,6 +894,9 @@ def _run_image(reservation, work, runner):
                 else:
                     argument["actor_id"] = work.actor_id
                 outcome, hits = runner(provider, slot=work.operation, argument=argument)
+                if outcome == "SVG_ONLY":
+                    data["svg_only"] = True
+                    outcome = "NO_RESULT"
                 if hits:
                     try:
                         data["cache_id"], data["candidate_count"] = transient_image.write(work.run_id, work.ordinal, hits)
