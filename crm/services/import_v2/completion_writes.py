@@ -4,14 +4,14 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.db import connection, models
 
-from crm.models import (ImageReviewEvent, Organization, OrganizationImageSelection, Person, PersonTenantAssignment,
+from crm.models import (Organization, OrganizationImageSelection, Person, PersonTenantAssignment,
                         SharedEditorialTag)
 from crm.services import (canonical_assignments, contact_writes, managed_profiles, place_relations, places,
                           shared_editorial_tags as tags, sharing_access)
 from crm.services.domain_backfill import _hash
 from crm.services.images import home_access, selections
 from crm.services.phone_writes import prepare_phone_write
-from . import jobs
+from . import image_preparation, jobs
 
 
 def _defer():
@@ -54,12 +54,7 @@ def _image(profile):
         else:
             if approval.rights_version != selections.IMAGE_APPROVAL_TEXT_VERSION:
                 raise jobs.DraftError("IMAGE_RIGHTS_REQUIRED")
-            origin = prep.provenance
-            source = {"UPLOAD": ImageReviewEvent.SourceType.UPLOAD,
-                      "DIRECT_URL": ImageReviewEvent.SourceType.PASTED_URL}.get(prep.kind) or origin["source_type"]
-            evidence = selections.AssetApprovalEvidence(
-                source_type=source, source_url=origin.get("source_url", ""),
-                source_page_url=origin.get("source_page_url", ""), provider=origin.get("provider", ""))
+            evidence = image_preparation.selection_evidence(prep.kind, prep.provenance)
             result = selections.lock_organization_image_selection(
                 actor=actor, tenant_id=prep.home_id, organization_id=profile.entity.pk,
                 expected_revision=scope.previous_selection_revision, selection_kind=OrganizationImageSelection.SelectionKind.ASSET,

@@ -3,7 +3,7 @@ import { ApiError, createExportJob, getExportJob, getExportJobs, type ExportJobC
 import type { ExportJob } from "../types";
 
 
-export function useExportJobs(tenantId: number | null) {
+export function useExportJobs(tenantId: number | null, managed = false) {
   const [jobs, setJobs] = useState<ExportJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [selectedJob, setSelectedJob] = useState<ExportJob | null>(null);
@@ -17,7 +17,7 @@ export function useExportJobs(tenantId: number | null) {
     setLoading(true);
     setError(null);
     try {
-      const data = await getExportJobs(tenantId);
+      const data = await getExportJobs(tenantId, managed);
       setJobs(data);
       const nextId = nextSelectedJobId ?? selectedJobId;
       const resolved = nextId && data.some((job) => job.id === nextId) ? nextId : data[0]?.id ?? null;
@@ -39,7 +39,7 @@ export function useExportJobs(tenantId: number | null) {
       return;
     }
     try {
-      const data = await getExportJob(tenantId, targetId);
+      const data = await getExportJob(tenantId, targetId, managed);
       setSelectedJob(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke laste eksportjobb.");
@@ -71,7 +71,7 @@ export function useExportJobs(tenantId: number | null) {
     setBusy(true);
     setError(null);
     try {
-      const created = await createExportJob(tenantId, payload);
+      const created = await createExportJob(tenantId, payload, managed);
       await refreshJobs(created.id);
       await refreshSelectedJob(created.id);
       return created;

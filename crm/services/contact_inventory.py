@@ -24,7 +24,7 @@ def inventory():
             cursor.execute("SET LOCAL lock_timeout='2s'")
         people = list(Person.objects.order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'email', 'phone', 'title')[:10001])
         contacts = list(PersonContact.objects.order_by('pk').values('id', 'tenant_id', 'person_id', 'type', 'value', 'normalized_value', 'normalization_region', 'is_primary', 'is_public')[:10001])
-        links = list(OrganizationPerson.objects.order_by('pk').values('id', 'tenant_id', 'person_id', 'organization_id', 'status', 'publish_person')[:10001])
+        links = list(OrganizationPerson.objects.order_by('pk').values('id', 'tenant_id', 'person_id', 'organization_id', 'status', 'publish_person', 'role', 'title')[:10001])
         actors = list(Organization.objects.order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'is_published')[:10001])
         if max(len(people), len(contacts), len(links), len(actors)) > 10000:
             raise CommandError("Inventory bound exceeded; narrow scope before running.")
@@ -49,7 +49,7 @@ def inventory():
             'global_titles': sum(bool(p['title']) for p in people),
             'public_person_links': len(public_links),
             'legacy_public_channel_occurrences': sum(sum(c['is_public'] for c in by_person[l['person_id']]) for l in public_links),
-            'legacy_public_titles': sum(bool(p['title']) for l in public_links for p in people if p['id'] == l['person_id']),
+            'legacy_public_titles': sum(bool(l['title'] if l['title'] is not None else p['title']) for l in public_links for p in people if p['id'] == l['person_id']),
             'target_mapping_approved': False, 'writes': 0,
         }
         decisions = [{'link_id': l['id'], 'person_id': l['person_id'], 'organization_id': l['organization_id'],

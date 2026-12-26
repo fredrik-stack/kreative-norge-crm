@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Link,useParams} from 'react-router-dom';
+import {Link,useLocation,useParams} from 'react-router-dom';
 import {ApiError,getPlaceContext,getPlaceProfile,savePlaceProfile,readBackPlaceProfile,getPlaceAdvice,type PlaceProfile,type PlaceDraftRow,type PlaceRecord,type PlaceContext,type PlaceAdvice} from '../api';
 import {PlacePicker} from '../components/PlacePicker';
 import {Field} from '../components/Field';
@@ -9,6 +9,7 @@ const semantic=(rows:PlaceDraftRow[])=>JSON.stringify(rows.map(({action:_,...r})
 const message=(e:unknown)=>e instanceof ApiError&&(e.data as {code?:string})?.code==='STALE_REVISION'?'Stedene er endret av noen andre. Utkastet er beholdt. Last inn gjeldende status før ny lagring.':e instanceof ApiError&&(e.data as {code?:string})?.code==='DUPLICATE_PLACE_RELATION'?'Samme sted og rolle finnes flere ganger. Behold én aktiv kobling.':'Lagringen kunne ikke bekreftes. Utkastet er beholdt; ingen automatisk gjentakelse.';
 
 export function PlaceProfilePage({tenantId,entity,register}:{tenantId:number;entity:'organization'|'person';register:(form:ManagedForm|null)=>void}){
+  const suggestion = useLocation().state?.municipality;
   const params=useParams();const id=Number(params.orgId??params.personId);
   const [profile,setProfile]=useState<PlaceProfile|null>(null);const [context,setContext]=useState<PlaceContext|null>(null);const [rows,setRows]=useState<PlaceDraftRow[]>([]);const [baseline,setBaseline]=useState('');const [references,setReferences]=useState<Record<number,PlaceRecord>>({});
   const [saving,setSaving]=useState(false);const [pickerBusy,setPickerBusy]=useState(false);const [uncertain,setUncertain]=useState(false);const [confirmed,setConfirmed]=useState(false);const [error,setError]=useState('');const [status,setStatus]=useState('');const [advice,setAdvice]=useState<PlaceAdvice|null>(null);const [adviceBusy,setAdviceBusy]=useState(false);const [override,setOverride]=useState(false);
@@ -59,7 +60,7 @@ export function PlaceProfilePage({tenantId,entity,register}:{tenantId:number;ent
       {publicEffect&&dirty?<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter endringen av offentlig stedsvisning</label>:null}
       <div className="profile-form-actions contact-save-actions"><span role="status">{saving?'Lagrer…':uncertain?'Utfallet må avklares':dirty?'Ulagrede endringer':'Alt er lagret'}</span><button className="primary-button" disabled={disabled||!dirty}>Lagre stedskoblinger</button><button type="button" className="ghost-button" disabled={saving||uncertain||pickerBusy||adviceBusy||!dirty} onClick={discard}>Forkast endringer</button></div></form>
       {uncertain?<button type="button" className="ghost-button" disabled={saving} onClick={()=>void check()}>Kontroller lagringsutfall</button>:null}{error?<button type="button" className="ghost-button" disabled={saving||pickerBusy||adviceBusy} onClick={()=>void currentStatus()}>Last inn gjeldende status</button>:null}
-      {profile.can_write&&!saving&&!uncertain?<PlacePicker tenant={tenantId} context={context} blocked={adviceBusy} onSelect={select} onBusy={setPickerBusy}/>:null}
+      {profile.can_write&&!saving&&!uncertain?<PlacePicker initialQuery={typeof suggestion==="string"?suggestion.slice(0,100):""} tenant={tenantId} context={context} blocked={adviceBusy} onSelect={select} onBusy={setPickerBusy}/>:null}
       {context.geographic_suggestions?<aside className="place-advice" aria-label="Rådgivende Musikkontor-forslag"><h2>Rådgivende Musikkontor-forslag</h2><p>Forslaget bygger på systemvaliderte offentlige koder. Det endrer ingen tilordning, medlemskap eller tilgang.</p><button type="button" className="ghost-button" disabled={saving||uncertain||pickerBusy||adviceBusy} onClick={()=>void suggestions()}>Vis geografiske forslag</button>
       {advice?<>{advice.suggestions.map(s=><article key={s.tenant_id}><h3>{s.name}</h3>{s.reasons.map((r,i)=><p key={i}>{r.label} · {r.namespace}:{r.code} · kildeversjon {r.source_version} · regelsett {r.ruleset_version}</p>)}</article>)}{advice.fallbacks.map(r=><p key={r.place_id}>{references[r.place_id]?.name}: {r.reason==='FOREIGN'?'utenlandsk':r.reason==='NO_ACTIVE_RULESET'?'ingen aktiv geografiregel':'uavklart geografisk grunnlag'}. Gjeldende Musikkontor kan vurderes uten geografisk match.</p>)}<label><input type="checkbox" checked={override} onChange={e=>setOverride(e.target.checked)}/>Jeg velger å beholde gjeldende Musikkontor uavhengig av forslaget</label>{override?<p role="status">Valget er bekreftet for vurderingen. Ingen tilordning er skrevet.</p>:null}</>:null}</aside>:null}
     </>}

@@ -13,6 +13,17 @@ leveringsregler, inkludert blokkering og takedown.
 Fysisk sletting er et separat valg for en ubeskyttet eldre aktør.
 Arkivet gir ingen adgang til å slette beskyttede rader eller historikk.
 
+## Oppretting i Editor – 2026-12-26
+
+Eierbestillingen for desember 2026 omfatter oppretting i både ordinær
+og delt Editor. Delt Editor oppretter upublisert aktør med én aktiv
+tilknytning og bildeansvar hos handlingens musikkontor. Eksisterende
+skrivere og tilgangskontroller gjelder også for registerfeltene org.nr
+og nettside. BRREG kan gi forslag til et sted etter ADR-012. Uttrykkelig
+valg kreves for hver endring. Ingen utvidelse av brukertilgang eller
+automatisk aktivering følger av denne integrasjonen.
+[Bruk og drift](../operations/EDITOR_CARD_AND_REGISTRY.md).
+
 ## 6C-implementeringsnote – 2026-11-29
 
 Place er global referansedata; typed stedsrelasjoner følger canonical objektets

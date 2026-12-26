@@ -3,7 +3,8 @@ import {writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 const enabled = process.env.IMPORT_REVIEW_E2E === "synthetic-only";
-const url = "http://127.0.0.1:4273";
+const url = process.env.IMPORT_REVIEW_E2E_URL ?? "http://127.0.0.1:4273";
+if (new URL(url).hostname !== "127.0.0.1") throw new Error("Review journeys require the isolated local synthetic runtime");
 const evidence = process.env.IMPORT_REVIEW_EVIDENCE;
 const measurements: Record<string, number> = {};
 const jobIds = {
@@ -14,7 +15,7 @@ const jobIds = {
 async function open(page: Page, job: 1 | 2, step = "review") {
   await page.goto(`${url}/import-v2?job=${jobIds[job]}&step=${step}`);
   const name = page.getByRole("textbox", {name:"Brukernavn"});
-  await Promise.race([name.waitFor(), page.getByRole("link",{name:"Import 2.0",exact:true}).waitFor()]);
+  await Promise.race([name.waitFor(), page.getByRole("link",{name:/^Import( 2\.0)?$/}).waitFor()]);
   if (await name.isVisible()) {
     await name.fill("place-synthetic");
     await page.getByLabel("Passord", {exact:true}).fill("synthetic-import-only");
@@ -33,11 +34,34 @@ async function section(page: Page, name: string) {
 }
 
 async function search(page: Page, name: string) {
+  const filtered=page.waitForResponse(response=>response.request().method()==="GET"&&response.status()===200
+    && response.url().includes("/review/?")&&new URL(response.url()).searchParams.get("q")===name);
   await page.getByLabel("Søk oppføring", {exact:true}).fill(name);
+  const result=await (await filtered).json();
+  await expect(page.locator(".import-review-controls .meta")).toContainText(`${result.total} i utvalget`);
   const candidate=page.locator(".import-review-row").filter({has:page.getByText(name,{exact:true})});
   await expect(candidate).toHaveCount(1);
   await candidate.click();
   await expect(page.getByRole("heading", {name,exact:true})).toBeVisible();
+}
+
+async function chooseVik(page:Page, originalName:string) {
+  const found=page.waitForResponse(response=>response.request().method()==="GET"&&response.status()===200
+    && /\/places\/\?/.test(response.url())&&new URL(response.url()).searchParams.get("q")==="Vik");
+  await page.getByRole("button",{name:"Søk etter steder",exact:true}).click();
+  const results=await(await found).json();
+  if(results.places.some((place:{name:string;country_code:string;region:string;municipality:string})=>
+    place.name==="Vik"&&place.country_code==="NO"&&place.region==="Nordland"&&place.municipality==="Sortland")) {
+    await page.getByRole("button",{name:"Vik · Sortland · Nordland · NO",exact:true}).click();
+  } else {
+    await page.getByRole("button",{name:"Nytt felles sted",exact:true}).click();
+    await page.getByRole("textbox",{name:"Region",exact:true}).fill("Nordland");
+    await page.getByRole("textbox",{name:"Kommune",exact:true}).fill("Sortland");
+    await expect(page.getByRole("button",{name:`Tilbake til ${originalName}`,exact:true})).toBeDisabled();
+    await page.getByRole("checkbox",{name:/Jeg bekrefter at stedet lagres/}).check();
+    await page.getByRole("button",{name:"Opprett eller gjenbruk felles sted",exact:true}).click();
+  }
+  await expect(page.getByText("Stedet er valgt for denne kandidaten.",{exact:true})).toBeVisible();
 }
 
 test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagringssvar",async ({page})=>{
@@ -45,9 +69,9 @@ test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagring
   test.setTimeout(75_000);
   await page.setViewportSize({width:1366,height:768});
   await open(page, 2, "analysis");
-  await expect(page.getByRole("button",{name:"Start gjennomgang"})).toBeVisible();
+  await expect(page.getByRole("button",{name:/^(Start|Fortsett) gjennomgang$/})).toBeVisible();
   let start=performance.now();
-  await page.getByRole("button",{name:"Start gjennomgang"}).click();
+  await page.getByRole("button",{name:/^(Start|Fortsett) gjennomgang$/}).click();
   await expect(page.locator(".import-review-row")).toHaveCount(50);
   measurements.open500=performance.now()-start;
   await expect(page.getByText("500 i utvalget", {exact:false})).toBeVisible();
@@ -90,12 +114,12 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   test.setTimeout(100_000);
   await page.setViewportSize({width:1440,height:900});
   await open(page,1);
-  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
+  await expect(page.locator(".import-review-profile h2")).toContainText("Nordlys Verksted");
   await expect(page.getByRole("complementary",{name:"Matcher og kilder"})).toBeVisible();
   await screenshot(page,"7c-avklaringer-desktop.png");
   const website = page.locator("[data-section=sources]").getByRole("button",{name:/Velg riktig nettside/}).last();
   await website.click();
-  await expect(page.locator("[data-section=sources]").getByRole("button",{name:"Velg riktig nettside",exact:true}).first()).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator("[data-section=sources]").getByRole("button",{name:"Nettside",exact:true}).first()).toHaveAttribute("aria-expanded","true");
   let start=performance.now();
   await page.getByRole("button",{name:"https://nordlys.example.invalid",exact:true}).click();
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
@@ -115,24 +139,25 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
     await heldNeighbor;
     await route.continue();
   },{times:1});
-  await page.getByRole("button",{name:"Neste",exact:true}).click();
+  await page.getByRole("button",{name:"Neste uten godkjenning",exact:true}).click();
   await neighborRequested;
-  const revisedName = `Nordlys Verksted – syntetisk navnevalg ${jobIds[1]}`;
-  const revisedDescription = `Syntetisk beskrivelse i samme lagringspause ${jobIds[1]}.`;
+  const writeKey=`${jobIds[1]}-${Date.now()}`;
+  const revisedName = `Nordlys Verksted – syntetisk navnevalg ${writeKey}`;
+  const revisedDescription = `Syntetisk beskrivelse i samme lagringspause ${writeKey}.`;
   try {
     await title.fill(revisedName);
     await description.fill(revisedDescription);
-    await expect(page.getByRole("button",{name:"Neste",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Neste uten godkjenning",exact:true})).toBeDisabled();
   } finally { releaseNeighbor(); }
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await open(page,1);
-  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await section(page,"Identitet og matching");
   await section(page,"Kjerneopplysninger");
   await expect(title).toHaveValue(revisedName);
   await expect(description).toHaveValue(revisedDescription);
-  await section(page,"Velg riktig nettside");
+  await section(page,"Nettside");
   await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await screenshot(page,"7c-identitet-kilder.png");
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
@@ -141,17 +166,10 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.getByRole("button",{name:"Åpne sted · Vik",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Vik",exact:true})).toBeVisible();
   await section(page,"Sted");
-  await page.getByRole("button",{name:"Søk etter steder",exact:true}).click();
-  await page.getByRole("button",{name:"Nytt felles sted",exact:true}).click();
-  await page.getByRole("textbox",{name:"Region",exact:true}).fill("Nordland");
-  await page.getByRole("textbox",{name:"Kommune",exact:true}).fill("Sortland");
-  await expect(page.getByRole("button",{name:"Tilbake til opprinnelig kandidat",exact:true})).toBeDisabled();
-  await page.getByRole("checkbox",{name:/Jeg bekrefter at stedet lagres/}).check();
-  await page.getByRole("button",{name:"Opprett eller gjenbruk felles sted",exact:true}).click();
-  await expect(page.getByText("Stedet er valgt for denne kandidaten.",{exact:true})).toBeVisible();
+  await chooseVik(page,revisedName);
   await screenshot(page,"7c-stedsavklaring.png");
-  await page.getByRole("button",{name:"Tilbake til opprinnelig kandidat",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Nordlys Verksted",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:`Tilbake til ${revisedName}`,exact:true}).click();
+  await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await section(page,"Offentlig synlighet");
   await expect(page.getByLabel("Offentlig aktør",{exact:true})).toHaveValue("false");
   await screenshot(page,"7c-offentlig-synlighet.png");
@@ -191,4 +209,79 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await expect(page.getByRole("img",{name:"Privat godkjent aktørbilde"})).toBeVisible();
   measurements.reopenApprovedImage=performance.now()-start;
   if (evidence) await writeFile(join(evidence,"browser-timing.json"),JSON.stringify({synthetic_only:true,measurements_ms:measurements},null,2));
+});
+
+test("7C: godkjenning returnerer fra avhengighet og faktisk bildeutsnitt overlever gjenåpning",async({page})=>{
+  test.skip(!enabled,"Requires the dedicated 7C browser database and API");
+  test.setTimeout(90_000);
+  await page.setViewportSize({width:1366,height:768});
+  await open(page,2);
+  await page.getByLabel("Søk oppføring",{exact:true}).fill("Nordlys");
+  await page.locator(".import-review-row").filter({has:page.getByText("Nordlys Verksted",{exact:true})}).click();
+  const originalName=await page.locator(".import-review-profile h2").innerText();
+  await section(page,"Identitet og matching");
+  await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Opprett ny aktør",exact:true})).toHaveAttribute("aria-pressed","true");
+  await section(page,"Sted");
+  const dependencyButton=page.getByRole("button",{name:"Åpne sted · Vik",exact:true});
+  await dependencyButton.scrollIntoViewIfNeeded();
+  await dependencyButton.evaluate(button=>button.addEventListener("click",()=>{
+    document.documentElement.dataset.reviewScrollAtNavigation=String(button.closest(".import-review-candidate")!.scrollTop);
+  },{once:true}));
+  await dependencyButton.click();
+  const originalScroll=Number(await page.locator("html").getAttribute("data-review-scroll-at-navigation"));
+  await expect(page.getByRole("heading",{name:"Vik",exact:true})).toBeVisible();
+  await section(page,"Sted");
+  if(!await page.getByText("Stedet er valgt for denne kandidaten.",{exact:true}).isVisible()) {
+    await chooseVik(page,originalName);
+  }
+  await expect(page.getByRole("button",{name:`Tilbake til ${originalName}`,exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Godkjenn og tilbake",exact:true}).click();
+  await expect(page.getByRole("heading",{name:originalName,exact:true})).toBeVisible();
+  await expect(page.getByLabel("Søk oppføring",{exact:true})).toHaveValue("Nordlys");
+  await expect(dependencyButton).toBeFocused();
+  const restoredScroll=await page.locator(".import-review-candidate").evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight}));
+  expect(restoredScroll).toEqual({top:Math.min(originalScroll,restoredScroll.max),max:restoredScroll.max});
+  await expect(page.getByRole("button",{name:"Sted",exact:true})).toHaveAttribute("aria-expanded","true");
+  await screenshot(page,"7c-avhengighet-godkjent-tilbake.png");
+
+  const jpg=process.env.IMPORT_REVIEW_E2E_IMAGE;
+  if(!jpg)throw new Error("Requires a synthetic JPEG");
+  await search(page,"Bildeverkstedet");
+  await page.getByRole("button",{name:/^(Velg aktørbilde|Åpne bildevalg)$/}).click();
+  await page.getByLabel("Bildefil",{exact:true}).setInputFiles(jpg);
+  await page.getByLabel("Horisontalt fokus",{exact:true}).focus();
+  await page.keyboard.press("Home");await page.keyboard.press("ArrowRight");
+  await page.getByLabel("Zoom",{exact:true}).focus();
+  for(let index=0;index<10;index++)await page.keyboard.press("ArrowRight");
+  await expect(page.getByLabel("Horisontalt fokus",{exact:true})).toHaveValue("0.01");
+  await expect(page.getByLabel("Zoom",{exact:true})).toHaveValue("1.1");
+  const cropControls={image_kind:"photo",focus_x:Number(await page.getByLabel("Horisontalt fokus",{exact:true}).inputValue()),
+    focus_y:Number(await page.getByLabel("Vertikalt fokus",{exact:true}).inputValue()),zoom:Number(await page.getByLabel("Zoom",{exact:true}).inputValue())};
+  const preparedResponse=page.waitForResponse(response=>response.request().method()==="POST"&&/\/images\/\d+\/$/.test(response.url()));
+  await page.getByRole("button",{name:"Bearbeid opplastet bilde",exact:true}).click();
+  const prepared=await preparedResponse;
+  expect(prepared.status()).toBe(201);
+  const variants:Record<string,{width:number;height:number}>={};
+  for(const label of ["Kvadrat","Liggende","Deling"]) {
+    const preview=page.getByRole("img",{name:`Privat forhåndsvisning · ${label}`,exact:true});
+    await preview.scrollIntoViewIfNeeded();
+    variants[label]=await preview.evaluate(async(node:HTMLImageElement)=>{await node.decode();return {width:node.naturalWidth,height:node.naturalHeight};});
+    expect(variants[label].width).toBeGreaterThan(0);expect(variants[label].height).toBeGreaterThan(0);
+  }
+  await page.locator(".import-image-rights input").check();
+  const approvedResponse=page.waitForResponse(response=>response.request().method()==="POST"&&/\/images\/\d+\/approve\/$/.test(response.url()));
+  await page.getByRole("button",{name:"Lagre bildevalg",exact:true}).click();
+  expect((await approvedResponse).status()).toBe(200);
+  const approvedImage=page.getByRole("img",{name:"Privat godkjent aktørbilde",exact:true});
+  await expect(approvedImage).toBeVisible();
+  const approvedUrl=await approvedImage.getAttribute("src");
+  await open(page,2);
+  await search(page,"Bildeverkstedet");
+  await expect(approvedImage).toHaveAttribute("src",approvedUrl!);
+  const reopened=await approvedImage.evaluate(async(node:HTMLImageElement)=>{await node.decode();return {width:node.naturalWidth,height:node.naturalHeight};});
+  expect(reopened).toEqual(variants.Kvadrat);
+  await screenshot(page,"7c-utsnitt-dekodet-gjenapnet.png");
+  if(evidence)await writeFile(join(evidence,"review-extra-proof.json"),JSON.stringify({synthetic_only:true,runtime:url,
+    job:jobIds[2],dependency_return:true,queue_context_preserved:true,crop_controls:cropControls,decoded_variants:variants,reopened},null,2));
 });

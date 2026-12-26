@@ -590,7 +590,47 @@ class PersonForOrganizationSerializer(serializers.ModelSerializer):
         return PublicPersonContactSerializer(qs, many=True).data
 
 
+class RelationTitleChange(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1)
+    organization = serializers.IntegerField(min_value=1)
+    previous_title = serializers.CharField(max_length=255, allow_blank=True, allow_null=True, trim_whitespace=False)
+    previous_role = serializers.CharField(max_length=255, allow_blank=True, allow_null=True, trim_whitespace=False)
+    title = serializers.CharField(max_length=255, allow_blank=True, required=False)
+    role = serializers.CharField(max_length=255, allow_blank=True, required=False)
+    confirmed_public = serializers.BooleanField()
+
+    def validate(self, attrs):
+        # A parent PATCH makes DRF treat nested required fields as optional.
+        required = {"id", "organization", "previous_title", "previous_role", "confirmed_public"}
+        if not required.issubset(attrs) or not {"role", "title"}.intersection(attrs):
+            raise serializers.ValidationError("Velg en konkret aktørkobling og endring.")
+        return attrs
+
+
+def update_relation_titles(person, changes):
+    ids = {item["id"] for item in changes}
+    if len(ids) != len(changes):
+        raise serializers.ValidationError({"relation_changes": "Samme kobling er angitt flere ganger."})
+    edges = {edge.pk: edge for edge in OrganizationPerson.objects.select_related("organization")
+             .select_for_update().filter(pk__in=ids, tenant_id=person.tenant_id, person=person,
+                                        organization__tenant_id=person.tenant_id, sharing_domain__isnull=True)
+             .order_by("pk")}
+    for item in changes:
+        edge = edges.get(item["id"])
+        if (not edge or edge.organization_id != item["organization"]
+                or edge.title != item["previous_title"] or edge.role != item["previous_role"]):
+            raise serializers.ValidationError({"relation_changes": "Koblingen er endret. Last inn på nytt før lagring."})
+        if (edge.status == "ACTIVE" and edge.publish_person and edge.organization.is_published
+                and not item["confirmed_public"]):
+            raise serializers.ValidationError({"relation_changes": "Bekreft endringen på den offentlige aktørsiden."})
+        fields = {"title", "role"}.intersection(item)
+        for field in fields:
+            setattr(edge, field, item[field])
+        edge.save(update_fields=fields)
+
+
 class PersonSerializer(InternalTagsMixin):
+    relation_changes = RelationTitleChange(many=True, max_length=100, write_only=True, required=False)
     phone_dial_uri = serializers.SerializerMethodField()
     phone_country_calling_code_hint = serializers.SerializerMethodField()
     phone_region = serializers.CharField(
@@ -634,6 +674,7 @@ class PersonSerializer(InternalTagsMixin):
             "tenant",
             "full_name",
             "title",
+            "relation_changes",
             "email",
             "phone",
             "phone_region",
@@ -750,6 +791,8 @@ class PersonSerializer(InternalTagsMixin):
         return None
 
     def create(self, validated_data):
+        if "relation_changes" in validated_data:
+            raise serializers.ValidationError({"relation_changes": "Opprett personen før du endrer en kobling."})
         with transaction.atomic():
             person = super().create(validated_data)
             sync_person_fields_to_primary_contacts(
@@ -762,6 +805,12 @@ class PersonSerializer(InternalTagsMixin):
     def update(self, instance, validated_data):
         changed_contact_fields = {field for field in {"email", "phone"} if field in validated_data}
         with transaction.atomic():
+            changes = validated_data.pop("relation_changes", [])
+            if "title" in validated_data and instance.person_orgs.exists():
+                if validated_data.pop("title") != instance.title:
+                    raise serializers.ValidationError({"title": "Endre tittelen hos den enkelte aktøren."})
+            if changes:
+                update_relation_titles(instance, changes)
             person = super().update(instance, validated_data)
             sync_person_fields_to_primary_contacts(
                 person,
@@ -772,6 +821,23 @@ class PersonSerializer(InternalTagsMixin):
 
 
 class OrganizationPersonSerializer(serializers.ModelSerializer):
+    def create(self, validated_data):
+        validated_data["title"] = validated_data.get("title") or ""
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        # A status change must not save stale title data or move a role
+        # to another actor. Edit titles through the scoped person PATCH.
+        if any(k in validated_data and validated_data[k] != getattr(instance, k)
+               for k in ("person", "organization", "title", "role")):
+            raise serializers.ValidationError("Rediger rolle og tittel via personen. Opprett en ny kobling for en annen aktør.")
+        updates = {"status", "publish_person"}.intersection(validated_data)
+        if updates:
+            for field in updates:
+                setattr(instance, field, validated_data[field])
+            instance.save(update_fields=updates)
+        return instance
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
 
@@ -813,6 +879,8 @@ class OrganizationPersonSerializer(serializers.ModelSerializer):
             "tenant",
             "organization",
             "person",
+            "role",
+            "title",
             "status",
             "publish_person",
             "created_at",
@@ -824,7 +892,14 @@ class OrganizationPersonNestedSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrganizationPerson
-        fields = ["id", "status", "publish_person", "person", "created_at"]
+        fields = ["id", "status", "publish_person", "person", "role", "title", "created_at"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Preserve the old nested API shape with the actor-specific value.
+        if data.get("person"):
+            data["person"]["title"] = instance.legacy_display_title
+        return data
 
 class ImportDecisionSerializer(serializers.ModelSerializer):
     decided_by = serializers.PrimaryKeyRelatedField(read_only=True)

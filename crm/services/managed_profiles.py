@@ -15,7 +15,7 @@ from crm.services.domain_backfill import _hash
 
 
 class ManagedProfileError(Exception): pass
-CORE_FIELDS={'organization':frozenset({'name','description','email','is_published'}),'person':frozenset({'full_name'})}
+CORE_FIELDS={'organization':frozenset({'name','description','email','is_published','org_number','website_url'}),'person':frozenset({'full_name'})}
 OVERLAYS={'organization':OrganizationNoteOverlay,'person':PersonNoteOverlay}
 
 
@@ -104,6 +104,18 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
     if set(values) - allowed:
         raise ManagedProfileError('INVALID_FIELDS')
     patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
+    if ctx["entity_type"] == "organization" and not import_fields:
+        if "name" in patch and (not isinstance(patch["name"], str) or not patch["name"].strip()):
+            raise ManagedProfileError("INVALID_VALUES")
+        if patch.get("org_number"):
+            from crm.services.import_v2.matching import organization_number
+            number = organization_number(patch["org_number"]) if isinstance(patch["org_number"], str) else None
+            if not number or number == "000000000":
+                raise ManagedProfileError("INVALID_ORGANIZATION_NUMBER")
+            others = Organization.objects.filter(sharing_domain_id=ctx["sharing_domain_id"]).exclude(pk=entity.pk)
+            if any(organization_number(value) == number for value in others.values_list("org_number", flat=True)):
+                raise ManagedProfileError("INVALID_DUPLICATE_NUMBER")
+            patch["org_number"] = number
     if patch:
         model=tags.CASES[ctx['entity_type']][0]
         capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE

@@ -119,7 +119,8 @@ test("shows confirm dialogs for deleting link and person", async ({ page }) => {
   }, count);
   expect(await latestConfirmMessage(page)).toContain("Fjerne koblingen");
 
-  await expect(page.getByText("Ada Editor")).toBeVisible();
+  await expect(linkRow.getByText("Ada Editor")).toBeVisible();
+  await expect(linkRow.getByText("Manager")).toBeVisible();
 
   await page.goto("/people");
   await page.getByRole("searchbox",{name:"Søk personer"}).fill("Ada");

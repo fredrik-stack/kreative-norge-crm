@@ -17,3 +17,8 @@ export function matchesEditorTag(profile: { tags?: TagName[]; internal_tags?: Ta
 export function editorTagLabel(choice?: EditorTagChoice): string {
   return choice ? `${choice.kind === "internal" ? "intern tag" : "tag"} «${choice.name}»` : "";
 }
+
+/** Match decomposed keyboard input, typographic spaces and casing in the same way in both search boxes. */
+export function editorSearchText(text: string): string {
+  return text.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("nb");
+}
