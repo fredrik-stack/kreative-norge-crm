@@ -10,6 +10,7 @@ def verify_chain(root, manifests):
     root=Path(root)
     if root.is_symlink():raise ValueError('IMPORT_RESTORE_UNSAFE_ROOT')
     counts={'files':0,'ready':0,'deleted':0}
+    expected=set()
     for item in manifests:
         key=item['storage_key']
         if not re.fullmatch(r'objects/[0-9a-f]{32}',key) or item['manifest_version']!=1:
@@ -30,7 +31,11 @@ def verify_chain(root, manifests):
         except FileNotFoundError:raise ValueError('IMPORT_RESTORE_MISSING_FILE') from None
         if digest!=item['sha256'] or path.stat().st_size!=item['size']:
             raise ValueError('IMPORT_RESTORE_CORRUPT_FILE')
+        expected.add(path)
         counts['ready']+=1
+    objects=root/'objects'
+    if objects.is_symlink() or (objects.exists() and set(objects.iterdir())!=expected):
+        raise ValueError('IMPORT_RESTORE_UNTRACKED_OBJECT')
     return counts
 
 

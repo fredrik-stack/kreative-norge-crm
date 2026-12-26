@@ -153,6 +153,14 @@ if [ "$has_import_manifest" = "t" ]; then
   fi
 fi
 
+# A dump containing a source named by the independent erasure history
+# must remain quarantined. This check never modifies a restored or live row.
+if [ "$has_import_manifest" = "t" ] && { [ "$import_count" != 0 ] || [ -n "$import_root" ] || [ -n "${IMPORT_PRIVATE_ROOT:-}" ]; }; then
+  docker exec "$restore_container" psql --username postgres --dbname restore_smoke --tuples-only --no-align \
+    --command="SELECT coalesce(json_agg(id), '[]'::json) FROM crm_importfilesnapshot;" | \
+    "$BACKUP_MODULE_DIR/import-retention.sh" restore-check
+fi
+
 backup_status --event restore-success --timestamp "$(backup_now)" --archive "$latest_archive"
 gate_file="${RESTORE_GATE_FILE:-/var/lib/kreative-norge-backup/restore-smoke.ok}"
 backup_require_absolute_path RESTORE_GATE_FILE "$gate_file"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily private import notices, expiry and independent proof check
+
+[Timer]
+OnCalendar=*-*-* 06:20:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

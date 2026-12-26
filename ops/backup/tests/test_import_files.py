@@ -28,3 +28,14 @@ class ImportRestoreTests(unittest.TestCase):
                 with self.assertRaises(ValueError):module.verify_chain(root,[row|changes])
             path.unlink();path.symlink_to(root/'unavailable')
             with self.assertRaisesRegex(ValueError,'SYMLINK'):module.verify_chain(root,[row])
+
+    def test_interrupted_cleanup_with_zero_manifests_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/'objects').mkdir()
+            for name in ('a'*32,'.pending-synthetic'):
+                path=root/'objects'/name
+                path.write_bytes(b'orphan')
+                with self.assertRaisesRegex(ValueError,'UNTRACKED'):
+                    module.verify_chain(root,[])
+                path.unlink()

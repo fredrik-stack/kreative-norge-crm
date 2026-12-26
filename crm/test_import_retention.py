@@ -99,6 +99,31 @@ class RetentionTests(TransactionTestCase):
         with self.assertRaises(DatabaseError),transaction.atomic():
             receipt.delete()
 
+    def test_operator_requires_the_same_offsite_selection_before_erasing(self):
+        from django.core.management import call_command, CommandError
+        from io import StringIO
+        import hashlib,json
+        state=self.create()
+        old_cancel(state['id'])
+        def operate(*args):
+            out=StringIO()
+            with patch('crm.management.commands.maintain_imports.validate_runtime'):
+                call_command('maintain_imports',*args,'--history',str(self.ledger),'--database-identity',
+                             'postgresql:1:test_kn','--synthetic',stdout=out)
+            return json.loads(out.getvalue())
+        # Substitute the runtime pin for arbitrary CI test database names.
+        with patch('crm.management.commands.maintain_imports.database_identity',return_value='postgresql:1:test_kn'), \
+                patch('crm.services.domain_backfill.database_identity',return_value='postgresql:1:test_kn'):
+            plan=operate('check')
+            self.assertEqual(plan['references'],[str(m.ImportFileSnapshot.objects.get().pk)])
+            opts=['apply','--history-digest',plan['history_digest'],'--selection-digest']
+            with self.assertRaisesMessage(CommandError,'DUE_SET_CHANGED'):
+                operate(*opts,'0'*64)
+            self.assertTrue(m.ImportJob.objects.exists())
+            selection=hashlib.sha256(json.dumps(plan['references'],separators=(',',':')).encode()).hexdigest()
+            self.assertEqual(operate(*opts,selection)['erased'],1)
+            self.assertFalse(m.ImportJob.objects.exists())
+
     def test_rollback_after_intent_never_certifies_or_deletes_after_reopen(self):
         state=self.create()
         old_cancel(state['id'])
