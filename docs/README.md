@@ -1,10 +1,12 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Staging 26. desember 2026, kode og eiertilgang
+## Staging 26. desember 2026, aktiv Import 2.0
 
-Editor og API kjører `b0fd57b3` med skjema 0067. Tilgangsadministrasjon er
-aktiv. Personlig avtaleaksept og verifisert aktivering gjenstår før eierprøven
-i Import 2.0. Tidligere stoppunkter gjelder som historikk.
+Editor og API kjører `b0fd57b3` med skjema 0067. Delt skriving,
+[Import](https://staging.northernsound.no/import), analysearbeideren
+og retensjon er aktive etter kontrollert overgang. Eldre jobber leses i
+**Importoversikt → Tidligere importhistorikk** hos valgt kontor.
+De tidligere stoppunktene nedenfor gjelder som historikk.
 
 [Samlet kontroll, eierbeslutninger og neste steg](status/IMPORT_EDITOR_STAGING_2026-12-26.md).
 

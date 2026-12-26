@@ -273,7 +273,7 @@ ved 1 440 og 390 piksler. Begge viste sitt eget kvadratiske bilde,
 identisk med delingsbildet, uten vannrett rulling. Kontrollen fant ingen kort med
 telefon før e-post. Prøven krevde ingen innlogging.
 
-## Før aktivering av delt skriving og Import
+## Historisk kontroll før aktivering av delt skriving og Import
 
 **Status 26. desember kl. 07.54 norsk tid.** Kode og kontoetablering er
 verifisert i staging. Den uavhengige kontrollen bekreftet 336 filer i
@@ -290,31 +290,113 @@ skrivebeskyttede kontrollen av grunnlaget for alle 307 profiler og de
 123 offentlige sidene. Kontrollen bekreftet også 30 sider og 70 kort
 med forventet endring i rekkefølge. Det er fortsatt et førmål.
 
-1. Eier må selv logge inn på [Tilgang og avtale](https://staging.northernsound.no/access)
-   og akseptere versjon 1. Ingen annen konto kan utføre dette. Kontoens
-   sju medlemskap gir ingen dispensasjon fra akseptkravet.
-2. Kontroller aksept, godkjent grunnlag og siste private planer på nytt.
-   Etter varslet skrivepause må drift kontrollere ny baseline, førkopi
-   og isolert gjenoppretting. Etterfør domenebinding, kontorprivate
-   notater og redaksjonelle tagger. Etabler bildeansvar, gjennomfør
-   godkjent kontakt- og stedsmapping og verifiser PUBLIC per objekt.
-   Bare de to verifiserte testaktørene kan arkiveres i egen operasjon.
-   Etter første forpliktende endring må eventuelle feil rettes fremover.
-3. Verifiser privat minnelager, overvåket arbeider, retensjonsbevis,
-   timere, gjenoppretting, aktiv tilgang og én ordinær Import. Kontroller
-   **Tidligere importhistorikk** og Eksport. Før gjennomført overgang
-   er fortsatt tidligere importmodell i bruk. Etterkopi skal også
-   fullverifiseres og gjenopprettes isolert før vinduet avsluttes.
-4. Kjør den uavhengige prøven etter personlig innlogging. Test reelt
-   bildesøk uten nettsted, eget nettsted, begge BRREG-oppslag i
-   skjemaet og en upublisert import fra Excel til ferdig rapport og
-   lagret bilde på laptop og mobil. Det tidligere innloggingsforsøket
-   utløp uten pålogging og uten Brave-kall. Kontroller hele det
-   redaksjonelle grunnlaget etter skriving.
-5. [Google-oppsettet](../operations/IMPORT_V2_GOOGLE_SHEETS.md) mangler
-   offentlig klient-ID og personlig innlogging og samtykke. Bekreft
-   valgt konto, regneark, faner og varig kopi. Filreisen er uavhengig
-   av denne innstillingen.
+## Kontrollert overgang 26. desember 2026
 
-Først etter reell gjennomgang og kontroll kan den samlede eierprøven
-åpnes. Visuell sluttgodkjenning tilhører eier. Ingen produksjonsendring.
+Etter eiers personlige aksept av versjon 1 kontrollerte drift gyldig
+avtale, kontor og fullmakter før overgangen og på nytt med stengt
+skrivetilgang. PR #199 oppdaterte dokumentasjonen. Den [grønne kontrollen
+av hovedgrenen](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/51914680327)
+gjaldt `6e1e6694`. Staging brukte fortsatt `b0fd57b3` og skjema 0067.
+
+Førmålingen etter stans omfattet 9 212 rader i 103 tabeller. Drift
+kontrollerte nye rader og endringer i enkeltfelt mot de private planene.
+Ingen av de 307 profilene skiftet identitet. Datoer, gamle tekster,
+kontaktverdier, bildehistorikk og publiseringsvalg ble bevart.
+
+| Område | Verifisert på staging |
+| --- | --- |
+| Kontor | 22 manglende tilknytninger etterført. Bildeansvar registrert for alle 129 aktørene |
+| Private felt | 39 notatfelt fordelt på fem aktører og 34 personer. 12 med tekst, 27 tomme. Alle 11 interne tagger bevart |
+| Redaksjonelle tagger | 14 nye felles begreper og 47 koblinger. 76 tidligere tagger svarer til 72 felles begreper |
+| Kontakter | 201 personkoblinger og 263 kanaler kontrollert. 213 eksplisitte valg viderefører tidligere offentlig visning |
+| Steder | 28 steder og 216 private koblinger på 215 profiler. Opprinnelig stedstekst er fortsatt grunnlag for offentlig visning |
+| Testhistorikk | To bekreftede tester arkivert i egen operasjon. Ingen fysisk sletting. Åtte bildevalg og fem utgivelser bevart |
+
+Etter arkiveringen var det 10 341 rader. Begge operasjonene er avsluttet.
+Ved avvik skal drift beholde kvitteringene og rette fremover. Den gamle
+skriveveien kan ikke gjenåpnes over det nye grunnlaget.
+
+### PUBLIC etter overgangen
+
+Alle 123 aktørsidene ble rendret på nytt. Sammenligning av innhold og
+HTML-attributter per kobling bekreftet at bare rekkefølgen på 70 kort
+fordelt på 30 sider ble endret. Alle 181 personkort og 213 kanalvisninger
+samsvarte med førmålingen. Kontrollen omfattet også innholdet rundt
+kortene, taksonomi og det ene tomme kontaktfeltet. Postgres brukte
+`nb-x-icu` med samsvarende installert og faktisk versjon.
+
+En anonym nettleser åpnet de samme to aktørsidene igjen ved 1 440 og
+390 piksler. Den målte samme kontaktrekkefølge, kvadratiske bildefil,
+ramme og delingsbilde som før. Ingen av sidene hadde vannrett rulling.
+
+### Sikkerhetskopier, tjenester og gjenåpning
+
+Skrivevinduet varte fra kl. 10.45.39 til 10.56.25 norsk tid, totalt
+646 sekunder inkludert etterkontroll. Før- og etterkopi hadde hver sin
+Borg-referanse. Begge bestod fullverifisering og nettverksisolert
+gjenoppretting i PostgreSQL 16. Alle rader, 101 sekvenser, skjema,
+migrasjoner, medier og private importfiler ble sammenlignet med
+målestanden da hver kopi ble tatt. Ingen tilbakeføring over staging.
+De fire skrivevinduene omfattet til sammen åtte slike gjenopprettinger.
+
+Én [analysearbeider](../operations/IMPORT_V2_ANALYSIS_WORKER.md) med
+samme avbildning som API-et bestod oppstart, helsesjekk og omstart.
+API og arbeider deler 32 MiB privat tmpfs med `noswap`. Arbeideren
+har bare lesetilgang til importlageret. Den daglige
+[retensjonsjobben](../operations/IMPORT_V2_RETENTION.md) ble kjørt med
+tom kø. Første krypterte bevisarkiv ble etablert og gjenlest.
+Kontrollen omfattet reell Storage Box, uendrede eldre arkiver og
+slettingskontroll ved gjenoppretting. Faktisk sletting av utgåtte jobber
+og tilbakeføring fra en eldre kopi er prøvd på isolert testgrunnlag.
+
+Ved første gjenåpning ventet driftskontrollen fortsatt HTTP 302 på
+`/admin/`. Den fikk 403 og stanset web, arbeider og retensjonstimer.
+Databasen samsvarte med etterkopien. [Tilgangsvernet](../../crm/managed_authority.py)
+skal stenge admin etter overgangen, også for Superadmin. Drift rettet
+forventningen i den private kontrollen og gjenopptok tjenestene uten
+å gjenta dataovergangen eller initialiseringen. Både admin og adminlogin
+ga 403 med `managed_admin_unavailable`, og gammel aktørinngang ga 403
+med `managed_legacy_route_closed`. Alle tre svarene forbød mellomlagring.
+
+Etter gjenåpning var fire timere aktive, og en separat kontroll bekreftet
+at 103 tabeller og 101 sekvenser fortsatt samsvarte med etterkopien.
+Kontrollen bekreftet 336 filer i både API og arbeider, 36 webfiler,
+925 mediefiler og uendret bildelogg på posisjon 259. Av 25 kontrollerte
+funksjonsvalg var 21 på. Kontroll over HTTPS bekreftet
+alle fem JS- og CSS-filer, seks bildevarianter, to adresser med videresending
+og avvist anonym tilgang til importkontekst, jobber og historikk.
+
+### Importoversikt ved åpning
+
+En intern lesekontroll med eiers tilgang viste tom ny kø, tilgjengelig
+analyse og gjennomgang. Alle 53 tidligere jobber var bevart og 38 var
+synlige for eier hos Nord. Kontorets antall og det samlede antallet
+uferdige jobber er to forskjellige målinger. Bruk **Import → Importoversikt
+→ Tidligere importhistorikk** for å lese egne tidligere jobber hos valgt
+kontor. Det finnes ingen opprinnelige kildefiler for disse jobbene.
+
+På tvers av kontorene viste de ordinære listene 127 aktører og 178
+personer. De to arkiverte testene var utelatt fra søk, lister og PUBLIC
+og fra alle 14 kontroller av importtreff. Kontrollen leste sju tomme
+eksportkøer. Eksisterende Eksport kan opprette og vise køoppføringer.
+Filgenerering er fortsatt uferdig. Ingen eksportfil ble laget.
+
+En første HTTP-forespørsel fra standardklienten i Python til `/import`
+fikk 403. Verifikasjonsklienten og Chrome fikk 200. I anonym Chrome
+viste `/import`, `/import-v2`, `/import-export` og `/export` vanlig
+innlogging uten å røpe innhold. Ruting etter innlogging følger
+[inngangene i Editor](../../frontend/src/App.tsx).
+
+### Avgrensning ved gjenåpning
+
+Den interne lesekontrollen erstatter ikke en innlogget prøve.
+Ved gjenåpning gjenstod uavhengig kontroll av bildealternativer uten
+nettside, offisielt nettsted, oppslag med BRREG-knappen og én upublisert
+Excel-import fra kilde til rapport, lagret bilde og gjenåpnet aktørkort.
+Kontroller tidligere rader, filer og hele PUBLIC på nytt etter prøven.
+Hold prøveaktøren upublisert til eieren er ferdig med gjennomgangen.
+
+[Google-oppsettet](../operations/IMPORT_V2_GOOGLE_SHEETS.md) manglet
+offentlig klient-ID ved åpning. Eieren må selv logge inn og samtykke
+før den virkelige prøven av konto, regneark, fanevalg og lagret kopi.
+Visuell sluttgodkjenning tilhører eier. Ingen produksjonsendring.

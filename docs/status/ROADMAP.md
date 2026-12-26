@@ -2,11 +2,11 @@
 
 ## 26. desember 2026 – samlet bestilling til staging
 
-Mandatet omfatter 7D, 7E, sikker overgang og reell eiertest. Kode, migrasjoner
-og etablering av eiertilgang er verifisert i staging. Videre arbeid innen samme
-mandat er personlig aksept, kontrollert dataovergang, operativ retensjon og
-arbeider, reelle leverandørprøver og eiergjennomgang. Produksjon og endelig
-brukeravtale kommer senere.
+Mandatet omfatter 7D, 7E, sikker overgang og reell eiertest. Kode,
+migrasjoner, eiertilgang, personlig aksept og kontrollert dataovergang
+er verifisert i staging. Import, retensjon og analysearbeider er aktive.
+Videre arbeid omfatter integrasjonsprøver og eiergjennomgang. Produksjon
+og endelig brukeravtale kommer senere.
 
 [Samlet kontroll, eierbeslutninger og neste steg](IMPORT_EDITOR_STAGING_2026-12-26.md).
 
