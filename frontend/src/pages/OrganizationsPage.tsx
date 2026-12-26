@@ -2,18 +2,18 @@ import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
-import type {ImageApiMode} from "../api";
+import type {ActorImageDraftChoice, ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
+import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
 import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
 export { calculateCoverCrop } from "../components/ImageCrop";
-import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
-import { ProfileThumbnail } from "../components/ProfileThumbnail";
+import { ImagePickerTrigger, ProfileThumbnail } from "../components/ProfileThumbnail";
 import { OverviewTags } from "../components/OverviewTags";
 import { PersonOverviewModal } from "./PeoplePage";
 import { ProfileFormActions } from "../components/ProfileFormActions";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useLocation } from "react-router-dom";
 import { Field } from "../components/Field";
 import { PhoneRegionSelect } from "../components/PhoneRegionSelect";
@@ -266,7 +266,7 @@ function OrganizationEditorPanel(props: {
                 <button type="button" className="profile-back" onClick={() => navigate("/organizations")}>← Til aktøroversikt</button>
                 <p className="eyebrow small">{editor.selectedOrgId === "new" ? "Ny aktør" : `Aktør #${editor.selectedOrgId}`}</p>
                 <h2>{editor.draft.name || "Ny aktør"}</h2>
-                <p className="meta profile-scope">Bilde og personkoblinger lagres separat.</p>
+                <p className="meta profile-scope">{editor.canDraftImage ? "Godkjent bildevalg lagres sammen med aktøren." : "Bilde og personkoblinger lagres separat."}</p>
               </div>
               <ProfileFormActions
                 model="aktør" isNew={editor.selectedOrgId === "new"}
@@ -476,7 +476,7 @@ function OrganizationEditorPanel(props: {
 
           {typeof editor.selectedOrgId === "number" && editor.selectedOrganization?.image_asset_feature_enabled ? (
             <div className="profile-image-entry">
-              <ProfileThumbnail url={editor.selectedOrganization?.preview_image_url} kind={editor.selectedOrganization?.preview_image_kind} name={editor.selectedOrganization?.name ?? ""} />
+              <ImagePickerTrigger url={editor.selectedOrganization?.preview_image_url} kind={editor.selectedOrganization?.preview_image_kind} name={editor.selectedOrganization?.name ?? ""} />
               <ProfileSection key={`${editor.tenantId}:${editor.selectedOrgId}`} title="Endre bilde" summary="Velg og godkjenn bilde">
             <OrganizationImagePanel
               key={`${editor.tenantId}:${editor.selectedOrgId}`}
@@ -489,11 +489,57 @@ function OrganizationEditorPanel(props: {
             </div>
           ) : null}
 
+          {editor.canDraftImage && editor.newActorImage.id ? (
+            <ActorImageDraftPicker
+              tenantId={editor.tenantId!}
+              name={editor.draft.name}
+              website={editor.draft.website_url ?? ""}
+              municipalities={editor.draft.municipalities}
+              value={editor.newActorImage}
+              onChange={editor.setNewActorImage}
+              onBusy={editor.setNewActorImageBusy}
+              disabled={editor.saveState === "saving"}
+            />
+          ) : null}
           <OrganizationLinksPanel navigate={navigate} />
         </>
       )}
     </section>
   );
+}
+
+export type ActorImageForm = { id: string; choice?: ActorImageDraftChoice; preview?: string };
+
+export function ActorImageDraftPicker({ tenantId, name, website = "", municipalities = "", value, onChange, onBusy, disabled, managed }: {
+  tenantId: number;
+  name: string;
+  website?: string;
+  municipalities?: string;
+  value: ActorImageForm;
+  onChange: Dispatch<SetStateAction<ActorImageForm>>;
+  onBusy: (busy: boolean) => void;
+  disabled: boolean;
+  managed?: boolean;
+}) {
+  return <div className="profile-image-entry">
+    <ImagePickerTrigger url={value.preview} name={name || "Ny aktør"} />
+    <ProfileSection key={value.id} title="Aktørbilde (valgfritt)"
+      summary={value.choice ? "Godkjent. Lagre aktøren for å knytte til bildet." : "Velg og godkjenn bilde før lagring"}>
+      <OrganizationImagePanel
+        tenantId={tenantId}
+        organizationId={0}
+        organizationName={name}
+        apiMode={{ managed, draft_id: value.id, name: name.trim(), website_url: website.trim(), municipalities }}
+        disabled={disabled}
+        onBusyChange={onBusy}
+        onDraftApproved={(choice, preview) => onChange(current =>
+          current.id === choice.draft_id ? { ...current, choice, preview } : current)}
+        approvedPreview={value.preview}
+      />
+      <button type="button" className="ghost-button" disabled={disabled}
+        onClick={() => onChange({ id: crypto.randomUUID() })}>Fortsett uten bilde</button>
+    </ProfileSection>
+  </div>;
 }
 
 type ImageVariant = "square";
@@ -541,6 +587,8 @@ function imageFlowError(error: unknown, operation: ImageFlowOperation = "generic
   }
 
   switch (code) {
+    case "draft_unavailable":
+      return "Midlertidig bildelagring er utilgjengelig. Lagre gjerne aktøren uten bilde og legg til bildet etterpå.";
     case "invalid_zoom":
     case "invalid_crop_recipe":
       return "Utsnittet er ugyldig. Tilbakestill utsnittet og prøv igjen.";
@@ -640,6 +688,8 @@ function candidateSourceDetails(candidate: OrganizationImageCandidate): string {
 
 export function OrganizationImagePanel(props: {
   apiMode?: ImageApiMode;
+  onDraftApproved?: (choice: ActorImageDraftChoice, preview: string) => void;
+  approvedPreview?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
   tenantId: number;
@@ -648,6 +698,8 @@ export function OrganizationImagePanel(props: {
   onImageChanged?: (url: string | null, kind?: "asset" | "system_fallback" | "legacy") => void;
 }) {
   const { tenantId, organizationId, organizationName, apiMode = "legacy" } = props;
+  const draft = typeof apiMode === "object" ? apiMode : null;
+  const scopeKey = typeof apiMode === "object" ? apiMode.draft_id : apiMode;
   const objectUrls = useRef<string[]>([]);
   const scopeGeneration = useRef(0);
   const candidateSetVersion = useRef(0);
@@ -687,7 +739,14 @@ export function OrganizationImagePanel(props: {
   const [processedPreviews, setProcessedPreviews] = useState<Partial<Record<ImageVariant, string>>>({});
   const [activeExpanded, setActiveExpanded] = useState(false);
   const [activePreviews, setActivePreviews] = useState<Partial<Record<ImageVariant, string>>>({});
-  const [imageState, setImageState] = useState<OrganizationImageState | null>(null);
+  const [loadedImageState, setImageState] = useState<OrganizationImageState | null>(null);
+  const municipalities = (draft?.municipalities ?? "").split(",").map(value => value.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const singlePlace = new Set(municipalities.map(name => name.toLocaleLowerCase("nb"))).size === 1;
+  const imageState = loadedImageState && draft ? {
+    ...loadedImageState,
+    website_registered: Boolean(draft.website_url),
+    brave_default_query: [draft.name.replace(/\s+/g, " "), singlePlace ? municipalities[0] : ""].filter(Boolean).join(" "),
+  } : loadedImageState;
   const [altText, setAltText] = useState("");
   const [publicCredit, setPublicCredit] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
@@ -704,7 +763,10 @@ export function OrganizationImagePanel(props: {
   const [busy, setBusy] = useState<
     "state" | "discover" | "search-context" | "brave" | "url" | "process" | "approve" | "publish" | "fallback" | null
   >(null);
-  useEffect(()=>{props.onBusyChange?.(busy !== null);},[busy,props.onBusyChange]);
+  const needsDraftDecision = Boolean(draft && (processed || uploadSelected || selectedRef));
+  useEffect(() => {
+    props.onBusyChange?.((busy !== null && (!draft || busy !== "state")) || needsDraftDecision);
+  }, [busy, props.onBusyChange, needsDraftDecision, scopeKey]);
   useEffect(()=>()=>props.onBusyChange?.(false),[props.onBusyChange]);
   const [error, setError] = useState<string | null>(null);
 
@@ -725,7 +787,7 @@ export function OrganizationImagePanel(props: {
     urls: Partial<Record<ImageVariant, string>> | Record<string, string | null>,
   ) {
     const revoked = new Set(Object.values(urls).filter(Boolean));
-    revoked.forEach((url) => URL.revokeObjectURL(url!));
+    revoked.forEach((url) => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); });
     objectUrls.current = objectUrls.current.filter((url) => !revoked.has(url));
   }
 
@@ -853,7 +915,7 @@ export function OrganizationImagePanel(props: {
     if (state.active_selection) {
       setAltText(state.active_selection.alt_text);
       setPublicCredit(state.active_selection.public_credit);
-      // The three full-size previews are optional details, not a save gate.
+      // The full-size preview is loaded on expansion.
       if (imageState?.active_selection?.revision !== state.active_selection.revision) {
         revokePreviewUrls(activePreviews); setActivePreviews({});
       }
@@ -958,7 +1020,19 @@ export function OrganizationImagePanel(props: {
     };
     // Organization identity is the lifecycle boundary for all transient refs and blobs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, organizationId, apiMode]);
+  }, [tenantId, organizationId, scopeKey]);
+
+  useEffect(() => {
+    if (typeof apiMode !== "object") return;
+    searchRequest.current += 1;
+    fallbackRequest.current = null;
+    setSearchContext(null);
+    setSourcePanel(current => current === "brave" ? null : current);
+    setSourceStatus("");
+    setBusy(current => current === "discover" || current === "brave" || current === "search-context" ? null : current);
+    // Only the fields used in a search can invalidate its result.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.name, draft?.municipalities, draft?.website_url]);
 
   useEffect(() => {
     if (!resultScroll) return;
@@ -1077,6 +1151,7 @@ export function OrganizationImagePanel(props: {
   }
 
   async function onOpenBraveSearch() {
+    const request = ++searchRequest.current;
     fallbackRequest.current = null;
     setSourcePanel("brave");
     if (searchContext) return;
@@ -1085,12 +1160,12 @@ export function OrganizationImagePanel(props: {
     setError(null);
     try {
       const context = await getImageSearchContext(tenantId, organizationId, apiMode);
-      if (scopeGeneration.current !== generation) return;
+      if (request !== searchRequest.current || scopeGeneration.current !== generation) return;
       applySearchContext(context);
     } catch (nextError) {
-      if (scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
+      if (request === searchRequest.current && scopeGeneration.current === generation) setError(imageFlowError(nextError, "brave"));
     } finally {
-      if (scopeGeneration.current === generation) setBusy(null);
+      if (request === searchRequest.current && scopeGeneration.current === generation) setBusy(null);
     }
   }
 
@@ -1332,7 +1407,9 @@ export function OrganizationImagePanel(props: {
             ...processingPayload,
           }, apiMode);
       if (scopeGeneration.current !== generation) return;
-      const previews = await loadPreviews(result.rendition_preview_ref, generation);
+      const previews = result.status === "draft"
+        ? { square: result.draft_preview }
+        : await loadPreviews(result.rendition_preview_ref, generation);
       if (scopeGeneration.current !== generation) return;
       revokePreviewUrls(processedPreviews);
       setProcessed(result);
@@ -1349,6 +1426,19 @@ export function OrganizationImagePanel(props: {
 
   async function onApprove() {
     if (!processed || !imageState || !rightsConfirmed) return;
+    if (draft) {
+      if (processed.status !== "draft") return;
+      props.onDraftApproved?.({
+        draft_id: draft.draft_id,
+        approval_ref: processed.approval_ref,
+        rights_confirmed: true,
+        alt_text: altText.trim(),
+        public_credit: publicCredit.trim(),
+      }, processed.draft_preview);
+      invalidateProcessing();
+      clearSelectedCandidate();
+      return;
+    }
     const timingStart=performance.now();
     const generation = scopeGeneration.current;
     setBusy("approve");
@@ -1430,7 +1520,7 @@ export function OrganizationImagePanel(props: {
       <div className="sidebar-header">
         <div>
           <p className="eyebrow small">Aktørens bilde</p>
-          <h2 id="organization-image-heading">Aktørbilde</h2>
+          <h2 id="organization-image-heading" tabIndex={-1}>Aktørbilde</h2>
         </div>
 
       </div>
@@ -1441,7 +1531,14 @@ export function OrganizationImagePanel(props: {
           : "Ved behov søker vi i Brave med lagret navn og eventuell entydig kommune.")}
       </p>
       {error ? <div className="inline-banner warn" role="alert">{error}</div> : null}
-      {imageState?.active_selection ? (
+      {draft && !draft.name ? <p className="muted">Fyll ut navn før bildesøk. Du kan også laste opp en fil eller lime inn en bildelenke.</p> : null}
+      {props.approvedPreview ? (
+        <div className="image-active-state" role="status">
+          <strong>Bildevalget er godkjent</strong>
+          <p>Lagre aktøren innen 30 minutter etter behandling. Fullfør deretter bildebekreftelsen for å gjøre bildet klart til offentlig bruk.</p>
+          <ImagePreviewGrid urls={{ square: props.approvedPreview }} label="Godkjent utsnitt" />
+        </div>
+      ) : imageState?.active_selection ? (
         <details open={activeExpanded} className="image-active-state image-current-picture" onToggle={event => setActiveExpanded(event.currentTarget.open)}>
           <summary><strong>{imageState.active_selection.kind === "asset" ? "Godkjent aktørbilde" : "Standardbilde valgt"}</strong>
           <span className="meta">Revisjon {imageState.active_selection.revision}</span></summary>
@@ -1455,10 +1552,10 @@ export function OrganizationImagePanel(props: {
 
         <div className="image-source-section">
           <div className="image-source-actions" aria-label="Alternative bildekilder">
-        <button type="button" className="ghost-button" onClick={onDiscover} disabled={busy !== null}>
+        <button type="button" className="ghost-button" onClick={onDiscover} disabled={busy !== null || Boolean(draft && !draft.name)}>
           {busy === "discover" ? "Finner bilder..." : "Finn bilder"}
         </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled} onClick={onOpenBraveSearch}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled || Boolean(draft && !draft.name)} onClick={onOpenBraveSearch}>
               Søk etter flere bilder
             </button>
             <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={busy !== null} onClick={() => { fallbackRequest.current = null; setSourcePanel("url"); }}>
@@ -1895,6 +1992,7 @@ export function OrganizationImagePanel(props: {
           <button type="button" className="primary-button" onClick={onApprove} disabled={busy !== null || !rightsConfirmed}>
             {busy === "approve"
               ? "Godkjenner..."
+              : draft ? "Godkjenn bildevalget"
               : imageState?.active_selection
                 ? "Bekreft og erstatt bildet"
                 : "Bekreft og bruk bildet"}
@@ -1917,7 +2015,7 @@ export function OrganizationImagePanel(props: {
 
     </section>
   );
-  return apiMode === "managed" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
+  return apiMode !== "legacy" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
 }
 
 function ImagePreviewGrid(props: {

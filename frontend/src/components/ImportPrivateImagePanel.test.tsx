@@ -6,7 +6,7 @@ import * as api from "../api";
 
 vi.mock("../api", async importOriginal => ({
   ...await importOriginal<typeof import("../api")>(),
-  getImportImageState:vi.fn(), prepareImportImage:vi.fn(), approveImportImage:vi.fn(),
+  getImportImageState:vi.fn(), renewImportImages:vi.fn(), prepareImportImage:vi.fn(), approveImportImage:vi.fn(),
 }));
 
 it("shows the first logo and photo, replaces a failed preview and prepares only a selected image", async () => {
@@ -68,4 +68,27 @@ it("places the uploaded image in a focused square workspace, then returns to exi
   expect(revoke).toHaveBeenCalledWith("blob:test");
   expect(screen.getByRole("button",{name:/brand.example/})).toBeEnabled();
   expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeDisabled();
+});
+
+it("only explicitly refreshes expired suggestions for actor 500 and offers a file when exhausted", async () => {
+  const suggestions={provider:"BRAVE",status:"EXPIRED",website:false,can_renew:true,remaining:1,exhausted:false};
+  const state:api.ImportImageState = {image:null, prepared:null, revision:0, rights_text:"Test", network_available:true,
+    keep_status:null, stale_image:false, image_error:null, candidates:[], suggestions};
+  vi.mocked(api.getImportImageState).mockResolvedValue(state);
+  vi.mocked(api.renewImportImages).mockResolvedValue({...state,suggestions:{
+    ...suggestions,can_renew:false,remaining:0,exhausted:true,status:"NO_RESULT",
+  }});
+  const panel=<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>;
+  const first=render(panel);
+  await screen.findByText(/Forslagene er utløpt/);
+  first.unmount();
+  render(panel);
+  const button=await screen.findByRole("button",{name:"Forny forslag"});
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  await userEvent.click(button);
+  expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},expect.any(String));
+  expect(await screen.findByText(/Søkebudsjettet er brukt opp/)).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Forny forslag"})).toBeNull();
+  expect(screen.getByLabelText("Bildefil")).toBeEnabled();
+  expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
 });

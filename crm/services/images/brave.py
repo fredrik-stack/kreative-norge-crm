@@ -230,7 +230,7 @@ def build_search_context(organization: Organization,*,include_people: bool = Tru
     categories = tuple(
         {"id": category.pk, "name": category.name}
         for category in organization.categories.all().order_by("name", "pk")
-    )
+    ) if organization.pk else ()
     people = tuple(
         {"id": link.person_id, "name": link.person.full_name}
         for link in organization.org_people.filter(status="ACTIVE")

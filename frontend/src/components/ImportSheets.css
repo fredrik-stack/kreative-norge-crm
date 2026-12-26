@@ -1,0 +1,17 @@
+.import-sheets :is(p,h3,strong) { overflow-wrap: anywhere; }
+.import-sheets form { margin: 16px 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+.import-sheets h2, .import-sheets p { margin: 0 0 6px; }
+.import-sheets h3 { font-size: 15px; }
+.import-sheets-tab {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center;
+  margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: white; cursor: pointer;
+}
+.import-sheets-tab:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, white); border-color: var(--accent); }
+.import-sheets-tab input { accent-color: var(--accent); }
+.import-sheets-tab .meta { display: block; }
+.import-sheets .import-step-actions { flex-wrap: wrap; }
+.import-sheets .import-step-actions > span { margin-right: auto; }
+@media (max-width: 800px) {
+  .import-sheets form { grid-template-columns: minmax(0,1fr); }
+  .import-sheets-tab { padding: 10px 8px; gap: 8px; }
+}

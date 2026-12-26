@@ -328,8 +328,31 @@ export async function refreshOrganizationPreview(
   });
 }
 
-export type ImageApiMode = "legacy" | "managed";
+type ActorImageDraft = { managed?: boolean; draft_id: string; name: string; website_url: string; municipalities: string };
+export type ActorImageDraftChoice = {
+  draft_id: string;
+  approval_ref: string;
+  rights_confirmed: true;
+  alt_text: string;
+  public_credit: string;
+};
+export type ImageApiMode = "legacy" | "managed" | ActorImageDraft;
+
+function draftFields(mode: ImageApiMode) {
+  if (typeof mode !== "object") return {};
+  const {draft_id, name, website_url, municipalities} = mode;
+  return {draft_id, name, website_url, municipalities};
+}
+
+function draftRead(mode: ImageApiMode) {
+  return typeof mode === "object" ? { method: "POST", body: JSON.stringify(draftFields(mode)) } : undefined;
+}
+
 function organizationImagePath(tenantId: number, organizationId: number, action: string, mode: ImageApiMode = "legacy"): string {
+  if (typeof mode === "object") {
+    const path = mode.managed ? "managed-image-drafts" : "organizations/image-drafts";
+    return `/api/tenants/${tenantId}/${path}/${action}/`;
+  }
   return mode === "managed" ? `/api/tenants/${tenantId}/managed-images/${organizationId}/${action}/` : `/api/tenants/${tenantId}/organizations/${organizationId}/images/${action}/`;
 }
 
@@ -339,7 +362,7 @@ export async function discoverOfficialImages(tenantId: number,
 ): Promise<OrganizationImageCandidate[]> {
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
     organizationImagePath(tenantId, organizationId, "discover", mode),
-    { method: "POST", body: JSON.stringify({}) },
+    { method: "POST", body: JSON.stringify(draftFields(mode)) },
   );
   return result.candidates;
 }
@@ -348,6 +371,7 @@ export async function getLegacyImageCandidates(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageCandidate[]> {
+  if (typeof mode === "object") return [];
   const result = await request<{ candidates: OrganizationImageCandidate[] }>(
     organizationImagePath(tenantId, organizationId, "legacy-candidates", mode),
   );
@@ -358,7 +382,7 @@ export async function getImageSearchContext(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageSearchContext> {
-  return request(organizationImagePath(tenantId, organizationId, "search-context", mode));
+  return request(organizationImagePath(tenantId, organizationId, "search-context", mode), draftRead(mode));
 }
 
 export async function searchBraveImages(tenantId: number,
@@ -374,7 +398,7 @@ export async function searchBraveImages(tenantId: number,
 ): Promise<OrganizationImageSearchResult> {
   return request(organizationImagePath(tenantId, organizationId, "brave-search", mode), {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...draftFields(mode), ...payload }),
   });
 }
 
@@ -385,7 +409,7 @@ export async function createDirectUrlCandidate(tenantId: number,
 ): Promise<OrganizationImageCandidate> {
   const result = await request<{ candidate: OrganizationImageCandidate }>(
     organizationImagePath(tenantId, organizationId, "url-candidate", mode),
-    { method: "POST", body: JSON.stringify({ image_url: imageUrl }) },
+    { method: "POST", body: JSON.stringify({ ...draftFields(mode), image_url: imageUrl }) },
   );
   return result.candidate;
 }
@@ -397,6 +421,7 @@ export async function getCandidatePreview(tenantId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<Blob> {
   return requestBlob(organizationImagePath(tenantId, organizationId, "candidate-preview", mode), {
+    ...draftFields(mode),
     candidate_ref: candidateRef,
     ...(options.original ? { original: true } : {}),
   });
@@ -415,7 +440,7 @@ export async function processOrganizationImage(tenantId: number,
 ): Promise<ProcessedOrganizationImage> {
   return request<ProcessedOrganizationImage>(organizationImagePath(tenantId, organizationId, "process", mode), {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...draftFields(mode), ...payload }),
   });
 }
 
@@ -431,6 +456,7 @@ export async function processUploadedOrganizationImage(tenantId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<ProcessedOrganizationImage> {
   const form = new FormData();
+  if (typeof mode === "object") for (const [key, value] of Object.entries(draftFields(mode))) form.append(key, String(value));
   form.append("file", payload.file);
   form.append("image_kind", payload.image_kind);
   if (typeof payload.focus_x === "number") form.append("focus_x", String(payload.focus_x));
@@ -489,7 +515,7 @@ export async function getOrganizationImageState(tenantId: number,
   organizationId: number,
   mode: ImageApiMode = "legacy",
 ): Promise<OrganizationImageState> {
-  return request(organizationImagePath(tenantId, organizationId, "state", mode));
+  return request(organizationImagePath(tenantId, organizationId, "state", mode), draftRead(mode));
 }
 
 export async function completeOrganizationImage(tenantId: number, organizationId: number, expectedRevision: number,
@@ -514,7 +540,7 @@ export async function useOrganizationImageFallback(tenantId: number, organizatio
 
 export async function createOrganization(
   tenantId: number,
-  payload: OrganizationPatch,
+  payload: OrganizationPatch & { image_draft?: ActorImageDraftChoice },
 ): Promise<Organization> {
   return request<Organization>(`/api/tenants/${tenantId}/organizations/`, {
     method: "POST",
@@ -836,7 +862,7 @@ export type ImportPhoneOwner = "actor"|"person"|"omit";
 export type ImportV2Mapping = Record<string,{phone?:{column:string;owners:"actor"|"person"|Record<string,ImportPhoneOwner>};place_owner?:"actor"|"person";entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
 export type ImportV2State = {id:number;status?:string;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;enrichment_counts?:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
-export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
+export type ImportV2Context = {enabled:boolean;google_client_id?:string;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
 export type ImportV2Source = {suggestions:Record<string,{column:string;phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
@@ -906,11 +932,16 @@ export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
 export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
+  suggestions?:{status:string;provider:string|null;website:boolean;can_renew:boolean;remaining:number;exhausted:boolean};
   candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"}[]};
 const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
 const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});
 export const getImportImageState = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,signal?:AbortSignal) =>
   request<ImportImageState>(importImagePath(tenant,job,ordinal)+`?${scopeQuery(scope)}`,{signal},{forbiddenIsLocal:true});
+export const renewImportImages = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,operationId:string) =>
+  request<ImportImageState>(importImagePath(tenant,job,ordinal)+"renew/",{
+    method:"POST",body:JSON.stringify({...scope,operation_id:operationId}),
+  },{forbiddenIsLocal:true});
 export const prepareImportImage = (tenant:number,job:number,ordinal:number,command:Record<string,unknown>,file?:File) => {
   const payload = new FormData();
   if (file) { payload.set("command",JSON.stringify(command)); payload.set("file",file); }

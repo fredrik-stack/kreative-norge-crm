@@ -197,7 +197,10 @@ class CompletionTests(TransactionTestCase):
         review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
         scope.pop("ordinal")
         plan = completion.plan(**scope)
-        with patch.object(images.processing, "process_uploaded_image", side_effect=AssertionError("No reprocessing")):
+        from datetime import timedelta
+        from django.utils import timezone
+        old = timezone.now()-timedelta(days=31)
+        with patch.object(images.processing, "process_uploaded_image", side_effect=AssertionError("No reprocessing")), patch("django.utils.timezone.now",return_value=old):
             result = completion.finish(**scope, version=plan["version"], public_confirmation=None, operation_id=uuid4())
         self.assertEqual(result["pending"], [-1, 0])
         self.assertEqual(OrganizationImageSelection.objects.get().public_credit, "Test credit")
@@ -210,6 +213,19 @@ class CompletionTests(TransactionTestCase):
         self.assertEqual(completion.deliver(ordinal=0, **scope)["pending"], [-1])
         self.assertEqual(completion.deliver(ordinal=0, **scope)["pending"], [-1])
         self.assertEqual(OrganizationImageRelease.objects.count(), 1)
+
+        from crm.services.import_v2 import retention
+        from crm.models import ImageAsset, ImageRendition, ImportReviewRevision, ImportErasureReceipt
+        selected=OrganizationImageSelection.objects.get().pk
+        image_data=list(ImageAsset.objects.values()), list(ImageRendition.objects.values())
+        with tempfile.TemporaryDirectory() as ledger:
+            retention.erase(scope['job_id'],Path(ledger).resolve())
+        self.assertFalse(ImportCompletion.objects.exists())
+        self.assertFalse(ImportReviewRevision.objects.exists())
+        self.assertEqual(ImportErasureReceipt.objects.get().status,'COMPLETED')
+        self.assertEqual(OrganizationImageRelease.objects.count(), 1)
+        self.assertEqual(OrganizationImageSelection.objects.get().pk,selected)
+        self.assertEqual(image_data,(list(ImageAsset.objects.values()), list(ImageRendition.objects.values())))
 
         # The second job publishes without replacing the existing private image.
         _, scope = self.ready({"AKTØRER": [{"actor_source_id": "b", "name": "With photo", "is_published": "true"}]})

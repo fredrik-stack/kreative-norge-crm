@@ -8,6 +8,13 @@ inkludert marker-/flagrollback. Denne runbookens6B-baseline er historisk;
 **Gjeldende status:** Teknisk stagingverifisert, alle ni gater av. Reell mapping/cutover er ikke utført. Se [samlet sluttbevis](#samlet-teknisk-stagingverifisering--2026-11-29); de daterte delstatusene nedenfor viser leveranseforløpet.
 
 
+## Offentlig rolle ved overgang
+
+En kobling uten rolle skal fortsatt gi et personsvar uten feltet `role`.
+Sammenlign både tom streng og manglende rolle ved kontroll av gammel og ny
+offentlig visning. En utfylt rolle skal bare vises på riktig kobling.
+`crm.test_contact_public` kontrollerer svarene fra detaljendepunktet.
+
 ## Mandat – 2026-11-29
 
 Prosjekteier bestiller samlet implementering og teknisk stagingverifisering av
