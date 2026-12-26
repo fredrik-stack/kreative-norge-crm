@@ -18,7 +18,9 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
     let cancelled = false;
     const measure = () => {
       if (cancelled) return;
-      const width = area.clientWidth, height = area.clientHeight;
+      // Flex items wrap at the fractional content edge. clientWidth rounds up
+      // on half pixels, which could send the counter onto a hidden row.
+      const { width, height } = area.getBoundingClientRect();
       if (!width || !height) return;
       const gap = parseFloat(getComputedStyle(area).gap) || 0;
       const sizes = Array.from(probe.querySelectorAll<HTMLElement>(".card-tag-probe")).map(el => el.getBoundingClientRect());
@@ -31,9 +33,9 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
         }
         let x = 0, y = 0, rowHeight = 0;
         for (const item of items) {
-          if (x > 0 && x + item.width > width + 0.5) { y += rowHeight + gap; x = 0; rowHeight = 0; }
+          if (x > 0 && x + item.width > width) { y += rowHeight + gap; x = 0; rowHeight = 0; }
           rowHeight = Math.max(rowHeight, item.height);
-          if (y + rowHeight > height + 0.5) return false;
+          if (y + rowHeight > height) return false;
           x += item.width + gap;
         }
         return true;
@@ -44,7 +46,7 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
       if (count === 0 && tags.length > 1) {
         counter.textContent = `+${tags.length - 1}`;
         const available = width - counter.getBoundingClientRect().width - gap;
-        if (available >= 24 && sizes[0].height <= height + 0.5) {
+        if (available >= 24 && sizes[0].height <= height) {
           count = 1;
           firstMaxWidth = available;
         }
@@ -65,7 +67,8 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
     {tags.slice(0, visible).map(tag => <span key={tag.id} className={`mini-pill ${kind}`} style={firstMaxWidth ? { maxWidth: firstMaxWidth } : undefined} title={tag.name}>{label(tag.name)}</span>)}
     {visible < tags.length ? <button type="button" className="tag-count" aria-label={`Vis ${tags.length - visible} flere ${names[kind]} for ${name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>+{tags.length - visible}</button> : null}
     <div className="card-tags-probe" ref={probeRef} aria-hidden="true">
-      {tags.map(tag => <span className="card-tag-probe" key={tag.id}>{label(tag.name)}</span>)}<span className="tag-count-probe">+{tags.length}</span>
+      {tags.map(tag => <span className="card-tag-probe" key={tag.id}>{label(tag.name)}</span>)}
+      <button type="button" tabIndex={-1} disabled className="tag-count-probe">+{tags.length}</button>
     </div>
   </div>;
 }

@@ -80,7 +80,7 @@ test("direct actor link works on Personer after sign in without older history", 
   await expect(page).toHaveURL(/\/people$/);
 });
 
-for (const width of [1440, 390, 320]) test(`typed tags and compact category counters at ${width}`,async({page}, info)=>{
+for (const width of [1440, 1366, 390, 389, 320]) test(`typed tags and compact category counters at ${width}`,async({page}, info)=>{
   const { actor, state } = await setup(page);
   await page.setViewportSize({width, height:900});
   actor.name = "Nordlys internasjonale kulturfestival for hele landsdelen";

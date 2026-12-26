@@ -72,8 +72,8 @@ tom treffliste gir 200 og kildesvikt gir 502. API-et lagrer ingenting.
   oppretting og separat databasekontroll bekreftet et upublisert testkort
   uten nettsted. Ingen stagingdata ble brukt.
 - `frontend/tests/e2e/editor-december.spec.ts` dekker modalretur og fokus på
-  mobil og stor skjerm, lange navn, fire separate tellere ved 320, 390 og
-  1440 piksler, kombinert filtrering, kontorbytte, navigasjonsvern og
+  mobil og stor skjerm, lange navn, fire separate tellere ved 320, 389, 390,
+  1366 og 1440 piksler med kontroll av halve pikselbredder, kombinert filtrering, kontorbytte, navigasjonsvern og
   selektiv bruk av registerverdier med forsinket svar.
 - Editor bruker #017954 for ordmerke, handlinger og aktiv navigasjon.
   Kontrast mot hvitt er 5,43:1. Kategorier mot hvit tekst og underkategorier,

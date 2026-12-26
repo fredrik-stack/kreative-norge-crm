@@ -2490,7 +2490,7 @@ fieldset.field > legend { padding: 0; margin: 0 0 5px; }
 .card-fit > .mini-pill { flex:0 0 auto; max-width:100%; }
 .card-tags-probe { position:absolute; inset:0 0 auto; display:flex; flex-direction:column; align-items:start; gap:4px; visibility:hidden; pointer-events:none; }
 .card-tag-probe { display:inline-flex; align-items:center; width:max-content; max-width:100%; min-height:22px; border-radius:999px; font-size:10px; line-height:14px; font-weight:700; padding:3px 5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.tag-count, .tag-count-probe { flex:0 0 auto; width:max-content; max-width:100%; min-height:22px; line-height:16px; padding:3px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+.tag-count, .tag-count-probe { border:0; flex:0 0 auto; width:max-content; max-width:100%; min-height:22px; line-height:16px; padding:3px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
 @media(max-width:900px) {
   .editor-sidebar { display:flex; padding:0; gap:0; background:linear-gradient(135deg,var(--accent-hover),var(--accent)); border:0; }
   .editor-brand-header { order:0; padding:8px 16px; background:white; }
