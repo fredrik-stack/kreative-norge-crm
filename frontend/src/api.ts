@@ -1058,3 +1058,21 @@ export function readManagedActorCreation(tenant:number, operation_id:string) {
     method:"POST", body:JSON.stringify({operation_id}),
   }, {forbiddenIsLocal:true});
 }
+
+export type ArchiveImpact = {
+  id: number; name: string; basis: string; archived: boolean; published: boolean;
+  contacts: number; other_active: boolean; has_images: boolean;
+  protected_assignment: boolean; protected_release: boolean; can_delete: boolean;
+};
+export type ArchiveAction = "archive" | "restore" | "delete";
+export function getArchive(tenantId: number) {
+  return request<{id:number;name:string}[]>(`/api/tenants/${tenantId}/actor-archive/`, undefined, {forbiddenIsLocal:true});
+}
+export function getArchiveImpact(tenantId: number, id: number) {
+  return request<ArchiveImpact>(`/api/tenants/${tenantId}/actor-archive/${id}/`, undefined, {forbiddenIsLocal:true});
+}
+export function applyArchiveAction(tenantId: number, impact: ArchiveImpact, action: ArchiveAction) {
+  return request<{deleted?:boolean;archived?:boolean}>(`/api/tenants/${tenantId}/actor-archive/${impact.id}/`, {
+    method: "POST", body: JSON.stringify({basis:impact.basis, action, confirmed:true, operation_id:crypto.randomUUID()}),
+  });
+}

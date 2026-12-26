@@ -34,6 +34,8 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     from .image_preparation import ImagePreparationError
 
     identities = {identity for match in matches.values() if (identity := _actor_identity(match)) is not None}
+    from crm.services.organization_archive import unavailable_ids
+    identities -= set(unavailable_ids(tenant_id).values_list("organization_id", flat=True))
     approvals = publication._actor_image_approval_events(tenant_id=tenant_id, organization_id=OuterRef("organization_id"),
         selection_id=OuterRef("pk"), revision=OuterRef("revision"), rendition_set_id=OuterRef("rendition_set_id"))
     locked = OrganizationImageSelection.objects.filter(

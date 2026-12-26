@@ -77,7 +77,8 @@ def _authorize_actor(actor_id, ctx, *, publication=False):
 
 def _visible_state(person, ctx):
     state = _snapshot(person, ctx)
-    own_actor_ids = set(OrganizationTenantAssignment.objects.filter(tenant_id=ctx['tenant_id'], organization__sharing_domain_id=ctx['sharing_domain_id']).values_list('organization_id', flat=True))
+    from .organization_archive import visible_assignments
+    own_actor_ids = set(visible_assignments().filter(tenant_id=ctx['tenant_id'], organization__sharing_domain_id=ctx['sharing_domain_id']).values_list('organization_id', flat=True))
     relations = [r for r in state['relations'] if r['organization_id'] in own_actor_ids]
     ids = {r['id'] for r in relations}
     # No foreign tenant working data or legacy profile fields are serialized.
@@ -197,7 +198,15 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
     # not explicitly edited. Each affected actor must be assigned/authorized.
     affected={p['organization_id'] for p in edits}
     if channels is not None or full_name!=before_state['person']['full_name']:
-        affected.update(r['organization_id'] for r in before_state['relations'] if r['publish_person'] and r['status']=='ACTIVE')
+        from .organization_archive import current_archives
+        # An archived last-office link remains historical. Real public
+        # links in any other office still require the original authorization.
+        private_archive = set(current_archives().filter(
+            tenant_id=ctx["tenant_id"], organization__is_published=False
+        ).values_list("organization_id", flat=True))
+        affected.update(r['organization_id'] for r in before_state['relations']
+                        if r['publish_person'] and r['status']=='ACTIVE'
+                        and r['organization_id'] not in private_archive)
     actors={i:_authorize_actor(i,ctx) for i in sorted(affected)}
     public_effect=any(a.is_published for a in actors.values())
     for patch in edits:

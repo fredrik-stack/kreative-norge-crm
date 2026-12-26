@@ -785,6 +785,22 @@ export function useEditorData() {
     }
   }
 
+  async function reloadAfterArchive() {
+    if (!tenantId) return;
+    const [actors, links] = await Promise.all([getOrganizations(tenantId), getOrganizationPeople(tenantId)]);
+    if (currentTenantId.current !== tenantId) return;
+    setOrganizations(actors);
+    setOrganizationPeople(links);
+    if (typeof selectedOrgId === "number" && !actors.some(actor=>actor.id===selectedOrgId)) {
+      setSelectedOrgId(null);
+      setDraft(emptyDraft);
+      setOrganizationTagInput("");
+      setOrganizationInternalTagInput("");
+      setOrganizationFieldErrors({});
+      setSaveState("idle");
+    }
+  }
+
   async function onDeleteOrganization(): Promise<boolean> {
     if (!tenantId || typeof selectedOrgId !== "number" || !canDelete || organizationWriting.current) return false;
     organizationWriting.current = true;
@@ -1034,6 +1050,7 @@ export function useEditorData() {
     onCreateLink,
     onCreateLinkedPerson,
     onDeletePerson,
+    reloadAfterArchive,
     onDeleteOrganization,
     organizationDeleting,
     updateLink,

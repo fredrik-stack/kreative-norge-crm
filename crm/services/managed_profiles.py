@@ -166,6 +166,9 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
         if not TenantMembership.objects.filter(user_id=ctx['user_id'],tenant_id=ctx['tenant_id'],is_active=True,role__in=access.CAPABILITY_ROLES[access.Capability.READ_PRIVATE_OVERLAY]).exists():raise ManagedProfileError('CAPABILITY_DENIED')
         model,assignments,link,field=tags.CASES[entity_type]
         own=assignments.objects.filter(tenant_id=ctx['tenant_id'],tenant__sharing_domain_id=ctx['sharing_domain_id'],**{field.replace('_id','__sharing_domain_id'):ctx['sharing_domain_id']})
+        if entity_type == "organization":
+            from .organization_archive import archived_ids
+            own = own.exclude(organization_id__in=archived_ids(ctx['tenant_id']))
         own_rows=list(own.values('id',field));by_entity={r[field]:r['id'] for r in own_rows}
         columns=['id','sharing_domain_id','created_at','updated_at',*CORE_FIELDS[entity_type]]
         if entity_type=='organization':columns.append('tenant_id') # existing public image identity, never serialized

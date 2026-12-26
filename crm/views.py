@@ -1,4 +1,5 @@
 from .permissions import InternalTagPermission
+from .services.organization_archive import archived_ids
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Prefetch
@@ -323,7 +324,7 @@ class OrganizationViewSet(DomainProtectedDestroyMixin, viewsets.ModelViewSet):
 
         tenant_id = self.kwargs.get("tenant_id")
         if tenant_id is not None:
-            qs = qs.filter(tenant_id=tenant_id)
+            qs = qs.filter(tenant_id=tenant_id).exclude(pk__in=archived_ids(tenant_id))
         return qs
 
     @action(detail=False, methods=["post"], url_path=r"image-drafts/(?P<draft_action>[a-z-]+)")
@@ -828,7 +829,7 @@ class OrganizationPersonViewSet(viewsets.ModelViewSet):
     serializer_class = OrganizationPersonSerializer
 
     def get_queryset(self):
-        qs = OrganizationPerson.objects.all().order_by("-created_at")
+        qs = OrganizationPerson.objects.exclude(organization_id__in=archived_ids(self.kwargs.get("tenant_id"))).order_by("-created_at")
         tenant_id = self.kwargs.get("tenant_id")
         if tenant_id is not None:
             qs = qs.filter(tenant_id=tenant_id)

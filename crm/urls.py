@@ -1,3 +1,4 @@
+from .archive_views import ActorArchiveView
 from .import_completion_views import FinalView, ResultView, ReportView
 from .managed_profile_views import ManagedActorCreateView, ManagedActorRegistryView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView,ManagedActorImageDraftView
@@ -44,6 +45,8 @@ tenant_router.register(r"import-jobs", ImportJobViewSet, basename="tenant-import
 tenant_router.register(r"export-jobs", ExportJobViewSet, basename="tenant-export-jobs")
 
 urlpatterns = [
+    path("tenants/<int:tenant_id>/actor-archive/", ActorArchiveView.as_view()),
+    path("tenants/<int:tenant_id>/actor-archive/<int:actor_id>/", ActorArchiveView.as_view()),
     path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/", ContactCreateView.as_view()),
     path("tenants/<int:tenant_id>/contact-persons/at/<int:organization_id>/preview/", ContactNewPreviewView.as_view()),
     path("tenants/<int:tenant_id>/contact-actors/<int:organization_id>/", ActorContactsView.as_view()),

@@ -252,6 +252,9 @@ def current_contacts(records, *, tenant_id, domain_id):
 def _profile_rows(kind, ids, *, tenant_id, domain_id):
     model, assignment, shared_tag, target, fields = PROFILE_MODELS[kind]
     assignments = assignment.objects.filter(tenant_id=tenant_id, tenant__sharing_domain_id=domain_id)
+    if kind == "actor":
+        from crm.services.organization_archive import archived_ids
+        assignments = assignments.exclude(organization_id__in=archived_ids(tenant_id))
     assigned = dict(assignments.filter(**{f"{target}__in": ids}).values_list(target, "pk"))
     records = model.objects.filter(pk__in=assigned, sharing_domain_id=domain_id).only(*fields).prefetch_related(
         Prefetch("categories", queryset=Category.objects.only("name", "slug")),
@@ -296,7 +299,8 @@ def current_links(pairs, *, tenant_id, domain_id):
     if not pairs:
         return {}
     exact_pairs = Q(*(Q(organization_id=actor, person_id=person) for actor, person in pairs), _connector=Q.OR)
-    own_actors = OrganizationTenantAssignment.objects.filter(tenant_id=tenant_id).values("organization_id")
+    from crm.services.organization_archive import visible_assignments
+    own_actors = visible_assignments().filter(tenant_id=tenant_id).values("organization_id")
     own_people = PersonTenantAssignment.objects.filter(tenant_id=tenant_id).values("person_id")
     rows = OrganizationPerson.objects.filter(
         exact_pairs, sharing_domain_id=domain_id, organization__sharing_domain_id=domain_id, person__sharing_domain_id=domain_id,

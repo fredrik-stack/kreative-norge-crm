@@ -26,7 +26,11 @@ def match_existing(*,query,entity_type='organization',**ctx):
         name='name' if model is Organization else 'full_name'
         # Deliberately no private fields, assignment counts or provider matching.
         columns=['id',name,'canonical_write_stamp']+(['org_number'] if model is Organization else [])
-        rows=model.objects.filter(sharing_domain_id=ctx['sharing_domain_id'],**{name+'__icontains':query.strip()}).only(*columns).order_by(name,'pk')[:50]
+        rows=model.objects.filter(sharing_domain_id=ctx['sharing_domain_id'],**{name+'__icontains':query.strip()})
+        if model is Organization:
+            from .organization_archive import unavailable_ids
+            rows = rows.exclude(pk__in=unavailable_ids(ctx['tenant_id']))
+        rows=rows.only(*columns).order_by(name,'pk')[:50]
         return [{'id':r.pk,'name':getattr(r,name),'org_number':r.org_number if model is Organization else None,'write_stamp':str(r.canonical_write_stamp)} for r in rows]
 
 
@@ -82,6 +86,9 @@ def _create_organization_locked(values, tenant_ids, home_tenant_id, operation_id
     if len(tenant_ids)>1 and not get_user_model().objects.filter(pk=ctx['user_id'],is_active=True,is_staff=True,is_superuser=True).exists():raise AssignmentError('MULTI_ASSIGNMENT_OPERATOR_REQUIRED')
     for tenant_id in sorted(tenant_ids):
         locks.lock_context({**ctx,'tenant_id':tenant_id},access.Capability.CREATE_SHARED_ORGANIZATION,False)
+    from .organization_archive import archived_match
+    if archived_match(ctx["tenant_id"], values["name"], values.get("org_number")):
+        raise AssignmentError("ARCHIVED_MATCH")
     entity=Organization(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],is_published=False,**values)
     models.QuerySet(model=Organization).bulk_create([entity])
     rows=[OrganizationTenantAssignment(tenant_id=t,organization_id=entity.pk) for t in sorted(tenant_ids)]

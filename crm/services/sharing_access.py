@@ -131,6 +131,12 @@ def assess_access(*, user_id, tenant_id, sharing_domain_id, capability,
         return deny("INVALID_SCOPE")
     if capability == Capability.EDIT_SHARED_CORE and model is Organization and entity["is_published"]:
         return deny("PUBLISHED_CAPABILITY_REQUIRED")
+    # An archived office may still own the historical release. Only the
+    # dedicated admin-only safety path keeps its normal assignment checks.
+    if model is Organization and capability != Capability.FORMAL_IMAGE_TAKEDOWN:
+        from .organization_archive import unavailable_ids
+        if unavailable_ids(tenant_id).filter(organization_id=entity_id).exists():
+            return deny("INVALID_SCOPE")
     if capability == Capability.ADD_TO_OWN_TENANT:
         if assignment_id is not None:
             return deny("INVALID_SCOPE")
