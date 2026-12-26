@@ -48,3 +48,86 @@ samt sent svar. Chromium-prøvene bruker simulerte nettverkssvar.
 Levende treffkvalitet, tidsmålinger og visuell eieraksept er ikke verifisert
 i denne delen. Rull tilbake koden samlet ved behov. Kortlivede tidligere
 forslag kan mangle type og vises da som foto inntil redaktøren endrer valget.
+
+## Bilde før aktøren har ID
+
+På den opprinnelige aktørsiden åpner miniatyren «Velg bilde» ved oppretting
+og redigering. På delt profil har bare redaktør ved ansvarlig kontor dette
+valget. Når et bilde godkjennes i opprettingsskjemaet, sendes bare den
+signerte referansen, skjemaets UUID, rettighetsbekreftelsen og eventuell
+alttekst og kreditering sammen med profilen. Bruk «Fortsett uten bilde» for
+å tømme valget og få en ny UUID. Andre felter i profilen består.
+Etter lagring viser «Endre bilde» det godkjente utsnittet. Velg «Fullfør
+bildebekreftelsen» for å klargjøre det til offentlig bruk. Offentlig tilgang
+krever også publisert aktør og de ordinære leveringskontrollene.
+
+API-et bruker POST under en autorisert tenant på
+`organizations/image-drafts/` eller `managed-image-drafts/`.
+Bare aktørnavn, nettsted og kommune brukes som profilgrunnlag for søket.
+Utkastets UUID, bruker, tenant og eventuelt delingsdomene må stemme både
+for forespørsel, kilde og lagring. På delt rute kreves gyldig avtale og
+`CREATE_SHARED_ORGANIZATION` før søk. Tjenesten `bind_managed` må kalles
+fra opprettingstransaksjonen etter tilknytning og registrert bildeansvar.
+Den kontrollerer det faktiske ansvaret, låser valget og skriver revisjon
+og godkjenningsspor før commit. Den delte opprettingsruten kobles til
+separat. En eksisterende profil endres fortsatt gjennom sin egen
+revisjonskontrollerte handling.
+
+### Drift og verifikasjon
+
+Bruk samme private tmpfs og opprydding som beskrevet for
+[analysearbeideren](IMPORT_V2_ANALYSIS_WORKER.md). Hvert behandlet utkast
+bruker inntil 15 MiB inntil det lagres eller utløper. API-prosessen
+må ha samme tilgang til `IMPORT_IMAGE_TRANSIENT_ROOT` som arbeideren.
+Ved utilgjengelig lager eller omstart må bilder velges på nytt.
+Forslag, private vedlegg og valg har høyst 30 minutters gyldighet.
+Etter commit fjernes vedlegget. Ved avbrudd, feil eller bytte av utsnitt
+fjerner ordinær opprydding utløpte `actor-<32 heksadesimale tegn>`.
+Også ny behandling kjører opprydding. Ingen ubekreftet fil klargjøres
+for offentlig bruk. Ny gjengivelse fra midlertidig original og sammenlikning
+med godkjent sjekksum skjer lokalt ved oppretting, uten nye eksterne kall.
+
+Migrasjon 0064 oppretter én tabell uten endringer i eksisterende profiler.
+Tilbakeføring før første bruk kan utføres mot 0063. Etter første bruk skal
+kvitteringer og godkjenningsspor beholdes, funksjonen stanses ved feil og
+retting gjøres fremover. Lokal kontroll omfatter opp- og nedmigrering på
+tomt grunnlag, tilgangsbytte, flere faner, manglende fil, utløp, binding
+og godkjenningsspor med PostgreSQL og syntetiske filer. Chromium bruker
+simulerte API-svar. Aktiv tmpfs, levende søk og lagring på staging er egne
+verifikasjoner.
+
+## Utløpte forslag i åpen importjobb
+
+«Forny forslag» gjør én ny henting fra kilden som ga treff i analysen.
+Bekreftet nettsted og Brave bruker samme kilderegler og transportvern som
+arbeideren. Ved manglende treff eller beholdt bilde kan «Finn alternativer»
+tilbys hvis analysen har en tillatt kilde. En automatisk statusoppdatering
+kan bare lese. Nettleseren bruker samme endepunkt ved åpning og når den
+venter på arbeid. Valg, godkjenning og lagret utsnitt endres aldri av søket.
+
+Bare ansvarlig reviewer kan bruke POST mot `analysis/images/<ordinal>/renew/`
+i riktig åpen jobb. Skjemaet sender revisjon, målaktør eller tomt mål, og
+unik operasjons-ID. Før hvert kall kontrolleres kilde, tilgang, avtale,
+bildeansvar og analyse. Samme kontroller gjentas ved lagring. Et tapt svar
+kan gjenleses med samme operasjon. Ingen nettverksforsøk gjentas automatisk.
+
+### Søkebudsjett
+
+Maks ett automatisk Brave-søk per aktør og analyse beholder sin egen
+uforanderlige oppgave. Hver uttrykkelig fornying teller som ett nytt
+transportforsøk. Ved én opprinnelig henting gjenstår to manuelle forsøk.
+Automatiske forsøk ved teknisk feil reduserer dette antallet tilsvarende.
+Tre samlede forsøk hos samme kilde gir ingen flere søk. Fil og direkte
+bildelenke er fortsatt tilgjengelig. Ulike faner deler samme grense.
+Én reservasjon per leverandør og to samlet gjelder på tvers av arbeidere
+og åpne skjemaer. En avbrutt reservasjon med 60 sekunders frist brukes opp.
+En ny handling etter fristen krever et ledig forsøk.
+
+Migrasjon 0066 oppretter ImportImageRenewal. Raden refererer til kjøring,
+ordinal, reviewer, operasjon, kontrollsum for avgrensningen, kilde,
+forsøksnummer, frist, utfall og en tilfeldig nøkkel til kortlivet tmpfs.
+Ingen bilder, lenker, søketekst eller resultater lagres i denne tabellen.
+Raden følger kjøringen ved retensjon. Ingen tidligere importer endres.
+Opp- og nedmigrering er testet på tomt lokalt grunnlag. Etter første
+reservasjon beholdes tabellen og eventuelle feil rettes fremover.
+Staging må bruke oppdatert API og arbeider sammen.

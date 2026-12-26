@@ -39,9 +39,9 @@ def build_public_actor_list_metadata() -> PublicPageMetadata:
         canonical_url=_absolute_public_url(reverse("public-actor-list")),
         description=PUBLIC_ACTOR_LIST_DESCRIPTION,
         image=PublicImageVariant(
-            url=build_public_fallback_url("share"),
-            width=1200,
-            height=630,
+            url=build_public_fallback_url("square"),
+            width=512,
+            height=512,
         ),
         image_alt=None,
     )
@@ -59,6 +59,6 @@ def build_public_actor_metadata(
             reverse("public-actor-detail", args=[organization.pk])
         ),
         description=description,
-        image=projection.share,
+        image=projection.square,
         image_alt=image_alt,
     )

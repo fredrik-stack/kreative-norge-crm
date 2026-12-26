@@ -11,7 +11,7 @@ import threading
 from typing import Any, Callable, Mapping
 import uuid
 
-from .release_keys import REQUIRED_RELEASE_VARIANTS, canonical_release_id
+from .release_keys import REQUIRED_RELEASE_VARIANTS, canonical_release_id, complete_artifacts
 
 from .anchor import AnchorBackend, AnchorBackendError, anchor_current_head
 from .ledger import (
@@ -22,6 +22,7 @@ from .ledger import (
     InvalidTransitionError,
     PublicImageSafetyLedger,
     ReservationRendition,
+    matches_reserved_source,
 )
 
 
@@ -94,9 +95,9 @@ def _reservation_payload(value: object) -> dict[str, Any]:
         "rendition_set_id",
     ):
         payload[field] = _positive_int(payload[field], field)
-    if not isinstance(payload["renditions"], list) or len(payload["renditions"]) != 3:
+    if not isinstance(payload["renditions"], list) or len(payload["renditions"]) not in (1, 3):
         raise BridgeProtocolError(
-            "invalid_request", "Reservation requires exactly three renditions."
+            "invalid_request", "Reservation requires a complete rendition set."
         )
     renditions = []
     for item in payload["renditions"]:
@@ -115,6 +116,10 @@ def _reservation_payload(value: object) -> dict[str, Any]:
                 "invalid_request", "Reservation rendition fields must be strings."
             )
         renditions.append(ReservationRendition(**rendition))
+    if not complete_artifacts((
+        (r.variant, r.artifact_storage_key, r.output_format, r.artifact_checksum_sha256) for r in renditions
+    ), tenant_id=payload["tenant_id"]):
+        raise BridgeProtocolError("invalid_request", "Reservation renditions are incomplete.")
     payload["renditions"] = tuple(renditions)
     return payload
 
@@ -474,6 +479,7 @@ class SafetyBridgeOperations:
                     reservation["tenant_id"] == payload["tenant_id"]
                     and reservation["organization_id"]
                     == payload["organization_id"]
+                    and matches_reserved_source(reservation, payload["source_checksum_sha256"])
                     and rendition is not None
                     and rendition["public_storage_key"]
                     == payload["public_storage_key"]

@@ -151,11 +151,17 @@ def _current_provenance(binding, run, ordinal):
         raise ImagePreparationError("STALE_REVISION")
 
 
-def _discovery_cache(run, ordinal, *, reviewer_id):
+def _discovery_cache(run, ordinal, *, reviewer_id, scope_digest):
+    from .image_renewal import latest
+    renewal = latest(run, ordinal)
+    if renewal and (renewal.scope_digest != scope_digest or renewal.outcome != "FOUND"):
+        return None, None
     result = ImportAnalysisResult.objects.filter(
         task__run=run, task__kind="PROVIDER", task__operation__gte=8, task__status="SUCCEEDED",
         ordinal=ordinal, outcome="FOUND",
     ).order_by("-task__operation").values("task__operation", "data__cache_id").first()
+    if renewal:
+        result = {"task__operation": 9 if renewal.provider == "BRAVE" else 8, "data__cache_id": renewal.cache_id}
     if not result:
         return None, None
     if result["task__operation"] == 9:
@@ -237,7 +243,7 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
             if kind == Preparation.Kind.DISCOVERED:
                 from . import transient_image
-                cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+                cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=initial_scope)
                 candidate = transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
                 url = candidate["url"]
                 provenance = {"source_type": candidate["source_type"], "provider": candidate["provider"]}
@@ -265,6 +271,11 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
         _, run, _, current_scope = _scope(**scope)
         if current_scope != initial_scope:
             raise ImagePreparationError("STALE_REVISION")
+        if kind == Preparation.Kind.DISCOVERED:
+            fresh, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=current_scope)
+            if fresh != cache_id:
+                raise ImagePreparationError("STALE_REVISION")
+            transient_image.select(run.pk, scope["ordinal"], fresh, candidate_ref)
         _current_provenance(provenance.get("official_identity"), run, scope["ordinal"])
         previous = replay(run, current_scope)
         if previous is None:
@@ -275,6 +286,12 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                     cursor.execute("SELECT set_config('crm.image_operation_id',%s,true)", [str(operation)])
                 stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
                 asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
+                # Ownership never follows a checksum match or an existing CRM image.
+                from crm.models import ImportOriginal, ImportRenditions
+                if stored.original_storage_created and stored.asset_created:
+                    ImportOriginal.objects.get_or_create(asset_id=asset_id)
+                if stored.set_created and all(stored.artifact_storage_created):
+                    ImportRenditions.objects.get_or_create(rendition_set_id=rendition_id)
             row = Preparation.objects.create(
                 run=run, ordinal=scope["ordinal"], reviewer_id=scope["user_id"], home_id=tenant_id,
                 organization_id=scope["organization_id"], asset_id=asset_id, rendition_set_id=rendition_id,
@@ -384,7 +401,7 @@ def current(**scope):
             keep_status = str(error)
     binding = None
     try:
-        cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+        cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=scope_digest)
         candidates = transient_image.list_candidates(run.pk, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
     except ImagePreparationError:
         candidates = []
@@ -398,7 +415,9 @@ def current(**scope):
                 _current_provenance(binding, run, scope["ordinal"])
             except ImagePreparationError:
                 candidates = []
-    return {"image": _approved(row) if row and not row_error else None, "revision": revision,
+        from .image_renewal import suggestions
+        discovery = suggestions(run, scope["ordinal"], scope["user_id"], bool(candidates))
+    return {"image": _approved(row) if row and not row_error else None, "revision": revision, "suggestions": discovery,
             "prepared": _receipt(prepared) if prepared and not prepared_error else None,
             "stale_image": stale_image, "image_error": prepared_error or row_error,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=c.get("domain") or urlsplit(c["url"]).hostname,
@@ -414,7 +433,7 @@ def preview_candidate(*, candidate_ref, **scope):
         raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
     with jobs.boundary():
         source, run, _, digest = _scope(**scope)
-        cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+        cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=digest)
     selected = transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
@@ -426,7 +445,7 @@ def preview_candidate(*, candidate_ref, **scope):
         raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
     with jobs.boundary():
         _, run, _, confirmed = _scope(**scope)
-        current_cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"])
+        current_cache_id, _ = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=digest)
         if confirmed != digest or current_cache_id != cache_id:
             raise ImagePreparationError("STALE_REVISION")
         transient_image.select(run.pk, scope["ordinal"], cache_id, candidate_ref)

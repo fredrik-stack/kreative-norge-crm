@@ -6,6 +6,10 @@
 
 Denne runbooken er den autoritative driftsprosedyren for kryptert PostgreSQL-, fil- og konfigurasjonsbackup til Hetzner Storage Box. Eksemplene inneholder bare plassholdere. Ikke lim credentials, passord, tokens, private nøkler eller `.env`-verdier i terminalutskrift, Git, PR eller chat.
 
+Ved restore av bilder med både historiske sett og kvadrater må bro,
+ledgerverktøy og applikasjon støtte [begge reservasjonsformatene](PUBLIC_IMAGE_SAFETY_LEDGER.md#ett-kvadratisk-bilde).
+Behold alle eldre filer, også når dagens visning bare bruker kvadratet.
+
 ## 1. Statusbetydning
 
 | Status | Betydning |
