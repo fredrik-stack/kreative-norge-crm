@@ -486,3 +486,19 @@
   .import-preflight-summary { grid-template-columns: minmax(0,1fr); }
   .import-preflight-summary span, .import-analysis-bottom.is-running dd { font-size: 14px; }
 }
+
+.import-history {overflow-wrap:anywhere}
+.import-history summary {cursor:pointer;padding-block:8px}
+.import-history details {border-top:1px solid var(--border);padding-inline-start:8px}
+.import-history pre {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+
+.import-expiry-notice { border-left: 4px solid #ac6708; }
+.import-expiry-notice p, .import-expiry { margin: 4px 0 0; overflow-wrap: anywhere; }
+.import-expiry { color: #744000; font-size: .9rem; }
+.import-history-row { flex-wrap: wrap; }
+.import-history-row > div:first-child { flex: 1 1 240px; }
+.import-recent-jobs li > .import-history-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-history-actions .import-cancel { color: var(--danger); }
+.import-cancel-dialog { border: 1px solid var(--line); overflow-wrap: anywhere; }
+.import-cancel-dialog::backdrop { background: rgb(24 34 30 / 48%); }
+.import-cancel-dialog .primary-button { background: var(--danger); }

@@ -1,3 +1,4 @@
+from .import_history_views import HistoryView, HistoryReportView, ManagedExportView
 from .import_completion_views import FinalView, ResultView, ReportView
 from .managed_profile_views import ManagedActorCreateView, ManagedActorRegistryView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView,ManagedActorImageDraftView
@@ -132,4 +133,12 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/', ReviewQueueView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
+]
+
+urlpatterns += [
+ path('tenants/<int:tenant_id>/import-v2/history/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/', HistoryView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/history/<int:job_id>/<str:kind>/', HistoryReportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/', ManagedExportView.as_view()),
+ path('tenants/<int:tenant_id>/managed-export-jobs/<int:job_id>/', ManagedExportView.as_view()),
 ]

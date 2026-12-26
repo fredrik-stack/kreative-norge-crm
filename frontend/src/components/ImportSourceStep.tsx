@@ -1,6 +1,5 @@
 import {type FormEvent, useId} from "react";
 import {importV2Download, type ImportV2Context, type ImportV2Settings, type ImportV2State} from "../api";
-import {ImportTip} from "./ImportTip";
 import {Field} from "./Field";
 
 export const importEnrichment: Record<string, string> = {
@@ -120,9 +119,9 @@ export function ImportSourceStep({
           <span className="meta">Du kan justere valget i Jobbregler.</span>
         </Field>
       </div>
-      {sheets && <ImportTip>Du henter en kopi av de valgte fanene. Regnearket endres ikke.</ImportTip>}
-      {state ? <p className="meta">Lagret kilde · {state.source_format} · versjon {state.source_version}</p> :
-        <div className="import-file-area" hidden={sheets}>
+
+      {state ? <p className="meta">Lagret kilde · {state.source_format==="GOOGLE_SHEET"?"Kopi fra Google Sheets":state.source_format} · versjon {state.source_version}</p> :
+        !sheets&&<div className="import-file-area">
           <div className="import-file-picker">
             <Field label="Importfil" required error={errors.file}>
               <div className="import-file-trigger">
@@ -150,7 +149,7 @@ export function ImportSourceStep({
           {errorMessages.length > 0 && <p className="form-error" role="alert">{errorMessages.join(". ")}.</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
         </div>
-        {sheets ? <p role="status">Google Sheets er ikke tilgjengelig her. Du kan laste opp en eksportert XLSX-fil.</p> :
+        {!sheets &&
         <button className="primary-button" type="submit" disabled={disabled}>
           {state ? (packageSource ? "Fortsett til pakkekontroll" : "Fortsett til mapping")
             : (packageSource ? "Lagre og kontroller pakken" : "Lagre og gå til mapping")}

@@ -1,4 +1,29 @@
 # Project Status Current
+## 2026-12-26 – Lokal verifikasjon av sluttkontroll i Editor
+
+[Samlet kontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)
+er prøvd med syntetiske data og API for 7D. Fem nettleserprøver omfatter
+også tapt svar, gjenåpning og separat gjenopptak av rapport og bildelevering.
+Dette dokumenterer ingen endring av staging.
+
+## 2026-12-26 – Google Sheets i Editor
+
+[Valg av konto, regneark og faner](../operations/IMPORT_V2_SHEETS_UI.md)
+er prøvd med simulerte Google-svar og lokalt API for 7E. Pakkekontroll og
+mapping bruker samme lagrede kopi ved gjenåpning. Levende pålogging gjenstår.
+
+## 26. desember 2026 – Varsling i importoversikten
+
+[Jobbeier kan se frister, gjenoppta eller bekrefte avbrudd](../operations/IMPORT_V2_RETENTION_UI.md).
+Isolerte nettleserprøver dekker endret revisjon og tapt svar. Varsling
+og fysisk opprydding i drift må verifiseres separat.
+
+## 26. desember 2026 – Historikk ved overgang
+
+Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
+eksportkø er lokalt testet. [Overgang og bruk](../operations/IMPORT_V2_START.md).
+Ingen dataovergang eller aktivering følger av denne kodeendringen.
+
 ## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
 
 Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede

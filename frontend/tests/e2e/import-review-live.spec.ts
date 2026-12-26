@@ -15,7 +15,7 @@ const jobIds = {
 async function open(page: Page, job: 1 | 2, step = "review") {
   await page.goto(`${url}/import-v2?job=${jobIds[job]}&step=${step}`);
   const name = page.getByRole("textbox", {name:"Brukernavn"});
-  await Promise.race([name.waitFor(), page.getByRole("link",{name:"Import 2.0",exact:true}).waitFor()]);
+  await Promise.race([name.waitFor(), page.getByRole("link",{name:/^Import( 2\.0)?$/}).waitFor()]);
   if (await name.isVisible()) {
     await name.fill("place-synthetic");
     await page.getByLabel("Passord", {exact:true}).fill("synthetic-import-only");
