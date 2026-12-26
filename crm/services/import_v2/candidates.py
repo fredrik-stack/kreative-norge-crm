@@ -1,7 +1,7 @@
 """Source-local consolidation and explicit mapping. No identity matching/approval."""
 import copy
 import re
-from . import schema
+from . import display_names, schema
 from .sources import SourceError
 
 
@@ -165,6 +165,7 @@ def build(source,branch,mapping):
     candidate['conflicts'][field]=[old,value];candidate['fields'].pop(field,None)
    else:candidate['fields'][field]=value
  for candidate in candidates.values():
+  display_names.suggest(candidate)
   fields=candidate['fields'];kind=candidate['type']
   for field,values in candidate['conflicts'].items():candidate['problems'].append(dict(code='CONFLICTING_SOURCE_VALUES',field=field,refs=candidate['refs']))
   if kind in ('actor','person') and not fields.get('name' if kind=='actor' else 'full_name'):candidate['problems'].append(dict(code='NAME_REQUIRES_REVIEW',refs=candidate['refs']))

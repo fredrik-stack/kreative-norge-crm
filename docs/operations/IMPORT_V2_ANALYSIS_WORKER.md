@@ -322,3 +322,38 @@ oppdatert status ved behov. Den
 godkjente reviewreisen og faktiske CRM-skrivinger følger senere etapper.
 Analyse-, status- og bildevalg er jobbens arbeidsdata og følger gjeldende
 retensjons-HOLD. 0061 er additiv og nekter reversering med dashboardhistorikk.
+
+## E – separat startmåte for staging, 26. desember
+
+Operativ kode er lagt til som et valgfritt Compose-tillegg. Det er ikke
+installert eller aktivert ved at kildekoden legges inn. Behold syntetiske
+tester på egne databaser med `--synthetic`. Denne modusen avviser konfigurert
+stagingopprinnelse, driftsbinding og eksplisitt stagingmiljø.
+
+1. Før aktivering må avtale, medlemskap, retensjon og restore være verifisert.
+   Kontroller databaseidentiteten på forhånd og sammenlign den med korrekt
+   PostgreSQL-klynge og database. Sett `IMPORT_WORKER_DATABASE_IDENTITY` i den
+   private stagingkonfigurasjonen. Gi `IMPORT_WORKER_PIN` fra separat godkjent
+   driftsgrunnlag til Compose. Ikke generer et nytt godkjent mål ved oppstart.
+2. Installer `ops/staging/kreative-norge-import-previews.service` før
+   containeroppstart på Linux med støtte for noswap. Kontroller med findmnt
+   at den dedikerte tmpfs-monteringen er 32 MiB, root:root, 0700 og noswap.
+   Sett `IMPORT_IMAGE_TRANSIENT_ROOT=/run/kreative-norge-import-previews`
+   for begge tjenester. Ingen data fra dette området skal til backup.
+3. Sett `IMPORT_WORKER_IMAGE` til eksakt API-image. Valider
+   `docker-compose -f docker-compose.staging.yml -f docker-compose.import-worker.yml config --quiet`.
+   Opprett API og én import-worker med det kontrollerte oppsettet under
+   skrivepause. Behold eksisterende databasecontainer. Arbeideren krever
+   stagingopprinnelse, DEBUG av, aktiverte importrettigheter, samsvarende
+   identitet og privat minneområde. Den deler den eksisterende .maintenance.lock
+   med API og backup på en skrivebeskyttet importmontering.
+4. Kontroller helsestatus, aktive leases og tidsstempel etter oppstart og
+   omstart. Kommandoen kjører som PID 1. Helsesjekken ser etter et livstegn
+   fra en fullført arbeidsrunde de siste 90 sekundene, også når køen er tom.
+   Docker starter avsluttede prosesser på nytt. Undersøk en usunn kjørende
+   prosess separat. Fem fortløpende databasefeil stanser prosessen.
+5. Stopp arbeideren før vedlikehold, restore eller bytte av mål. Steng
+   berørte operasjoner ved feil og behold DB, filer, revisjoner og sperrer.
+   Vent på utløp av gjenstående leases. Ikke start worker i restorekarantene.
+   Ved minnetap krever uvalgte treff uttrykkelig fornyelse. Gjenoppta arbeid
+   mot verifisert originaldatabase uten å nullstille forsøksbudsjetter.
