@@ -95,3 +95,39 @@ tomt grunnlag, tilgangsbytte, flere faner, manglende fil, utløp, binding
 og godkjenningsspor med PostgreSQL og syntetiske filer. Chromium bruker
 simulerte API-svar. Aktiv tmpfs, levende søk og lagring på staging er egne
 verifikasjoner.
+
+## Utløpte forslag i åpen importjobb
+
+«Forny forslag» gjør én ny henting fra kilden som ga treff i analysen.
+Bekreftet nettsted og Brave bruker samme kilderegler og transportvern som
+arbeideren. Ved manglende treff eller beholdt bilde kan «Finn alternativer»
+tilbys hvis analysen har en tillatt kilde. En automatisk statusoppdatering
+kan bare lese. Nettleseren bruker samme endepunkt ved åpning og når den
+venter på arbeid. Valg, godkjenning og lagret utsnitt endres aldri av søket.
+
+Bare ansvarlig reviewer kan bruke POST mot `analysis/images/<ordinal>/renew/`
+i riktig åpen jobb. Skjemaet sender revisjon, målaktør eller tomt mål, og
+unik operasjons-ID. Før hvert kall kontrolleres kilde, tilgang, avtale,
+bildeansvar og analyse. Samme kontroller gjentas ved lagring. Et tapt svar
+kan gjenleses med samme operasjon. Ingen nettverksforsøk gjentas automatisk.
+
+### Søkebudsjett
+
+Maks ett automatisk Brave-søk per aktør og analyse beholder sin egen
+uforanderlige oppgave. Hver uttrykkelig fornying teller som ett nytt
+transportforsøk. Ved én opprinnelig henting gjenstår to manuelle forsøk.
+Automatiske forsøk ved teknisk feil reduserer dette antallet tilsvarende.
+Tre samlede forsøk hos samme kilde gir ingen flere søk. Fil og direkte
+bildelenke er fortsatt tilgjengelig. Ulike faner deler samme grense.
+Én reservasjon per leverandør og to samlet gjelder på tvers av arbeidere
+og åpne skjemaer. En avbrutt reservasjon med 60 sekunders frist brukes opp.
+En ny handling etter fristen krever et ledig forsøk.
+
+Migrasjon 0066 oppretter ImportImageRenewal. Raden refererer til kjøring,
+ordinal, reviewer, operasjon, kontrollsum for avgrensningen, kilde,
+forsøksnummer, frist, utfall og en tilfeldig nøkkel til kortlivet tmpfs.
+Ingen bilder, lenker, søketekst eller resultater lagres i denne tabellen.
+Raden følger kjøringen ved retensjon. Ingen tidligere importer endres.
+Opp- og nedmigrering er testet på tomt lokalt grunnlag. Etter første
+reservasjon beholdes tabellen og eventuelle feil rettes fremover.
+Staging må bruke oppdatert API og arbeider sammen.
