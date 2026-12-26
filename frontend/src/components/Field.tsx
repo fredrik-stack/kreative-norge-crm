@@ -2,6 +2,7 @@ import { Children, cloneElement, isValidElement, useId, type ReactNode, type Rea
 
 export function Field({
   label,
+  labelAction,
   required,
   error,
   name,
@@ -9,6 +10,7 @@ export function Field({
   hideLabel = false,
 }: {
   label: string;
+  labelAction?: ReactNode;
   required?: boolean;
   error?: string;
   name?: string;
@@ -47,9 +49,10 @@ export function Field({
       {error ? <span className="field-error" id={`${id}-error`}>{error}</span> : null}
     </fieldset>
   );
+  const caption = <label className={`field-label${hideLabel ? " sr-only" : ""}`} htmlFor={controlId}>{label}{required ? " *" : ""}</label>;
   return (
     <div className={`field ${error ? "has-error" : ""}`} data-field={name}>
-      <label className={`field-label${hideLabel ? " sr-only" : ""}`} htmlFor={controlId}>{label}{required ? " *" : ""}</label>
+      {labelAction ? <div className="field-label-row">{caption}{labelAction}</div> : caption}
       {content}
       {error ? <span className="field-error" id={`${id}-error`}>{error}</span> : null}
     </div>
