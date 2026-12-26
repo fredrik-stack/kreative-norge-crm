@@ -2,18 +2,48 @@
 
 ## Omfang og driftsstatus
 
-Denne delen av eierbestillingen fra desember 2026 gjelder den ordinære
-Editor-reisen før aktivering av felles profiler. Den endrer ingen modell,
-migrasjon, funksjonsbryter, publiseringsregel eller PUBLIC-stil. Koden er
-prøvd lokalt. Stagingdeploy, kontroll av faktisk registertrafikk fra staging
-og visuell eiergodkjenning må dokumenteres separat.
+Editor beholder den ordinære reisen frem til aktivering av felles profiler.
+Begge reiser bruker samme registerfelt og navigasjonsregel. De kontrollerer
+tilgang og lagrer gjennom hver sin API-rute. Den ordinære API-ruten stenges
+når felles skriveautoritet overtar. Prøvene her er lokale. Stagingdeploy,
+kontroll av faktisk registertrafikk fra staging og visuell eiergodkjenning
+må dokumenteres separat.
 
-I den alternative reisen for felles profiler følger ordmerket samme
-navigasjonsregel. Fritekst der normaliseres også. Det separate skjemaet for
-felles profiler har fortsatt et begrenset sett godkjente kjernefelt.
-Registeroppslag, oppretting og aktørmodal i den reisen krever videre
-integrasjon innenfor den delte skrivekontrakten. Den ordinære API-ruten skal
-fortsatt stenges når felles skriveautoritet overtar.
+## Oppretting og register i felles profiler
+
+- Velg aktivt musikkontor og «Ny aktør». «Hent fra BRREG» og «Bruk valgte
+  felt» er tilgjengelig ved både oppretting og redigering. Et valgt
+  kommunenavn blir et forslag til søk i Steder. Velg riktig sted før du
+  lagrer, eller fortsett uten sted. Ved redigering går forslaget videre
+  til aktørens egen stedsvisning. Det gamle kommunefeltet endres aldri.
+- «Opprett aktør» lagrer en upublisert aktør med tilknytning og bildeansvar
+  hos det valgte kontoret. Navn, beskrivelse, offisiell e-post, org.nr,
+  nettside og valgte felles tags er felles. Interne tags og notat tilhører
+  bare dette kontoret. Et valgt primærsted er privat fra start.
+  [Godkjent bildevalg](IMAGE_DISCOVERY.md) lagres med aktøren. Offentlig
+  bruk krever separat bekreftelse og publisering.
+- Knappen «Åpne lagret aktør» går til resultatet. Ved tapt svar bruker
+  Editor operasjonens UUID for å kontrollere om aktøren ble opprettet.
+  Hvis utfallet fortsatt er uavklart, bruk «Kontroller lagret status»
+  før du vurderer ny oppretting.
+
+De to POST-rutene under
+`/api/tenants/{id}/managed-profiles/organization/` krever aktive
+tilganger, avtale og delt skriveautoritet. `brreg/` kontrollerer retten
+til oppretting eller endring av aktuell aktør både før og etter registerkallet.
+Kallet ligger utenfor databasetransaksjonen. `new/` bruker de eksisterende
+skriverne for identitet, tilknytning, profil, tags, sted og bilde i én
+transaksjon. Utløpt bildevalg, utdatert stedsrevisjon, ugyldig
+organisasjonsnummer eller duplikatnummer i samme delingsdomene avviser
+hele opprettingen. Nye steder opprettet i Steder lagres separat.
+
+Krever den utvidede skrivekontrollen fra 0063 og bildekvitteringen fra
+0064. Ingen nye brytere eller migrasjoner. De to nye feltene i profilens
+revisjon kan kreve ny innlesing av en allerede åpen profil. Ved driftsfeil
+stans berørt skriving og bevar lagrede data, kvitteringer og bildeansvar.
+Lokale PostgreSQL-prøver dekker tilbakeføring, avtale- og rollekontroll,
+nye felt, privat bilde, sted og kvittering. Chromium-prøvene bruker
+kontrollerte svar og dekker blant annet feltvalg, opplasting og tapt svar.
 
 ## Slik brukes Editor
 

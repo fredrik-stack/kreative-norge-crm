@@ -1,3 +1,7 @@
+import {ManagedActorCreate, managedActorError} from "./ManagedActorCreate";
+import {OrganizationNumberField} from "../components/OrganizationNumberField";
+import {useEditor} from "../context/EditorContext";
+import {getPlaceContext} from "../api";
 import {editorSearchText} from "../editorTagFilter";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
@@ -11,8 +15,27 @@ import {Field} from "../components/Field";
 import {ManagedActorContacts} from "../components/ManagedActorContacts";
 export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean>;discard:()=>void};
 
-export function ManagedProfilesPage({tenantId,entity,register,contactJourney=false}:{tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void;contactJourney?:boolean}) {
+type ManagedProps = {tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void;contactJourney?:boolean};
+
+export function ManagedProfilesPage(props:ManagedProps) {
+  const {orgId} = useParams();
+  if (props.entity==="organization" && orgId==="new") return <ManagedActorCreate tenantId={props.tenantId} register={props.register}/>;
+  return <ManagedExistingProfiles {...props}/>;
+}
+
+function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}:ManagedProps) {
+  const {canWrite} = useEditor();
+  const [placeEnabled,setPlaceEnabled] = useState(false);
+  const [placeQuery,setPlaceQuery] = useState("");
   const params=useParams();const selected=Number(entity==="organization"?params.orgId:params.personId)||null;
+  useEffect(()=>{
+    let active = true;
+    setPlaceQuery("");setPlaceEnabled(false);
+    if(entity==="organization" && selected!==null) {
+      void getPlaceContext(tenantId).then(value=>{if(active)setPlaceEnabled(value.enabled);}).catch(()=>{});
+    }
+    return ()=>{active=false;};
+  },[selected,entity,tenantId]);
   const [homeBusy,setHomeBusy]=useState(false);
   const [imageHome,setImageHome]=useState<ImageHomeContext|null>(null);const [imageBusy,setImageBusy]=useState(false);
   const [rows,setRows]=useState<ManagedProfileRow[]>([]);
@@ -41,7 +64,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   const noteDirty=Boolean(loaded&&(deletingNote||note!==(loaded.note.value??"")));
   const dirty=coreDirty||noteDirty||Boolean(tagForm?.dirty)||uncertain;
   const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty));
-  const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);tagForm?.discard();},[loaded,tagForm]);
+  const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setPlaceQuery("");tagForm?.discard();},[loaded,tagForm]);
   const save=useCallback(async()=>{
     if(imageBusy||homeBusy||writing.current||uncertain||tagForm?.saving||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
     if(!dirty)return true;
@@ -64,7 +87,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
       return true;
     } catch(err){
       if(!(err instanceof ApiError&&err.status<500))setUncertain(true);
-      setError(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse.");return false;
+      setError(managedActorError(err)??(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse."));return false;
     } finally {writing.current=false;setSaving(false);}
   },[tenantId,entity,selected,loaded,values,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy,imageBusy]);
   const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,imageBusy,homeBusy,tagForm?.saving,save,discard]);
@@ -76,6 +99,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
+    {selected===null && entity==="organization" && canWrite ? <Link className="primary-button" to="/organizations/new">Ny aktør</Link> : null}
     {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
     {selected===null?<div className="editor-card-grid">{visible.map(row=><article className="editor-card public-like" key={row.id}>
@@ -88,6 +112,18 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
         : <ProfileThumbnail url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>}
       <h1>{entity==="organization"?"Rediger aktør":"Rediger person"}</h1>
       <Field label="Navn"><input value={String(values[entity==="organization"?"name":"full_name"]??"")} disabled={disabled||!loaded.can_write_core||(entity==="person"&&contactJourney)} onChange={e=>setValues(v=>({...v,[entity==="organization"?"name":"full_name"]:e.target.value}))}/></Field>
+      {entity==="organization" && selected!==null ? <fieldset className="profile-fields" disabled={disabled||!loaded.can_write_core}>
+        <OrganizationNumberField tenantId={tenantId} managedId={selected} placeEnabled={placeEnabled}
+          draft={{name:String(values.name??""),org_number:String(values.org_number??""),website_url:String(values.website_url??""),municipalities:placeQuery}}
+          change={({municipalities,...fields})=>{
+            if(municipalities)setPlaceQuery(municipalities);
+            setValues(current=>({...current,...fields}));
+          }}/>
+        <Field label="Nettside"><input type="url" value={String(values.website_url??"")}
+          onChange={e=>setValues(current=>({...current,website_url:e.target.value||null}))}/></Field>
+        {placeQuery && placeEnabled && <p>Kommuneforslag fra BRREG. <Link to={`/organizations/${selected}/places`} state={{municipality:placeQuery}}>
+          Finn «{placeQuery}» i Steder</Link> og velg riktig kobling der.</p>}
+      </fieldset> : null}
       {entity==="person"&&contactJourney?<p><Link to={`/people/${selected}/contacts`}>Rediger person, kontakter og aktørkoblinger</Link></p>:null}
       {entity==="organization"&&contactJourney&&selected?<ManagedActorContacts tenantId={tenantId} actorId={selected} disabled={dirty||disabled}/>:null}
       {entity==="organization"?<><Field label="Beskrivelse"><textarea value={String(values.description??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></Field><Field label="Offisiell aktøre-post"><input type="email" value={String(values.email??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,email:e.target.value}))}/></Field><label><input type="checkbox" checked={values.is_published===true} disabled={disabled||!loaded.can_publish} onChange={e=>setValues(v=>({...v,is_published:e.target.checked}))}/>Vis aktøren offentlig</label></>:null}

@@ -66,12 +66,12 @@ API-et bruker POST under en autorisert tenant på
 Bare aktørnavn, nettsted og kommune brukes som profilgrunnlag for søket.
 Utkastets UUID, bruker, tenant og eventuelt delingsdomene må stemme både
 for forespørsel, kilde og lagring. På delt rute kreves gyldig avtale og
-`CREATE_SHARED_ORGANIZATION` før søk. Tjenesten `bind_managed` må kalles
+`CREATE_SHARED_ORGANIZATION` før søk. Tjenesten `bind_managed` kalles
 fra opprettingstransaksjonen etter tilknytning og registrert bildeansvar.
 Den kontrollerer det faktiske ansvaret, låser valget og skriver revisjon
-og godkjenningsspor før commit. Den delte opprettingsruten kobles til
-separat. En eksisterende profil endres fortsatt gjennom sin egen
-revisjonskontrollerte handling.
+og godkjenningsspor før commit. [Delt oppretting](EDITOR_CARD_AND_REGISTRY.md)
+binder bildet i samme transaksjon som «Opprett aktør». En eksisterende
+profil endres fortsatt gjennom sin egen revisjonskontrollerte handling.
 
 ### Drift og verifikasjon
 

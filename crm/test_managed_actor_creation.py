@@ -66,6 +66,10 @@ class ManagedActorCreationTests(TransactionTestCase):
         result = self.submit(dict(self.command, image_draft={"bad": True}))
         self.assertEqual(result.status_code, 400, result.content)
         self.assertEqual(self.submit(dict(self.command, values=self.command["values"]|{"is_published":True})).status_code,400)
+        for value in ["000000000", "abc", "974760672"]:
+            invalid = self.submit(dict(self.command, values=self.command["values"]|{"org_number":value}))
+            self.assertEqual(invalid.status_code, 400)
+            self.assertEqual(invalid.data["code"], "INVALID_ORGANIZATION_NUMBER")
         self.member.role = "leser"
         self.member.save()
         self.assertEqual(self.submit().status_code, 403)

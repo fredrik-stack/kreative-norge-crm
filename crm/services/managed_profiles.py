@@ -110,7 +110,7 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
         if patch.get("org_number"):
             from crm.services.import_v2.matching import organization_number
             number = organization_number(patch["org_number"]) if isinstance(patch["org_number"], str) else None
-            if not number:
+            if not number or number == "000000000":
                 raise ManagedProfileError("INVALID_ORGANIZATION_NUMBER")
             others = Organization.objects.filter(sharing_domain_id=ctx["sharing_domain_id"]).exclude(pk=entity.pk)
             if any(organization_number(value) == number for value in others.values_list("org_number", flat=True)):

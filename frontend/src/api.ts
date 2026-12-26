@@ -1028,8 +1028,33 @@ export type RegistryCandidate = {
 
 export function lookupOrganizationRegistry(
   tenantId: number, query: { org_number: string } | { name: string }, signal: AbortSignal,
+  managedId?: number | null,
 ) {
+  if (managedId !== undefined) {
+    return request<{ candidates: RegistryCandidate[] }>(`/api/tenants/${tenantId}/managed-profiles/organization/brreg/`, {
+      method: "POST", body: JSON.stringify({organization_id:managedId,query}), signal,
+    }, { forbiddenIsLocal: true });
+  }
   return request<{ candidates: RegistryCandidate[] }>(`/api/tenants/${tenantId}/organizations/brreg/`, {
     method: "POST", body: JSON.stringify(query), signal,
   });
+}
+
+export function createManagedActor(tenant: number, command: {
+  operation_id: string;
+  values: Record<string, string | null>;
+  note: string;
+  tags: { shared_ids: number[]; internal_names: string[] };
+  image_draft: ActorImageDraftChoice | null;
+  place: {id:number; revision_token:string} | null;
+}) {
+  return request<{entity_id:number; operation_id:string}>(`/api/tenants/${tenant}/managed-profiles/organization/new/`, {
+    method:"POST", body:JSON.stringify(command),
+  }, {forbiddenIsLocal:true});
+}
+
+export function readManagedActorCreation(tenant:number, operation_id:string) {
+  return request<{committed:boolean; entity_id:number|null; entity_type:string|null}>(`/api/tenants/${tenant}/canonical-assignment-read-back/`, {
+    method:"POST", body:JSON.stringify({operation_id}),
+  }, {forbiddenIsLocal:true});
 }
