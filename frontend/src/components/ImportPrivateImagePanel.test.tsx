@@ -69,3 +69,30 @@ it("places the uploaded image in a focused square workspace, then returns to exi
   expect(screen.getByRole("button",{name:/brand.example/})).toBeEnabled();
   expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeDisabled();
 });
+
+it("collapses the same decoded preview from two URLs only in the compact list",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue({
+    image:null,prepared:null,revision:0,rights_text:"Test",network_available:true,
+    keep_status:null,stale_image:false,image_error:null,
+    candidates:[
+      {ref:"brand",provider:"OFFICIAL",domain:"brand.example",suggested_kind:"logo"},
+      {ref:"poster",provider:"OFFICIAL",domain:"duplicate.example",suggested_kind:"photo"},
+    ],
+  });
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue({
+    drawImage:vi.fn(),getImageData:()=>({data:new Uint8ClampedArray([12,24,36,255])}),
+  } as unknown as CanvasRenderingContext2D);
+  try {
+    render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>);
+    const images=await screen.findAllByRole("img");
+    expect(images).toHaveLength(2);
+    for(const item of images.reverse()){
+      Object.defineProperties(item,{naturalWidth:{value:351},naturalHeight:{value:60}});
+      fireEvent.load(item);
+    }
+    expect(screen.queryByRole("img",{name:/duplicate.example/})).toBeNull();
+    expect(screen.getByRole("img",{name:/brand.example/})).toBeVisible();
+    await userEvent.click(screen.getByRole("button",{name:"Vis flere bilder"}));
+    expect(screen.getByRole("img",{name:/duplicate.example/})).toBeVisible();
+  } finally {canvas.mockRestore();}
+});

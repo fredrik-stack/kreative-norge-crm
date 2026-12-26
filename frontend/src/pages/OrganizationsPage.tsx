@@ -1,3 +1,4 @@
+import { useCompactImagePreviews } from "../components/useCompactImagePreviews";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
@@ -859,9 +860,9 @@ export function OrganizationImagePanel(props: {
     ? [...braveCandidates.filter(candidate => visibleBraveRefs.has(candidate.candidate_ref)), ...candidates.filter(candidate => candidate.provider !== "brave_image_search")]
     : candidates.filter(candidate => candidate.provider !== "brave_image_search" || visibleBraveRefs.has(candidate.candidate_ref));
   const usefulCandidates = orderedCandidates.filter(item => candidatePreviews[item.candidate_ref] !== null);
+  const previews = useCompactImagePreviews(usefulCandidates,item=>item.candidate_ref,selectedRef);
   const visibleCandidates = compactResults
-    ? usefulCandidates.filter((item, index) => item.source_type === "pasted_url" ||
-        index === usefulCandidates.findIndex(other => other.suggested_kind === item.suggested_kind))
+    ? usefulCandidates.filter(item=>item.source_type==="pasted_url" || previews.compact.includes(item))
     : orderedCandidates;
   const braveResultIndices = new Map(braveCandidates.map((candidate, index) => [candidate.candidate_ref, index]));
 
@@ -1767,7 +1768,8 @@ export function OrganizationImagePanel(props: {
               onClick={() => { void selectRemoteCandidate(candidate.candidate_ref); }}
             >
               {candidatePreviews[candidate.candidate_ref] ? (
-                <img src={candidatePreviews[candidate.candidate_ref]!} alt="" />
+                <img src={candidatePreviews[candidate.candidate_ref]!} alt=""
+                  onLoad={event=>previews.loaded(candidate,event.currentTarget)} />
               ) : candidatePreviews[candidate.candidate_ref] === null ? (
                 <span className="empty-state compact">Preview utilgjengelig</span>
               ) : (
