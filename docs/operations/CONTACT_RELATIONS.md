@@ -375,24 +375,25 @@ ennå ikke er lagret. Begge visninger bruker bare kanalene som er valgt
 på den aktive personkoblingen. Kontroller dette med
 `crm.test_public_channel_order` og sammenlign både HTML og API ved overgang.
 
-## Bevar rekkefølgen på eksisterende personkort
+## Eierbeslutning 26. desember 2026 om offentlig sortering
 
-Før 6B har detaljsiden ingen garantert rekkefølge på personkortene.
-Les derfor den gjeldende HTML-visningen for hver publisert aktør i et
-skrivebeskyttet øyeblikksbilde etter skrivestans. Sammenlign mot godkjent
-grunnlag før den første oppdateringen av koblingene.
+Ved overgangen til delt kontaktvisning godkjenner eier alfabetisk
+rekkefølge på personkort som eneste unntak fra uendret offentlig innhold.
+Bruk det viste navnet fra start, med fornavn før etternavn. Bruk PostgreSQL
+med norsk ICU-sortering `nb-x-icu` og person-ID som stabil sekundærnøkkel.
+Bevar tegnene i navnene. Testene omfatter også Æ, Ø, Å, samiske og andre
+internasjonale tegn, to like fornavn og to like viste navn.
 
-Ved behov for uendret rekkefølge angir drift `PUBLIC_CONTACT_LAYOUT` i
-privat konfigurasjon. Verdien er en kompakt JSON-liste med delingsdomene,
-aktør og tidligere synlige koblings-ID-er i visningsrekkefølge, eksempelvis
-`[[8,12,[52,51]],[8,14,[]]]` for fiktive data. Tom underliste beholder
-et tidligere tomt kontaktfelt uten hjelpetekst. Ta kun med de kortene som
-trenger denne presentasjonen. Ingen navn, kanaler eller skjulte koblinger
-skal inn i konfigurasjonen eller Git.
+På staging brukte databasen engelsk standard før byttet. Lesekontroll på
+123 sider før endringen fant 43 med flere personer. Norsk sortering avviker
+fra gammel HTML på 30 av disse. Samtlige 181 personkort har samme rekkefølge
+som i daværende API også ved norsk sortering. Bevar kanalvisningene beskrevet
+ovenfor. Verifiser alle 123 sider før og etter, inkludert kobling, tittel,
+offentlige kontaktvalg, lenker og rekkefølge per kontakttype.
 
-Tilgang og publisering avgjøres før sortering. Ukjente og skjulte
-koblinger gir ingen nye kort. Nye synlige koblinger følger etter de
-tidligere kortene, sortert som i API-et. API-rekkefølgen er uendret.
-Uten innstilling er personrekkefølgen alfabetisk. Kontroller konfigurasjonen
-etter omstart eller gjenoppretting. Sammenlign alle synlige felter,
-kanaler, rekkefølge, bilder og merkelapper før redigering åpnes.
+Kontroller i PostgreSQL 16 at `nb-x-icu` finnes med korrekt versjon før
+aktivering. Et tidligere helt tomt kontaktfelt kan fortsatt stå tomt uten
+ny hjelpetekst. `PUBLIC_BLANK_CONTACT_LISTS` tar i så fall en privat JSON-liste
+med par av delingsdomene og aktør-ID, for eksempel `[[8,12]]` for fiktive data.
+Verdien påvirker bare hjelpeteksten ved null publiserte kort. Den kan aldri
+velge eller sortere en kobling. Ikke avled dette valget fra skjulte koblinger.

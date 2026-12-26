@@ -6,6 +6,7 @@ A contact marker is one-way: flag rollback cannot reopen global publication.
 from django.conf import settings
 from contextvars import ContextVar
 from django.db.models import F, Prefetch
+from django.db.models.functions import Collate
 from crm.models import OrganizationPerson, ContactDomainAuthority, OrganizationPersonContactPublication
 from crm.services.phone_writes import phone_dial_uri
 
@@ -80,7 +81,9 @@ def target_edges():
     choices=OrganizationPersonContactPublication.objects.select_related('contact').only('id','organization_person_id','contact_id','contact__person_id','contact__type','contact__value','contact__comparison_key','contact__normalized_value','contact__is_primary').order_by(
         'contact__type', 'contact__value', 'contact_id',
     )
-    rows=OrganizationPerson.objects.filter(sharing_domain__isnull=False,sharing_domain_id=F('organization__sharing_domain_id'),person__sharing_domain_id=F('organization__sharing_domain_id'),status='ACTIVE',publish_person=True).select_related('person').only('id','person_id','organization_id','status','publish_person','sharing_domain_id','role','title','person__sharing_domain_id','person__full_name','person__municipality').prefetch_related(Prefetch('contact_publications',queryset=choices,to_attr='_contact_target_publications')).order_by('person__full_name','person_id')
+    rows=OrganizationPerson.objects.filter(sharing_domain__isnull=False,sharing_domain_id=F('organization__sharing_domain_id'),person__sharing_domain_id=F('organization__sharing_domain_id'),status='ACTIVE',publish_person=True).select_related('person').only('id','person_id','organization_id','status','publish_person','sharing_domain_id','role','title','person__sharing_domain_id','person__full_name','person__municipality').prefetch_related(Prefetch('contact_publications',queryset=choices,to_attr='_contact_target_publications')).order_by(
+        Collate('person__full_name', 'nb-x-icu'), 'person_id', 'pk',
+    )
     from crm.services.place_public import prefetch_person_edges
     return prefetch_person_edges(rows)
 
@@ -89,14 +92,10 @@ def prefetch_people(queryset):
     return queryset.prefetch_related(Prefetch('org_people',queryset=target_edges(),to_attr='_contact_target_edges'))
 
 
-def target_people(actor, *, html=False, edge_order=()):
+def target_people(actor, *, html=False):
     if not actor.is_published or actor.sharing_domain_id is None:return []
     edges=getattr(actor,'_contact_target_edges',None)
     if edges is None:edges=target_edges().filter(organization=actor)
-    if html and edge_order:
-        positions = {edge_id: index for index, edge_id in enumerate(edge_order)}
-        # Order only already published edges. New ones follow in API order.
-        edges = sorted(edges, key=lambda edge: positions.get(edge.pk, len(positions)))
     rows=[]
     for edge in edges:
         edge.organization=actor

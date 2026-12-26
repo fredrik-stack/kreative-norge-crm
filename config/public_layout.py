@@ -1,32 +1,23 @@
-"""Read optional public presentation metadata without touching the database."""
+"""Private presentation metadata for previously blank lists. No contact IDs."""
 import json
 
 from django.core.exceptions import ImproperlyConfigured
 
 
-def read_public_contact_layout(value):
-    """Entries are [sharing domain, actor, [previously visible edge IDs in order]]."""
+def read_blank_contact_lists(value):
     if not value:
-        return {}
-    error = "Invalid PUBLIC_CONTACT_LAYOUT"
+        return frozenset()
+    error = "Invalid PUBLIC_BLANK_CONTACT_LISTS"
     if len(value) > 32768:
         raise ImproperlyConfigured(error)
-    result = {}
     try:
         entries = json.loads(value)
-        if type(entries) is not list:
+        if type(entries) is not list or any(
+            type(row) is not list or len(row) != 2 or
+            any(type(key) is not int or not 0 < key <= 2**63 - 1 for key in row)
+            for row in entries
+        ):
             raise ValueError
-        for entry in entries:
-            if type(entry) is not list:
-                raise ValueError
-            domain, actor, edges = entry
-            if type(edges) is not list or any(
-                type(i) is not int or not 0 < i <= 2**63 - 1 for i in (domain, actor, *edges)
-            ):
-                raise ValueError
-            if len(set(edges)) != len(edges) or (domain, actor) in result:
-                raise ValueError
-            result[domain, actor] = tuple(edges)
+        return frozenset(tuple(row) for row in entries)
     except (ValueError, TypeError, RecursionError):
         raise ImproperlyConfigured(error) from None
-    return result
