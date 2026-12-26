@@ -1,5 +1,9 @@
 # Import 2.0 og Editor til staging
 
+Senere samme dag ble [delt Editor gjenopprettet og kontrollert](EDITOR_RESTORE_2026-12-26.md)
+på `38cf8ed6` med skjema 0068. Oppføringene her gjelder den tidligere
+importleveransen og dens driftskontroller.
+
 Eierbestillingen 25.–26. desember 2026 viderefører ADR-005, 007–009 og
 011–013, UX v6 revisjon 4 med O-24 og UI-6. Den erstatter stoppunktet
 etter lokal 7C. Målet er én operativ Import i Editor for eier, fra egen
