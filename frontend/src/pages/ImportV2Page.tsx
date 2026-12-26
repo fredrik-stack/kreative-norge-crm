@@ -1,3 +1,4 @@
+import {ImportJobList,ImportExpiryNotice} from "../components/ImportJobList";
 import {LegacyHistory} from "../components/LegacyHistory";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
@@ -20,7 +21,7 @@ import {ImportAnalysisPanel} from "../components/ImportAnalysisPanel";
 import {Field} from "../components/Field";
 import {useEditor} from "../context/EditorContext";
 import type {ManagedForm} from "./ManagedProfilesPage";
-import {ApiError,importJobStatusLabel,getImportV2Context,listImportV2Jobs,readImportV2,importV2Source,createImportV2,saveImportV2,readBackImportV2,readBackImportV2Create,type ImportV2Context,type ImportV2Selection,type ImportV2Settings,type ImportV2Source,type ImportV2State} from "../api";
+import {ApiError,type ImportJobSummary,getImportV2Context,listImportV2Jobs,readImportV2,importV2Source,createImportV2,saveImportV2,readBackImportV2,readBackImportV2Create,type ImportV2Context,type ImportV2Selection,type ImportV2Settings,type ImportV2Source,type ImportV2State} from "../api";
 
 type SaveStatus="idle"|"saving"|"saved"|"failed"|"unknown"|"stale";
 const statusText:Record<SaveStatus,string>={idle:"Ikke lagret",saving:"Lagrer …",saved:"Lagret",failed:"Kunne ikke lagre",unknown:"Lagringsutfallet er ukjent – kontroller før du fortsetter.",stale:"Utkastet er endret i en annen fane. Hent siste lagrede utkast."};
@@ -99,7 +100,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const editor=useEditor();const [params,setParams]=useSearchParams();const jobId=Number(params.get("job"))||null;
  const routeStep=useRef(params.get("step"));routeStep.current=params.get("step");
  const [context,setContext]=useState<ImportV2Context|null>(null);const [state,setState]=useState<ImportV2State|null>(null);const stateRef=useRef(state);stateRef.current=state;
- const [source,setSource]=useState<ImportV2Source|null>(null);const [jobs,setJobs]=useState<{id:number;name:string;revision:number;status:string}[]>([]);
+ const [source,setSource]=useState<ImportV2Source|null>(null);const [jobs,setJobs]=useState<ImportJobSummary[]>([]);
  const [choices,setChoices]=useState<ImportV2Settings>(initialSettings);
  const [jobOffice,setJobOffice]=useState(0);
  const [file,setFile]=useState<File|null>(null);
@@ -115,6 +116,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   setInputErrors(previous=>({...previous,file:undefined}));setError(null);
  }
  const [history,setHistory]=useState(false);
+ const [listFailed,setListFailed]=useState(false);
+ const [cancelled,setCancelled]=useState<number>();
  const [phoneOwners,setPhoneOwners]=useState<RowOwners>({});
  const [placeOwners,setPlaceOwners]=useState<PlaceOwners>({});
  const [sourceReset,setSourceReset]=useState(0);
@@ -141,14 +144,23 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const [pending,setPending]=useState<{id:number|null;op:string}|null>(null);const generation=useRef(0);
  const disabled=busy||status==="unknown"||status==="stale";
  const tenantName=editor.tenants.find(t=>t.id===tenantId)?.name??"valgt Musikkontor";
- useEffect(()=>{let active=true;getImportV2Context(tenantId).then(c=>{if(active){setContext(c);if(c.enabled)void listImportV2Jobs(tenantId).then(v=>{if(active)setJobs(v.jobs);});}}).catch(e=>{if(active)setError(actionMessages[errorText(e)]??"Kontroller kilden, tilgangen og forbindelsen. Prøv igjen.");});return()=>{active=false;generation.current++;};},[tenantId]);
+ useEffect(()=>{let active=true;getImportV2Context(tenantId).then(c=>{if(active)setContext(c);}).catch(e=>{if(active)setError(actionMessages[errorText(e)]??"Kontroller kilden, tilgangen og forbindelsen. Prøv igjen.");});return()=>{active=false;generation.current++;};},[tenantId]);
+ useEffect(()=>{
+  if(!context?.enabled||history)return;
+  let active=true;
+  void listImportV2Jobs(tenantId).then(value=>{
+   if(active){setListFailed(false);setJobs(value.jobs);}
+  }).catch(()=>{if(active)setListFailed(true);});
+  return ()=>{active=false;};
+ },[tenantId,context?.enabled,history,jobId]);
  const accept=useCallback((value:ImportV2State)=>{setJobs(previous=>{
  const existing=previous.find(job=>job.id===value.id);
- const next={id:value.id,name:value.payload.settings.name,revision:value.revision,status:value.status==="COMPLETED"?"COMPLETED":existing?.revision===value.revision?existing.status:"DRAFT"};
+ const next={...existing,id:value.id,name:value.payload.settings.name,revision:value.revision,status:value.status==="COMPLETED"?"COMPLETED":existing?.revision===value.revision?existing.status:"DRAFT"};
  return [next,...previous.filter(job=>job.id!==value.id)].sort((left,right)=>right.id-left.id);
  });createAttempt.current=null;setState(value);stateRef.current=value;setChoices(value.payload.settings);setJobOffice(tenantId);setSettingsDirty(false);setStatus("saved");setError(null);setPending(null);},[tenantId]);
- const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setHistory(false);setSheets(false);setSheetStep(false);setSheetCopy(undefined);setFile(null);setPending(null);setInputErrors({});setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const value=await readImportV2(tenantId,id);
+ const load=useCallback(async(id:number)=>{const gen=++generation.current;stateRef.current=null;setState(null);setSource(null);setCancelled(undefined);setHistory(false);setSheets(false);setSheetStep(false);setSheetCopy(undefined);setFile(null);setPending(null);setInputErrors({});setMappingDirty(false);setSettingsDirty(false);setPendingTags({});setBusy(true);try{const value=await readImportV2(tenantId,id);
   if(gen!==generation.current)return;
+  if(value.status==="CANCELLED"){setCancelled(id);return;}
   if(value.status==="COMPLETED"){accept(value);return;}
   const details=await importV2Source(tenantId,id);
   if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(value.payload.mapping_complete&&routeStep.current==="review"?3:(routeStep.current==="analysis"||value.review_started)&&value.payload.mapping_complete?3:1);setPage(0);
@@ -343,12 +355,19 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   place_mode:["Behandle like stedsverdier samlet.",placeCount===1?"1 stedsverdi":placeCount+" ulike stedsverdier"],
  };
   if(context?.enabled===false)return <p role="status">Import 2.0 er ikke aktivert. Legacyimporten er fortsatt tilgjengelig fra Import.</p>;
+ if(jobId&&(cancelled===jobId||jobs.some(job=>job.id===jobId&&job.status==="CANCELLED"))){
+  return <section className="import-v2 import-flow"><h1>Importjobben er avbrutt</h1>
+   <p>En avbrutt jobb kan ikke gjenopptas. Eksisterende CRM-profiler er uendret.</p>
+   <button type="button" className="primary-button" onClick={()=>setParams({})}>Ny importjobb</button>
+  </section>;
+ }
  if(jobId&&(directResult||state?.id===jobId&&state.status==="COMPLETED")){
   return <ImportResult key={jobId} tenant={tenantId} job={jobId}
     name={jobs.find(job=>job.id===jobId)?.name} initial={receipt?.job_id===jobId?receipt:undefined}
     onNew={()=>{setParams({});window.scrollTo(0,0);}}/>;
  }
- if(jobId&&!state&&error)return <p role="alert">Kunne ikke åpne valgt importjobb: {error}</p>;
+ if(jobId&&!state&&error)return <section className="panel"><p role="alert">Kunne ikke åpne valgt importjobb. {error}</p>
+  <button type="button" className="ghost-button" onClick={()=>setParams({})}>Ny importjobb</button></section>;
  if(!context)return <p role="status">{error??"Kontrollerer importtilgang …"}</p>;
  const canReview=Boolean(context.review_available&&state&&state.id===jobId&&state.payload.settings.reviewer_id===userId);
  function finalCheck(){
@@ -359,6 +378,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  function openJob(id:number) {
   if(dirty||disabled)return;
   const status=jobs.find(job=>job.id===id)?.status;
+  if(status==="CANCELLED")return;
   setParams({job:String(id),...(status==="COMPLETED"?{step:"result"}:context?.analysis_dashboard&&status!=="DRAFT"?{step:"analysis"}:{})});
  }
  if(params.get("step")==="finalcheck"&&state&&canReview&&state.payload.mapping_complete){
@@ -430,16 +450,12 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  if(jobId&&!state)return <p role="status">Henter importjobben …</p>;
  if(history&&!state)return <section className="import-v2 import-flow import-recent-jobs">
   <header className="import-analysis-title"><h1>Importoversikt</h1>
-    <button type="button" className="primary-button" onClick={()=>setHistory(false)}>{dirty?"Tilbake til utkast":"Ny importjobb"}</button>
+    <button type="button" className="primary-button" disabled={busy} onClick={()=>setHistory(false)}>{dirty?"Tilbake til utkast":"Ny importjobb"}</button>
   </header>
   <section className="panel"><h2>Nylige jobber</h2>
-   {!jobs.length&&<p className="meta">Ingen nye importjobber for dette kontoret.</p>}
    {dirty&&<p className="meta">Lagre eller forkast utkastet før du åpner en annen jobb.</p>}
-   <ul>{jobs.map(job=><li key={job.id}>
-    <div><strong>{job.name}</strong><span className="meta">{tenantName} · {importJobStatusLabel(job.status)}</span></div>
-    <button type="button" className="ghost-button" disabled={disabled||dirty} aria-label={`Åpne ${job.name}`}
-     onClick={()=>openJob(job.id)}>{job.status==="COMPLETED"?"Se resultat":"Fortsett"}</button>
-   </li>)}</ul>
+   <ImportJobList tenantId={tenantId} office={tenantName} jobs={jobs} onJobs={setJobs} onBusy={setBusy}
+    disabled={disabled||dirty} onOpen={openJob}/>
    {dirty&&status!=="unknown"&&<button type="button" className="ghost-button" disabled={disabled} onClick={resetSource}>Forkast utkast</button>}
   </section>
   {editor.managedMode==="shared"&&<LegacyHistory key={tenantId} tenantId={tenantId}/>}
@@ -450,7 +466,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    {state&&(step===1||step===2)&&<p className="import-job-context">{state.payload.settings.name}</p>}
    <div className="import-panel-heading"><h1>{heading}</h1>
    {picking&&<button type="button" className="ghost-button" disabled={disabled||googleBusy} onClick={()=>setSheetStep(false)}>← Kilde og jobb</button>}
-   {step===0&&!state&&!sheets&&(editor.managedMode==="shared"||jobs.length>0)&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
+   {step===0&&!state&&!sheets&&(editor.managedMode==="shared"||jobs.length>0||listFailed)&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setHistory(true)}>Importoversikt</button>}</div>
    {picking?<p>En kopi av de valgte dataene brukes i denne importjobben.</p>:descriptions[step]&&<p>{descriptions[step]}</p>}
    {state?.source_format==="GOOGLE_SHEET"&&step>0&&<p className="meta">Google Sheets · lagret kopi, versjon {state.source_version}</p>}
   </header>}
@@ -469,6 +485,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   {error&&step!==0?<p role="alert" className="form-error">{error}</p>:null}
   {status==="unknown"&&pending?<button className="ghost-button" disabled={busy} onClick={()=>void reconcile(pending.id,pending.op)}>Kontroller lagret status</button>:null}
   {status==="stale"&&state?<button className="ghost-button" onClick={()=>void load(state.id)}>Hent siste lagrede utkast</button>:null}
+  {step===0&&!state&&!sheets&&(listFailed?
+   <p role="alert">Kunne ikke kontrollere inaktive jobber. Åpne «Importoversikt» for å prøve igjen.</p>:
+   <ImportExpiryNotice jobs={jobs}/>)}
   {step===0&&!picking&&<ImportSourceStep key={sourceReset} tenantId={tenantId} tenantName={tenantName} context={context} state={state}
    sheets={sheets} onSheets={chooseSheets} choices={choices} office={state?tenantId:jobOffice} branch={branch} format={format} file={file} disabled={disabled||locked||googleBusy}
    status={saveLabel} errors={inputErrors} error={error}

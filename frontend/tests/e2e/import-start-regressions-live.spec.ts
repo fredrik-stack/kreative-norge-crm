@@ -56,7 +56,7 @@ async function login(page: Page) {
   await openNewJob(page);
 }
 async function openNewJob(page: Page) {
-  await page.getByRole('link', {name: 'Import 2.0', exact: true}).click();
+  await page.getByRole('link', {name:/^Import( 2\.0)?$/}).click();
   await expect(page.getByRole('heading', {name: 'Ny importjobb', exact: true})).toBeVisible();
   await page.getByRole('radio', {name: 'Egen CSV eller XLSX', exact: true}).check();
 }

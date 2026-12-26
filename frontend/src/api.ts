@@ -839,7 +839,12 @@ export type ImportV2Context = {enabled:boolean;google_client_id?:string;analysis
 export type ImportV2Source = {suggestions:Record<string,{column:string;phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
-export const listImportV2Jobs=(tenant:number)=>request<{jobs:{id:number;name:string;revision:number;status:string}[]}>(importV2Path(tenant)+"jobs/",undefined,{forbiddenIsLocal:true});
+export type ImportJobSummary={id:number;name:string;revision:number;status:string;is_owner?:boolean;delete_after?:string|null};
+export const changeImportRetention=(tenant:number,id:number,action:"resume"|"cancel",revision:number)=>
+  request<{status:"CANCELLED"|"DRAFT"}>(importV2Path(tenant)+`jobs/${id}/retention/`,{
+    method:"POST",body:JSON.stringify({action,expected_revision:revision}),
+  },{forbiddenIsLocal:true});
+export const listImportV2Jobs=(tenant:number)=>request<{jobs:ImportJobSummary[]}>(importV2Path(tenant)+"jobs/",undefined,{forbiddenIsLocal:true});
 export const readImportV2=(tenant:number,id:number)=>request<ImportV2State>(importV2Path(tenant)+`jobs/${id}/`,undefined,{forbiddenIsLocal:true});
 export const importV2Source=(tenant:number,id:number)=>request<ImportV2Source>(importV2Path(tenant)+`jobs/${id}/source/`,undefined,{forbiddenIsLocal:true});
 export const createImportV2=(tenant:number,data:FormData)=>request<ImportV2State>(importV2Path(tenant)+"jobs/",{method:"POST",body:data});
@@ -923,7 +928,7 @@ export const importImageCandidatePreview = (tenant:number,job:number,ordinal:num
   `${API_BASE}${importImagePath(tenant,job,ordinal)}candidate-preview/${encodeURIComponent(reference)}/?${scopeQuery(scope)}`;
 
 export function importJobStatusLabel(code:string) {
-  const labels:Record<string,string>={DRAFT:"Utkast",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Fullført",ANALYZED:"Analysert",FAILED:"Feilet",
+  const labels:Record<string,string>={DRAFT:"Utkast",CANCELLED:"Avbrutt",ANALYSIS_RECORDED:"Analyse registrert",WAITING:"Venter",RUNNING:"Behandler",COMPLETED:"Fullført",ANALYZED:"Analysert",FAILED:"Feilet",
     STALE:"Utdatert",ACCESS_REVOKED:"Tilgang endret",SOURCE_UNAVAILABLE:"Kilde utilgjengelig"};
   return labels[code]??"Ukjent status";
 }

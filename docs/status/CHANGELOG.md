@@ -12,6 +12,12 @@ Dette dokumenterer ingen endring av staging.
 er prøvd med simulerte Google-svar og lokalt API for 7E. Pakkekontroll og
 mapping bruker samme lagrede kopi ved gjenåpning. Levende pålogging gjenstår.
 
+## 26. desember 2026 – Varsling i importoversikten
+
+[Jobbeier kan se frister, gjenoppta eller bekrefte avbrudd](../operations/IMPORT_V2_RETENTION_UI.md).
+Isolerte nettleserprøver dekker endret revisjon og tapt svar. Varsling
+og fysisk opprydding i drift må verifiseres separat.
+
 ## 26. desember 2026 – Historikk ved overgang
 
 Én Import i delt Editor, lesing av egne gamle jobber og selvstendig
