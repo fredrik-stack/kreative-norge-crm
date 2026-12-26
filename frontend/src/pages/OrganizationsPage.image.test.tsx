@@ -159,6 +159,70 @@ describe("OrganizationImagePanel", () => {
     expect(screen.getByText("Revisjon 1")).toBeInTheDocument();
   });
 
+  it("offers an authorized automatic logo/photo pair without a website, then preserves the choice", async () => {
+    vi.mocked(URL.createObjectURL).mockReturnValue("blob:result");
+    api.getOrganizationImageState.mockResolvedValue({expected_revision: 1, website_registered: false, brave_search_enabled: true});
+    const hits = ["logo", "photo", "photo"].map((suggested_kind, index) => ({
+      candidate_ref:`r${index}`, provider:"brave_image_search", source_type:"brave_image_search",
+      source_label:"Brave", source_title:`Forslag ${index}`, suggested_kind,
+    }));
+    api.searchBraveImages.mockResolvedValue({search_query:"Kreativ Demo AS Oslo", query_sources:[], candidates:hits});
+    render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
+    await screen.findByText("Ingen aktivt valgt bilde ennå.");
+    await userEvent.click(screen.getByRole("button", {name:"Finn bilder"}));
+    await screen.findByText("Logoforslag");
+    expect(screen.getByText("Fotoforslag")).toBeVisible();
+    expect(screen.queryByText("Forslag 2")).toBeNull();
+    expect(api.discoverOfficialImages).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", {name:/Forslag 0/}));
+    expect(await screen.findByLabelText("Bildetype")).toHaveValue("logo");
+    await userEvent.click(screen.getByRole("button", {name:"Vis flere bilder"}));
+    expect(screen.getByText("Forslag 2")).toBeVisible();
+    expect(api.searchBraveImages).toHaveBeenCalledTimes(1);
+    expect(api.approveOrganizationImage).not.toHaveBeenCalled();
+  });
+
+  it("falls back once after all website previews fail, never after an unauthorized lookup", async () => {
+    api.getCandidatePreview.mockRejectedValue(new ApiError(400, "failed", {code:"http_error"}));
+    render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
+    await screen.findByText("Ingen aktivt valgt bilde ennå.");
+    await userEvent.click(screen.getByRole("button", {name:"Finn bilder"}));
+    await screen.findByText("Brave fant ingen egnede treff.");
+    expect(api.searchBraveImages).toHaveBeenCalledTimes(1);
+    api.discoverOfficialImages.mockRejectedValue(new ApiError(403, "forbidden", {code:"permission_denied"}));
+    await userEvent.click(screen.getByRole("button", {name:"Finn bilder"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har ikke tilgang");
+    expect(api.searchBraveImages).toHaveBeenCalledTimes(1);
+  });
+
+  it("focuses the upload after several searches and expansions and ignores a late search", async () => {
+    vi.mocked(URL.createObjectURL).mockReturnValue("blob:result");
+    const candidates = Array.from({length: 30}, (_, index) => ({
+      candidate_ref:`r${index}`, provider:"brave_image_search", source_type:"brave_image_search",
+      source_label:"Brave", source_title:`Forslag ${index}`, suggested_kind:"photo",
+    }));
+    api.searchBraveImages.mockResolvedValue({search_query:"Demo", query_sources:[], candidates});
+    render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
+    await screen.findByText("Ingen aktivt valgt bilde ennå.");
+    await userEvent.click(screen.getByRole("button", {name:"Søk etter flere bilder"}));
+    for (let i=0; i<3; i++) await userEvent.click(screen.getByRole("button", {name:"Nytt søk"}));
+    for (let i=0; i<2; i++) await userEvent.click(screen.getByRole("button", {name:"Vis flere bilder"}));
+    expect(screen.getByText("Forslag 29")).toBeVisible();
+    const late = deferred<{search_query:string; query_sources:string[]; candidates:never[]}>();
+    api.searchBraveImages.mockReturnValueOnce(late.promise);
+    await userEvent.click(screen.getByRole("button", {name:"Nytt søk"}));
+    await userEvent.click(screen.getByRole("button", {name:"Last opp bilde"}));
+    await userEvent.upload(screen.getByLabelText("Velg JPEG-, PNG- eller WebP-bilde"), new File(["bytes"],"local.png",{type:"image/png"}));
+    const workspace = screen.getByLabelText("Tilpass valgt bilde");
+    await waitFor(() => expect(workspace).toHaveFocus());
+    await act(async () => late.resolve({search_query:"Late", query_sources:[], candidates:[]}));
+    expect(workspace).toHaveFocus();
+    expect(screen.queryByText("Forslag 29")).toBeNull();
+    expect(screen.getByRole("button", {name:"Prosesser valgt bilde"})).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", {name:"Tilbake til søkeresultatene"}));
+    expect(screen.getByText("Forslag 29")).toBeVisible();
+  });
+
   it("shows controlled discovery errors", async () => {
     api.discoverOfficialImages.mockRejectedValue(new Error("network"));
     render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
@@ -447,16 +511,16 @@ describe("OrganizationImagePanel", () => {
     render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
     await screen.findByText("Ingen aktivt valgt bilde ennå.");
     await userEvent.click(screen.getByRole("button", { name: "Finn bilder" }));
-    await userEvent.click(screen.getByRole("button", { name: "Søk etter flere bilder" }));
-    await screen.findByLabelText("Forslått søk");
-    await userEvent.click(screen.getByRole("button", { name: "Nytt søk" }));
-
+    await waitFor(() => expect(api.searchBraveImages).toHaveBeenCalledTimes(1));
+    expect(api.searchBraveImages).toHaveBeenCalledWith(1, 10, {
+      query: "Kreativ Demo AS Oslo", municipality: "Oslo", category_id: null, person_id: null, query_edited: false,
+    }, "legacy");
     const candidate = await screen.findByRole("button", { name: /Kreativ Demo på scenen/ });
     expect(screen.getByText("Eksempelavisen · publisher.example")).toBeInTheDocument();
     await waitFor(() => expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref", {}, "legacy"));
     await userEvent.click(candidate);
     expect(api.getCandidatePreview).toHaveBeenCalledWith(1, 10, "brave-ref", { original: true }, "legacy");
-    expect(await screen.findByRole("status")).toHaveTextContent("Henter originalbilde for live crop");
+    expect(await screen.findByText(/Henter originalbilde for live crop/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Prosesser valgt bilde" })).not.toBeInTheDocument();
 
     await act(async () => {

@@ -905,7 +905,7 @@ export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
 export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
-  candidates:{ref:string;provider:string;domain:string}[]};
+  candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"}[]};
 const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
 const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});
 export const getImportImageState = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,signal?:AbortSignal) =>
@@ -1030,3 +1030,19 @@ export const deliverImportResult = (tenant:number,job:number,ordinal:number) =>
 export const importReportUrl = (tenant:number,job:number) => API_BASE+completionPath(tenant,job)+"report/";
 export const readImportReport = (tenant:number,job:number) =>
   request<{job_id:number;rows:ImportFinalRow[]}>(completionPath(tenant,job)+"report/",{},{forbiddenIsLocal:true});
+
+export type RegistryCandidate = {
+  org_number: string;
+  name: string;
+  unit_type: "enhet" | "underenhet";
+  municipalities?: string;
+  website_url?: string;
+};
+
+export function lookupOrganizationRegistry(
+  tenantId: number, query: { org_number: string } | { name: string }, signal: AbortSignal,
+) {
+  return request<{ candidates: RegistryCandidate[] }>(`/api/tenants/${tenantId}/organizations/brreg/`, {
+    method: "POST", body: JSON.stringify(query), signal,
+  });
+}

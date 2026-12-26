@@ -286,3 +286,29 @@ class ImportPreparedImageApproval(models.Model):
             models.UniqueConstraint(fields=["run", "operation_id"], name="import_image_approval_operation"),
             models.CheckConstraint(condition=models.Q(revision__gte=1), name="import_image_approval_positive"),
         ]
+
+
+class ImportCompletion(models.Model):
+    """Private immutable receipt and exact plan. Detailed data follows work retention."""
+    job = models.OneToOneField("ImportJob", on_delete=models.PROTECT, related_name="completion")
+    run = models.OneToOneField(ImportAnalysisRun, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_id = models.UUIDField(unique=True)
+    transaction_id = models.BigIntegerField(editable=False)
+    request_digest = models.CharField(max_length=64)
+    plan = models.JSONField()
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ImportDelivery(models.Model):
+    completion = models.ForeignKey(ImportCompletion, on_delete=models.PROTECT, related_name="deliveries")
+    ordinal = models.IntegerField()  # -1 is the job report
+    selection = models.OneToOneField("OrganizationImageSelection", on_delete=models.PROTECT, null=True)
+    completed_at = models.DateTimeField(null=True)
+    report = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["completion", "ordinal"], name="import_delivery_once"),
+        ]

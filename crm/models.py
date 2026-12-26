@@ -2640,3 +2640,4 @@ from .import_v2_models import ImportFileSnapshot
 from .import_v2_models import ImportDraftState, ImportDraftRevision
 from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportImagePreparation, ImportPreparedImageApproval
 from .import_v2_models import ImportReviewRevision
+from .import_v2_models import ImportCompletion, ImportDelivery
