@@ -11,7 +11,7 @@ test.beforeEach(async({page,baseURL})=>{
   await page.getByRole("textbox",{name:"Brukernavn"}).fill("synthetic");
   await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
   await page.getByRole("button",{name:"Logg inn",exact:true}).click();
-  await page.getByRole("link",{name:"Import 2.0",exact:true}).click();
+  await page.getByRole("link",{name:/^Import( 2\.0)?$/}).click();
   await expect(page.getByRole("heading",{name:"Ny importjobb"})).toBeVisible();
 });
 

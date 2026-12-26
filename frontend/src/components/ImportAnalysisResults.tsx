@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {getImportAnalysisResults,importJobStatusLabel,type ImportAnalysisGroup,type ImportAnalysisResult,type ImportAnalysisStatus,type ImportV2Candidate} from "../api";
+import {getImportAnalysisResults,importJobStatusLabel,type ImportAnalysisGroup,type ImportAnalysisResult,type ImportAnalysisStatus,type ImportJobSummary,type ImportV2Candidate} from "../api";
 import {ImportTip} from "./ImportTip";
 import {ImportPrivateImagePanel} from "./ImportPrivateImagePanel";
 
@@ -34,7 +34,7 @@ function candidateLabel(candidate:ImportV2Candidate|undefined, ordinal:number) {
 
 export function ImportAnalysisResults({status,source,office,jobName,tenantId,jobId,revision,candidates,recentJobs,onOpenJob,refreshKey,onRefresh,canOpenJobs,canEditImages,reviewMode=false,reviewStarted=false,onOpenReview,onFinal}: {
   status:ImportAnalysisStatus;source?:string;office?:string;jobName?:string;tenantId:number;jobId:number;revision:number;candidates:ImportV2Candidate[];
-  recentJobs:{id:number;name:string;revision:number;status:string}[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;reviewStarted?:boolean;onFinal?:()=>void;onOpenReview?:(continuePending:boolean)=>void;
+  recentJobs:ImportJobSummary[];onOpenJob:(jobId:number)=>void;refreshKey:number;onRefresh:()=>void;canOpenJobs:boolean;canEditImages:boolean;reviewMode?:boolean;reviewStarted?:boolean;onFinal?:()=>void;onOpenReview?:(continuePending:boolean)=>void;
 }) {
   const [allJobs,setAllJobs]=useState(false);
   const [group,setGroup]=useState<ImportAnalysisGroup|"">("");
@@ -166,7 +166,8 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
       </div><ul>
         {recentJobs.slice(0,allJobs?undefined:5).map(job=><li key={job.id}>
           <div><strong>{job.name}</strong><span className="meta">{importJobStatusLabel(job.id===jobId?(status.status==="COMPLETED"?"ANALYZED":status.status):job.status)}</span></div>
-          {job.id===jobId?<span className="import-choice-pill">Aktiv</span>:
+          {job.status==="CANCELLED"?null:job.id===jobId?<span className="import-choice-pill">Aktiv</span>:
+            job.is_owner&&job.delete_after?<span className="meta">Gjenoppta fra importoversikten</span>:
             <button type="button" className="ghost-button" aria-label={`Åpne ${job.name}`} disabled={!canOpenJobs} onClick={()=>onOpenJob(job.id)}>Åpne</button>}
         </li>)}
       </ul></section>}

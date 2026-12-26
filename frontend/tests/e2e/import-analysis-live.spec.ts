@@ -18,7 +18,7 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
   await page.getByRole("textbox", {name: "Brukernavn"}).fill("place-synthetic");
   await page.getByLabel("Passord", {exact: true}).fill("synthetic-import-only");
   await page.getByRole("button", {name: "Logg inn", exact: true}).click();
-  await page.getByRole("link", {name: "Import 2.0", exact: true}).click();
+  await page.getByRole("link", {name:/^Import( 2\.0)?$/}).click();
   await page.getByRole("textbox", {name: /^Jobbnavn/}).fill("Synthetic analysis recovery");
   await page.locator(".import-v2").getByRole("combobox", {name: /^Musikkontor/}).selectOption("1");
   await page.getByRole("combobox", {name: /^Ansvarlig reviewer/}).selectOption("1");
