@@ -74,8 +74,8 @@ class PublicImageSerializer(serializers.Serializer):
     alt_text = serializers.CharField(allow_blank=True)
     credit = serializers.CharField(allow_null=True)
     square = PublicImageVariantSerializer()
-    landscape = PublicImageVariantSerializer()
-    share = PublicImageVariantSerializer()
+    landscape = PublicImageVariantSerializer(required=False)
+    share = PublicImageVariantSerializer(required=False)
 
 
 class PublicActorSerializer(serializers.ModelSerializer):

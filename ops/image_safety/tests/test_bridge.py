@@ -495,6 +495,27 @@ class BridgeV2TakedownTests(BridgeOperationTests):
             },
         }
 
+    def test_square_binds_source_during_activation_authorization_batch_and_denial(self):
+        request = reserve_request()
+        item = request["payload"]["renditions"][0]
+        item["artifact_storage_key"] = (
+            f"tenants/1/artifacts/pillow-square-v4/{'c'*64}/{'d'*64}/square-{'a'*64}.webp"
+        )
+        request["payload"]["renditions"] = [item]
+        release = handle_request(request, self.operations)["reservation"]["release_id"]
+        wrong = "b"*64
+        mismatch = activate_request(release, source_checksum=wrong)
+        self.assertEqual(handle_request(mismatch, self.operations)["result"], "error")
+        self.assertEqual(handle_request(activate_request(release), self.operations)["result"], "success")
+        denied = authorize_request(release, source_checksum=wrong)
+        self.assertEqual(handle_request(denied, self.operations)["authorization"]["category"], "scope_mismatch")
+        queries = [authorize_request(release)["payload"], denied["payload"]]
+        response = handle_request({"operation":"authorize_many", "protocol_version":1,
+                                   "payload":{"items":queries}}, self.operations)
+        self.assertEqual([r["authorization"]["authorized"] for r in response["items"]], [True, False])
+        self.assertEqual(handle_request(self._deny_request(release, checksum=wrong), self.operations)["result"], "error")
+        self.assertEqual(handle_request(self._deny_request(release, checksum="c"*64), self.operations)["result"], "success")
+
     def test_deny_checksum_legacy_and_authorize_share_one_anchored_state(self):
         release_id = self._active_release()
 

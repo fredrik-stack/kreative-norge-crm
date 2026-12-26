@@ -2,6 +2,12 @@
 
 ## Status
 
+**Eierbeslutning 26. desember 2026 om ett kvadratisk bilde.** Nye
+behandlinger bruker bare `square`, 512 × 512. Dette erstatter tidligere
+krav om tre nye formater. Behold godkjente kvadrater og hele eldre sett.
+Opprinnelige filer, godkjenninger, rettighetskrav og tidligere sperrer består.
+[Versjoner og overgang](../operations/PUBLIC_IMAGE_SAFETY_LEDGER.md#ett-kvadratisk-bilde).
+
 **Eierbeslutning 2026-12-25 om bildekilder.** «Finn bilder» kan følge opp
 manglende nettsted, tomt resultat eller ubrukelige forslag med ett søk hos
 Brave for eksisterende autorisert konto. Editor viser det automatiske søket

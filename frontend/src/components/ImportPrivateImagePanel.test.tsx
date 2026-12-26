@@ -45,3 +45,27 @@ it("shows the first logo and photo, replaces a failed preview and prepares only 
   expect(await screen.findByRole("button",{name:"Godkjenn bildevalget"})).toBeDisabled();
   expect(api.approveImportImage).not.toHaveBeenCalled();
 });
+
+it("places the uploaded image in a focused square workspace, then returns to existing results", async () => {
+  const revoke=vi.fn();
+  Object.defineProperty(URL, "createObjectURL", {configurable:true, value:vi.fn(()=>"blob:test")});
+  Object.defineProperty(URL, "revokeObjectURL", {configurable:true, value:revoke});
+  vi.mocked(api.getImportImageState).mockResolvedValue({
+    image:null,prepared:null,revision:0,rights_text:"Test",network_available:true,
+    keep_status:null,stale_image:false,image_error:null,
+    candidates:[{ref:"first",provider:"OFFICIAL",domain:"brand.example",suggested_kind:"logo"}],
+  });
+  render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>);
+  const file=new File(["test"],"logo.png",{type:"image/png"});
+  await userEvent.upload(await screen.findByLabelText("Bildefil"),file);
+  await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
+  expect(screen.getByRole("img",{name:/Live crop-preview/})).toHaveAttribute("src","blob:test");
+  expect(screen.queryByRole("button",{name:/brand.example/})).toBeNull();
+  expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeEnabled();
+  await userEvent.selectOptions(screen.getByLabelText("Bildetype"),"logo");
+  expect(screen.getByAltText("Forhåndsvisning av hele logoen")).toHaveAttribute("src","blob:test");
+  await userEvent.click(screen.getByRole("button",{name:"Tilbake til bildeforslag"}));
+  expect(revoke).toHaveBeenCalledWith("blob:test");
+  expect(screen.getByRole("button",{name:/brand.example/})).toBeEnabled();
+  expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeDisabled();
+});

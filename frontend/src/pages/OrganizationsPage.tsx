@@ -6,6 +6,8 @@ import type {ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
+import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
+export { calculateCoverCrop } from "../components/ImageCrop";
 import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
 import { ProfileThumbnail } from "../components/ProfileThumbnail";
 import { OverviewTags } from "../components/OverviewTags";
@@ -494,18 +496,7 @@ function OrganizationEditorPanel(props: {
   );
 }
 
-type ImageVariant = "square" | "landscape" | "share";
-const IMAGE_VARIANTS: ImageVariant[] = ["square", "landscape", "share"];
-const IMAGE_VARIANT_LABELS: Record<ImageVariant, string> = {
-  square: "Kvadrat",
-  landscape: "Landskap",
-  share: "Deling",
-};
-const IMAGE_VARIANT_SIZES: Record<ImageVariant, readonly [number, number]> = {
-  square: [512, 512],
-  landscape: [800, 450],
-  share: [1200, 630],
-};
+type ImageVariant = "square";
 const MIN_COVER_ZOOM = 0.1;
 const DEFAULT_COVER_ZOOM = 1;
 const MAX_COVER_ZOOM = 3;
@@ -844,17 +835,11 @@ export function OrganizationImagePanel(props: {
     previewRef: string,
     generation: number,
   ): Promise<Partial<Record<ImageVariant, string>>> {
-    const entries = await Promise.all(
-      IMAGE_VARIANTS.map(async (variant) => [
-        variant,
-        rememberObjectUrl(
-          await getRenditionPreview(tenantId, organizationId, previewRef, variant, apiMode),
-          generation,
-        ),
-      ] as const),
+    const square = rememberObjectUrl(
+      await getRenditionPreview(tenantId, organizationId, previewRef, "square", apiMode),
+      generation,
     );
-    if (scopeGeneration.current !== generation) return {};
-    return Object.fromEntries(entries);
+    return scopeGeneration.current === generation ? {square} : {};
   }
 
   async function loadState(generation: number) {
@@ -1878,7 +1863,7 @@ export function OrganizationImagePanel(props: {
             ) : (
               <div className="image-logo-preview-block">
                 <p className="muted">Logo vises uten beskjæring.</p>
-                {selectedPreviewUrl ? <img className="image-logo-preview" src={selectedPreviewUrl} alt="Forhåndsvisning av hele logoen" /> : null}
+                {selectedPreviewUrl ? <LogoPreview url={selectedPreviewUrl} /> : null}
               </div>
             )}
           </div>
@@ -1890,7 +1875,7 @@ export function OrganizationImagePanel(props: {
 
       {processed ? (
         <div className="image-approval-panel">
-          <ImagePreviewGrid urls={processedPreviews} label="Serverens bildeformater" />
+          <ImagePreviewGrid urls={processedPreviews} label="Bearbeidet utsnitt" />
           {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").length > 0 ? (
             <div className="inline-banner warn">Tekniske varsler: {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").join(", ")}</div>
           ) : null}
@@ -1935,92 +1920,16 @@ export function OrganizationImagePanel(props: {
   return apiMode === "managed" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
 }
 
-function LiveCropPreviewGrid(props: {
-  url: string | null;
-  focusX: number;
-  focusY: number;
-  zoom: number;
-}) {
-  const [sourceSize, setSourceSize] = useState<readonly [number, number] | null>(null);
-  useEffect(() => setSourceSize(null), [props.url]);
-  return (
-    <div className="image-live-crop-grid" aria-label="Live crop-preview">
-      {IMAGE_VARIANTS.map((variant) => {
-        const geometry = sourceSize
-          ? calculateCoverCrop(sourceSize, IMAGE_VARIANT_SIZES[variant], props.focusX, props.focusY, props.zoom)
-          : null;
-        return (
-        <figure key={variant}>
-          <div className={`image-live-crop-frame ${variant}`}>
-            {props.url ? (
-              <img
-                src={props.url}
-                alt={`Live crop-preview: ${variant}`}
-                onLoad={(event) => setSourceSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])}
-                style={geometry ? {
-                  width: `${(sourceSize![0] / geometry.width) * 100}%`,
-                  height: `${(sourceSize![1] / geometry.height) * 100}%`,
-                  left: `${(-geometry.left / geometry.width) * 100}%`,
-                  top: `${(-geometry.top / geometry.height) * 100}%`,
-                } : undefined}
-              />
-            ) : (
-              <div className="empty-state compact">Laster preview...</div>
-            )}
-          </div>
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      );})}
-    </div>
-  );
-}
-
-function roundHalfEven(value: number): number {
-  const floor = Math.floor(value);
-  const fraction = value - floor;
-  if (fraction < 0.5) return floor;
-  if (fraction > 0.5) return floor + 1;
-  return floor % 2 === 0 ? floor : floor + 1;
-}
-
-export function calculateCoverCrop(
-  source: readonly [number, number],
-  target: readonly [number, number],
-  focusX: number,
-  focusY: number,
-  zoom: number,
-) {
-  const sourceRatio = source[0] / source[1];
-  const targetRatio = target[0] / target[1];
-  let width: number;
-  let height: number;
-  if (sourceRatio > targetRatio) {
-    height = Math.max(1, roundHalfEven(source[1] / zoom));
-    width = Math.max(1, roundHalfEven(height * targetRatio));
-  } else {
-    width = Math.max(1, roundHalfEven(source[0] / zoom));
-    height = Math.max(1, roundHalfEven(width / targetRatio));
-  }
-  const position = (size: number, crop: number, alignment: number) => crop > size
-    ? roundHalfEven((size - crop) * alignment) || 0
-    : Math.min(Math.max(0, roundHalfEven(alignment * size - crop / 2)), size - crop);
-  const left = position(source[0], width, focusX);
-  const top = position(source[1], height, focusY);
-  return { left, top, width, height };
-}
-
 function ImagePreviewGrid(props: {
   urls: Partial<Record<ImageVariant, string>>;
   label: string;
 }) {
   return (
     <div className="image-preview-grid" aria-label={props.label}>
-      {IMAGE_VARIANTS.map((variant) => (
-        <figure key={variant}>
-          {props.urls[variant] ? <img src={props.urls[variant]} alt={`${props.label}: ${variant}`} /> : <div className="empty-state compact">Laster...</div>}
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      ))}
+      <figure>
+        {props.urls.square ? <img src={props.urls.square} alt={props.label + ": square"} /> : <div className="empty-state compact">Laster...</div>}
+        <figcaption>Kvadrat</figcaption>
+      </figure>
     </div>
   );
 }
@@ -2375,7 +2284,7 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
               <img
                 src={editor.selectedOrganization.preview_image_url}
                 alt={editor.draft.name || "Preview"}
-                style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, marginBottom: 12 }}
+                style={{ width: "min(100%, 180px)", aspectRatio: "1", height: "auto", objectFit: "contain", borderRadius: 10, marginBottom: 12 }}
               />
             ) : null}
             <h3>{editor.draft.name || "Ikke navngitt aktør"}</h3>

@@ -17,7 +17,7 @@ from crm.models import (
 from image_safety.release_keys import (
     InvalidPublicReleaseKeyError,
     PUBLIC_RELEASE_EXTENSIONS,
-    REQUIRED_RELEASE_VARIANTS,
+    complete_renditions,
     build_public_release_key,
 )
 
@@ -128,11 +128,8 @@ def _validate_release_scope(
             "Selection asset must belong to the selection tenant."
         )
 
-    variants = {rendition.variant for rendition in renditions}
-    if len(renditions) != 3 or variants != REQUIRED_RELEASE_VARIANTS:
-        raise IncompleteImageReleaseError(
-            "Release requires exactly square, landscape, and share renditions."
-        )
+    if not complete_renditions(selection.rendition_set.processing_version, renditions):
+        raise IncompleteImageReleaseError("Release requires a complete versioned rendition set.")
     for rendition in renditions:
         if rendition.tenant_id != selection.tenant_id:
             raise InvalidImageReleaseError(

@@ -1,11 +1,11 @@
-import {useEffect, useState} from "react";
+import {LiveCropPreviewGrid, LogoPreview} from "./ImageCrop";
+import {useEffect, useRef, useState} from "react";
 import {
   ApiError, approveImportImage, getImportImageState, importImageCandidatePreview, importImagePreview, prepareImportImage,
   type ImportImageScope, type ImportImageState, type ImportPreparedImage,
 } from "../api";
 import {Field} from "./Field";
 
-const variants = {square:"Kvadrat",landscape:"Liggende",share:"Deling"};
 const kinds = {UPLOAD:"Lastet opp",DIRECT_URL:"Direkte lenke",DISCOVERED:"Valgt kilde",KEEP:"Behold eksisterende bilde",FALLBACK:"Standardbilde"};
 
 function errorText(error: unknown) {
@@ -44,10 +44,27 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
   const [previewRef,setPreviewRef] = useState<string>();
   const [failedRefs,setFailedRefs] = useState<string[]>([]);
   const [showAll,setShowAll] = useState(false);
+  const [localUrl,setLocalUrl] = useState<string>();
+  const workspace=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (!file) {setLocalUrl(undefined);return;}
+    const src=URL.createObjectURL(file);
+    setLocalUrl(src);
+    return ()=>URL.revokeObjectURL(src);
+  },[file]);
+  useEffect(()=>{
+    if (!localUrl) return;
+    // The native file dialog restores focus to its own input on close.
+    const task=window.setTimeout(()=>workspace.current?.focus(),0);
+    return ()=>window.clearTimeout(task);
+  },[localUrl]);
   const remaining = (state?.candidates??[]).filter(item=>!failedRefs.includes(item.ref));
   const visible = showAll ? remaining : remaining.filter((item,i)=>
     item.ref===previewRef || i===remaining.findIndex(other=>other.suggested_kind===item.suggested_kind));
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
+  const previewUrl = file ? localUrl : previewCandidate
+    ? importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)
+    : undefined;
   const editingLocked=busy||pendingApproval!==null;
   useEffect(()=>{if(state) onState?.(state);},[state,onState]);
   useEffect(()=>{
@@ -124,13 +141,13 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
       <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {state.candidates.length>0 && (!state.image || showAll || previewCandidate) && <>
+      {!file && state.candidates.length>0 && (!state.image || showAll || previewCandidate) && <>
         <div className="image-candidate-grid">
           {visible.map((item,index)=><button type="button" key={item.ref} className="image-candidate-card"
             disabled={editingLocked} aria-pressed={item.ref===previewRef}
             aria-label={`Velg treff ${index+1} fra ${item.domain}`}
             onClick={()=>changePreparationInput(()=>{
-              setPreviewRef(item.ref===previewRef ? undefined : item.ref);
+              setPreviewRef(item.ref===previewRef ? undefined : item.ref);setUrl("");
               setKind(item.suggested_kind??"photo");
               setFocusX(0.5);setFocusY(0.5);setZoom(1);
             })}>
@@ -144,14 +161,23 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
         </div>
         {!remaining.length&&<p role="status">Ingen tilgjengelige forhåndsvisninger. Prøv en egen fil eller bildelenke.</p>}
       </>}
-      {(state.image && remaining.length>0 || remaining.length>visible.length || showAll) &&
+      {!file && (state.image && remaining.length>0 || remaining.length>visible.length || showAll) &&
         <button className="ghost-button" type="button" disabled={editingLocked} onClick={()=>setShowAll(!showAll)}>
           {showAll?"Vis færre bilder":state.image?"Finn alternativer":"Vis flere bilder"}
         </button>}
+      {previewUrl && <div ref={workspace} tabIndex={-1} aria-label="Valgt bilde">
+        {kind==="logo" ? <LogoPreview url={previewUrl}/> :
+          <LiveCropPreviewGrid url={previewUrl} focusX={focusX} focusY={focusY} zoom={zoom}/>}
+        {file && <button type="button" className="ghost-button" disabled={editingLocked}
+          onClick={()=>changePreparationInput(()=>setFile(undefined))}>
+          {state.candidates.length?"Tilbake til bildeforslag":"Fjern opplastet fil"}
+        </button>}
+      </div>}
       <div className="import-v2-fields">
         <Field label="Bildetype"><select value={kind} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setKind(event.target.value==="logo"?"logo":"photo"))}><option value="photo">Foto</option><option value="logo">Logo</option></select></Field>
-        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setFile(event.target.files?.[0]);setPreviewRef(undefined);})}/></Field>
-        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setUrl(event.target.value);setPreviewRef(undefined);})}/></Field>}
+        <Field label="Bildefil"><input type="file" accept="image/jpeg,image/png,image/webp" disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setFile(event.target.files?.[0]);event.target.value="";setPreviewRef(undefined);
+          setFocusX(0.5);setFocusY(0.5);setZoom(1);setShowAll(false);setUrl("");})}/></Field>
+        {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setUrl(event.target.value);setPreviewRef(undefined);setFile(undefined);})}/></Field>}
         {kind==="photo" && <>
           <Field label="Horisontalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusX} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusX(event.target.valueAsNumber))}/></Field>
           <Field label="Vertikalt fokus"><input type="range" min="0" max="1" step="0.01" value={focusY} disabled={editingLocked} onChange={event=>changePreparationInput(()=>setFocusY(event.target.valueAsNumber))}/></Field>
@@ -171,7 +197,7 @@ export function ImportPrivateImagePanel({tenantId,jobId,revision,ordinal,organiz
       {prepared && <div>
         <p>{kinds[prepared.kind as keyof typeof kinds]}</p>
         {prepared.rendition_set_id && <div className="import-image-previews">
-          {Object.entries(variants).map(([variant,label])=><figure key={variant}><img loading="lazy" alt={`Privat forhåndsvisning · ${label}`} src={importImagePreview(tenantId,jobId,ordinal,prepared.id,variant,scope)}/><figcaption className="meta">{label}</figcaption></figure>)}
+          <figure><img alt="Privat forhåndsvisning · Kvadrat" src={importImagePreview(tenantId,jobId,ordinal,prepared.id,"square",scope)}/><figcaption className="meta">Kvadrat</figcaption></figure>
         </div>}
         {state.image?.preparation.id!==prepared.id && <>
           {prepared.rendition_set_id && <>

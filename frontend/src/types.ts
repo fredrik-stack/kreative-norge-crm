@@ -228,8 +228,8 @@ export type OrganizationImageState = {
       alt_text: string;
       credit: string | null;
       square: {url: string; width: number; height: number};
-      landscape: {url: string; width: number; height: number};
-      share: {url: string; width: number; height: number};
+      landscape?: {url: string; width: number; height: number};
+      share?: {url: string; width: number; height: number};
     };
   };
   expected_revision: number;

@@ -14,7 +14,7 @@ from django.core.files.storage import storages
 from PIL import Image, UnidentifiedImageError
 
 from crm.validators import validate_storage_key
-from image_safety.release_keys import REQUIRED_RELEASE_VARIANTS, build_public_release_key
+from image_safety.release_keys import SQUARE_SIZE, complete_artifacts, build_public_release_key
 
 
 class ImageMaterializationError(RuntimeError):
@@ -262,18 +262,21 @@ def verify_materialized_rendition(item: MaterializationInput) -> None:
         os.close(root_fd)
 
 
+def _require_complete_release(items):
+    if len({item.release_id for item in items}) != 1 or not complete_artifacts(
+        (item.variant, item.artifact_storage_key, item.output_format, item.checksum_sha256)
+        for item in items
+    ) or (len(items) == 1 and (items[0].width, items[0].height) != SQUARE_SIZE):
+        raise ImageMaterializationError("A release requires a complete versioned rendition set.")
+
+
 @timed('materialize_total')
 def materialize_release(
     items: tuple[MaterializationInput, ...],
 ) -> tuple[MaterializationResult, ...]:
     if not settings.PUBLIC_IMAGE_RELEASE_MATERIALIZATION_ENABLED:
         raise ImageMaterializationError("Public image materialization is disabled.")
-    if len(items) != 3:
-        raise ImageMaterializationError("A release requires exactly three renditions.")
-    if {item.variant for item in items} != REQUIRED_RELEASE_VARIANTS:
-        raise ImageMaterializationError(
-            "A release requires square, landscape, and share exactly once."
-        )
+    _require_complete_release(items)
     results = []
     for item in items:
         data = _read_artifact(item)
@@ -288,15 +291,9 @@ def materialize_release(
 def delete_materialized_release(
     items: tuple[MaterializationInput, ...],
 ) -> tuple[DeliveryDeletionResult, ...]:
-    """Delete exactly one canonical three-variant release without following links."""
-    if len(items) != 3 or {item.variant for item in items} != REQUIRED_RELEASE_VARIANTS:
-        raise ImageMaterializationError(
-            "Release deletion requires square, landscape, and share exactly once."
-        )
-    release_ids = {item.release_id for item in items}
-    if len(release_ids) != 1:
-        raise ImageMaterializationError("Release deletion scope is inconsistent.")
-    release_id = next(iter(release_ids))
+    """Delete exactly one complete canonical release without following links."""
+    _require_complete_release(items)
+    release_id = items[0].release_id
     for item in items:
         validate_storage_key(item.public_storage_key)
         if item.public_storage_key != build_public_release_key(
