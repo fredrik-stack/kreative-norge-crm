@@ -17,11 +17,11 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
 };
 
 export function ImportAnalysisPanel({
-  tenantId,jobId,revision,canStart,jobName,inline=false,dashboard=false,candidates=[],recentJobs=[],
+  tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
   onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,
   reviewStarted=false,onOpenReview,onNewJob,
 }: {
-  tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; inline?:boolean;
+  tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
   dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:{id:number;name:string;revision:number;status:string}[]; onOpenJob?:(id:number)=>void;
   onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void;
@@ -137,34 +137,34 @@ export function ImportAnalysisPanel({
   if(inline)return <div className="import-analysis-inline">
     {statusError&&<p role="alert" className="form-error">{statusMessage}</p>}
     {!dashboard&&result&&<p role="status">{statusMessage} · {result.completed} av {result.total} kontrollert</p>}
-    {!dashboard&&<p className="meta">Matching, berikelse og bildeforslag kommer i senere etapper.</p>}
+    {!dashboard&&<p className="meta">Bare grunnlagskontroll er tilgjengelig for denne jobben.</p>}
     {dashboard&&currentResult&&canOpenJobs&&<button type="button" className="ghost-button" onClick={onAnalysisStarted}>Vis analyse</button>}
     {actions}
   </div>;
 
   const terminal=dashboard&&currentResult&&(result.status==="COMPLETED"||result.status==="FAILED");
   const running=dashboard&&currentResult&&(result.status==="WAITING"||result.status==="RUNNING");
-  const dashboardTitle=terminal?"Importoversikt":"Analyse og fremdrift";
+  const dashboardTitle=terminal?"Import":"Analyse og fremdrift";
   return <section className={dashboard?"import-analysis-overview":"panel"} aria-label={dashboard?"Analyse":"Grunnlagskontroll"}>
     {dashboard?<header className="import-analysis-title">
-      <div><p className="import-job-context">{dashboardTitle}</p><h1>{jobName??dashboardTitle}</h1></div>
+      <div>{!terminal&&<p className="import-job-context">{jobName}</p>}<h1>{dashboardTitle}</h1></div>
       {onNewJob&&<button type="button" className="ghost-button" disabled={!canOpenJobs} onClick={onNewJob}>Ny importjobb</button>}
     </header>:<h2>Grunnlagskontroll</h2>}
-    <div className={dashboard?"panel import-analysis-state":undefined}>
+    {(!terminal||!reviewMode||statusError||result.mode!=="INTEGRATED")&&<div className={dashboard?"panel import-analysis-state":undefined}>
       <div className="import-panel-heading">
         <p className={dashboard?"import-analysis-state-label":undefined} role="status">{statusMessage}</p>
         {(running||terminal)&&<span className="meta">{result.completed} av {result.total} oppgaver ferdig</span>}
       </div>
       {running&&result.total>0&&<progress aria-label="Analyseoppgaver ferdig" value={result.completed} max={result.total}/>}
       {!terminal&&<p className="meta">{dashboard?"Analysen klargjør kandidater til gjennomgang. Profilene i CRM oppdateres først ved fullføring."
-        :"Kontrollerer det lagrede analysegrunnlaget. Matching, berikelse og bildeforslag kommer i senere etapper."}</p>}
+        :"Kontrollerer det lagrede analysegrunnlaget. Bare grunnlagskontroll er tilgjengelig for denne jobben."}</p>}
       {result&&!statusError&&result.mode!=="INTEGRATED"&&
        <p>{result.completed} av {result.total} kontrollert · {result.waiting} venter · {result.running} pågår · {result.failed} feilet · {result.stopped} stoppet</p>}
       {actions}
-    </div>
+    </div>}
     {result&&!statusError&&result.mode==="INTEGRATED"&&currentResult&&dashboard&&result.candidate_groups&&
       <Suspense fallback={<p role="status">Henter analysedashboardet …</p>}>
-        <ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision} status={result} candidates={candidates}
+        <ImportAnalysisResults tenantId={tenantId} jobId={jobId} revision={revision} status={result} candidates={candidates} office={office} source={source} jobName={jobName}
          recentJobs={recentJobs} onOpenJob={onOpenJob} refreshKey={refreshKey} onRefresh={()=>setRefreshKey(value=>value+1)}
          canOpenJobs={canOpenJobs} canEditImages={canEditImages} reviewMode={reviewMode} reviewStarted={reviewStarted}
          onOpenReview={onOpenReview}/>

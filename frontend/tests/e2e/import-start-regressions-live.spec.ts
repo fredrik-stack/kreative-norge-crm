@@ -100,12 +100,12 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
       await expect(page.getByRole('combobox', {name: 'Filformat', exact: true})).toHaveValue('XLSX');
       const name = uniqueName(); await nameField(page).fill(name);
       await chooseOffice(page); await chooseReviewer(page); await submit(page).click();
-      await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+      await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
       const job = await storedJob(page, name);
       expect(job.source_format).toBe('XLSX'); expect(job.payload.settings.phone_country).toBe('');
       const source = await (await page.request.get(api + `jobs/${job.id}/source/`)).json();
       expect(source.sheets.Synthetic.rows_count).toBe(1);
-      await page.reload(); await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+      await page.reload(); await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     });
   }
 
@@ -163,7 +163,7 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     await expect(nameField(page)).toHaveValue(name); await expect(office(page)).toHaveValue('1'); await expect(reviewer(page)).toHaveValue('1');
     expect(await fileField(page).evaluate((node: HTMLInputElement) => node.files?.[0]?.name)).toBe('broken.xlsx');
     await fileField(page).setInputFiles(xlsx()); await submit(page).click();
-    await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     expect((await storedJob(page, name)).source_format).toBe('XLSX');
   });
 
@@ -181,7 +181,7 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
       await expect.poll(() => posts).toBe(1); await expect(submit(page)).toBeDisabled();
       await expect(saved(page)).not.toHaveText('Lagret');
     } finally {acknowledge();}
-    await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     expect(posts).toBe(1); await storedJob(page, name);
   });
 
@@ -197,7 +197,7 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     await expect(saved(page)).not.toHaveText('Lagret'); await expect(submit(page)).toBeDisabled();
     await page.unroute('**/import-v2/create-read-back/');
     await page.getByRole('button', {name: 'Kontroller lagret status', exact: true}).click();
-    await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     expect(posts).toBe(1); await storedJob(page, name);
   });
 
@@ -214,11 +214,41 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     await expect(nameField(page)).toHaveValue(name); await expect(submit(page)).toBeEnabled();
     if (editBeforeRetry) await nameField(page).fill(name + ' edited');
     await submit(page).click();
-    await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     expect(operations).toHaveLength(2);
     if (editBeforeRetry) expect(operations[1]).not.toBe(operations[0]);
     else expect(operations[1]).toBe(operations[0]);
     await storedJob(page, name + (editBeforeRetry ? ' edited' : ''));
+  });
+
+  test('mixed phones and ambiguous places require explicit owners and reopen on the same rows', async ({page}) => {
+    const name = await ready(page);
+    await fileField(page).setInputFiles({name:'mixed.csv',mimeType:'text/csv',
+      buffer:Buffer.from('Aktørnavn;Personnavn;Mobil / kontor;Distrikt\nScene A;Person A;12345678;Bodø\nScene B;Person B;22345678;Vik\n')});
+    await submit(page).click();
+    const next = page.getByRole('button',{name:'Bekreft mapping og fortsett'});
+    await expect(next).toBeDisabled();
+    const mobile = page.locator('.import-mapping-row summary').filter({hasText:'Mobil / kontor'});
+    await mobile.click();
+    await page.getByLabel('Tolk Mobil / kontor').selectOption('each');
+    await page.getByLabel('Rad 2 · 12345678').selectOption('actor');
+    await page.locator('.import-mapping-row summary').filter({hasText:'Distrikt'}).click();
+    await page.getByLabel('Tolk Distrikt').selectOption('STEDER.original_place_value');
+    await page.getByLabel('Hvem gjelder stedet?').selectOption('actor');
+    await expect(next).toBeDisabled();
+    await page.getByLabel('Rad 3 · 22345678').selectOption('person');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    await expect(page.locator('.import-rule-group[open]')).toHaveCount(0);
+    const job = await storedJob(page, name);
+    expect(job.payload.mapping.CSV.phone.owners).toEqual({2:'actor',3:'person'});
+    expect(job.payload.mapping.CSV.place_owner).toBe('actor');
+    await page.reload();
+    await mobile.click();
+    await expect(page.getByLabel('Rad 3 · 22345678')).toHaveValue('person');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    expect((await storedJob(page, name)).revision).toBe(job.revision);
   });
 
   test('exact authorized owner XLSX reaches mapping with the proposed name', async ({page}) => {
@@ -230,8 +260,8 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(api + 'jobs/'));
     await submit(page).click(); const created = await response; expect(created.status()).toBe(201);
     const job = await created.json(); expect(job.payload.settings.name).toBe('Import-2.0-test'); expect(job.source_format).toBe('XLSX');
-    await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
-    await page.reload(); await expect(page.getByRole('heading', {name: 'Mapping', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
+    await page.reload(); await expect(page.getByRole('heading', {name: 'Kontroller mapping', exact: true})).toBeVisible();
     const persisted = await page.request.get(api + `jobs/${job.id}/`); expect(persisted.ok()).toBeTruthy();
     expect((await persisted.json()).source_id).toBe(job.source_id);
   });

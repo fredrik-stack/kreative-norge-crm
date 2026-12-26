@@ -127,13 +127,20 @@ def summary(payload):
  candidates=effective(payload);counts={kind:sum(c['type']==kind for c in candidates) for kind in ('actor','person','link','place')}
  effects=[]
  for rule in payload['rules']:
-  affected=[];places=set()
+  affected=[];places=set();profiles=set()
   for c in candidates:
    if c['key'] not in rule['target_keys']:continue
    if rule['field']=='place_mode':
     values=profile_places(c,payload) if c['type'] in schema.PROFILES else [c['fields'].get('original_place_value','')] if c['type']=='place' else []
-    if any(values):affected.append(c['key']);places.update(v for v in values if v)
+    if any(values):
+     affected.append(c['key'])
+     places.update(" ".join(v.split()).casefold() for v in values if v.strip())
+     fields=c['fields']
+     profiles.add((fields.get('entity_type'),fields.get('entity_source_id')) if c['type']=='place' else (c['type'],c['source_id']))
    elif c['type'] in schema.PROFILES:
     if rule['field']!='phone_country' or any(n and not n.startswith('+') for n,country in profile_phones(c)):affected.append(c['key'])
-  effects.append(dict(field=rule['field'],selection_key=rule['selection_key'],count=len(affected),place_values=len(places)))
+  effect=dict(field=rule['field'],selection_key=rule['selection_key'],count=len(affected),place_values=len(places))
+  if rule['field']=='place_mode':
+   effect['profiles']=len(profiles & {(c['type'],c['source_id']) for c in candidates if c['type'] in schema.PROFILES})
+  effects.append(effect)
  return {'counts':counts,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}

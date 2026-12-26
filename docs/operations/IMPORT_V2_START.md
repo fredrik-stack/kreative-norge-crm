@@ -59,8 +59,9 @@ viser hva som må rettes. Serveren validerer fremdeles opplastingen og
 bekrefter lagring. Uendret retry etter usikkert svar bruker samme create-ID.
 Ny jobb eller endrede valg får egen operasjon.
 
-Mappingen viser originale kolonnenavn og eksempler ved sikre forslag og åpner
-første tvetydige kolonne. Felt kan avklares her eller beholdes til gjennomgangen.
+[Revisjonen 25. desember](IMPORT_V2_UX_DECEMBER.md) viser originale kolonner
+og eksempler i sammenfoldede rader. Tvetydige kolonner krever valg før
+samlet bekreftelse. Telefon kan avklares per fysisk rad.
 Pakkekontrollen viser rader og struktur per ark. Jobbregler viser omfang og
 faktisk virkning med én kontroll før analyse.
 

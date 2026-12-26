@@ -829,13 +829,14 @@ export const savePlaceProfile=(tenant:number,kind:string,id:number,payload:{revi
 export const readBackPlaceProfile=(tenant:number,kind:string,id:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(placeProfilePath(tenant,kind,id)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})},{forbiddenIsLocal:true});
 export const getPlaceAdvice=(tenant:number,place_ids:number[],chosen_tenant_id?:number)=>request<PlaceAdvice>(placesPath(tenant)+"geography/suggestions/",{method:"POST",body:JSON.stringify({place_ids,...(chosen_tenant_id?{chosen_tenant_id}:{})})},{forbiddenIsLocal:true});
 
-export type ImportV2Candidate = {key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
+export type ImportV2Candidate = {original_fields?: Record<string,string>;key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
 export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:string;enrichment:string};
-export type ImportV2Mapping = Record<string,{entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
+export type ImportPhoneOwner = "actor"|"person"|"omit";
+export type ImportV2Mapping = Record<string,{phone?:{column:string;owners:"actor"|"person"|Record<string,ImportPhoneOwner>};place_owner?:"actor"|"person";entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
-export type ImportV2State = {id:number;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number}[];applied_effects:{field:string;count:number;place_values:number}[];analysis_available:false}};
+export type ImportV2State = {id:number;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
 export type ImportV2Context = {enabled:boolean;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
-export type ImportV2Source = {suggestions:Record<string,{column:string;target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
+export type ImportV2Source = {suggestions:Record<string,{column:string;phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
 export const listImportV2Jobs=(tenant:number)=>request<{jobs:{id:number;name:string;revision:number;status:string}[]}>(importV2Path(tenant)+"jobs/",undefined,{forbiddenIsLocal:true});
@@ -968,7 +969,7 @@ export type ImportReviewDetail = {
   matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
   existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
-  sources: {id:number;provider:string;url:string;fields:Record<string,string>}[];
+  sources: {id:number;provider:string;outcome?:string;url:string;fields:Record<string,string>}[];
   related_places: {ordinal:number;label:string}[];
   can_reuse_fields: string[];
 };

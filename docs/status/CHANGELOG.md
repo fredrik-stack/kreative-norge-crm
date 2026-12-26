@@ -1,4 +1,10 @@
 # Changelog
+## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
+
+Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede
+regler, reell arbeidskø og kompakt gjennomgang. Ny bestilling erstatter
+det tidligere stoppunktet før merge. Eiergjennomgangen skal foregå i staging.
+[Kontroller og skjermsammenligninger](../operations/IMPORT_V2_UX_DECEMBER.md).
 
 ## 2026-12-06 – lokal retting av Import 2.0 for eiergjennomgang
 
@@ -6,7 +12,7 @@
   og konkrete meldinger ved validering.
 - Mapping, jobbregler, importoversikt og gjennomgang gir tydeligere kildevalg,
   fremdrift og gjenopptak i eksisterende Editor.
-- Rettelsen avventer visuell eiergodkjenning før merge.
+- Dette var et lokalt mellomsteg før den samlede bestillingen.
 
 ## 2026-12-05 – fase 7C, redaksjonell gjennomgang
 

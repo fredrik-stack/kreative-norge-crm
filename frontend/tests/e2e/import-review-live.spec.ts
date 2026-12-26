@@ -119,7 +119,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await screenshot(page,"7c-avklaringer-desktop.png");
   const website = page.locator("[data-section=sources]").getByRole("button",{name:/Velg riktig nettside/}).last();
   await website.click();
-  await expect(page.locator("[data-section=sources]").getByRole("button",{name:"Velg riktig nettside",exact:true}).first()).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator("[data-section=sources]").getByRole("button",{name:"Nettside",exact:true}).first()).toHaveAttribute("aria-expanded","true");
   let start=performance.now();
   await page.getByRole("button",{name:"https://nordlys.example.invalid",exact:true}).click();
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
@@ -139,7 +139,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
     await heldNeighbor;
     await route.continue();
   },{times:1});
-  await page.getByRole("button",{name:"Neste",exact:true}).click();
+  await page.getByRole("button",{name:"Neste uten godkjenning",exact:true}).click();
   await neighborRequested;
   const writeKey=`${jobIds[1]}-${Date.now()}`;
   const revisedName = `Nordlys Verksted – syntetisk navnevalg ${writeKey}`;
@@ -147,7 +147,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   try {
     await title.fill(revisedName);
     await description.fill(revisedDescription);
-    await expect(page.getByRole("button",{name:"Neste",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Neste uten godkjenning",exact:true})).toBeDisabled();
   } finally { releaseNeighbor(); }
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
   await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
@@ -157,7 +157,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await section(page,"Kjerneopplysninger");
   await expect(title).toHaveValue(revisedName);
   await expect(description).toHaveValue(revisedDescription);
-  await section(page,"Velg riktig nettside");
+  await section(page,"Nettside");
   await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await screenshot(page,"7c-identitet-kilder.png");
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();

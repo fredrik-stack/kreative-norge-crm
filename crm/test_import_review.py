@@ -52,6 +52,32 @@ class ImportReviewTests(TransactionTestCase):
         with self.assertRaises(DatabaseError), transaction.atomic():
             ImportReviewRevision.objects.update(status=ImportReviewRevision.Status.SKIPPED)
 
+    @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=False)
+    def test_disabled_lookup_shows_no_fields_and_cannot_be_accepted(self):
+        self.choices["enrichment"] = "TARGETED"
+        _, scope = self.ready({"AKTØRER": [
+            {"actor_source_id": "a", "name": "Synthetic actor", "org_number": "123456785"}
+        ]})
+        offer = review.detail(**scope)["sources"][0]
+        self.assertEqual(offer, {"id": offer["id"], "provider": "BRREG", "outcome": "DISABLED", "url": "", "fields": {}})
+        with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
+            review.save(expected_revision=0, operation_id=uuid4(), command={
+                "type": "SOURCE", "source_id": offer["id"], "field": "name",
+            }, **scope)
+
+    def test_reviewed_draft_rejects_mapping_selection_rules_and_exclusions(self):
+        state, scope = self.ready()
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        for action in (
+            {"kind": "MAPPING", "mapping": {}},
+            {"kind": "SELECT", "selection": {"scope": "ALL"}},
+            {"kind": "RULE", "field": "enrichment", "mode": "REPLACE", "value": "TARGETED"},
+            {"kind": "SET_EXCLUSIONS", "keys": []},
+        ):
+            with self.assertRaisesMessage(jobs.DraftError, "REVIEW_IN_PROGRESS"):
+                self.command(state, action)
+        self.assertEqual(review.detail(**scope)["review"]["status"], "APPROVED")
+
     def test_conflicts_use_explicit_choice_blank_is_preserved_and_false_can_be_selected(self):
         _, scope = self.ready({"AKTØRER": [
             {"actor_source_id": "a", "name": "Synthetic actor", "website": "https://first.example.test"},

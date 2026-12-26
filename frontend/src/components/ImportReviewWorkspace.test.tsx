@@ -142,6 +142,7 @@ describe("Import review workspace",()=>{
     mount([row]);
     await screen.findByRole("heading",{name:"Saga Lund"});
     const warnings=document.querySelector(".import-review-warnings")!;
+    await user.click(screen.getByText("Vis alle nødvendige valg"));
     await user.click(within(warnings as HTMLElement).getAllByRole("button",{name:"Velg telefonland"})[1]);
     await waitFor(()=>expect(screen.getByRole("textbox",{name:"Andre telefonland"})).toHaveFocus());
     expect(screen.getByRole("button",{name:"Kontaktopplysninger"})).toHaveAttribute("aria-expanded","true");
@@ -153,7 +154,7 @@ describe("Import review workspace",()=>{
     position.candidates[0]={sections:["identity"],scroll:0,field:"full_name"};
     mount([detail(0)],position);
     await waitFor(()=>expect(screen.getByRole("textbox",{name:"Navn"})).toHaveFocus());
-    await user.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    await user.click(screen.getByRole("button",{name:"Kategorier og tags"}));
     fireEvent.scroll(document.querySelector(".import-review-candidate")!,{target:{scrollTop:120}});
     expect(position.candidates[0]).toMatchObject({scroll:120,field:"full_name"});
     expect(saveImportReview).not.toHaveBeenCalled();

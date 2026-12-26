@@ -123,9 +123,8 @@ valg før detaljene. Kildeverdier og lagrede valg har egen visning. Et
 avhengighetshopp viser opprinnelig kandidat og har en egen returhandling som
 gjenoppretter køkonteksten. Desktop er arbeidsflaten for kandidatgjennomgang.
 
-Rettelsen gjelder syntetisk lokal 7A–7C. Visuell eiergodkjenning står åpen.
-Stagingkontrakten, retensjonsportene og tidspunktet for 7D følger de vedtatte
-fasene.
+[Revisjonen 25. desember](IMPORT_V2_UX_DECEMBER.md) erstatter stoppunktet
+før merge. Visuell eiergodkjenning står åpen til samlet staginggjennomgang.
 
 ## Teknisk stagingstatus
 
