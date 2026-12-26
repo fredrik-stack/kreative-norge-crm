@@ -159,3 +159,20 @@ består; ingen separat importfontskala eller nytt designsystem er godkjent.
 er produktpolicy, ikke implementert samlet retensjon. Reell upload forblir HOLD
 inntil nødvendige produktvalg, implementering, tester og operativ verifikasjon,
 samt eksplisitt tilgang/avtalegrunnlag, foreligger.
+
+## Navneforslag i nye kilderevisjoner
+
+Ved pakkekontroll og eksplisitt mapping foreslår serveren visningsform for
+navn skrevet helt med store eller helt med små bokstaver. Bindestreker,
+apostrofer, æ, ø, å og samiske bokstaver beholdes. Kjente forkortelser,
+korte initialer og juridiske suffikser skrevet med store bokstaver bevares.
+Blandet skrivemåte beholdes. Listen over forkortelser kan ikke avgjøre
+alle egennavn. Originalen til hvert endret felt følger kandidaten i
+`original_fields`, også etter regler og gjenåpning. Den private kildefilen
+er uendret. Motstridende kildeverdier avklares fortsatt separat.
+
+Regelen gjelder kun ny kandidatsammenstilling. Den leser aldri tilbake over
+en redaksjonell feltavgjørelse og endrer ingen CRM-profil, registrert
+stedsidentitet, offisielt registertreff eller eldre utkastrevisjon. Eksisterende
+stedsidentiteter velges eksplisitt i gjennomgang. Visning av original ved
+siden av forslag følger grensesnittleveransen.
