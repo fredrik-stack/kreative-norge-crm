@@ -356,3 +356,14 @@ ulike titler hos to aktører, tom tittel, offentlig bekreftelse, utdatert
 grunnlag, lesetilgang, annet kontor og separat HTML/API. Playwright
 kontrollerer søk, kort, redigering og gjenåpning på 1366 og 390 piksler.
 Staging krever egen kontroll av godkjent koblingsplan.
+
+
+## Kanalrekkefølge i offentlig visning
+
+HTML viser først e-post og så telefon. Primærkanalen vises først innen
+typen, deretter i stigende ID-rekkefølge. API-et beholder databasens
+sortering på type og verdi. Forhåndsvisning av API-verdier bruker samme
+sortering også når to adresser med ulik tegnsetting eller bokstavstørrelse
+ennå ikke er lagret. Begge visninger bruker bare kanalene som er valgt
+på den aktive personkoblingen. Kontroller dette med
+`crm.test_public_channel_order` og sammenlign både HTML og API ved overgang.
