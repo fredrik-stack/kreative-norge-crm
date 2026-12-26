@@ -102,10 +102,13 @@ for (const width of [1440, 1366, 390, 389, 320]) test(`typed tags and compact ca
     await expect(slot.locator("> .mini-pill").first()).toBeVisible();
     const visible = await slot.locator("> .mini-pill").count();
     await expect(slot.locator(".tag-count")).toHaveText(`+${4-visible}`);
-    expect(await slot.evaluate(el=>Array.from(el.children).filter(x=>!x.classList.contains('card-tags-probe')).every(x=>{
-      const a=el.getBoundingClientRect(), b=x.getBoundingClientRect();
-      return b.width > 22 && b.top>=a.top-.5 && b.bottom<=a.bottom+.5 && b.right<=a.right+.5;
-    }))).toBe(true);
+    const clipped = await slot.evaluate(el=>Array.from(el.children)
+      .filter(x=>!x.classList.contains('card-tags-probe')).flatMap(x=>{
+        const a=el.getBoundingClientRect(), b=x.getBoundingClientRect();
+        const fits = b.width > 22 && b.top>=a.top-.5 && b.bottom<=a.bottom+.5 && b.right<=a.right+.5;
+        return fits ? [] : [{item:x.className, slot:[a.width,a.height], size:[b.width,b.height], offset:[b.left-a.left,b.top-a.top]}];
+      }));
+    expect(clipped, kind).toEqual([]);
   }
   await page.screenshot({path:info.outputPath("typed-tags.png")});
   await card.locator(".card-fit-internal-tag .tag-count").click();
