@@ -5,6 +5,7 @@ from io import BytesIO
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.storage import storages
+from django.db import connection
 from django.http import FileResponse, HttpResponse
 
 from crm.models import (
@@ -245,6 +246,10 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
         previous = replay(run, current_scope)
         if previous is None:
             if kind not in (Preparation.Kind.KEEP, Preparation.Kind.FALLBACK):
+                # Match the managed image metadata guard after the second scope check.
+                # The rendition set and its children must belong to this operation.
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT set_config('crm.image_operation_id',%s,true)", [str(operation)])
                 stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
                 asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
             row = Preparation.objects.create(

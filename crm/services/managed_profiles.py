@@ -88,38 +88,47 @@ def write_profile(*, expected_revision, operation_id, values, note_patch=None, t
     enabled(ctx['sharing_domain_id']);operation_id=tags.operation_uuid(operation_id)
     if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset()):raise ManagedProfileError('INVALID_FIELDS')
     with tags.boundary():
-        entity,decision=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
-        if ManagedProfileCommit.objects.filter(operation_id=operation_id).exists():raise ManagedProfileError('OPERATION_ALREADY_COMMITTED')
-        state=_snapshot(entity,ctx);before=_token(state)
-        published_before=bool(getattr(entity,'is_published',False))
-        if not isinstance(expected_revision,str) or before!=expected_revision:raise ManagedProfileError('STALE_REVISION')
-        changed=False
-        patch={k:v for k,v in values.items() if state['core'][k]!=v}
-        if patch:
-            model=tags.CASES[ctx['entity_type']][0]
-            capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE
-            result=core._patch_locked(model=model,fields=CORE_FIELDS[ctx['entity_type']],entity={'canonical_write_stamp':entity.canonical_write_stamp,'is_published':getattr(entity,'is_published',False)},decision=decision,capability=capability,expected_revision=state['canonical_revision'],values=patch,context=ctx,managed=True,operation_id=operation_id,confirmed=confirmed_public)
-            entity.canonical_write_stamp=result.write_stamp
-            if 'is_published' in patch:entity.is_published=patch['is_published']
+        return _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx)
+
+
+def _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx, *, import_fields=False):
+    entity,decision=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
+    if ManagedProfileCommit.objects.filter(operation_id=operation_id).exists():raise ManagedProfileError('OPERATION_ALREADY_COMMITTED')
+    state=_snapshot(entity,ctx);before=_token(state)
+    published_before=bool(getattr(entity,'is_published',False))
+    if not isinstance(expected_revision,str) or before!=expected_revision:raise ManagedProfileError('STALE_REVISION')
+    changed=False
+    allowed=CORE_FIELDS[ctx['entity_type']]
+    if import_fields and ctx['entity_type']=='organization':
+        allowed=allowed | {'org_number','website_url','phone','phone_normalized','phone_normalization_region','publish_phone'}
+    if set(values) - allowed:
+        raise ManagedProfileError('INVALID_FIELDS')
+    patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
+    if patch:
+        model=tags.CASES[ctx['entity_type']][0]
+        capability=access.Capability.EDIT_PUBLISHED_CORE if getattr(entity,'is_published',False) else access.Capability.EDIT_SHARED_CORE
+        result=core._patch_locked(model=model,fields=allowed,entity={'canonical_write_stamp':entity.canonical_write_stamp,'is_published':getattr(entity,'is_published',False)},decision=decision,capability=capability,expected_revision=state['canonical_revision'],values=patch,context=ctx,managed=True,operation_id=operation_id,confirmed=confirmed_public)
+        entity.canonical_write_stamp=result.write_stamp
+        if 'is_published' in patch:entity.is_published=patch['is_published']
+        changed=True
+    if note_patch is not None:changed=_write_note(ctx,decision,note_patch,operation_id) or changed
+    if tag_patch is not None:
+        if not isinstance(tag_patch,dict) or set(tag_patch)!={'shared_ids','internal_names'}:raise ManagedProfileError('INVALID_TAG_PATCH')
+        if (published_before or getattr(entity,'is_published',False)) and set(tag_patch.get('shared_ids',[]))!=set(state['tags']['shared']) and confirmed_public is not True:
+            raise core.CanonicalWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
+        # The same domain/entity locks and table fence are already held.
+        tag_before=tags._hash(tags.snapshot(entity,ctx))
+        try:
+            tags._write_profile_tags_locked(expected_revision=tag_before,operation_id=str(operation_id),published_before=published_before,**tag_patch,**ctx)
             changed=True
-        if note_patch is not None:changed=_write_note(ctx,decision,note_patch,operation_id) or changed
-        if tag_patch is not None:
-            if not isinstance(tag_patch,dict) or set(tag_patch)!={'shared_ids','internal_names'}:raise ManagedProfileError('INVALID_TAG_PATCH')
-            if (published_before or getattr(entity,'is_published',False)) and set(tag_patch.get('shared_ids',[]))!=set(state['tags']['shared']) and confirmed_public is not True:
-                raise core.CanonicalWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
-            # The same domain/entity locks and table fence are already held.
-            tag_before=tags._hash(tags.snapshot(entity,ctx))
-            try:
-                tags._write_profile_tags_locked(expected_revision=tag_before,operation_id=str(operation_id),published_before=published_before,**tag_patch,**ctx)
-                changed=True
-            except tags.SharedTagError as error:
-                if str(error)!='NO_CHANGES':raise
-        if not changed:raise ManagedProfileError('NO_CHANGES')
-        enabled(ctx['sharing_domain_id'])
-        after=_token(_snapshot(entity,ctx))
-        ManagedProfileCommit.objects.create(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],before_token=before,after_token=after,occurred_at=timezone.now())
-        with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
-        return {'saved':True,'revision':after,'operation_id':str(operation_id)}
+        except tags.SharedTagError as error:
+            if str(error)!='NO_CHANGES':raise
+    if not changed:raise ManagedProfileError('NO_CHANGES')
+    enabled(ctx['sharing_domain_id'])
+    after=_token(_snapshot(entity,ctx))
+    ManagedProfileCommit.objects.create(operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],assignment_id=ctx['assignment_id'],sharing_domain_id=ctx['sharing_domain_id'],agreement_id=decision.agreement_id,entity_type=ctx['entity_type'],entity_id=ctx['entity_id'],before_token=before,after_token=after,occurred_at=timezone.now())
+    with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 
 
 def read_back(*,operation_id,before_revision,**ctx):

@@ -78,6 +78,8 @@ def _scope(job_id, user_id, tenant_id, *, payload=False, lock_reviewer=False):
     )
     if state is None:
         raise AnalysisError("JOB_NOT_FOUND")
+    if state.job.status != "DRAFT":
+        raise AnalysisError("JOB_CLOSED")
     revisions = ImportDraftRevision.objects.filter(job_id=job_id, revision=state.revision, source_id=state.source_id)
     if payload:
         draft = revisions.values("id", "payload", "payload__settings__reviewer_id").get()

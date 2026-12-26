@@ -1,3 +1,4 @@
+from .import_completion_views import FinalView, ResultView, ReportView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView
 from .canonical_assignment_views import CanonicalMatchView, CanonicalCreateView, CanonicalAddView, AssignmentReadBackView, ImageHomeView, ImageHomeReadBackView
 from .managed_profile_views import ManagedProfileView, ManagedProfileListView, ManagedProfileReadBackView
@@ -120,6 +121,9 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/preview/<int:preparation_id>/<str:variant>/', ImageRenditionView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/candidate-preview/<str:candidate_ref>/', ImageCandidatePreviewView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/read-back/', AnalysisReadBackView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/final/', FinalView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/result/', ResultView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/report/', ReportView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/', ReviewQueueView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
