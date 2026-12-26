@@ -57,6 +57,22 @@ it("keeps all changed actors and off-file people visible, uses protected preview
   expect(finishImport).not.toHaveBeenCalled();
 });
 
+it("shows both public contact orders and blocks an unconfirmed reorder",async()=>{
+  const first={type:"EMAIL",value:"first@example.invalid"};
+  const second={type:"EMAIL",value:"second@example.invalid"};
+  const user=mount({public_changes:[{ordinal:0,kind:"person",actor:"Utenfor filen",
+    before:{full_name:"Ada",public_contacts:[first,second]},
+    after:{full_name:"Ada",public_contacts:[second,first]}}]});
+  await user.click(await button(/Kontroller offentlige/));
+  expect(screen.getByText("Kontaktkanaler")).toBeVisible();
+  await user.click(await button("Se før og etter"));
+  expect(screen.getByRole("heading",{name:"Før"}).parentElement).toHaveTextContent(first.value+" · "+second.value);
+  expect(screen.getByRole("heading",{name:"Etter"}).parentElement).toHaveTextContent(second.value+" · "+first.value);
+  expect(await button("Fullfør import")).toBeDisabled();
+  await user.click(screen.getByRole("checkbox"));
+  expect(await button("Fullfør import")).toBeEnabled();
+});
+
 it("invalidates the single confirmation after a conflicting version",async()=>{
   const user=mount();
   vi.mocked(finishImport).mockRejectedValue(new ApiError(409,"",{code:"STALE_REVISION"}));
