@@ -211,6 +211,40 @@ class CompletionTests(TransactionTestCase):
         self.assertEqual(completion.deliver(ordinal=0, **scope)["pending"], [-1])
         self.assertEqual(OrganizationImageRelease.objects.count(), 1)
 
+        # The second job publishes without replacing the existing private image.
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "b", "name": "With photo", "is_published": "true"}]})
+        match = review.detail(**scope)["matches"][0]
+        result = review.save(expected_revision=0, operation_id=uuid4(), command={"type": "IDENTITY", "mode": "EXISTING",
+                             "target_id": match["id"], "target_stamp": match["stamp"]}, **scope)
+        review.save(expected_revision=1, operation_id=uuid4(), command={"type": "FIELD", "mode": "IMPORT",
+                    "field": "is_published", "index": None, "expected_stamp": result["crm_field_stamps"]["is_published"]}, **scope)
+        review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        scope.pop("ordinal")
+        plan = completion.plan(**scope)
+        image = plan["public_changes"][0]["after"]["image"]
+        self.assertEqual((image["kind"], image["credit"]), ("asset", "Test credit"))
+        self.assertIn("/managed-images/", image["square"])
+        self.assertFalse(Organization.objects.get(name="With photo").is_published)
+
+    def test_http_provenance_is_admissible_and_has_no_query_or_fragment(self):
+        from crm.services.import_v2 import image_preparation as images
+        url = images._evidence_url("http://example.org/photo.jpg?v=2#filename")
+        self.assertEqual(images.selection_evidence("DIRECT_URL", {"source_url": url}).source_url, "http://example.org/photo.jpg")
+        with self.assertRaisesMessage(jobs.DraftError, "IMAGE_SOURCE_UNAVAILABLE"):
+            images.selection_evidence("DIRECT_URL", {"source_url": ""})
+
+    def test_explicit_primary_on_matching_existing_channel(self):
+        from crm.services.import_v2 import completion_contacts
+        from crm.services import contact_writes
+        person_ctx = dict(self.ctx, assignment_id=self.assignment.pk, entity_id=self.person.pk, sharing_domain_id=self.domain.pk)
+        current = contact_writes._snapshot(self.person, person_ctx)
+        decision = {"mode": "USE", "source_id": "mail", "contact_id": None, "kind": "EMAIL",
+                    "raw": self.contacts[1].value, "primary": True}
+        change, _, rows = completion_contacts.channels(
+            {"contacts": []}, {"contacts": {"source:mail": decision}}, current)
+        self.assertEqual(change["action"], "EDIT")
+        self.assertEqual([key for key, row in rows.items() if row["is_primary"]], [str(self.contacts[1].pk)])
+
     def test_response_lost_after_commit_can_be_recovered_over_the_api(self):
         from django.db import InterfaceError, connections
         from rest_framework.test import APIClient
