@@ -1,21 +1,24 @@
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 from unittest.mock import patch
 
 from django.conf import settings
+from django.db import connection
 from django.test import TransactionTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APIClient
 
 from crm import test_import_v2_start as fixtures
 from crm.models import (
-    ImageAsset, ImportAnalysisResult, ImportImagePreparation, ImportPreparedImageApproval, Organization,
+    ImageAsset, ImportAnalysisResult, ImportImagePreparation, ImportImageRenewal, ImportPreparedImageApproval, Organization,
     OrganizationImageRelease, OrganizationImageSelection, OrganizationTenantAssignment, Tenant, TenantMembership,
 )
 from crm.services import image_home
-from crm.services.images import safety_guards
-from crm.services.import_v2 import analysis, image_preparation as images, jobs, transient_image
+from crm.services.images import brave, safety_guards
+from crm.services.images.fetch import SecureFetchResult, SecureImageFetchError
+from crm.services.import_v2 import analysis, image_discovery, image_preparation as images, image_renewal, jobs, transient_image
 from crm.test_phase6a1_foundation import fixture_assignment, fixture_bound
 
 
@@ -135,7 +138,6 @@ class PrivateImagePreparationTests(TransactionTestCase):
             available = images.current(**scope)['candidates']
             self.assertEqual(len(available), 1)
             self.assertNotIn('image.webp', str(list(ImportAnalysisResult.objects.values_list('data', flat=True))))
-            from crm.services.images.fetch import SecureFetchResult
             url = 'https://official.example.org/image.webp'
             client = APIClient()
             client.force_login(self.user)
@@ -158,8 +160,6 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     denied = client.get(path)
                     self.assertEqual(denied.json()['code'], 'IMAGE_CANDIDATE_UNAVAILABLE')
                     transport.assert_not_called()
-                from crm.services.import_v2 import image_discovery, image_renewal
-
                 with patch.object(image_discovery, "official_image_lookup", return_value=[
                     dict(url=url, provider="OFFICIAL", source_type="open_graph"),
                 ]) as network:
@@ -174,6 +174,227 @@ class PrivateImagePreparationTests(TransactionTestCase):
             actor.website_url='https://changed.example.org/'
             actor.save(update_fields=['website_url'])
             self.assertEqual(images.current(**scope)['candidates'], [])
+
+    def _official_job(self, runner=None):
+        fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Synthetic",
+                      website_url="https://official.example.org/")
+        state = self.create({"AKTØRER": [dict(actor_source_id="a", name="Synthetic", website="https://official.example.org/")]})
+
+        def official(provider, *, slot, argument):
+            self.assertEqual((provider, slot), ("OFFICIAL", 8))
+            return "FOUND", [dict(url=f"https://official.example.org/{n}.png", source_type="website_image",
+                                  provider="OFFICIAL") for n in (1, 2)]
+
+        mount = patch.object(transient_image, "root", return_value=Path(self.tmp.name))
+        mount.start()
+        self.addCleanup(mount.stop)
+        analysis.start(job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4(), **self.ctx)
+        with patch.object(analysis, "RETRY_DELAY", timedelta(0)):
+            while analysis.run_one(provider_runner=runner or official):
+                pass
+        self.scope = self.ctx | dict(job_id=state["id"], revision=state["revision"], ordinal=0, organization_id=None)
+        self.route = f"/api/tenants/{self.tenant.pk}/import-v2/jobs/{state['id']}/analysis/images/0/"
+        self.api = APIClient()
+        self.api.force_authenticate(self.user)
+        return images.current(**self.scope)
+
+    def _renew(self, **fields):
+        body = dict(revision=self.scope["revision"], organization_id=None, operation_id=str(uuid4())) | fields
+        return self.api.post(self.route + "renew/", body, format="json")
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_only_all_live_official_refs_fall_back_once_and_share_the_manual_budget(self, access):
+        state = self._official_job()
+        refs = [row["ref"] for row in state["candidates"]]
+        self.assertEqual(len(refs), 2)
+        self.assertTrue(state["suggestions"]["can_fallback"])
+        self.assertTrue(state["suggestions"]["can_search"])
+        self.assertFalse(state["suggestions"]["can_renew"])
+        operation = str(uuid4())
+        edited = "Synthetic edited private query"
+
+        def transport(name, actor_id):
+            self.assertFalse(connection.in_atomic_block)
+            self.assertEqual(actor_id, self.user.pk)
+            self.assertIn("BRAVE", analysis._reserved_providers(analysis.clock()))
+            if name == "Synthetic":
+                # Another tab sees the lease, including when the initial response is lost.
+                repeat = self._renew(operation_id=operation, failed_refs=refs)
+                self.assertEqual(repeat.data["suggestions"]["status"], "PENDING")
+                self.assertFalse(repeat.data["suggestions"]["can_fallback"])
+                self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+                self.assertEqual(self._renew(query=edited).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            return [dict(url="https://other.example.org/new.png", provider="BRAVE", source_type="brave_image_search")]
+
+        with patch.object(image_discovery, "brave_image_lookup", side_effect=transport) as network:
+            for invalid in (None, {}, [], ["bad"], [refs[0], refs[0]], [None], refs * 4):
+                self.assertEqual(self._renew(failed_refs=invalid).data["code"], "INVALID_DRAFT_COMMAND")
+            self.assertEqual(self._renew(query=edited, failed_refs=refs).data["code"], "INVALID_DRAFT_COMMAND")
+            for invalid in (None, "", "x" * 401, "word " * 51, "no\ncontrol"):
+                self.assertEqual(self._renew(query=invalid).data["code"], "INVALID_IMAGE_QUERY")
+            for incomplete in (refs[:1], [refs[0], uuid4().hex]):
+                self.assertEqual(self._renew(failed_refs=incomplete).data["code"], "IMAGE_CANDIDATE_UNAVAILABLE")
+            with patch.object(analysis, "_provider_seat", return_value=False):
+                self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_PROVIDER_BUSY")
+            access.return_value = False
+            self.assertFalse(images.current(**self.scope)["suggestions"]["can_search"])
+            self.assertEqual(self._renew(query=edited).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            access.return_value = True
+            self.assertEqual(images.current(**self.scope), state)
+            network.assert_not_called()
+            self.assertFalse(ImportImageRenewal.objects.exists())
+
+            first = self._renew(operation_id=operation, failed_refs=refs[::-1])
+            self.assertEqual(first.status_code, 200, first.data)
+            self.assertEqual(first.data["candidates"][0]["provider"], "BRAVE")
+            self.assertFalse(first.data["suggestions"]["can_fallback"])
+            self.assertTrue(first.data["suggestions"]["can_search"])
+            self.assertEqual(first.data["suggestions"]["remaining"], 1)
+            self.assertEqual(self._renew(operation_id=operation, failed_refs=refs).data, first.data)
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            network.assert_called_once_with("Synthetic", self.user.pk)
+            second = self._renew(query=edited)
+            self.assertEqual(second.status_code, 200, second.data)
+            network.assert_called_with(edited, self.user.pk)
+            self.assertEqual(network.call_count, 2)
+            self.assertTrue(second.data["suggestions"]["exhausted"])
+            self.assertFalse(second.data["suggestions"]["can_search"])
+            self.assertEqual(self._renew(query=edited).data["code"], "IMAGE_BUDGET_EXHAUSTED")
+            self.assertEqual(ImportImageRenewal.objects.count(), 2)
+            self.assertNotIn(edited, str(list(ImportImageRenewal.objects.values())))
+            self.assertNotIn(edited, str(list(ImportAnalysisResult.objects.values())))
+            self.assertNotIn(edited, str(second.data))
+            self.assertEqual(network.call_count, 2)
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_no_automatic_replacement_after_expiry_or_approval_and_no_query_reuse(self, _access):
+        state = self._official_job()
+        refs = [row["ref"] for row in state["candidates"]]
+        with patch.object(image_discovery, "brave_image_lookup", return_value=[]) as transport:
+            with patch.object(transient_image.time, "time", return_value=transient_image.time.time() + 1801):
+                expired = images.current(**self.scope)["suggestions"]
+                self.assertFalse(expired["can_fallback"])
+                self.assertTrue(expired["can_renew"])
+                self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_CANDIDATE_UNAVAILABLE")
+            prepared = images.prepare(operation_id=uuid4(), kind="UPLOAD", upload=self.encoded_image(),
+                                      options=self.options, **self.scope)
+            approval = images.approve(operation_id=uuid4(), preparation_id=prepared["id"], expected_revision=0,
+                                      rights=True, alt_text="Keep", credit="", **self.scope)
+            self.assertFalse(images.current(**self.scope)["suggestions"]["can_fallback"])
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            transport.assert_not_called()
+            command = dict(query="Synthetic edited", operation_id=str(uuid4()))
+            result = self._renew(**command)
+            self.assertEqual(result.data["image"], approval)
+            self.assertEqual(self._renew(**command).data, result.data)
+            transport.assert_called_once_with("Synthetic edited", self.user.pk)
+            self.assertEqual(self._renew().data["image"], approval)
+            transport.assert_called_with("Synthetic", self.user.pk)
+            self.assertEqual(transport.call_count, 2)
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_failed_fallback_never_restarts_automatically(self, _access):
+        state = self._official_job()
+        refs = [row["ref"] for row in state["candidates"]]
+        command = dict(failed_refs=refs, operation_id=str(uuid4()))
+        with patch.object(image_discovery, "brave_image_lookup", side_effect=OSError) as transport:
+            failed = self._renew(**command)
+            self.assertEqual(failed.data["suggestions"]["status"], "PROVIDER_ERROR")
+            self.assertFalse(failed.data["suggestions"]["can_fallback"])
+            self.assertTrue(failed.data["suggestions"]["can_search"])
+            self.assertEqual(images.current(**self.scope), failed.data)
+            self.assertEqual(self._renew(**command).data, failed.data)
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            transport.assert_called_once()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_revoked_brave_access_cannot_commit_and_the_reservation_stays_spent(self, permission):
+        state = self._official_job()
+        refs = [row["ref"] for row in state["candidates"]]
+
+        def transport(*_args):
+            permission.return_value = False
+            return [dict(url="https://other.example.org/new.png", provider="BRAVE", source_type="brave_image_search")]
+
+        with patch.object(image_discovery, "brave_image_lookup", side_effect=transport) as network:
+            self.assertEqual(self._renew(revision=self.scope["revision"] + 1, failed_refs=refs).data["code"], "STALE_REVISION")
+            network.assert_not_called()
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "ACCESS_DENIED")
+            self.assertEqual(ImportImageRenewal.objects.get().cache_id, "")
+            permission.return_value = True
+            ImportImageRenewal.objects.update(lease_until=analysis.clock() - analysis.LEASE)
+            current = images.current(**self.scope)
+            self.assertFalse(current["candidates"])
+            self.assertFalse(current["suggestions"]["can_fallback"])
+            self.assertEqual(current["suggestions"]["remaining"], 1)
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            network.assert_called_once()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_changed_official_site_blocks_old_refs_and_edited_search(self, _access):
+        state = self._official_job()
+        refs = [row["ref"] for row in state["candidates"]]
+        actor = Organization.objects.get(name="Synthetic")
+        actor.website_url = "https://new.example.org/"
+        actor.save(update_fields=["website_url"])
+        with patch.object(image_discovery, "brave_image_lookup") as network:
+            self.assertFalse(images.current(**self.scope)["suggestions"]["can_fallback"])
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "STALE_REVISION")
+            self.assertEqual(self._renew(query="Synthetic logo").data["code"], "STALE_REVISION")
+            self.assertFalse(ImportImageRenewal.objects.exists())
+            network.assert_not_called()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=False)
+    def test_granting_brave_later_cannot_extend_a_job_without_original_permission(self, permission):
+        state = self._official_job()
+        permission.return_value = True
+        refs = [row["ref"] for row in state["candidates"]]
+        with patch.object(image_discovery, "brave_image_lookup") as network:
+            self.assertFalse(images.current(**self.scope)["suggestions"]["can_search"])
+            self.assertEqual(self._renew(query="Synthetic").data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            network.assert_not_called()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_svg_only_preserves_brave_worker_fallback_and_retry_budget(self, _access):
+        url = "https://official.example.org/"
+        page = SecureFetchResult(url, url, "text/html", b'<header><img src="/logo.svg"></header>', 0)
+        retry = brave.BraveImageSearchError("provider_timeout", "fixture")
+        with patch.object(images.fetch, "fetch_external_resource", return_value=page) as fetch, patch.object(
+            image_discovery, "brave_image_lookup", side_effect=[retry, [], []],
+        ) as transport:
+            state = self._official_job(image_discovery.invoke)
+            self.assertTrue(state["suggestions"]["svg_only"])
+            self.assertFalse(state["suggestions"]["can_fallback"])
+            self.assertTrue(state["suggestions"]["can_search"])
+            self.assertEqual(state["suggestions"]["remaining"], 1)
+            self.assertEqual(state["suggestions"]["provider"], "BRAVE")
+            self.assertEqual(transport.call_count, 2)
+            self.assertEqual(self._renew(failed_refs=[uuid4().hex]).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            self.assertTrue(self._renew(query="Synthetic Jazz").data["suggestions"]["exhausted"])
+            self.assertEqual(transport.call_count, 3)
+            fetch.assert_called_once()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True)
+    def test_rejected_formats_are_distinguished_from_inaccessible_or_corrupt_sources(self):
+        self._official_job()
+        for raw, code in [(b"<svg/>", "INVALID_IMAGE_FORMAT"), (b"\xff\xd8\xff", "INVALID_IMAGE_SOURCE")]:
+            with self.assertRaisesMessage(jobs.DraftError, code):
+                images.prepare(operation_id=uuid4(), kind="UPLOAD", upload=raw, options=self.options, **self.scope)
+        for reason, code in [("content_type", "INVALID_IMAGE_FORMAT"), ("http_error", "IMAGE_SOURCE_UNAVAILABLE")]:
+            with patch.object(images.fetch, "fetch_external_resource", side_effect=SecureImageFetchError(reason, "fixture")):
+                with self.assertRaisesMessage(jobs.DraftError, code):
+                    images.prepare(operation_id=uuid4(), kind="DIRECT_URL", url="https://example.org/a.svg",
+                                   options=self.options, **self.scope)
+        self.assertFalse(ImportImagePreparation.objects.exists())
 
     def test_official_image_discovery_uses_confirmed_canonical_site_without_a_submitted_url(self):
         actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name='Known actor',
@@ -301,7 +522,6 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.assertEqual(OrganizationImageRelease.objects.count(), 0)
 
     def test_official_candidate_changed_during_fetch_cannot_create_a_preparation(self):
-        from crm.services.images.fetch import SecureFetchResult
         actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain,
                               name='Current site', website_url='https://official.example.org/')
         source={'AKTØRER':[dict(actor_source_id='a',name='Current site',website='https://official.example.org/')]}
@@ -326,8 +546,6 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertFalse(ImageAsset.objects.exists())
 
     def test_unselected_brave_results_expire_without_losing_the_approved_image(self):
-        from crm.services.images import brave
-        from crm.services.images.fetch import SecureFetchResult
         image_url='https://synthetic.example.org/photo.jpeg'
         with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY='fixture-only'),                 patch.object(transient_image,'root',return_value=Path(self.tmp.name)),                 patch.object(brave,'brave_user_allowed',return_value=True):
             state=self.create()
@@ -356,10 +574,6 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 self.assertEqual(state['candidates'],[])
                 self.assertEqual(state["suggestions"]["status"], "EXPIRED")
                 self.assertTrue(state["suggestions"]["can_renew"])
-                from crm.services.import_v2 import image_discovery, image_renewal
-                from crm.models import ImportImageRenewal
-                from django.db import connection
-
                 def transport(name, actor_id):
                     self.assertFalse(connection.in_atomic_block)
                     self.assertEqual(actor_id, self.ctx["user_id"])

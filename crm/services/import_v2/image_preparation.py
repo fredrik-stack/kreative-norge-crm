@@ -253,7 +253,9 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                     provenance["source_page_url"] = enrichment._url(candidate.get("page", ""))
             try:
                 fetched = fetch.fetch_external_resource(url, expected="image", max_redirects=0)
-            except fetch.SecureImageFetchError:
+            except fetch.SecureImageFetchError as error:
+                if error.code == "content_type":
+                    raise ImagePreparationError("INVALID_IMAGE_FORMAT") from None
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
             upload = fetched.body
             if provenance.get("provider") != "BRAVE":
@@ -261,7 +263,11 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
             selection_evidence(kind, provenance)
         try:
             processed = processing.process_uploaded_image(BytesIO(upload), **render_options)
-        except (processing.ImageProcessingError, ValueError, OSError):
+        except processing.ImageProcessingError as error:
+            if error.code in {"unsupported_format", "decoder_format_mismatch", "animated_not_supported"}:
+                raise ImagePreparationError("INVALID_IMAGE_FORMAT") from None
+            raise ImagePreparationError("INVALID_IMAGE_SOURCE") from None
+        except (ValueError, OSError):
             raise ImagePreparationError("INVALID_IMAGE_SOURCE") from None
         _deny_check(tenant_id, processed.source.checksum_sha256)
 
@@ -416,7 +422,7 @@ def current(**scope):
             except ImagePreparationError:
                 candidates = []
         from .image_renewal import suggestions
-        discovery = suggestions(run, scope["ordinal"], scope["user_id"], bool(candidates))
+        discovery = suggestions(run, scope["ordinal"], scope["user_id"], candidates, selection)
     return {"image": _approved(row) if row and not row_error else None, "revision": revision, "suggestions": discovery,
             "prepared": _receipt(prepared) if prepared and not prepared_error else None,
             "stale_image": stale_image, "image_error": prepared_error or row_error,

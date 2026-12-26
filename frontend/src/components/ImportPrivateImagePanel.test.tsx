@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor} from "@testing-library/react";
+import {act, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {expect, it, vi} from "vitest";
 import {ImportPrivateImagePanel} from "./ImportPrivateImagePanel";
@@ -123,4 +123,167 @@ it("collapses the same decoded preview from two URLs only in the compact list",a
     await userEvent.click(screen.getByRole("button",{name:"Vis flere bilder"}));
     expect(screen.getByRole("img",{name:/duplicate.example/})).toBeVisible();
   } finally {canvas.mockRestore();}
+});
+
+const original:api.ImportImageState = {
+  image:null,prepared:null,revision:0,rights_text:"Test",network_available:true,
+  keep_status:null,stale_image:false,image_error:null,
+  suggestions:{status:"FOUND",provider:"OFFICIAL",website:true,can_renew:false,remaining:2,exhausted:false,
+    can_fallback:true,can_search:true},
+  candidates:[
+    {ref:"a",provider:"OFFICIAL",domain:"brand.example",suggested_kind:"logo"},
+    {ref:"b",provider:"OFFICIAL",domain:"photo.example",suggested_kind:"photo"},
+    {ref:"c",provider:"OFFICIAL",domain:"third.example",suggested_kind:"photo"},
+  ],
+};
+const fromBrave:api.ImportImageState = {
+  ...original,suggestions:{...original.suggestions!,provider:"BRAVE",can_fallback:false,remaining:1},
+  candidates:[{ref:"d",provider:"BRAVE",domain:"alternative.example",suggested_kind:"photo"}],
+};
+const panel = <ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>;
+async function failOfficial() {
+  fireEvent.error(await screen.findByRole("img",{name:/brand.example/}));
+  fireEvent.error(screen.getByRole("img",{name:/photo.example/}));
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  const last=await screen.findByRole("img",{name:/third.example/});
+  await act(async()=>{fireEvent.error(last);});
+}
+
+it("uses exactly one authorized fallback after every official preview failed, including hidden results",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockResolvedValue(fromBrave);
+  render(panel);
+  await failOfficial();
+  const photo=await screen.findByRole("img",{name:/alternative.example/});
+  expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},
+    expect.any(String),{failed_refs:["a","b","c"]});
+  fireEvent.error(photo);
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Bildeforslag hentet/)).toBeNull();
+});
+
+it("leaves an upload and its focus alone if automatic fallback is slow",async()=>{
+  Object.defineProperty(URL, "createObjectURL", {configurable:true, value:vi.fn(()=>"blob:local")});
+  Object.defineProperty(URL, "revokeObjectURL", {configurable:true, value:vi.fn()});
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  render(panel);
+  await failOfficial();
+  await screen.findByText(/Henter bilder fra Brave/);
+  await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["private"],"logo.png",{type:"image/png"}));
+  await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
+  await act(async()=>complete(fromBrave));
+  await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
+  expect(screen.queryByRole("img",{name:/alternative.example/})).toBeNull();
+  expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeEnabled();
+});
+
+it("never expands access for failed previews and explains SVG",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue({...original,suggestions:{
+    ...original.suggestions!,can_fallback:false,can_search:false,
+  }});
+  vi.mocked(api.renewImportImages).mockClear();
+  render(panel);
+  await failOfficial();
+  expect(screen.queryByText("Endre bildesøk")).toBeNull();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Bildefil"),{target:{files:[new File(["x"],"x.svg",{type:"image/svg+xml"})]}});
+  expect(await screen.findByRole("alert")).toHaveTextContent("Eksporter logoen som PNG");
+  expect(screen.getByRole("button",{name:"Bearbeid opplastet bilde"})).toBeDisabled();
+});
+
+it("only sends user-entered words after confirmation",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockResolvedValue(fromBrave);
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"  Eksempel Øy  ");
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button",{name:"Finn bilder"}));
+  await screen.findByRole("img",{name:/alternative.example/});
+  expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},
+    expect.any(String),{query:"Eksempel Øy"});
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the existing credit and alt text without offering edits, and keeps rights confirmation",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue({...original,keep_status:"KEEP_AVAILABLE",candidates:[],
+    prepared:{id:31,ordinal:499,kind:"KEEP",rendition_set_id:4,status:"PREPARED",operation_id:"keep"}});
+  render(panel);
+  expect(await screen.findByText(/Eksisterende alternativ tekst/)).toBeVisible();
+  expect(screen.queryByLabelText("Kreditering")).toBeNull();
+  expect(screen.queryByLabelText("Alternativ tekst")).toBeNull();
+  expect(screen.getByRole("button",{name:"Godkjenn bildevalget"})).toBeDisabled();
+  await userEvent.click(screen.getByRole("checkbox",{name:"Test"}));
+  expect(screen.getByRole("button",{name:"Godkjenn bildevalget"})).toBeEnabled();
+});
+
+it("retires obsolete previews during a manual search and returns from an upload to the new list",async()=>{
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:vi.fn(()=>"blob:mine")});
+  Object.defineProperty(URL,"revokeObjectURL",{configurable:true,value:vi.fn()});
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Alternativ{Enter}");
+  await screen.findByText(/Henter bilder fra Brave/);
+  expect(screen.queryByRole("button",{name:/brand.example/})).toBeNull();
+  expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
+  await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["x"],"test.png",{type:"image/png"}));
+  await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
+  await act(async()=>complete(fromBrave));
+  expect(screen.getByLabelText("Valgt bilde")).toHaveFocus();
+  expect(screen.getByRole("img",{name:/Live crop-preview/})).toHaveAttribute("src","blob:mine");
+  await userEvent.click(screen.getByText("Tilbake til bildeforslag"));
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
+  expect(screen.queryByRole("button",{name:/brand.example/})).toBeNull();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("removes a previous source error and reads back a lost search reply without a second POST",async()=>{
+  vi.mocked(api.getImportImageState).mockClear().mockResolvedValueOnce(original).mockResolvedValue(fromBrave);
+  vi.mocked(api.prepareImportImage).mockRejectedValueOnce(new api.ApiError(400,"",{code:"IMAGE_SOURCE_UNAVAILABLE"}));
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new Error("lost"));
+  render(panel);
+  await userEvent.click(await screen.findByRole("button",{name:/brand.example/}));
+  await userEvent.click(screen.getByText("Bearbeid dette bildet"));
+  await screen.findByText(/Kunne ikke hente bildet/);
+  await userEvent.click(screen.getByRole("button",{name:/brand.example/}));
+  await userEvent.click(screen.getByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+  expect(api.getImportImageState).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a rejected query visible after readback of an unchanged list",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new api.ApiError(400,"",{code:"INVALID_IMAGE_QUERY"}));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("høyst 50 ord");
+  expect(screen.getByRole("button",{name:/brand.example/})).toBeEnabled();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("keeps preparation usable but waits for search readback before approving",async()=>{
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  vi.mocked(api.prepareImportImage).mockResolvedValueOnce({
+    id:24, ordinal:499,kind:"FALLBACK",rendition_set_id:null,status:"PREPARED",operation_id:"default",
+  });
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  await userEvent.click(screen.getByText("Velg standardbilde"));
+  const button=await screen.findByRole("button",{name:"Godkjenn bildevalget"});
+  expect(button).toBeDisabled();
+  await act(async()=>complete(fromBrave));
+  expect(button).toBeEnabled();
+  expect(screen.getByRole("button",{name:/alternative.example/})).toBeEnabled();
 });

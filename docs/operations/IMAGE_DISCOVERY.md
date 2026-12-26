@@ -182,3 +182,37 @@ Raden følger kjøringen ved retensjon. Ingen tidligere importer endres.
 Opp- og nedmigrering er testet på tomt lokalt grunnlag. Etter første
 reservasjon beholdes tabellen og eventuelle feil rettes fremover.
 Staging må bruke oppdatert API og arbeider sammen.
+
+## Når alle forhåndsvisninger fra nettstedet feiler
+
+En adresse i HTML er ingen garanti for at et bilde kan vises. Import
+prøver de neste forslagene når en miniatyr feiler. Et enkelt brukbart
+treff kan stå alene. Hvis samtlige aktive nettstedstreff feiler, kan den
+opprinnelige analysens tillatte Brave-søk overta. Ingen gjentakelse ved
+feil på Brave-bilder. Å lese status, miste en hurtigbuffer eller åpne
+en utløpt liste gir ingen ny automatisk henting.
+
+`can_fallback` gjelder en aktiv nettstedsliste. Ved feil på alle bildene
+sender panelet `failed_refs` i POST til samme fornyingsrute. Serveren
+sammenligner alle referansene med listen i privat minne, bekrefter
+analysegrunnlag og tilgang og reserverer ett søk. Et nytt forsøk fra en
+annen fane skal avvises. Søk bruker samme budsjett som fornying.
+Samme operasjon kan gjenleses uten et nytt eksternt kall. Det søkes aldri
+på grunnlag av en tom eller utløpt liste i denne handlingen.
+
+Med `can_search` kan reviewer velge **Endre bildesøk** og skrive inn
+offentlig navn eller sted. **Finn bilder** sender `query` med inntil 400
+tegn og 50 ord. Ingen automatisk utfylling med personopplysninger.
+Manuelt søk og feilmelding for en treffliste kan ikke kombineres i samme
+kommando. Det redigerte søket lagres ikke. En senere fornying bruker
+analysegrunnlaget. Fil og direkte bildelenke krever ingen søkekvote.
+
+Velger redaktøren egen fil mens søket pågår, beholdes fil, utsnitt og
+fokus. SVG behandles ikke i en vanlig bildeleser. Bruk PNG av logoen
+eller velg en annen kilde. **Behold eksisterende bilde** beholder også
+alternativ tekst og kreditering. Rettighetsbekreftelse gjelder fortsatt.
+
+Verifiser med `crm.test_import_v2_image_preparation` og
+`ImportPrivateImagePanel.test.tsx`. Bruk også et ekte nettsted og et søk
+uten registrert nettsted ved stagingkontroll. Skill leverandørens antall
+treff fra antall synlige og faktisk anvendelige forslag.

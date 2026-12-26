@@ -1,12 +1,16 @@
-"""Explicit reviewer refresh. Automatic discovery tasks remain immutable."""
+"""Budgeted refresh, explicit search and one fallback after unusable official hits."""
+import re
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models.functions import Now
 
-from crm.models import ImportAnalysisResult, ImportImageRenewal as Renewal
-from crm.services.images import brave, fetch
+from crm.models import ImportAnalysisResult, ImportImageRenewal as Renewal, ImportPreparedImageApproval
+from crm.services.images import brave, fetch, publication
 from . import analysis, image_discovery, jobs, transient_image
 from .image_preparation import ImagePreparationError, _current_provenance, _scope
+
+_MISSING = object()
 
 
 def latest(run, ordinal):
@@ -18,7 +22,13 @@ def _brave_enabled(user_id):
     return bool(reviewer and settings.BRAVE_IMAGE_SEARCH_API_KEY and brave.brave_user_allowed(reviewer))
 
 
-def suggestions(run, ordinal, reviewer_id, has_candidates):
+def _protected(run, ordinal, selection):
+    if selection and selection.selection_kind == "asset" and publication._has_actor_image_approval(selection):
+        return True
+    return ImportPreparedImageApproval.objects.filter(run=run, ordinal=ordinal).exists()
+
+
+def suggestions(run, ordinal, reviewer_id, candidates, selection):
     history = ImportAnalysisResult.objects.filter(task__run=run, ordinal=ordinal)
     plan = history.filter(task__kind="IMAGE_PLAN").values_list("data", flat=True).first()
     pending = run.tasks.filter(ordinal=ordinal, status__in=["WAITING", "LEASED"]).filter(
@@ -33,24 +43,43 @@ def suggestions(run, ordinal, reviewer_id, has_candidates):
     if not provider and plan:
         provider = "OFFICIAL" if plan.get("official_root") else "BRAVE" if plan.get("brave_available") else None
     status = prior.outcome if prior else "NO_BASIS"
+    svg_only = history.filter(task__kind="PROVIDER", task__operation=8, data__svg_only=True).exists()
     if renewal:
         provider = renewal.provider
         status = renewal.outcome
+        if provider == "OFFICIAL":
+            svg_only = status == "SVG_ONLY"
+            if svg_only:
+                status = "NO_RESULT"
         if status == "LEASED" and not Renewal.objects.filter(pk=renewal.pk, lease_until__gt=Now()).exists():
             status = "PROVIDER_ERROR"
-    automatic = run.tasks.filter(ordinal=ordinal, kind="PROVIDER",
-        operation=9 if provider=="BRAVE" else 8).values_list("attempt_count", flat=True).first() or 0
+    # Include retries and crashed worker calls even if the last attempt never
+    # committed a result. Switching from an official hit cannot refill a budget.
+    tasks = dict(run.tasks.filter(ordinal=ordinal, kind="PROVIDER", operation__in=(8, 9))
+                 .values_list("operation", "attempt_count"))
+    automatic = tasks.get(9, tasks.get(8, 0))
     remaining = max(0, min(2, analysis.MAX_ATTEMPTS - automatic) - attempts)
+    brave_allowed = bool(plan and plan.get("brave_available") and _brave_enabled(reviewer_id))
     if pending or plan is None or status == "LEASED":
         status = "PENDING"
-    elif provider == "BRAVE" and not _brave_enabled(reviewer_id):
+    elif provider == "BRAVE" and not brave_allowed:
         status = "DISABLED"
-    elif status == "FOUND" and not has_candidates:
+    elif status == "FOUND" and not candidates:
         status = "EXPIRED"
     allowed = bool(plan and provider in {"OFFICIAL", "BRAVE"} and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True
-                   and not has_candidates and status not in {"PENDING", "CONFLICT", "DISABLED"})
+                   and status not in {"PENDING", "CONFLICT", "DISABLED"})
+    can_search = allowed and brave_allowed and remaining > 0
+    can_fallback = bool(
+        can_search and not renewal and 9 not in tasks and 8 in tasks and plan.get("official_root")
+        and provider == "OFFICIAL" and status == "FOUND" and candidates
+        and prior.data.get("candidate_count") == len(candidates)
+        and all(hit.get("provider") == "OFFICIAL" for hit in candidates)
+        and not _protected(run, ordinal, selection)
+    )
     return dict(status=status, provider=provider, website=bool(plan and plan.get("official_root")),
-                remaining=remaining, can_renew=allowed and remaining > 0, exhausted=allowed and remaining == 0)
+                remaining=remaining, can_renew=allowed and not candidates and remaining > 0,
+                can_search=can_search, can_fallback=can_fallback, svg_only=svg_only,
+                exhausted=allowed and remaining == 0)
 
 
 def _transport(reservation, plan, name):
@@ -67,23 +96,36 @@ def _transport(reservation, plan, name):
             return "NO_RESULT", ""
         key, _ = transient_image.write(reservation.run_id, reservation.ordinal, hits)
         return "FOUND", key
+    except image_discovery.SvgOnly:
+        return "SVG_ONLY", ""
     except (fetch.SecureImageFetchError, brave.BraveImageSearchError, OSError):
         return "PROVIDER_ERROR", ""
     except ImagePreparationError:
         return "TRANSIENT_UNAVAILABLE", ""
 
 
-def renew(*, operation_id, **scope):
+def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
     from .image_preparation import _discovery_cache, current
 
     op = jobs.operation(operation_id)
+    fallback = failed_refs is not _MISSING
+    manual = query is not _MISSING
+    if fallback and (manual or type(failed_refs) is not list or not 1 <= len(failed_refs) <= 6
+                     or not all(isinstance(ref, str) and re.fullmatch("[0-9a-f]{32}", ref) for ref in failed_refs)
+                     or len(set(failed_refs)) != len(failed_refs)):
+        raise ImagePreparationError("INVALID_DRAFT_COMMAND")
+    if manual:
+        try:
+            query = brave._validate_query(query)
+        except brave.BraveImageSearchError:
+            raise ImagePreparationError("INVALID_IMAGE_QUERY") from None
     ordinal, user_id = scope["ordinal"], scope["user_id"]
     with jobs.boundary():
         source, run, _, initial = _scope(**scope)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     with jobs.boundary():
-        _, run, _, digest = _scope(**scope)
+        _, run, selection, digest = _scope(**scope)
         if initial != digest:
             raise ImagePreparationError("STALE_REVISION")
         previous = Renewal.objects.filter(run=run, operation_id=op).first()
@@ -92,13 +134,18 @@ def renew(*, operation_id, **scope):
         if not previous:
             transient_image.root()
             cache, _ = _discovery_cache(run, ordinal, reviewer_id=user_id, scope_digest=digest)
-            active = bool(cache and transient_image.list_candidates(run.pk, ordinal, cache))
-            state = suggestions(run, ordinal, user_id, active)
-            if not state["can_renew"]:
+            active = transient_image.list_candidates(run.pk, ordinal, cache) if cache else []
+            state = suggestions(run, ordinal, user_id, active, selection)
+            allowed = "can_fallback" if fallback else "can_search" if manual else "can_renew"
+            if fallback and state["status"] == "EXPIRED":
+                raise ImagePreparationError("IMAGE_CANDIDATE_UNAVAILABLE")
+            if not state[allowed]:
                 raise ImagePreparationError("IMAGE_BUDGET_EXHAUSTED" if state["exhausted"] else "IMAGE_RENEWAL_NOT_AVAILABLE")
+            if fallback and set(failed_refs) != {hit["ref"] for hit in active}:
+                raise ImagePreparationError("IMAGE_CANDIDATE_UNAVAILABLE")
             plan = ImportAnalysisResult.objects.get(task__run=run, ordinal=ordinal, task__kind="IMAGE_PLAN").data
-            provider = state["provider"]
-            if provider == "OFFICIAL":
+            provider = "BRAVE" if fallback or manual else state["provider"]
+            if plan.get("official_root"):
                 _current_provenance(plan, run, ordinal)
             name = " ".join((run.draft.payload["candidates"][ordinal]["fields"].get("name") or "").split())[:160]
             if not name or not analysis._provider_seat(provider):
@@ -110,16 +157,20 @@ def renew(*, operation_id, **scope):
             )
     if previous:
         return current(**scope)
-    outcome, key = _transport(reservation, plan, name)
+    # Replays only read current state. Edited queries live in this HTTP request
+    # alone, never in the reservation, worker arguments or later renewals.
+    outcome, key = _transport(reservation, plan, query if manual else name)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     with jobs.boundary():
-        _, run, _, confirmed = _scope(**scope)
+        _, run, selection, confirmed = _scope(**scope)
         if confirmed != initial or reservation.lease_until <= analysis.clock():
             raise ImagePreparationError("STALE_REVISION")
-        if reservation.provider == "OFFICIAL":
+        if fallback and _protected(run, ordinal, selection):
+            raise ImagePreparationError("STALE_REVISION")
+        if plan.get("official_root"):
             _current_provenance(plan, run, ordinal)
-        elif not _brave_enabled(user_id):
+        if reservation.provider == "BRAVE" and not _brave_enabled(user_id):
             raise ImagePreparationError("ACCESS_DENIED")
         reservation.outcome, reservation.cache_id = outcome, key
         reservation.save(update_fields=["outcome", "cache_id"])
