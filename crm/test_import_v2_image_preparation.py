@@ -158,6 +158,19 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     denied = client.get(path)
                     self.assertEqual(denied.json()['code'], 'IMAGE_CANDIDATE_UNAVAILABLE')
                     transport.assert_not_called()
+                from crm.services.import_v2 import image_discovery, image_renewal
+
+                with patch.object(image_discovery, "official_image_lookup", return_value=[
+                    dict(url=url, provider="OFFICIAL", source_type="open_graph"),
+                ]) as network:
+                    renewed = image_renewal.renew(operation_id=uuid4(), **scope)
+                    self.assertEqual(renewed["suggestions"]["provider"], "OFFICIAL")
+                    self.assertEqual(len(renewed["candidates"]), 1)
+                    self.assertNotEqual(renewed["candidates"][0]["ref"], available[0]["ref"])
+                    self.assertEqual(client.get(path).json()["code"], "IMAGE_CANDIDATE_UNAVAILABLE")
+                    row = analysis.result_page(job_id=state["id"], revision=state["revision"], **self.ctx)["results"][0]
+                    self.assertEqual((row["image"]["outcome"], row["image"]["count"]), ("FOUND", 1))
+                    network.assert_called_once()
             actor.website_url='https://changed.example.org/'
             actor.save(update_fields=['website_url'])
             self.assertEqual(images.current(**scope)['candidates'], [])
@@ -341,5 +354,50 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 state=images.current(**scope)
                 self.assertEqual(state['image'],approval)
                 self.assertEqual(state['candidates'],[])
+                self.assertEqual(state["suggestions"]["status"], "EXPIRED")
+                self.assertTrue(state["suggestions"]["can_renew"])
+                from crm.services.import_v2 import image_discovery, image_renewal
+                from crm.models import ImportImageRenewal
+                from django.db import connection
+
+                def transport(name, actor_id):
+                    self.assertFalse(connection.in_atomic_block)
+                    self.assertEqual(actor_id, self.ctx["user_id"])
+                    self.assertTrue(name)
+                    self.assertIn("BRAVE", analysis._reserved_providers(analysis.clock()))
+                    return [dict(url=image_url, provider="BRAVE", source_type="brave_image_search")]
+
+                with patch.object(image_discovery, "brave_image_lookup", side_effect=transport) as network:
+                    with patch.object(brave, "brave_user_allowed", return_value=False):
+                        with self.assertRaisesMessage(images.ImagePreparationError,"IMAGE_RENEWAL_NOT_AVAILABLE"):
+                            image_renewal.renew(operation_id=uuid4(), **scope)
+                    self.assertEqual(images.current(**scope)["candidates"], [])
+                    network.assert_not_called()
+                    first = uuid4()
+                    result = image_renewal.renew(operation_id=first, **scope)
+                    self.assertEqual(result["image"], approval)
+                    self.assertEqual(result["suggestions"]["remaining"], 1)
+                    self.assertFalse(result["suggestions"]["can_renew"])
+                    self.assertNotEqual(result["candidates"][0]["ref"], ref)
+                    self.assertEqual(image_renewal.renew(operation_id=first, **scope), result)
+                    with self.assertRaisesMessage(images.ImagePreparationError, "IMAGE_RENEWAL_NOT_AVAILABLE"):
+                        image_renewal.renew(operation_id=uuid4(), **scope)
+                    self.assertEqual(network.call_count, 1)
+                    with patch.object(transient_image.time, "time", return_value=transient_image.time.time()+1801):
+                        self.assertTrue(images.current(**scope)["suggestions"]["can_renew"])
+                        api = APIClient()
+                        api.force_authenticate(self.user)
+                        response = api.post(f"/api/tenants/{self.tenant.pk}/import-v2/jobs/{scope['job_id']}/analysis/images/0/renew/",
+                            dict(revision=scope["revision"], organization_id=None, operation_id=str(uuid4())), format="json")
+                        self.assertEqual(response.status_code, 200, response.content)
+                        self.assertEqual(response.data["suggestions"]["remaining"], 0)
+                        with patch.object(transient_image.time, "time", return_value=transient_image.time.time()+1801):
+                            self.assertTrue(images.current(**scope)["suggestions"]["exhausted"])
+                            with self.assertRaisesMessage(images.ImagePreparationError, "IMAGE_BUDGET_EXHAUSTED"):
+                                image_renewal.renew(operation_id=uuid4(), **scope)
+                    self.assertEqual(network.call_count, 2)
+                    self.assertEqual(ImportImageRenewal.objects.count(), 2)
+                    self.assertNotIn(image_url, str(list(ImportImageRenewal.objects.values())))
+                    self.assertEqual(requests, [("BRAVE", 9)])
             self.assertNotIn(image_url,str(ImportImagePreparation.objects.get().provenance))
             self.assertEqual(OrganizationImageRelease.objects.count(),0)
