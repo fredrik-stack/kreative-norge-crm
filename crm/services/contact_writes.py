@@ -243,7 +243,7 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=access.Capability.EDIT_SHARED_CORE,expected_revision=core._revision('person',person.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':person.canonical_write_stamp}),values={'full_name':full_name},context=ctx,operation_id=operation_id)
         person.refresh_from_db(fields=['canonical_write_stamp'])
     enabled(ctx['sharing_domain_id'])
-    if _token(_snapshot(person,ctx)) == before:
+    if not created_person and _token(_snapshot(person,ctx)) == before:
         raise ContactWriteError('NO_CHANGES')
     # The receipt's own ID participates in the token: even change-and-undo
     # invalidates an old draft. Allocate before hashing, insert atomically.

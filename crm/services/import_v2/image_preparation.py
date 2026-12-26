@@ -1,14 +1,16 @@
 """Private image choices bound to an authorized import candidate and its image home."""
 from hashlib import sha256
 from io import BytesIO
+from urllib.parse import urlsplit, urlunsplit
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.storage import storages
+from django.db import connection
 from django.http import FileResponse, HttpResponse
 
 from crm.models import (
-    ImageAsset, ImageRendition, ImportAnalysisResult, ImportAnalysisRun,
+    ImageAsset, ImageRendition, ImageReviewEvent, ImportAnalysisResult, ImportAnalysisRun,
     ImportImagePreparation as Preparation, ImportPreparedImageApproval as Approval,
     OrganizationImageHome, OrganizationImageSelection, Tenant,
 )
@@ -121,6 +123,27 @@ def _options(options):
                 focus_y=options["focus_y"], zoom=options["zoom"])
 
 
+def _evidence_url(url):
+    try:
+        parsed = urlsplit(fetch.normalize_external_url(url))
+    except fetch.SecureImageFetchError:
+        raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path or "/", "", ""))
+
+
+def selection_evidence(kind, origin):
+    source = {Preparation.Kind.UPLOAD: ImageReviewEvent.SourceType.UPLOAD,
+              Preparation.Kind.DIRECT_URL: ImageReviewEvent.SourceType.PASTED_URL}.get(kind) or origin.get("source_type")
+    evidence = selections.AssetApprovalEvidence(
+        source_type=source, source_url=origin.get("source_url", ""),
+        source_page_url=origin.get("source_page_url", ""), provider=origin.get("provider", ""))
+    try:
+        selections.validate_asset_approval_evidence(evidence)
+    except selections.ImageSelectionError:
+        raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
+    return evidence
+
+
 def _current_provenance(binding, run, ordinal):
     if binding and analysis._stale_known_sites(
         {ordinal: binding}, run.draft.job.v2_draft.sharing_domain_id, tenant_id=run.draft.job.tenant_id,
@@ -228,7 +251,8 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE") from None
             upload = fetched.body
             if provenance.get("provider") != "BRAVE":
-                provenance["source_url"] = enrichment._url(fetched.final_url)
+                provenance["source_url"] = _evidence_url(fetched.final_url)
+            selection_evidence(kind, provenance)
         try:
             processed = processing.process_uploaded_image(BytesIO(upload), **render_options)
         except (processing.ImageProcessingError, ValueError, OSError):
@@ -245,6 +269,10 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
         previous = replay(run, current_scope)
         if previous is None:
             if kind not in (Preparation.Kind.KEEP, Preparation.Kind.FALLBACK):
+                # Match the managed image metadata guard after the second scope check.
+                # The rendition set and its children must belong to this operation.
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT set_config('crm.image_operation_id',%s,true)", [str(operation)])
                 stored = ingest._persist_processed_image(tenant=Tenant(pk=tenant_id), processed=processed)
                 asset_id, rendition_id = stored.asset_id, stored.rendition_set_id
             row = Preparation.objects.create(
@@ -283,6 +311,8 @@ def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text
         latest = Approval.objects.filter(run=run, ordinal=row.ordinal).order_by("-revision").values_list("revision", flat=True).first() or 0
         if latest != expected_revision:
             raise ImagePreparationError("STALE_REVISION")
+        if row.asset_id and row.kind != Preparation.Kind.KEEP:
+            selection_evidence(row.kind, row.provenance)
         if row.asset_id and not rights:
             raise ImagePreparationError("IMAGE_RIGHTS_REQUIRED")
         return source, run, row, None
