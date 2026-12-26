@@ -1,4 +1,5 @@
 from .import_completion_views import FinalView, ResultView, ReportView
+from .managed_profile_views import ManagedActorCreateView, ManagedActorRegistryView
 from .managed_image_views import ManagedOrganizationImageView,ManagedImageReadBackView,ManagedActorImageDraftView
 from .canonical_assignment_views import CanonicalMatchView, CanonicalCreateView, CanonicalAddView, AssignmentReadBackView, ImageHomeView, ImageHomeReadBackView
 from .managed_profile_views import ManagedProfileView, ManagedProfileListView, ManagedProfileReadBackView
@@ -60,6 +61,8 @@ urlpatterns = [
     path("tenants/<int:tenant_id>/managed-images/<int:entity_id>/<str:action>/", ManagedOrganizationImageView.as_view()),
     path("tenants/<int:tenant_id>/image-home/<int:entity_id>/", ImageHomeView.as_view()),
     path("tenants/<int:tenant_id>/image-home/<int:entity_id>/read-back/", ImageHomeReadBackView.as_view()),
+    path("tenants/<int:tenant_id>/managed-profiles/organization/new/", ManagedActorCreateView.as_view()),
+    path("tenants/<int:tenant_id>/managed-profiles/organization/brreg/", ManagedActorRegistryView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/", ManagedProfileListView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/<int:entity_id>/", ManagedProfileView.as_view()),
     path("tenants/<int:tenant_id>/managed-profiles/<str:entity_type>/<int:entity_id>/read-back/", ManagedProfileReadBackView.as_view()),
