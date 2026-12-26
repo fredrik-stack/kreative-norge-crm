@@ -1,17 +1,16 @@
-# Import 2.0 – godkjent retensjonsretning og åpne gjennomføringsporter
+# Retensjon i Import 2.0
 
-**Eierbeslutning: 2026-11-29. Status: produktpolicy vedtatt; samlet retensjon er ikke implementert eller operativt verifisert. Reell upload er fortsatt HOLD.**
-
-Dette presiserer ADR-013s navngitte før-reell-lagring-port. Beslutningen autoriserer
-ikke fysisk sletting av eksisterende data, bilder eller backuphistorikk. Ingen
-scheduler, purge, nye rettighetsunntak eller SQL-bypass innføres med dokumentet.
+**Endelig eierbeslutning 26. desember 2026.** Beslutningen presiserer
+[ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+og vedtaket 29. november. Implementering, isolerte feiltester og operativ
+restorekontroll kreves før bruk av virkelige kilder.
 
 | Materiale | Godkjent målretning |
 | --- | --- |
 | Aktiv importjobb | Beholdes mens arbeidet pågår. |
-| Inaktiv, uferdig jobb | Varsles etter 90 dager før kontrollert sletting. Varslingsfrist og unntak er uavklart. |
+| Inaktiv, uferdig jobb | Jobbeier varsles i Editor etter 90 dager uten aktivitet. Deretter har eier 30 dager til å gjenoppta arbeidet. Driftsansvarlig følger opp. Ingen automatiske unntak. |
 | Original, rådata, analysegrunnlag, utkast og rapport med personopplysninger | 30 dager etter fullført eller avbrutt jobb. |
-| Minimal historikk/kvittering | Egen dataminimert sporbarhetspolicy; endelig varighet og feltsett er uavklart. |
+| Minimal historikk/kvittering | 12 måneder. Kun tilfeldig referanse, tidspunkt, status, antall, versjon og slettingsbevis. |
 | Godkjent bilde tatt i bruk | Eksisterende ADR-007/008/009/011 og gyldige referanser gjelder. |
 | Ferdigbehandlet, utilknyttet importbilde | 30 dager etter fullført/avbrutt jobb, bare når ingen annen gyldig referanse finnes. |
 | Uvalgt providerkandidat | Eksisterende maksimalt 30 minutter; ingen persistent lagring eller backup. |
@@ -40,19 +39,22 @@ Providerresponsen, rå HTML og modellprompt ligger utenfor varig arbeidsdata.
 Berikelsesresultatene og forsøkskvitteringene følger jobbens senere
 arbeidsretensjon og inngår i restoreavstemming før arbeidsdata åpnes igjen.
 
-Minimal sporbarhet bør avgrenses til nødvendig tilfeldig jobb-/operasjonsreferanse,
-status, relevante tidspunkt, resultat-/versjonskoder og slettingsbevis. Dette er en
-foreslått dataminimering, ikke godkjent endelig feltliste eller oppbevaringstid.
-Kildenavn, rå verdier, kontaktopplysninger, providerpayload og hele revisjonsutkast
-skal ikke omklassifiseres til «kvittering» for å beholde dem uten egen vurdering.
-7D-fullføringskvitteringen finnes ennå ikke; 7A-beviset omfatter jobb, manifest,
-kilde, DraftState og append-only DraftRevision, ikke en ferdig 7D-kjede.
+Etter sletting av arbeidsdata beholdes den minimale kvitteringen i 12 måneder.
+Kildenavn, råverdier, profilreferanser, kontaktopplysninger, providersvar og
+hele revisjoner inngår aldri i minimumskvitteringen. Fullføringsplanen i 7D,
+rapporten, profilnavn og før/etter i resultatet følger arbeidsdataene.
+
+Bare drift har tilgang til eldre sikkerhetskopier. Eksisterende rotasjon
+gjelder. Slettingsbevis som kreves for sikker restore må oppbevares minst
+til alle berørte kopier er utløpt, også dersom kvitteringen utløper før det.
+Etter restore skal nyere slettingsbeslutninger være gjentatt og kontrollert
+før data kan åpnes. Ingen ekstra fysisk rydding i eldre arkiver er godkjent.
+Importretensjon skal aldri slette etablerte CRM-data eller tatt-i-bruk-bilder.
 
 ## Nødvendig samordning før gjennomføring
 
-1. Definer entydig fullført/avbrutt/inaktiv, klokkekilde og relevante tidsstempler.
-   7A har ingen fullføringsmotor. Avklar varslingsfrist, unntak, eierskap og
-   dataminimert kvitteringsvarighet før scheduler eller reell upload.
+1. Kontroller status, klokkekilde, faktisk siste aktivitet og varsling.
+   Omstart av en worker skal ikke forlenge levetiden til en inaktiv jobb.
 2. Kartlegg hele jobbens rå/avledede data og alle gyldige bilde-/CRM-referanser.
    Kontroller tilgang, stale/revisjon og samtidighet. Sletting av importarbeidsdata
    må ikke slette et tatt-i-bruk-bilde eller en annen gyldig referanse.
@@ -92,7 +94,7 @@ retensjon, varslingsløp, rå-/revisjonspurge, referansebeskyttet bilderydding o
 sikker avstemming av senere slettinger på tvers av alle backuplag er ikke levert.
 Ingen eksisterende brukerdata eller historiske arkiver slettes under dette mandatet.
 
-Før reell upload kreves avklarte åpne produktvalg, godkjent gjennomføringskontrakt,
+Før reell opplasting kreves kontrollert gjennomføringskontrakt,
 implementering, positive/negative isolerte tester (inkludert crash, concurrency,
 stale og eldre restore) og operativ verifikasjon. Også eksplisitt tilgang/avtale-
 grunnlag og relevante aktiveringsporter må foreligge. Reell import forblir
