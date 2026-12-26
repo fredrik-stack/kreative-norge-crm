@@ -2653,3 +2653,24 @@ from .import_v2_models import ImportDraftState, ImportDraftRevision
 from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportImagePreparation, ImportPreparedImageApproval
 from .import_v2_models import ImportReviewRevision
 from .import_v2_models import ImportCompletion, ImportDelivery
+
+
+class OrganizationArchiveEvent(SharingRecord):
+    """Local worklist state. Assignments, image home and contact edges stay intact."""
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="archive_events")
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_id = models.UUIDField(unique=True)
+    archived = models.BooleanField()
+    unpublished = models.BooleanField(default=False)
+    basis = models.CharField(max_length=64)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(SharingRecord.Meta):
+        indexes = [
+            models.Index(fields=["tenant", "organization", "-id"], name="actor_archive_latest"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(unpublished=False) | models.Q(archived=True),
+                                   name="only_archive_can_unpublish"),
+        ]
