@@ -1017,3 +1017,19 @@ export const saveImportReview = (tenant: number, job: number, ordinal: number, c
 export const readBackImportReview = (tenant: number, job: number, revision: number, ordinal: number, operationId: string) =>
   request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/read-back/`,
     {method: "POST", body: JSON.stringify({revision, operation_id: operationId})}, {forbiddenIsLocal: true});
+
+export type RegistryCandidate = {
+  org_number: string;
+  name: string;
+  unit_type: "enhet" | "underenhet";
+  municipalities?: string;
+  website_url?: string;
+};
+
+export function lookupOrganizationRegistry(
+  tenantId: number, query: { org_number: string } | { name: string }, signal: AbortSignal,
+) {
+  return request<{ candidates: RegistryCandidate[] }>(`/api/tenants/${tenantId}/organizations/brreg/`, {
+    method: "POST", body: JSON.stringify(query), signal,
+  });
+}

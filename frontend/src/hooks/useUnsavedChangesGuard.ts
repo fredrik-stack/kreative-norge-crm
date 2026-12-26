@@ -39,6 +39,14 @@ export function useUnsavedChangesGuard(params: {
     stayButtonRef.current?.focus();
   }, [open]);
 
+  function cancelRoute() {
+    // React Router transitions asynchronously. Mark this entry consumed before
+    // reset so a subsequent edit that makes the form clean cannot proceed it.
+    if (blocker.state !== "blocked" || continuedLocation.current === blocker.location) return;
+    continuedLocation.current = blocker.location;
+    blocker.reset?.();
+  }
+
   function proceedRoute() {
     if (blocker.state !== "blocked" || continuedLocation.current === blocker.location) return;
     continuedLocation.current = blocker.location;
@@ -58,7 +66,7 @@ export function useUnsavedChangesGuard(params: {
         event.preventDefault();
         if (busy) return;
         setPendingAction(null);
-        if (showRouteBlockModal) blocker.reset?.();
+        if (showRouteBlockModal) cancelRoute();
         if (showTenantBlockModal) setPendingTenantId(null);
         return;
       }
@@ -121,7 +129,7 @@ export function useUnsavedChangesGuard(params: {
   function onStay() {
     if (actionInFlight.current) return;
     setPendingAction(null);
-    if (showRouteBlockModal) blocker.reset?.();
+    if (showRouteBlockModal) cancelRoute();
     if (showTenantBlockModal) setPendingTenantId(null);
   }
 
