@@ -5,6 +5,7 @@ test('one managed import entry, read-only history with no new jobs, independent 
   await setupMockEditorApi(page);
   const legacy:string[]=[];
   page.on('request',request=>{if(/\/(import|export)-jobs\//.test(request.url()))legacy.push(request.url());});
+  await page.route("**/places/context/",r=>r.fulfill({json:{enabled:false}}));
   await page.route('**/api/tenants/1/editorial-tags/',r=>r.fulfill({json:{mode:'shared',enabled:true,profile_journey:true,shared_catalog:[]}}));
   await page.route('**/managed-profiles/*/',r=>r.fulfill({json:[]}));
   await page.route('**/import-v2/context/',r=>r.fulfill({json:{enabled:true,reviewers:[{id:1,name:'Test'}],countries:['NO'],contract:{}}}));

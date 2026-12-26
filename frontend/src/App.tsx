@@ -57,7 +57,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   const placeRoute=/^\/(organizations|people)\/\d+\/places$/.test(location.pathname);
   const [importTenant,setImportTenant]=useState<number|null>(null);
   useEffect(()=>{let active=true;setImportTenant(null);if(editor.tenantId)void getImportV2Context(editor.tenantId).then(c=>{if(active&&c.enabled)setImportTenant(editor.tenantId);}).catch(()=>{});return()=>{active=false;};},[editor.tenantId]);
-  const importEnabled=importTenant===editor.tenantId&&importTenant!==null;
+  const importEnabled=(managed||editor.managedMode==="legacy")&&importTenant===editor.tenantId&&importTenant!==null;
   const canExport=editor.canImportExport||(managed&&editor.canWrite);
   const importRoute=location.pathname==="/import-v2"||(managed&&location.pathname==="/import");
   const importWorkspace=importEnabled&&editor.tenantId?<Suspense fallback={<p role="status">Henter Import …</p>}>
