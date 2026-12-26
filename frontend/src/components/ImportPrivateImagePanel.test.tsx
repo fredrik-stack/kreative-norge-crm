@@ -254,7 +254,36 @@ it("removes a previous source error and reads back a lost search reply without a
   await userEvent.click(screen.getByText("Endre bildesøk"));
   await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
   expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
-  expect(screen.queryByText(/Kunne ikke hente bildet/)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(api.renewImportImages).toHaveBeenCalledTimes(1);
   expect(api.getImportImageState).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a rejected query visible after readback of an unchanged list",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new api.ApiError(400,"",{code:"INVALID_IMAGE_QUERY"}));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("høyst 50 ord");
+  expect(screen.getByRole("button",{name:/brand.example/})).toBeEnabled();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("keeps preparation usable but waits for search readback before approving",async()=>{
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  vi.mocked(api.prepareImportImage).mockResolvedValueOnce({
+    id:24, ordinal:499,kind:"FALLBACK",rendition_set_id:null,status:"PREPARED",operation_id:"default",
+  });
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  await userEvent.click(screen.getByText("Velg standardbilde"));
+  const button=await screen.findByRole("button",{name:"Godkjenn bildevalget"});
+  expect(button).toBeDisabled();
+  await act(async()=>complete(fromBrave));
+  expect(button).toBeEnabled();
+  expect(screen.getByRole("button",{name:/alternative.example/})).toBeEnabled();
 });

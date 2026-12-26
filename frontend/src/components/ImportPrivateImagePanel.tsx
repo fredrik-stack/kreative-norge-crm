@@ -163,6 +163,11 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       try {
         const current=await getImportImageState(tenantId,jobId,ordinal,scope);
         if (searchEpoch.current===epoch) {
+          const uncertain=!(reason instanceof ApiError)||reason.status>=500;
+          const recovered=uncertain && state?.revision===current.revision &&
+            current.suggestions?.provider==="BRAVE" && current.suggestions.status==="FOUND" &&
+            current.candidates.some(hit=>!state.candidates.some(old=>old.ref===hit.ref));
+          if(recovered) {setSearchError("");setQuery("");setFailedRefs([]);setShowAll(Boolean(current.image));}
           setState(previous=>previous&&previous.revision===current.revision
             ? {...previous,suggestions:current.suggestions,candidates:current.candidates}:previous);
         }
@@ -221,7 +226,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   }
 
   async function approve() {
-    if (!prepared || !state || editedPreparation) return;
+    if (searching || !prepared || !state || editedPreparation) return;
     const command=pendingApproval??{...scope,operation_id:crypto.randomUUID(),preparation_id:prepared.id,
       expected_revision:state.revision,rights,alt_text:prepared.kind==="KEEP"?"":alt,credit:prepared.kind==="KEEP"?"":credit};
     setPendingApproval(command);setBusy(true);setError("");
@@ -357,7 +362,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
             </div>}
             <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={editingLocked} onChange={event=>setRights(event.target.checked)}/>{state.rights_text}</label>
           </>}
-          <button type="button" className="primary-button" disabled={busy||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Godkjenn bildevalget"}</button>
+          <button type="button" className="primary-button" disabled={busy||searching||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Godkjenn bildevalget"}</button>
         </>}
       </div>}
     </>}
