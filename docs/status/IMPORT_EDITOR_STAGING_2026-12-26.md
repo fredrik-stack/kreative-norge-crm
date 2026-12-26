@@ -424,8 +424,9 @@ analysearbeider beholdt sine containere og sin konfigurasjon.
 
 - Begge sikkerhetskopiene ble fullverifisert og prøvd hver for seg
   i nettverksisolert PostgreSQL 16. Alle 10 341 rader, 103 tabeller,
-  101 sekvenser, migrasjoner, mediefiler, private importfiler og
-  sikkerhetslogg samsvarte med førmålingen. Totalt har drift prøvd ti
+  101 sekvenser, migrasjoner, mediefiler og private importfiler
+  samsvarte med førmålingen. Drift kontrollerte sikkerhetsloggen
+  for bilder separat på verten. Totalt har drift prøvd ti
   gjenopprettinger fordelt på fem skrivevinduer.
 - Arbeideren kom tilbake med frisk helsestatus. Alle fire timere
   var aktive. HTTPS-kontrollen bekreftet uendret PUBLIC, webpakke,
@@ -439,7 +440,8 @@ analysearbeider beholdt sine containere og sin konfigurasjon.
 
 En ny lesekontroll av historikken bekreftet at alle 53 jobber tilhørte
 eier, 38 hos ett kontor og 15 hos et annet. 15 var fullført, 18 ventet
-på gjennomgang, 15 hadde forhåndsvisning og fem var lastet opp.
+på gjennomgang, 15 hadde statusen «Forhåndsvisning klar» og fem var
+lastet opp.
 Det var 1 504 lagrede rader. Ingen gamle kildefiler, forhåndsvisningsfiler
 eller feilrapportfiler var tilgjengelige i staging ved kontrollen.
 
