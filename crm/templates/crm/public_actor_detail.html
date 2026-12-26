@@ -15,7 +15,7 @@
     <meta property="og:image:width" content="{{ public_head.image.width }}" />
     <meta property="og:image:height" content="{{ public_head.image.height }}" />
     {% if public_head.image_alt %}<meta property="og:image:alt" content="{{ public_head.image_alt }}" />{% endif %}
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="{{ public_head.title }}" />
     {% if public_head.description %}<meta name="twitter:description" content="{{ public_head.description }}" />{% endif %}
     <meta name="twitter:image" content="{{ public_head.image.url }}" />
@@ -89,7 +89,7 @@
 
     .thumb {
       display: block;
-      object-fit: cover;
+      object-fit: contain;
     }
 
     .thumb-fallback {
@@ -394,7 +394,8 @@
       .thumb,
       .thumb-fallback {
         width: 100%;
-        height: 210px;
+        height: auto;
+        aspect-ratio: 1;
       }
 
       .image-shell {
@@ -404,7 +405,8 @@
       .public-image-cutover .thumb,
       .public-image-cutover .thumb-fallback {
         width: 100%;
-        height: 210px;
+        height: auto;
+        aspect-ratio: 1;
       }
 
       .hero-head {
@@ -520,9 +522,10 @@
             {% if link.status == "ACTIVE" and link.publish_person %}
               <article class="person-card">
                 <p class="person-name">{{ link.person.full_name }}</p>
-                {% if link.person.title %}
-                  <p class="person-title">{{ link.person.title }}</p>
+                {% if link.legacy_display_title %}
+                  <p class="person-title">{{ link.legacy_display_title }}</p>
                 {% endif %}
+                {% if link.role %}<p>{{ link.role }}</p>{% endif %}
                 <div class="person-municipality">{% person_place_text link as location_text %}{{ location_text|default:"Ingen kommune registrert" }}</div>
 
                 {% with public_emails=link.person.get_public_emails public_phones=link.person.get_public_phone_contacts %}

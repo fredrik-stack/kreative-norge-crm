@@ -442,7 +442,7 @@ class OfficialImageCandidateFlowTests(TestCase):
         first = self.process(selected.candidate_ref)
         second = self.process(selected.candidate_ref)
         self.assertEqual(first.rendition_set_id, second.rendition_set_id)
-        self.assertEqual(set(first.variants), {"square", "landscape", "share"})
+        self.assertEqual(set(first.variants), {"square"})
         rendition_set = ImageRenditionSet.objects.get(pk=first.rendition_set_id)
         self.assertEqual(rendition_set.fit_mode, "cover")
         self.assertEqual((float(rendition_set.focus_x), float(rendition_set.focus_y)), (0.5, 0.5))
@@ -902,7 +902,7 @@ class AlternativeImageSourceFlowTests(TestCase):
         self.assertEqual(approved.event.source_page_url_snapshot, "")
         self.assertEqual(approved.event.provider_snapshot, "manual_upload")
         self.assertEqual(ImageAsset.objects.count(), 1)
-        self.assertEqual(ImageRendition.objects.count(), 3)
+        self.assertEqual(ImageRendition.objects.count(), 1)
         self.assertEqual(OrganizationImageRelease.objects.count(), 0)
 
     def test_brave_result_metadata_is_transient_and_approval_persists_no_source_urls(self):

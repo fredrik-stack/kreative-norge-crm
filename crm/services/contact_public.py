@@ -33,14 +33,37 @@ def validate_target():
     if invalid.exists(): raise PublicProjectionUnavailable()
 
 
-def project_people(*, actor_published, rows):
+def html_order_key(kind, primary, contact_id):
+    """New contacts follow persisted ones, in their eventual insertion order."""
+    return kind, not primary, contact_id is None, contact_id or 0
+
+
+def _draft_order(channels):
+    """Match the public API's database collation, including for unsaved values."""
+    if len(channels) < 2:
+        return channels
+    types = [channel["type"] for channel in channels]
+    if len(set(types)) == len(types):
+        return sorted(channels, key=lambda channel: channel["type"])
+    from django.db import connection
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT position FROM unnest(%s::text[], %s::text[]) WITH ORDINALITY "
+            "AS draft(kind, value, position) ORDER BY kind, value, position",
+            [types, [channel["value"] for channel in channels]],
+        )
+        return [channels[index - 1] for index, in cursor.fetchall()]
+
+
+def project_people(*, actor_published, rows, ordered=False):
     """Only approved selected channels enter rows. No fallback or global flag."""
     if not actor_published:return []
     result=[]
     for row in rows:
         if row['status']!='ACTIVE' or row['publish_person'] is not True:continue
         seen=set();contacts=[]
-        for channel in sorted(row['selected_contacts'],key=lambda c:(c['type'],c['value'])):
+        channels = row['selected_contacts']
+        for channel in (channels if ordered else _draft_order(channels)):
             identity=(channel['type'],channel['comparison_key'])
             if identity in seen:continue
             seen.add(identity)
@@ -54,7 +77,9 @@ def project_people(*, actor_published, rows):
 
 
 def target_edges():
-    choices=OrganizationPersonContactPublication.objects.select_related('contact').only('id','organization_person_id','contact_id','contact__person_id','contact__type','contact__value','contact__comparison_key','contact__normalized_value')
+    choices=OrganizationPersonContactPublication.objects.select_related('contact').only('id','organization_person_id','contact_id','contact__person_id','contact__type','contact__value','contact__comparison_key','contact__normalized_value','contact__is_primary').order_by(
+        'contact__type', 'contact__value', 'contact_id',
+    )
     rows=OrganizationPerson.objects.filter(sharing_domain__isnull=False,sharing_domain_id=F('organization__sharing_domain_id'),person__sharing_domain_id=F('organization__sharing_domain_id'),status='ACTIVE',publish_person=True).select_related('person').only('id','person_id','organization_id','status','publish_person','sharing_domain_id','role','title','person__sharing_domain_id','person__full_name','person__municipality').prefetch_related(Prefetch('contact_publications',queryset=choices,to_attr='_contact_target_publications')).order_by('person__full_name','person_id')
     from crm.services.place_public import prefetch_person_edges
     return prefetch_person_edges(rows)
@@ -64,14 +89,20 @@ def prefetch_people(queryset):
     return queryset.prefetch_related(Prefetch('org_people',queryset=target_edges(),to_attr='_contact_target_edges'))
 
 
-def target_people(actor):
+def target_people(actor, *, html=False):
     if not actor.is_published or actor.sharing_domain_id is None:return []
     edges=getattr(actor,'_contact_target_edges',None)
     if edges is None:edges=target_edges().filter(organization=actor)
     rows=[]
     for edge in edges:
         edge.organization=actor
-        channels=[{'type':p.contact.type,'value':p.contact.value,'comparison_key':p.contact.comparison_key,'normalized_value':p.contact.normalized_value} for p in edge._contact_target_publications if p.contact.person_id==edge.person_id]
+        publications = edge._contact_target_publications
+        if html:
+            # Preserve each surface's presentation without selecting extra channels.
+            publications = sorted(publications, key=lambda p: html_order_key(
+                p.contact.type, p.contact.is_primary, p.contact_id,
+            ))
+        channels=[{'type':p.contact.type,'value':p.contact.value,'comparison_key':p.contact.comparison_key,'normalized_value':p.contact.normalized_value} for p in publications if p.contact.person_id==edge.person_id]
         from crm.services import place_public
         rows.append(dict(full_name=edge.person.full_name,municipality=place_public.person_text(edge)if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else edge.person.municipality,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,selected_contacts=channels,**({'structured_places':place_public.person_places(edge)}if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True else {})))
-    return project_people(actor_published=True,rows=rows)
+    return project_people(actor_published=True,rows=rows,ordered=True)

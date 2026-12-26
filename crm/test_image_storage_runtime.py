@@ -436,7 +436,7 @@ class ImageStorageConcurrencyTests(TransactionTestCase):
             self.private_root.joinpath(*asset.private_storage_key.split("/")).is_file()
         )
         renditions = list(ImageRendition.objects.order_by("variant"))
-        self.assertEqual(len(renditions), 3)
+        self.assertEqual(len(renditions), 1)
         for rendition in renditions:
             self.assertTrue(
                 self.rendition_root.joinpath(

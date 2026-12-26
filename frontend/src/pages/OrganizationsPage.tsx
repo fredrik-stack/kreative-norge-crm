@@ -1,3 +1,4 @@
+import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
 import {finishImageTiming,measureImageTiming} from "../imageTiming";
@@ -5,6 +6,8 @@ import type {ImageApiMode} from "../api";
 import { EditorialTagsField } from "../components/EditorialTagsField";
 import { InternalTagsField } from "../components/InternalTagsField";
 import { ProfileSection, ProfileValidationSummary, revealInvalidProfileField } from "../components/ProfileSection";
+import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
+export { calculateCoverCrop } from "../components/ImageCrop";
 import { OrganizationOverviewModal } from "../components/OrganizationOverviewModal";
 import { ProfileThumbnail } from "../components/ProfileThumbnail";
 import { OverviewTags } from "../components/OverviewTags";
@@ -148,7 +151,7 @@ function OrganizationOverviewPanel(props: {
   const linkedPerson = activeOrganization ? editor.persons.find(person => person.id === modalPersonId) : null;
   const linkedOrganizations = linkedPerson ? editor.organizationPeople.filter(link => link.person === linkedPerson.id).flatMap(link => {
     const organization = editor.organizations.find(item => item.id === link.organization);
-    return organization ? [{ id: organization.id, name: organization.name }] : [];
+    return organization ? [{ id: organization.id, name: organization.name, title: link.title, role: link.role }] : [];
   }) : [];
 
   return (
@@ -493,18 +496,7 @@ function OrganizationEditorPanel(props: {
   );
 }
 
-type ImageVariant = "square" | "landscape" | "share";
-const IMAGE_VARIANTS: ImageVariant[] = ["square", "landscape", "share"];
-const IMAGE_VARIANT_LABELS: Record<ImageVariant, string> = {
-  square: "Kvadrat",
-  landscape: "Landskap",
-  share: "Deling",
-};
-const IMAGE_VARIANT_SIZES: Record<ImageVariant, readonly [number, number]> = {
-  square: [512, 512],
-  landscape: [800, 450],
-  share: [1200, 630],
-};
+type ImageVariant = "square";
 const MIN_COVER_ZOOM = 0.1;
 const DEFAULT_COVER_ZOOM = 1;
 const MAX_COVER_ZOOM = 3;
@@ -843,17 +835,11 @@ export function OrganizationImagePanel(props: {
     previewRef: string,
     generation: number,
   ): Promise<Partial<Record<ImageVariant, string>>> {
-    const entries = await Promise.all(
-      IMAGE_VARIANTS.map(async (variant) => [
-        variant,
-        rememberObjectUrl(
-          await getRenditionPreview(tenantId, organizationId, previewRef, variant, apiMode),
-          generation,
-        ),
-      ] as const),
+    const square = rememberObjectUrl(
+      await getRenditionPreview(tenantId, organizationId, previewRef, "square", apiMode),
+      generation,
     );
-    if (scopeGeneration.current !== generation) return {};
-    return Object.fromEntries(entries);
+    return scopeGeneration.current === generation ? {square} : {};
   }
 
   async function loadState(generation: number) {
@@ -1877,7 +1863,7 @@ export function OrganizationImagePanel(props: {
             ) : (
               <div className="image-logo-preview-block">
                 <p className="muted">Logo vises uten beskjæring.</p>
-                {selectedPreviewUrl ? <img className="image-logo-preview" src={selectedPreviewUrl} alt="Forhåndsvisning av hele logoen" /> : null}
+                {selectedPreviewUrl ? <LogoPreview url={selectedPreviewUrl} /> : null}
               </div>
             )}
           </div>
@@ -1889,7 +1875,7 @@ export function OrganizationImagePanel(props: {
 
       {processed ? (
         <div className="image-approval-panel">
-          <ImagePreviewGrid urls={processedPreviews} label="Serverens bildeformater" />
+          <ImagePreviewGrid urls={processedPreviews} label="Bearbeidet utsnitt" />
           {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").length > 0 ? (
             <div className="inline-banner warn">Tekniske varsler: {processed.warnings.filter(warning => warning !== "untagged_assumed_srgb").join(", ")}</div>
           ) : null}
@@ -1934,92 +1920,16 @@ export function OrganizationImagePanel(props: {
   return apiMode === "managed" ? <fieldset disabled={props.disabled} style={{border:0,padding:0,margin:0,minWidth:0}}>{panel}</fieldset> : panel;
 }
 
-function LiveCropPreviewGrid(props: {
-  url: string | null;
-  focusX: number;
-  focusY: number;
-  zoom: number;
-}) {
-  const [sourceSize, setSourceSize] = useState<readonly [number, number] | null>(null);
-  useEffect(() => setSourceSize(null), [props.url]);
-  return (
-    <div className="image-live-crop-grid" aria-label="Live crop-preview">
-      {IMAGE_VARIANTS.map((variant) => {
-        const geometry = sourceSize
-          ? calculateCoverCrop(sourceSize, IMAGE_VARIANT_SIZES[variant], props.focusX, props.focusY, props.zoom)
-          : null;
-        return (
-        <figure key={variant}>
-          <div className={`image-live-crop-frame ${variant}`}>
-            {props.url ? (
-              <img
-                src={props.url}
-                alt={`Live crop-preview: ${variant}`}
-                onLoad={(event) => setSourceSize([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])}
-                style={geometry ? {
-                  width: `${(sourceSize![0] / geometry.width) * 100}%`,
-                  height: `${(sourceSize![1] / geometry.height) * 100}%`,
-                  left: `${(-geometry.left / geometry.width) * 100}%`,
-                  top: `${(-geometry.top / geometry.height) * 100}%`,
-                } : undefined}
-              />
-            ) : (
-              <div className="empty-state compact">Laster preview...</div>
-            )}
-          </div>
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      );})}
-    </div>
-  );
-}
-
-function roundHalfEven(value: number): number {
-  const floor = Math.floor(value);
-  const fraction = value - floor;
-  if (fraction < 0.5) return floor;
-  if (fraction > 0.5) return floor + 1;
-  return floor % 2 === 0 ? floor : floor + 1;
-}
-
-export function calculateCoverCrop(
-  source: readonly [number, number],
-  target: readonly [number, number],
-  focusX: number,
-  focusY: number,
-  zoom: number,
-) {
-  const sourceRatio = source[0] / source[1];
-  const targetRatio = target[0] / target[1];
-  let width: number;
-  let height: number;
-  if (sourceRatio > targetRatio) {
-    height = Math.max(1, roundHalfEven(source[1] / zoom));
-    width = Math.max(1, roundHalfEven(height * targetRatio));
-  } else {
-    width = Math.max(1, roundHalfEven(source[0] / zoom));
-    height = Math.max(1, roundHalfEven(width / targetRatio));
-  }
-  const position = (size: number, crop: number, alignment: number) => crop > size
-    ? roundHalfEven((size - crop) * alignment) || 0
-    : Math.min(Math.max(0, roundHalfEven(alignment * size - crop / 2)), size - crop);
-  const left = position(source[0], width, focusX);
-  const top = position(source[1], height, focusY);
-  return { left, top, width, height };
-}
-
 function ImagePreviewGrid(props: {
   urls: Partial<Record<ImageVariant, string>>;
   label: string;
 }) {
   return (
     <div className="image-preview-grid" aria-label={props.label}>
-      {IMAGE_VARIANTS.map((variant) => (
-        <figure key={variant}>
-          {props.urls[variant] ? <img src={props.urls[variant]} alt={`${props.label}: ${variant}`} /> : <div className="empty-state compact">Laster...</div>}
-          <figcaption>{IMAGE_VARIANT_LABELS[variant]}</figcaption>
-        </figure>
-      ))}
+      <figure>
+        {props.urls.square ? <img src={props.urls.square} alt={props.label + ": square"} /> : <div className="empty-state compact">Laster...</div>}
+        <figcaption>Kvadrat</figcaption>
+      </figure>
     </div>
   );
 }
@@ -2060,6 +1970,7 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 <div key={link.id} className="link-row">
                   <div>
                     <div className="link-person">{person?.full_name ?? `Person #${link.person}`}</div>
+                    <div className="meta">{relationText(link, person?.title)}</div>
                     <div className="meta">{person?.municipality || "Ingen kommune"} · ID {link.person}</div>
                     <div className={`publication-status ${effectivePublication.tone}`}>
                       {effectivePublication.message}
@@ -2158,6 +2069,10 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </div>
               )}
             </div>
+            <div className="grid two" key={`${editor.selectedOrgId}-${editor.linkPersonId}`}>
+              <Field label="Tittel hos aktøren"><input name="link_title" maxLength={255} /></Field>
+              <Field label="Rolle hos aktøren"><input name="link_role" maxLength={255} /></Field>
+            </div>
             <select
               value={editor.linkStatus}
               onChange={(e) => editor.setLinkStatus(e.target.value as "ACTIVE" | "INACTIVE")}
@@ -2205,13 +2120,17 @@ function OrganizationLinksPanel({ navigate }: { navigate: (to: string) => void }
                 </Field>
                 <Field label="Tittel">
                   <input
-                    value={editor.linkedPersonDraft.title}
+                    maxLength={255} value={editor.linkedPersonDraft.title}
                     onChange={(e) => editor.setLinkedPersonDraft((s) => ({ ...s, title: e.target.value }))}
                     placeholder="f.eks. daglig leder, booking eller produsent"
                   />
                 </Field>
               </div>
 
+              <Field label="Rolle">
+                <input maxLength={255} value={editor.linkedPersonDraft.role}
+                  onChange={e => editor.setLinkedPersonDraft(s => ({...s, role:e.target.value}))} />
+              </Field>
               <div className="grid two">
                 <Field label="Kommune">
                   <input
@@ -2365,7 +2284,7 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
               <img
                 src={editor.selectedOrganization.preview_image_url}
                 alt={editor.draft.name || "Preview"}
-                style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, marginBottom: 12 }}
+                style={{ width: "min(100%, 180px)", aspectRatio: "1", height: "auto", objectFit: "contain", borderRadius: 10, marginBottom: 12 }}
               />
             ) : null}
             <h3>{editor.draft.name || "Ikke navngitt aktør"}</h3>
@@ -2427,13 +2346,14 @@ function OrganizationPreviewPanel({ invalidOrgRoute }: { invalidOrgRoute: boolea
                 <dd>{selectedSubcategoryNames(editor.subcategories, editor.draft.subcategory_ids) || "Ingen valgt"}</dd>
               </div>
             </dl>
-            {editor.selectedOrganization?.active_people?.length ? (
+            {editor.selectedOrganizationLinks.some(link => link.status === "ACTIVE") ? (
               <div className="people-preview">
                 <h4>Kontaktpersoner</h4>
                 <ul>
-                  {editor.selectedOrganization.active_people.map((link) => (
+                  {editor.selectedOrganizationLinks.filter(link => link.status === "ACTIVE").map((link) => (
                     <li key={link.id}>
-                      <span>{link.person?.full_name ?? "Ukjent person"}</span>
+                      <span>{editor.personsById.get(link.person)?.full_name ?? "Ukjent person"}</span>
+                      <small>{relationText(link, editor.personsById.get(link.person)?.title)}</small>
                       <small>
                         {link.publish_person ? "Publiseres" : "Skjult"} · {link.status}
                       </small>

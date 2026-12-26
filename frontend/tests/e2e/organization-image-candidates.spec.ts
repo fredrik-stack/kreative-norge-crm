@@ -83,7 +83,7 @@ test(`official candidate confirms once for ${published ? "published" : "unpublis
         editor_preview_image_kind: released ? "asset" : "system_fallback",
         expected_revision: activeRevision,
         public_image: {enabled:true, kind: released && published ? "asset" : "system_fallback", reason: !published ? "organization_unpublished" : released ? "asset" : "release_missing",
-          image: released && published ? {kind:"asset",alt_text:"Syntetisk bilde",credit:"Fotograf",square:{url:imageUrl,width:512,height:512},landscape:{url:imageUrl,width:800,height:450},share:{url:imageUrl,width:1200,height:630}} : null},
+          image: released && published ? {kind:"asset",alt_text:"Syntetisk bilde",credit:"Fotograf",square:{url:imageUrl,width:512,height:512}} : null},
         active_selection: activeRevision
           ? {
               id: 1,
@@ -93,7 +93,7 @@ test(`official candidate confirms once for ${published ? "published" : "unpublis
               alt_text: "Offisielt bilde av Kreativ Demo AS",
               public_credit: "Fotograf",
               rendition_preview_ref: "active-preview-ref",
-              variants: ["square", "landscape", "share"],
+              variants: ["square"],
             }
           : null,
       }),
@@ -139,7 +139,7 @@ test(`official candidate confirms once for ${published ? "published" : "unpublis
         rendition_preview_ref: "signed-preview-ref",
         asset_id: 1,
         rendition_set_id: 2,
-        variants: ["square", "landscape", "share"],
+        variants: ["square"],
         warnings: ["untagged_assumed_srgb"],
         status: "created",
       }),
@@ -180,7 +180,7 @@ test(`official candidate confirms once for ${published ? "published" : "unpublis
   await expect(page.locator('.image-live-crop-frame.square')).toHaveCSS('background-color','rgb(255, 255, 255)');
   await page.getByLabel('Live crop-preview').screenshot({path:test.info().outputPath('00-zoom-out-white.png')});
   await page.getByRole("button", { name: "Prosesser valgt bilde" }).click();
-  await expect(page.getByLabel("Serverens bildeformater").getByRole("img")).toHaveCount(3);
+  await expect(page.getByLabel("Bearbeidet utsnitt").getByRole("img")).toHaveCount(1);
   await page.getByLabel(/Alt-tekst/).fill("Offisielt bilde av Kreativ Demo AS");
   await page.getByLabel("Offentlig kreditering (valgfritt)").fill("Fotograf");
   await page.getByRole("checkbox", {name: /Jeg bekrefter/}).check();
@@ -224,7 +224,7 @@ test("direct URL can be previewed, cropped live, processed, and approved with bl
               alt_text: "",
               public_credit: "",
               rendition_preview_ref: "active-url-preview-ref",
-              variants: ["square", "landscape", "share"],
+              variants: ["square"],
             }
           : null,
       }),
@@ -295,7 +295,7 @@ test("direct URL can be previewed, cropped live, processed, and approved with bl
         rendition_preview_ref: "signed-url-preview-ref",
         asset_id: 2,
         rendition_set_id: 3,
-        variants: ["square", "landscape", "share"],
+        variants: ["square"],
         warnings: [],
         status: "created",
       }),
@@ -336,7 +336,7 @@ test("direct URL can be previewed, cropped live, processed, and approved with bl
   await expect(candidate).toBeVisible();
   await expect(page.getByRole("button", { name: "Prosesser valgt bilde" })).toHaveCount(0);
   await candidate.click();
-  await expect(page.getByLabel("Live crop-preview").getByRole("img")).toHaveCount(3);
+  await expect(page.getByLabel("Live crop-preview").getByRole("img")).toHaveCount(1);
   await page.getByRole("group", { name: "Horisontalt" }).getByRole("button", { name: "Høyre" }).click();
   await page.getByRole("group", { name: "Vertikalt" }).getByRole("button", { name: "Bunn" }).click();
   await page.getByText("Finjuster utsnitt").click();
@@ -379,7 +379,7 @@ test("local upload can be processed as a complete uncropped logo without changin
               alt_text: "",
               public_credit: "",
               rendition_preview_ref: "active-upload-preview-ref",
-              variants: ["square", "landscape", "share"],
+              variants: ["square"],
             }
           : null,
       }),
@@ -412,7 +412,7 @@ test("local upload can be processed as a complete uncropped logo without changin
         rendition_preview_ref: "signed-upload-preview-ref",
         asset_id: 3,
         rendition_set_id: 4,
-        variants: ["square", "landscape", "share"],
+        variants: ["square"],
         warnings: [],
         status: "created",
       }),
@@ -462,7 +462,7 @@ test("local upload can be processed as a complete uncropped logo without changin
   await expect(uploadCandidate).toBeVisible();
   await expect(page.getByRole("button", { name: "Prosesser valgt bilde" })).toBeEnabled();
   await uploadCandidate.click();
-  await expect(page.getByLabel("Live crop-preview").getByRole("img")).toHaveCount(3);
+  await expect(page.getByLabel("Live crop-preview").getByRole("img")).toHaveCount(1);
   await page.getByLabel("Bildetype").selectOption("logo");
   await expect(page.getByText("Logo vises uten beskjæring.")).toBeVisible();
   await expect(page.getByRole("img", { name: "Forhåndsvisning av hele logoen" })).toBeVisible();
@@ -563,7 +563,7 @@ test("Brave search is mocked with exact manual query, first result focus, privat
         rendition_preview_ref: "signed-brave-preview-ref",
         asset_id: 4,
         rendition_set_id: 5,
-        variants: ["square", "landscape", "share"],
+        variants: ["square"],
         warnings: [],
         status: "created",
       }),
@@ -598,7 +598,7 @@ test("Brave search is mocked with exact manual query, first result focus, privat
   await expect(page.getByText("Kontroller at du har lov til å bruke bildet før du godkjenner.")).toHaveCount(1);
   await page.getByRole("button", { name: /Festspillene Helgeland/ }).click();
   await page.getByRole("button", { name: "Prosesser valgt bilde" }).click();
-  await expect(page.getByLabel("Serverens bildeformater").getByRole("img")).toHaveCount(3);
+  await expect(page.getByLabel("Bearbeidet utsnitt").getByRole("img")).toHaveCount(1);
   await page.locator("summary").filter({hasText:/^Forhåndsvisning/}).click();
   await expect(page.getByRole("heading", { name: "Public Preview (legacy)" })).toBeVisible();
 });

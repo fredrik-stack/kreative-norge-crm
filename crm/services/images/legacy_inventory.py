@@ -7,7 +7,6 @@ from django.db.models import Prefetch
 
 from crm.models import Organization, OrganizationImageRelease, OrganizationImageSelection
 from crm.services.open_graph import is_fallback_preview_image
-from image_safety.release_keys import REQUIRED_RELEASE_VARIANTS
 
 from .bridge_client import ImageSafetyBridgeClient, ImageSafetyBridgeError
 from .fetch import SecureImageFetchError, normalize_external_url
@@ -81,7 +80,7 @@ def _has_active_public_release(
         mappings = validated_release_mappings(release)
     except (PublicReleaseScopeInactive, PublicReleaseMappingInvalid):
         return True, False
-    for variant in REQUIRED_RELEASE_VARIANTS:
+    for variant in mappings:
         mapping = mappings[variant]
         try:
             authorization = bridge.authorize(

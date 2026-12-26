@@ -10,7 +10,7 @@ Produksjon og valg om publisering av virkelige opplysninger ligger utenfor.
 | --- | --- | --- |
 | A | Editor-navigasjon, autoriserte tags, kontaktvisning, BRREG, grønn profilfarge #017954 | Under arbeid |
 | B | Felles bildevalg, nettside og eierbegrenset Brave, nye kvadratiske sett med lesbar og sperresikker eldre historikk | Under arbeid |
-| C | Relasjonstitler, kontrollert datamapping, reversibelt kontorarkiv og separat rydding av bekreftede tester | Kartlegging |
+| C | Relasjonstitler, kontrollert datamapping, reversibelt kontorarkiv og separat rydding av bekreftede tester | [Lokal etterføring av redaksjonelle tags](../operations/SHARED_EDITORIAL_TAGS.md) krever nytt komplett godkjent grunnlag |
 | D | Prototype, 7A–7C, atomisk fullføring og PUBLIC-differanse i 7D, versjonert kopi fra Sheets i 7E | Lokal 7C-retting er utgangspunkt for sammenligning |
 | E | Worker, retensjon og restore, rettigheter og avtale, verifisert overgang fra gammel import med lesbar historikk og Eksport | [Worker og driftskrav](../operations/IMPORT_V2_ANALYSIS_WORKER.md) |
 

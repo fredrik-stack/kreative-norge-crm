@@ -319,3 +319,51 @@ Kontaktkjernen er teknisk klar som grunnlag for 6C innen vedtatt rekkefølge.
 6C, Import2.0, kart, eksport og produksjon er ikke implementert i dette mandatet.
 Reell aktivering er ikke lukket; full ADR-005 omfatter fortsatt senere eksport
 og fysisk legacyfeltdropp. Dokumentasjonsmerge gir ingen ny stagingdeploy.
+
+## Aktørtitler før 6B-overgangen, 26. desember 2026
+
+Implementeringen i denne endringen er lokalt kontrollert. Den overstyrer
+tidligere omtale av global tittel i den eldre visningen. Den gjør ingen
+endringer i eksisterende data, godkjenninger, kanalvalg eller myndighet.
+
+- Personer grupperer rolle og tittel under hver aktør. Søk, aktørkort,
+  kontaktliste og forhåndsvisning bruker samme kobling.
+- Ny kontaktperson fra aktør og ny kobling får tittel og rolle på
+  `OrganizationPerson`. Et tomt felt lagres som tom tekst. En eldre
+  kobling med NULL i tittel og uten delt domene beholder tidligere
+  visning av `Person.title` frem til eksplisitt endring eller omlegging.
+  Tittelen kopieres aldri automatisk. Kun eldre, frittstående personer
+  kan fortsatt motta en global tittel via det gamle API-et.
+- Eldre person-PATCH mottar `relation_changes` med koblings-ID, aktør-ID,
+  `previous_title`, `previous_role`, minst én av `title` og `role` og
+  `confirmed_public`. Kontor, person og forventede tidligere verdier
+  kontrolleres under lås. Endring på en offentlig synlig kobling krever
+  aktiv bekreftelse. Profilen og alle tittelendringer i dette kallet
+  lagres samlet. Kontaktverdier har fortsatt sine egne kall.
+- Direkte PATCH av kobling kan endre status og publiseringsvalg.
+  Flytting til en annen person eller aktør avvises. Administrasjonen
+  skal heller ikke flytte titler. Eldre import lagrer tittelen på valgt
+  aktørkobling. En tom kilde overskriver ingen eksisterende tittel.
+  En endring for en allerede tilknyttet person krever angitt aktør.
+- Eldre PUBLIC viser tittel og eventuell rolle for akkurat denne aktøren.
+  Kanalene følger gammel publiseringsregel frem til 6B, der bare
+  eksplisitte valg per kobling og kanal gjelder. 6B leser egne
+  koblingsverdier uten global reserveverdi. Kjør ny privat inventering
+  før godkjenning. Kildesjekksummen omfatter nå rolle og tittel.
+
+Kontrollert med PostgreSQL 16 og fiktive profiler. Testene omfatter
+ulike titler hos to aktører, tom tittel, offentlig bekreftelse, utdatert
+grunnlag, lesetilgang, annet kontor og separat HTML/API. Playwright
+kontrollerer søk, kort, redigering og gjenåpning på 1366 og 390 piksler.
+Staging krever egen kontroll av godkjent koblingsplan.
+
+
+## Kanalrekkefølge i offentlig visning
+
+HTML viser først e-post og så telefon. Primærkanalen vises først innen
+typen, deretter i stigende ID-rekkefølge. API-et beholder databasens
+sortering på type og verdi. Forhåndsvisning av API-verdier bruker samme
+sortering også når to adresser med ulik tegnsetting eller bokstavstørrelse
+ennå ikke er lagret. Begge visninger bruker bare kanalene som er valgt
+på den aktive personkoblingen. Kontroller dette med
+`crm.test_public_channel_order` og sammenlign både HTML og API ved overgang.
