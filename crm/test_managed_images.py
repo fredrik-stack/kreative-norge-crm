@@ -53,6 +53,23 @@ class ManagedImageTests(TransactionTestCase):
     def complete(self,revision):
         result=self.client.post(self.root+'complete/',{'expected_revision':revision,'confirmed':True},format='json',HTTP_X_IMAGE_OPERATION_ID=str(uuid4()))
         self.assertEqual(result.status_code,200,result.content);return result.json()
+    def test_draft_network_outside_transaction_and_revocation_before_response(self):
+        from crm.services.images.fetch import SecureFetchResult
+        url = f"/api/tenants/{self.tenants[0].pk}/managed-image-drafts/discover/"
+        draft = dict(draft_id=str(uuid4()), name="Synthetic actor", website_url="https://example.org/")
+
+        def fetch(link, **kwargs):
+            self.assertFalse(connection.in_atomic_block)
+            self.member.role = "leser"
+            self.member.save()
+            return SecureFetchResult(link, link, "text/html", b'<img src="/scene.jpg" width="450" height="460">', 0)
+
+        with patch("crm.services.images.candidates.fetch_external_resource", side_effect=fetch) as network:
+            response = self.client.post(url, draft, format="json")
+        network.assert_called_once()
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("scene.jpg", str(response.content))
+
     def test_private_actor_draft_needs_creation_permission_and_fresh_image_home(self):
         import tempfile
         temporary = tempfile.TemporaryDirectory()

@@ -80,11 +80,16 @@ class ManagedActorImageDraftView(ManagedProfileView):
         from crm.views import OrganizationViewSet
 
         ctx = self.context(request, tenant_id)
-        with core._boundary():
-            locks.lock_context(ctx, access.Capability.CREATE_SHARED_ORGANIZATION, object_required=False)
-            response = OrganizationViewSet().image_draft(
-                request, tenant_id, action, domain_id=ctx["sharing_domain_id"],
-            )
-            if not access.assess_access(**ctx, capability=access.Capability.CREATE_SHARED_ORGANIZATION).allowed:
-                raise core.CanonicalWriteError("ACCESS_DENIED")
-            return response
+        def authorize():
+            with core._boundary():
+                _, decision = locks.lock_context(ctx, access.Capability.CREATE_SHARED_ORGANIZATION, object_required=False)
+                return decision.agreement_id
+
+        agreement = authorize()
+        # Transport, image decoding and tmpfs writes must not hold domain locks.
+        response = OrganizationViewSet().image_draft(
+            request, tenant_id, action, domain_id=ctx["sharing_domain_id"],
+        )
+        if authorize() != agreement:
+            raise core.CanonicalWriteError("ACCESS_DENIED")
+        return response
