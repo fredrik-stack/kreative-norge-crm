@@ -1,8 +1,9 @@
+import {editorSearchText} from "../editorTagFilter";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
 import {ImagePickerTrigger,ProfileThumbnail} from "../components/ProfileThumbnail";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Link,useParams} from "react-router-dom";
+import {Link,useParams,useLocation,useNavigationType} from "react-router-dom";
 import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow,type ImageHomeContext} from "../api";
 import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {EditorialTagsField} from "../components/EditorialTagsField";
@@ -21,6 +22,11 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   const [tagForm,setTagForm]=useState<EditorialTagForm|null>(null);
   const registerTags=useCallback((_entity:EditorialEntity,form:EditorialTagForm|null)=>setTagForm(form),[]);
   const [query,setQuery]=useState("");const [tagKey,setTagKey]=useState("");
+  const location=useLocation();
+  const navigationType=useNavigationType();
+  useEffect(()=>{
+    if(navigationType!=="POP"&&location.state?.editorHome){setQuery("");setTagKey("");}
+  },[location.key,navigationType]);
   const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
   const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
   const writing=useRef(false);const generation=useRef(0);
@@ -65,7 +71,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
   const visible=rows.filter(row=>{
-    if(query&&!JSON.stringify([row.name,row.full_name,row.description,row.email,row.note,row.tags.map(t=>t.name),row.internal_tags.map(t=>t.name)]).toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")))return false;
+    if(query&&!editorSearchText([row.name,row.full_name,row.description,row.email,row.note,...row.tags.map(t=>t.name),...row.internal_tags.map(t=>t.name)].join(" ")).includes(editorSearchText(query)))return false;
     if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);

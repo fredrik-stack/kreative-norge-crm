@@ -22,7 +22,8 @@ def shadow():
             for edge in OrganizationPerson.objects.filter(organization=actor,status='ACTIVE',publish_person=True).select_related('person').order_by('person__full_name','person_id'):
                 person=edge.person
                 row={'full_name':person.full_name,'municipality':person.municipality,'public_contacts':list(PersonContact.objects.filter(person=person,is_public=True).order_by('type','value').values('type','value'))}
-                if person.title:row['title']=person.title
+                if edge.legacy_display_title:row['title']=edge.legacy_display_title
+                if edge.role:row['role']=edge.role
                 before.append(row)
             after=target_people(actor)
             after=[{**p,'public_contacts':[{k:c[k] for k in ('type','value')} for c in p['public_contacts']]} for p in after]

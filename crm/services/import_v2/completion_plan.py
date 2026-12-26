@@ -5,7 +5,7 @@ from django.conf import settings
 
 from crm.models import (ImportReviewRevision, ImportPreparedImageApproval, Organization, Person,
                         OrganizationTenantAssignment, PersonTenantAssignment, OrganizationPerson,
-                        SharedOrganizationTag, Place)
+                        OrganizationImageSelection, SharedOrganizationTag, Place)
 from crm.services import contact_writes, managed_profiles, place_public, place_relations, sharing_access
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
@@ -131,7 +131,8 @@ def _places(entity, profile):
     return current, list(dict.fromkeys(current + added))
 
 
-def _actor_fields(entity):
+def _actor_fields(profile, will_publish, stamp):
+    entity = profile.entity
     from crm.serializers_public import PublicActorSerializer
     if not entity:
         return {}
@@ -140,8 +141,24 @@ def _actor_fields(entity):
         organization=entity, tag__sharing_domain_id=entity.sharing_domain_id
     ).order_by("tag__name", "tag_id").values_list("tag__name", flat=True))
     image = None
-    if settings.PUBLIC_IMAGE_PROJECTION_ENABLED is True and entity.is_published:
-        current = image_projection.project_public_image(entity).projection
+    if settings.PUBLIC_IMAGE_PROJECTION_ENABLED is True and (entity.is_published or will_publish):
+        selection = OrganizationImageSelection.objects.select_for_update().filter(
+            organization_id=entity.pk, status="active").first()
+        private = not entity.is_published
+        if selection:
+            stamp.append([selection.pk, selection.revision, list(selection.public_releases.order_by("pk").values_list("pk", flat=True))])
+            if private:
+                decision = sharing_access.assess_access(**profile.ctx, capability=sharing_access.Capability.READ_IMAGE_HOME)
+                if not decision.allowed or selection.tenant_id != profile.ctx["tenant_id"]:
+                    raise jobs.DraftError("IMAGE_HOME_ACCESS_DENIED")
+        # Project an unpublished selection using the authenticated preview
+        # variant. It checks release mappings and deny state without ever
+        # making an unpublished actor or image available on PUBLIC.
+        projected = image_projection.project_public_image(
+            entity, for_editor=private, managed_editor=True, private_tenant_id=profile.ctx["tenant_id"])
+        if projected.reason == "safety_unavailable":
+            raise jobs.DraftError("IMAGE_SAFETY_UNAVAILABLE")
+        current = projected.projection
         image = dict(kind=current.kind, alt=current.alt_text, credit=current.credit, square=current.square.url)
     return dict(editorial_tags=shared, image=image, name=entity.name, description=entity.description, email=serializer.get_email(entity),
                 phone=serializer.get_phone(entity), website=entity.website_url, org_number=entity.org_number)
@@ -175,7 +192,7 @@ def _effects(profiles, state, run, user_id, rows):
         if old != new:
             actions.append("PUBLICATION")
         prior_places, resulting_places = _places(p.entity, p)
-        before = dict(_actor_fields(p.entity), **current, places=prior_places)
+        before = dict(_actor_fields(p, new, stamps[p.ordinal]), **current, places=prior_places)
         after = {**before, **{k: v for k, v in p.values.items() if k in {
             "name", "description", "email", "website", "org_number"}}}
         after.update(proposed, places=resulting_places)
@@ -266,6 +283,8 @@ def build(state, run, user_id):
             ids = lambda rows: sorted((t["id"], t["stamp"]) for t in rows)
             if ids(record["data"]["targets"]) != ids(targets[record["ordinal"]]):
                 raise jobs.DraftError("STALE_MATCH_CONTEXT")
+    counts["approved_links"] = sum(row["status"] == "APPROVED" and row["kind"] == "link" for row in rows)
+    counts["approved_places"] = sum(row["status"] == "APPROVED" and row["kind"] == "place" for row in rows)
     plan["public_changes"] = public
     plan["version"] = jobs.digest([plan, run.basis_digest, run.agreement_id, user_id, sorted(
         (str(k), v) for k, v in stamps.items())])

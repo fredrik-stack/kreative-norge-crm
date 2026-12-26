@@ -110,6 +110,22 @@ kontaktvalg og gjenåpning av lagret bilde. Sammenhold lesbarheten med
 ordinær Editor. Teknisk browserverifikasjon og visuell eiergodkjenning er
 egne kontrollresultater.
 
+## Lokal visuell retting 2026-12-06
+
+Analyse som pågår viser fremdrift fra workeren. Importoversikten viser
+jobbnavn, serverens kandidatgrupper, gjennomgått og godkjent separat, samt
+Behandlingsfremdrift og Nylige jobber. Fortsett bevarer arbeidsposisjonen i
+samme økt. Ved gjenåpning i en ny økt går Fortsett til ugjennomgåtte
+kandidater når slike gjenstår.
+
+Gjennomgangen viser kandidatens effektive navn, planlagt handling og antall
+valg før detaljene. Kildeverdier og lagrede valg har egen visning. Et
+avhengighetshopp viser opprinnelig kandidat og har en egen returhandling som
+gjenoppretter køkonteksten. Desktop er arbeidsflaten for kandidatgjennomgang.
+
+[Revisjonen 25. desember](IMPORT_V2_UX_DECEMBER.md) erstatter stoppunktet
+før merge. Visuell eiergodkjenning står åpen til samlet staginggjennomgang.
+
 ## Teknisk stagingstatus
 
 Migrasjon 0062 og stengte gater er verifisert på den samlede kodeleveransen.

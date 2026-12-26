@@ -1,0 +1,14 @@
+[Unit]
+Description=Private transient candidate previews for CRM import
+Before=docker.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/install -d -o root -g root -m 0700 /run/kreative-norge-import-previews
+ExecStart=/usr/bin/mount -t tmpfs -o rw,nosuid,nodev,noexec,noswap,size=32M,mode=0700,uid=0,gid=0 tmpfs /run/kreative-norge-import-previews
+ExecStop=/usr/bin/umount /run/kreative-norge-import-previews
+
+[Install]
+WantedBy=multi-user.target

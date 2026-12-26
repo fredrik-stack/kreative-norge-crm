@@ -282,6 +282,20 @@ class OrganizationViewSet(DomainProtectedDestroyMixin, viewsets.ModelViewSet):
         response["Pragma"] = "no-cache"
         return response
 
+    @action(detail=False, methods=["post"])
+    def brreg(self, request, tenant_id=None):
+        from .services.editor_brreg import RegistryError, lookup
+
+        get_object_or_404(Tenant, pk=tenant_id)
+        if not request.user.is_active or TenantMembership.objects.filter(
+            tenant_id=tenant_id, user=request.user, is_active=False,
+        ).exists():
+            self.permission_denied(request)
+        try:
+            return Response({"candidates": lookup(request.data)})
+        except RegistryError as exc:
+            return Response({"code": exc.code, "detail": str(exc)}, status=exc.status)
+
     def get_queryset(self):
         public_contacts = PersonContact.objects.filter(is_public=True).order_by(
             "-is_primary", "type", "value"

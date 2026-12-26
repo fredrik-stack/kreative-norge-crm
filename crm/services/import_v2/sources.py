@@ -38,6 +38,9 @@ def _table(rows,physical_rows=None):
  return {'headers':headers,'rows':result}
 
 def inspect(content,format):
+ if format=='GOOGLE_SHEET':
+  from .sheets import inspect_copy
+  return inspect_copy(content)
  if format=='CSV':
   try:
    text=content.decode('utf-8-sig')
