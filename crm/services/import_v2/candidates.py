@@ -14,7 +14,7 @@ def _value(field,value,issues,ref):
 def build(source,branch,mapping):
  issues=[];entries=[]
  if branch=='PACKAGE':
-  if source['format']!='XLSX' or source['contract']!=schema.VERSION or set(source['sheets'])!=set(schema.SHEETS):raise SourceError('KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED')
+  if source['format'] not in ('XLSX','GOOGLE_SHEET') or source['contract']!=schema.VERSION or set(source['sheets'])!=set(schema.SHEETS):raise SourceError('KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED')
   for sheet,fields in schema.SHEETS.items():
    table=source['sheets'][sheet]
    if set(table['headers'])!=set(fields):raise SourceError('KN_IMPORT_COLUMNS_MUST_MATCH_SCHEMA')
