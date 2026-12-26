@@ -16,7 +16,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from .public_layout import read_public_contact_layout
+from .public_layout import read_blank_contact_lists
 from .public_origins import InvalidPublicOrigin, normalize_public_origin
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -87,9 +87,8 @@ CANONICAL_WRITER_ENABLED = _read_fail_closed_bool("CANONICAL_WRITER_ENABLED", de
 CONTACT_WRITER_ENABLED = _read_fail_closed_bool("CONTACT_WRITER_ENABLED", default=False)
 CONTACT_PUBLIC_PROJECTION_ENABLED = _read_fail_closed_bool("CONTACT_PUBLIC_PROJECTION_ENABLED", default=False)
 
-# Optional, private presentation order captured from the previous public site.
-# No names, contact values, unlisted relationships or permissions are accepted.
-PUBLIC_CONTACT_LAYOUT = read_public_contact_layout(os.getenv("PUBLIC_CONTACT_LAYOUT", ""))
+# Preserve previously blank contact sections without querying any private link.
+PUBLIC_BLANK_CONTACT_LISTS = read_blank_contact_lists(os.getenv("PUBLIC_BLANK_CONTACT_LISTS", ""))
 
 ACCESS_MANAGEMENT_ENABLED = _read_fail_closed_bool("ACCESS_MANAGEMENT_ENABLED", default=False)
 
