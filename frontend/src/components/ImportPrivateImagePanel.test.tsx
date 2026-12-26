@@ -218,3 +218,43 @@ it("keeps the existing credit and alt text without offering edits, and keeps rig
   await userEvent.click(screen.getByRole("checkbox",{name:"Test"}));
   expect(screen.getByRole("button",{name:"Godkjenn bildevalget"})).toBeEnabled();
 });
+
+it("retires obsolete previews during a manual search and returns from an upload to the new list",async()=>{
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:vi.fn(()=>"blob:mine")});
+  Object.defineProperty(URL,"revokeObjectURL",{configurable:true,value:vi.fn()});
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Alternativ{Enter}");
+  await screen.findByText(/Henter bilder fra Brave/);
+  expect(screen.queryByRole("button",{name:/brand.example/})).toBeNull();
+  expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
+  await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["x"],"test.png",{type:"image/png"}));
+  await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
+  await act(async()=>complete(fromBrave));
+  expect(screen.getByLabelText("Valgt bilde")).toHaveFocus();
+  expect(screen.getByRole("img",{name:/Live crop-preview/})).toHaveAttribute("src","blob:mine");
+  await userEvent.click(screen.getByText("Tilbake til bildeforslag"));
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
+  expect(screen.queryByRole("button",{name:/brand.example/})).toBeNull();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("removes a previous source error and reads back a lost search reply without a second POST",async()=>{
+  vi.mocked(api.getImportImageState).mockClear().mockResolvedValueOnce(original).mockResolvedValue(fromBrave);
+  vi.mocked(api.prepareImportImage).mockRejectedValueOnce(new api.ApiError(400,"",{code:"IMAGE_SOURCE_UNAVAILABLE"}));
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new Error("lost"));
+  render(panel);
+  await userEvent.click(await screen.findByRole("button",{name:/brand.example/}));
+  await userEvent.click(screen.getByText("Bearbeid dette bildet"));
+  await screen.findByText(/Kunne ikke hente bildet/);
+  await userEvent.click(screen.getByRole("button",{name:/brand.example/}));
+  await userEvent.click(screen.getByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
+  expect(screen.queryByText(/Kunne ikke hente bildet/)).toBeNull();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+  expect(api.getImportImageState).toHaveBeenCalledTimes(2);
+});
