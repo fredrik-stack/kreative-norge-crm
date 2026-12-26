@@ -6,6 +6,12 @@ er prøvd med syntetiske data og API for 7D. Fem nettleserprøver omfatter
 også tapt svar, gjenåpning og separat gjenopptak av rapport og bildelevering.
 Dette dokumenterer ingen endring av staging.
 
+## 2026-12-26 – Google Sheets i Editor
+
+[Valg av konto, regneark og faner](../operations/IMPORT_V2_SHEETS_UI.md)
+er prøvd med simulerte Google-svar og lokalt API for 7E. Pakkekontroll og
+mapping bruker samme lagrede kopi ved gjenåpning. Levende pålogging gjenstår.
+
 ## 2026-12-26 – Import 2.0 fra kilde til gjennomgang
 
 Lokal verifikasjon av 7A–7C omfatter telefon per rad, stedsvalg, lagrede
