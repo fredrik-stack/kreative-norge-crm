@@ -87,6 +87,10 @@ CANONICAL_WRITER_ENABLED = _read_fail_closed_bool("CANONICAL_WRITER_ENABLED", de
 CONTACT_WRITER_ENABLED = _read_fail_closed_bool("CONTACT_WRITER_ENABLED", default=False)
 CONTACT_PUBLIC_PROJECTION_ENABLED = _read_fail_closed_bool("CONTACT_PUBLIC_PROJECTION_ENABLED", default=False)
 
+# Optional, private presentation order captured from the previous public site.
+# No names, contact values, unlisted relationships or permissions are accepted.
+PUBLIC_CONTACT_LAYOUT = read_public_contact_layout(os.getenv("PUBLIC_CONTACT_LAYOUT", ""))
+
 ACCESS_MANAGEMENT_ENABLED = _read_fail_closed_bool("ACCESS_MANAGEMENT_ENABLED", default=False)
 
 SHARING_ACCESS_ENABLED = _read_fail_closed_bool("SHARING_ACCESS_ENABLED", default=False)
@@ -556,8 +560,3 @@ IMPORT_V2_REVIEW_ENABLED = _read_fail_closed_bool("IMPORT_V2_REVIEW_ENABLED")
 # Pin the supervised worker independently from its connection and CLI arguments.
 IMPORT_WORKER_ENVIRONMENT = os.getenv("IMPORT_WORKER_ENVIRONMENT", "").strip()
 IMPORT_WORKER_DATABASE_IDENTITY = os.getenv("IMPORT_WORKER_DATABASE_IDENTITY", "").strip()
-
-
-# Optional, private presentation order captured from the previous public site.
-# No names, contact values, unlisted relationships or permissions are accepted.
-PUBLIC_CONTACT_LAYOUT = read_public_contact_layout(os.getenv("PUBLIC_CONTACT_LAYOUT", ""))
