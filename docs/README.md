@@ -1,5 +1,13 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Staging 26. desember 2026, kode og eiertilgang
+
+Editor og API kjører `b0fd57b3` med skjema 0067. Tilgangsadministrasjon er
+aktiv. Personlig avtaleaksept og verifisert aktivering gjenstår før eierprøven
+i Import 2.0. Tidligere stoppunkter gjelder som historikk.
+
+[Samlet kontroll, eierbeslutninger og neste steg](status/IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## Fase 7C – samlet teknisk stagingverifisert – 2026-12-05
 
 PR #161–162 er ordinært merget med grønne PR- og main-kontroller. Staging

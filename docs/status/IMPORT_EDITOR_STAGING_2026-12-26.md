@@ -6,7 +6,7 @@ etter lokal 7C. Målet er én operativ Import i Editor for eier, fra egen
 kilde til rapport og gjenåpnet profil. Visuell sluttaksept gjenstår.
 Produksjon og valg om publisering av virkelige opplysninger ligger utenfor.
 
-| Del | Omfang og kontroll | Utgangspunkt |
+| Del | Omfang og kontroll | Ved oppstart |
 | --- | --- | --- |
 | A | Editor-navigasjon, autoriserte tags, kontaktvisning, BRREG, grønn profilfarge #017954 | Under arbeid |
 | B | Felles bildevalg, nettside og eierbegrenset Brave, nye kvadratiske sett med lesbar og sperresikker eldre historikk | Under arbeid |
@@ -14,7 +14,7 @@ Produksjon og valg om publisering av virkelige opplysninger ligger utenfor.
 | D | Prototype, 7A–7C, atomisk fullføring og PUBLIC-differanse i 7D, versjonert kopi fra Sheets i 7E | Lokal 7C-retting er utgangspunkt for sammenligning |
 | E | Worker, retensjon og restore, rettigheter og avtale, verifisert overgang fra gammel import med lesbar historikk og Eksport | [Worker og driftskrav](../operations/IMPORT_V2_ANALYSIS_WORKER.md) |
 
-## Fersk kontroll før endringer
+## Utgangspunkt før endringer
 
 GitHub main på 865f3e9 etter #163, grønn push-CI og ingen åpen PR.
 Den lokale endringen 470bee1 bygger på denne og er sikret separat.
@@ -110,3 +110,211 @@ Den isolerte databasetesten av alle fem migrasjoner brukte en kopi av
 den faktiske skjemastrukturen. Den bekreftet 94 til 103 tabeller og
 nettverksisolert tilbakeføring. Ingen endring av staging følger av
 de lokale prøvene.
+
+## Verifikasjon før den samlede aktiveringen
+
+Den første utrullingen av Editor er kontrollert på staging. API og web
+gikk fra `265959f7` til `4f69b1e7` etter #164, #165, #166, #171 og #167.
+Skrivepausen varte fra 02.27.14 til 02.31.12 norsk tid 26. desember,
+238 sekunder. Kontrollene fortsatte på serveren da utviklingsmaskinen
+mistet tilkoblingen i hvilemodus. Sluttvarselet ble derfor forsinket.
+Kontroll av resultatet etter ny tilkobling bekreftet normal tjeneste
+og aktive timere.
+
+| Kontroll | Resultat på `4f69b1e7` |
+| --- | --- |
+| Skjema | Uendret 0062, 94 tabeller, 92 sekvenser og alle 9 167 rader identiske |
+| Filområder | 925 mediefiler og to filer i privat importområde bevart |
+| Offentlig visning | 123 publiserte aktører bevart. Uendret sikkerhetslogg på posisjon 259 |
+| Sikkerhetskopier | Før- og etterkopi fullverifisert og gjenopprettet i hver sin isolerte PostgreSQL 16 uten nettverk |
+| Funksjoner | 24 målte innstillinger fortsatt av. Ingen aktiv analysearbeider |
+| BRREG | Ekte tjenestekall fra API-prosessen. Eksakt navnetreff på 348 ms og samme resultat ved nummeroppslag på 167 ms |
+| Nettsted med logo og foto | Faktisk HTML etter 3 068 ms, liten WebP-logo etter 3 621 ms, WebP-foto etter 4 055 ms |
+| Nettsted uten gjenkjent logo | HTML etter 616 ms. Seks forslag klassifisert som foto. Første WebP etter 1 176 ms |
+
+Nettstedene ble lest én gang hver fra staging. Tidene er fra oppstart
+til dekodet forhåndsvisning, målt fortløpende. Verken originalen eller
+forslaget ble lagret. Dette viser transport, rangering og bildebehandling
+i tjenesten. Klikk i innlogget Editor, søk gjennom Brave og lagring må
+måles separat. Se også [sammenligningen av fem nettsteder](../operations/IMAGE_DISCOVERY.md).
+
+## Eierbeslutning om visningsrekkefølge
+
+Eieren godkjente 26. desember [norsk alfabetisk visning av personkort](../operations/CONTACT_RELATIONS.md)
+som eneste unntak fra uendret PUBLIC ved overgangen. Sorter etter vist
+navn med fornavn først. Hold e-post foran telefon og primærverdien først
+innen hver type. Førmålingen på staging omfattet 123 aktørsider med
+181 personkort og 213 kanalvisninger. 43 sider viste flere personer.
+Sortering med `nb-x-icu` flytter 70 kort på 30 sider. Rekkefølgen i
+eksisterende API blir den samme på dette grunnlaget.
+
+Kontroll før den første skrivingen krever samme omfang og godkjent
+datagrunnlag. Etter omleggingen sammenlignes hvert kort på sin kobling,
+inkludert alle synlige tekster, attributter og lenker i riktig rekkefølge.
+Også innholdet utenfor kortene og taksonomien skal samsvare. Et tidligere
+tomt felt skal fortsatt stå tomt. Sammenligningen ser bort fra innrykk
+mellom HTML-elementer. En separat syntetisk prøve på PostgreSQL 16 har
+dekket alle 307 profilene og hele omfanget av offentlige visninger.
+
+## Dokumentasjon og avgrensede prøver
+
+- [Skjerm for skjerm med v6 revisjon 4, før og rettet app](../operations/IMPORT_V2_UX_DECEMBER.md),
+  [sluttkontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)
+  og [Google Sheets](../operations/IMPORT_V2_SHEETS_UI.md) har til sammen
+  39 saniterte sammenstillinger. Avvik i faktisk rendret reservefont og
+  mobilgrensen er dokumentert i sammenligningen.
+- [100 og 500 aktører gjennom hele reisen](../operations/IMPORT_V2_VOLUME_DECEMBER.md)
+  tok henholdsvis 24,48 og 174,22 sekunder i lokal Chromium. Begge prøvene
+  hadde en offentlig endring med bilde på isolert grunnlag.
+- [Arkivering og sletting](../operations/ORGANIZATION_ARCHIVE.md) er
+  separate valg. Lesekontrollen av den konkrete ordinære aktøren med
+  slettevern viste både en kontortildeling og en bildeutgivelse med
+  PROTECT. Én aktiv personkobling er bevart. Bare eier avgjør denne
+  arkiveringen i Editor.
+- [Lagring og kontroll etter tapt svar](../operations/IMPORT_V2_COMPLETION.md),
+  [worker](../operations/IMPORT_V2_ANALYSIS_WORKER.md),
+  [retensjon](../operations/IMPORT_V2_RETENTION.md) og
+  [gjenoppretting](../operations/BACKUP_AND_RESTORE.md)
+  beskriver de operative kravene. Utgått arbeidsgrunnlag skal holdes
+  borte også når sikkerhetskopien er eldre enn slettingen.
+
+## Kontroll av den integrerte versjonen
+
+Følgende 35 PR-er er flettet med ordinær merge i denne rekkefølgen.
+Hver leveranse har egen gjennomgang og PR-kontroll. En kontroll mot
+Git-historikken bekreftet begge foreldre på hver merge og at filene i
+`b0fd57b3a9c8d7810345e20b4892b4b02fb33f66` på main var identiske med
+det lokalt testede treet `e8a4840caa1adad2b265221aaa41959a74adaa02`.
+
+| Etappe | PR-er i rekkefølge |
+| --- | --- |
+| Grunnlag og tidlig Editor | #164, #165, #166, #171, #167 |
+| Import, profiler og bilde | #168, #170, #172, #177, #169, #185, #173 |
+| Arkiv, bildevalg og sluttkontroll | #175, #178, #174, #193, #194, #192 |
+| Retensjon, Sheets og PUBLIC | #183, #179, #190, #189, #196, #187, #184 |
+| Historikk, endelig Editor og bildesøk | #176, #180, #186, #195, #197, #181, #182, #188, #191, #198 |
+
+Den integrerte Django-prøven i PostgreSQL 16 gikk gjennom 1 209 tester
+på 777 sekunder. 1 208 bestod og én var hoppet over. To tidligere
+kjøringer ble påvirket av henholdsvis hvilemodus under en tidsprøve og
+manglende migreringsdata i en gjenbrukt testdatabase. En ny database
+og 41 avgrensede prøver bekreftet rett oppførsel. Ingen tidsgrenser
+eller tilgangskontroller ble endret. Etter backendprøven ble bare
+bildepanelet og de tilhørende frontendtestene endret.
+
+138 Vitest-prøver og bygg bestod på samlet kode og på ny eksport av
+faktisk main. Hovedpakken er 523 kB før komprimering. Vite varsler om
+størrelse. 108 Chromium-prøver bestod med separat PostgreSQL, PUBLIC
+og testbro for bilder. 40 valgfrie prøver inngikk ikke i standardkjøringen.
+Første lokale forsøk manglet PUBLIC-serveren og fire prøver feilet
+derfor med avvist forbindelse. Editor-prøver med simulerte svar gir
+også meldinger fra utviklingsproxyen for kall uten lokal tjener.
+
+En separat tester gikk fra vanlig innlogging gjennom Editor og Import
+med én ny Excel-pakke på lokal PostgreSQL og arbeider. Manuelle
+opprettingsutkast ble forkastet. Bare fullføring av import opprettet én
+upublisert aktør med godkjent bilde. Rapport, gjenåpning og visning på
+laptop og mobil ble kontrollert. Prøvene dekket null, ett og to viste
+forslag, duplikatvern og bevaring av eksisterende bilde. Utgående
+tjenester og sikkerhetsbro i denne prøven brukte simulerte svar.
+
+## Kode og skjema i staging
+
+Alle 35 ordinære merger fikk grønn kontroll på sin faktiske mergecommit.
+[CI for den samlede versjonen](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/51908071805)
+bekreftet alle seks jobber, inkludert bildevern og sikkerhetskopiering.
+Bygg på verten og forhåndskontroll ble gjennomført separat før aktivering.
+
+Skrivingen ble stanset 07.38.03 og frigitt 07.42.30 norsk tid
+26. desember 2026. Etter 267 sekunder kjørte API og web på `b0fd57b3`
+med hovedfil `index-bdVjblBi.js`. Migrasjonene 0063–0067 opprettet ni
+tomme tabeller og fem tekniske migreringsrader. Skjemaet hadde 103
+tabeller uten gjenstående migrasjoner. Maskinell kontroll av de 94 gamle
+tabellene og 92 sekvensene bekreftet alle de 9 167 opprinnelige radene
+og ingen endring i applikasjonens tellere.
+
+Begge kopiene bestod fullverifisering og fullstendig sammenligning av
+arkiverte filer ved nettverksisolert gjenoppretting. Databasecontainer,
+konfigurasjon, avhengigheter, mediefiler, statiske filer og historisk
+bildelogg ble bevart. Bildesikkerheten bestod gjenlesing av blandede
+formater. PUBLIC beholdt data og eldre bilder med kontrollert kvadrat
+i delingsmetadata. Importområdet var privat, med tilgang bare fra API,
+og timerne var i drift igjen. Alle 24 kontrollerte funksjonsvalg var på
+dette tidspunktet fortsatt av. Arbeideren var heller ikke startet.
+
+## Etablering av eiertilgang i staging
+
+Ved utpakking av privat driftsgrunnlag hadde filene lokalt eiernummer.
+Kontrollen stoppet før skriving. Filinnholdet ble verifisert mot pakken
+før drift satte riktig eier i den lukkede rotkatalogen. Ny utpakking
+bruker serverens eier. Kontrollene av tilgang og private filrettigheter
+er uendret.
+
+Et eget skrivevindu fra 07.45.54 til 07.50.17 norsk tid varte 263
+sekunder. 9 172 eksisterende rader ble bevart. 38 nye rader dokumenterer
+den godkjente etableringen. Kontroll mot kjørende API og etterfølgende
+uavhengig lesekontroll viser følgende.
+
+- Sju aktive Superadmin-medlemskap, Nord konfigurert som standardkontor.
+- Åtte varige fullmakter hos eier. Sju midlertidige fullmakter ble
+  tilbakekalt etter hvert sitt medlemskap. Ingen aktive fullmakter
+  hos den midlertidige operatøren.
+- Én publisert avtaleversjon for staging. Ingen aksept ble registrert
+  ved etablering. Eier må selv åpne **Tilgang og avtale** og akseptere.
+- Begge kopiene ble fullverifisert. Hver isolerte gjenoppretting samsvarte
+  med datagrunnlaget på sitt tidspunkt. Timerne ble startet igjen. De to
+  siste vinduene ga fire forskjellige sikkerhetskopier med verifiserte
+  kvitteringer.
+- Tilgangsadministrasjon var aktiv. Streng delt tilgang, Import 2.0 og
+  analysearbeideren var fortsatt av. Alle 53 eldre jobber var bevart.
+
+Offentlig Chromium-prøve via HTTPS kontrollerte to reelle aktørsider
+ved 1 440 og 390 piksler. Begge viste sitt eget kvadratiske bilde,
+identisk med delingsbildet, uten vannrett rulling. Kontrollen fant ingen kort med
+telefon før e-post. Prøven krevde ingen innlogging.
+
+## Før aktivering av delt skriving og Import
+
+**Status 26. desember kl. 07.54 norsk tid.** Kode og kontoetablering er
+verifisert i staging. Den uavhengige kontrollen bekreftet 336 filer i
+API-et, 36 filer på web, alle seks aktive pakkefiler og uendret database
+mot etterkopien. Alle 103 tabeller og 101 sekvenser stemte. 123 aktører,
+181 personkort og 213 kanalvisninger var bevart. Bildeloggen var fortsatt
+på posisjon 259. Tre timere var aktive. Anonym tilgang til administrasjon
+av medlemskap ble avvist med HTTP 403.
+
+Den separate isolerte kontrollprosessen krevde samme eksplisitte
+vertsnavn som staging. Første forsøk stoppet i innstillingskontrollen.
+Etter at prosessen arvet godkjent vert fra kjørende API, bestod den
+skrivebeskyttede kontrollen av grunnlaget for alle 307 profiler og de
+123 offentlige sidene. Kontrollen bekreftet også 30 sider og 70 kort
+med forventet endring i rekkefølge. Det er fortsatt et førmål.
+
+1. Eier må selv logge inn på [Tilgang og avtale](https://staging.northernsound.no/access)
+   og akseptere versjon 1. Ingen annen konto kan utføre dette. Kontoens
+   sju medlemskap gir ingen dispensasjon fra akseptkravet.
+2. Kontroller aksept, godkjent grunnlag og siste private planer på nytt.
+   Etter varslet skrivepause må drift kontrollere ny baseline, førkopi
+   og isolert gjenoppretting. Etterfør domenebinding, kontorprivate
+   notater og redaksjonelle tagger. Etabler bildeansvar, gjennomfør
+   godkjent kontakt- og stedsmapping og verifiser PUBLIC per objekt.
+   Bare de to verifiserte testaktørene kan arkiveres i egen operasjon.
+   Etter første forpliktende endring må eventuelle feil rettes fremover.
+3. Verifiser privat minnelager, overvåket arbeider, retensjonsbevis,
+   timere, gjenoppretting, aktiv tilgang og én ordinær Import. Kontroller
+   **Tidligere importhistorikk** og Eksport. Før gjennomført overgang
+   er fortsatt tidligere importmodell i bruk. Etterkopi skal også
+   fullverifiseres og gjenopprettes isolert før vinduet avsluttes.
+4. Kjør den uavhengige prøven etter personlig innlogging. Test reelt
+   bildesøk uten nettsted, eget nettsted, begge BRREG-oppslag i
+   skjemaet og en upublisert import fra Excel til ferdig rapport og
+   lagret bilde på laptop og mobil. Det tidligere innloggingsforsøket
+   utløp uten pålogging og uten Brave-kall. Kontroller hele det
+   redaksjonelle grunnlaget etter skriving.
+5. [Google-oppsettet](../operations/IMPORT_V2_GOOGLE_SHEETS.md) mangler
+   offentlig klient-ID og personlig innlogging og samtykke. Bekreft
+   valgt konto, regneark, faner og varig kopi. Filreisen er uavhengig
+   av denne innstillingen.
+
+Først etter reell gjennomgang og kontroll kan den samlede eierprøven
+åpnes. Visuell sluttgodkjenning tilhører eier. Ingen produksjonsendring.

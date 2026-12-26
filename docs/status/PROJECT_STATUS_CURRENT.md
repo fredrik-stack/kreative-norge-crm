@@ -1,4 +1,17 @@
 # Project Status Current
+
+## 26. desember 2026 kl. 07.54 – verifisert staging
+
+Alle 35 PR-er til og med #198 er ordinært merget med grønn PR- og main-CI.
+Staging har API og web `b0fd57b3`, 0067, 103 tabeller og sju
+Superadmin-medlemskap for eier. Alle 9 167 opprinnelige rader er bevart. Bare
+tilgangsadministrasjon er aktiv av de 25 kontrollerte innstillingene. Neste
+steg er personlig aksept før delt skriving, etterføring og aktivering i eget
+skrivevindu. Ingen nye importjobber. Reelle prøver med Brave og Google
+gjenstår. Produksjon er utenfor mandatet.
+
+[Samlet kontroll, eierbeslutninger og neste steg](IMPORT_EDITOR_STAGING_2026-12-26.md).
+
 ## 2026-12-26 – Lokal verifikasjon av sluttkontroll i Editor
 
 [Samlet kontroll, offentlig virkning og resultat](../operations/IMPORT_V2_FINAL_UI.md)
