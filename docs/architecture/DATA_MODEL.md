@@ -1139,3 +1139,10 @@ Migrasjonen oppretter tom tabell, indeks og vern, uten dataflytting.
 Etter første hendelse kreves retting fremover. Ved tom tabell kan 0065
 reverseres til 0064. Før staging kreves kontrollert sikkerhetskopi,
 gjenopprettingsprøve og uendret grunnlag etter migrasjon.
+
+## 0066 og manuell fornying
+
+ImportImageRenewal registrerer en autorisert fornying med unik operasjon
+per analyse og et avgrenset forsøksnummer per kandidat. Resultatdata
+forblir i den private, kortlivede cachen. Se
+[fornying av forslag](../operations/IMAGE_DISCOVERY.md#utløpte-forslag-i-åpen-importjobb).

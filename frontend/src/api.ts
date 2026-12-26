@@ -932,11 +932,16 @@ export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
 export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
+  suggestions?:{status:string;provider:string|null;website:boolean;can_renew:boolean;remaining:number;exhausted:boolean};
   candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"}[]};
 const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
 const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});
 export const getImportImageState = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,signal?:AbortSignal) =>
   request<ImportImageState>(importImagePath(tenant,job,ordinal)+`?${scopeQuery(scope)}`,{signal},{forbiddenIsLocal:true});
+export const renewImportImages = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,operationId:string) =>
+  request<ImportImageState>(importImagePath(tenant,job,ordinal)+"renew/",{
+    method:"POST",body:JSON.stringify({...scope,operation_id:operationId}),
+  },{forbiddenIsLocal:true});
 export const prepareImportImage = (tenant:number,job:number,ordinal:number,command:Record<string,unknown>,file?:File) => {
   const payload = new FormData();
   if (file) { payload.set("command",JSON.stringify(command)); payload.set("file",file); }

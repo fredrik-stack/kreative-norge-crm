@@ -1,5 +1,12 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Supplerende eierbeslutning 26. desember 2026
+
+Utløpte bildeforslag i en åpen jobb kan fornyes uttrykkelig av reviewer
+innenfor det gjenværende søkebudsjettet. Den opprinnelige automatiske
+oppgaven og alle godkjente bildevalg består. Gjenåpning og automatisk
+oppdatering leser bare status. [Kontrakt og avgrensning](../operations/IMAGE_DISCOVERY.md#utløpte-forslag-i-åpen-importjobb).
+
 ## 7D – implementeringsnote 2026-12-26
 
 [Serverens fullføringskontrakt](../operations/IMPORT_V2_COMPLETION.md)
