@@ -464,9 +464,13 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
             refreshed = ImportImageRenewal.objects.filter(
                 run=run, ordinal__in=ordinals, reviewer_id=user_id,
             ).order_by("ordinal", "-number").distinct("ordinal")
+            observed_at = clock()
             for row in refreshed:
+                observed = row.outcome
+                if observed == "LEASED":
+                    observed = "PLANNED" if row.lease_until > observed_at else "PROVIDER_ERROR"
                 image_stages.append(dict(
-                    ordinal=row.ordinal, outcome="PLANNED" if row.outcome == "LEASED" else row.outcome,
+                    ordinal=row.ordinal, outcome=observed,
                     task__operation=9 if row.provider == "BRAVE" else 8,
                     data={"cache_id": row.cache_id, "organization_id": plans.get(row.ordinal, {}).get("organization_id")},
                 ))

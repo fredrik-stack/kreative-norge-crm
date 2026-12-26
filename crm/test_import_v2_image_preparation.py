@@ -398,6 +398,13 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     self.assertEqual(network.call_count, 2)
                     self.assertEqual(ImportImageRenewal.objects.count(), 2)
                     self.assertNotIn(image_url, str(list(ImportImageRenewal.objects.values())))
+                    # Simulate a crash between reserving and recording the reply.
+                    ImportImageRenewal.objects.filter(number=2).update(
+                        outcome="LEASED", cache_id="", lease_until=analysis.clock()-analysis.LEASE,
+                    )
+                    self.assertEqual(images.current(**scope)["suggestions"]["status"], "PROVIDER_ERROR")
+                    observed = analysis.result_page(job_id=scope["job_id"], revision=scope["revision"], **self.ctx)
+                    self.assertEqual(observed["results"][0]["image"]["outcome"], "PROVIDER_ERROR")
                     self.assertEqual(requests, [("BRAVE", 9)])
             self.assertNotIn(image_url,str(ImportImagePreparation.objects.get().provenance))
             self.assertEqual(OrganizationImageRelease.objects.count(),0)
