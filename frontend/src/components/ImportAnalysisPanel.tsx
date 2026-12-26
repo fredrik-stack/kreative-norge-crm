@@ -152,6 +152,7 @@ export function ImportAnalysisPanel({
     </header>:<h2>Grunnlagskontroll</h2>}
     {(!terminal||!reviewMode||statusError||result.mode!=="INTEGRATED")&&<div className={dashboard?"panel import-analysis-state":undefined}>
       <div className="import-panel-heading">
+        {running&&result.total>0&&<strong className="import-running-percent">{Math.floor(result.completed*100/result.total)} % av analysen er ferdig</strong>}
         <p className={dashboard?"import-analysis-state-label":undefined} role="status">{statusMessage}</p>
         {(running||terminal)&&<span className="meta">{result.completed} av {result.total} oppgaver ferdig</span>}
       </div>

@@ -187,7 +187,7 @@ def mapping_suggestions(source):
  """Only exact known names are safe. Ambiguous source columns remain unresolved."""
  result={}
  aliases={'org.nr':('AKTØRER','org_number'),'nettside':('AKTØRER','website'),
-          'bedrift / arrangør':('AKTØRER','name'),'kontaktperson':('PERSONER','full_name'),
+          'virksomhetsnavn':('AKTØRER','name'),'bedrift / arrangør':('AKTØRER','name'),'kontaktperson':('PERSONER','full_name'),
           'navn':('AKTØRER','name'),'aktørnavn':('AKTØRER','name'),'personnavn':('PERSONER','full_name'),'organisasjonsnummer':('AKTØRER','org_number'),'e-post':('AKTØRER','email')}
  for sheet,table in source['sheets'].items():
   rows=[]

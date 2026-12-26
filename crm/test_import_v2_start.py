@@ -39,6 +39,15 @@ class ImportStartTests(TransactionTestCase):
  def create(self,rows=None,**kw):
   return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices,target_tenant_id=self.tenant.pk)|kw))
  def command(self,state,action,**kw):return jobs.update(job_id=state['id'],**self.ctx,**(dict(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),action=action)|kw))
+ def test_preflight_counts_effective_enrichment_per_included_profile(self):
+  state=self.create({'AKTØRER':[{'actor_source_id':'a','name':'Act One'},{'actor_source_id':'b','name':'Act Two'}],
+                     'PERSONER':[{'person_source_id':'p','full_name':'Person One'}]})
+  state=self.command(state,{'kind':'SELECT','selection':{'scope':'TYPE','type':'actor'}})
+  state=self.command(state,{'kind':'RULE','field':'enrichment','mode':'REPLACE','value':'TARGETED'})
+  self.assertEqual(state['summary']['enrichment_counts'],{'TARGETED':2,'EXTENDED':0,'NONE':1})
+  state=self.command(state,{'kind':'RULE','field':'enrichment','mode':'KEEP','value':''})
+  self.assertEqual(state['summary']['enrichment_counts'],{'TARGETED':0,'EXTENDED':0,'NONE':3})
+
  def test_package_template_prompt_contract_multi_contact_blank_false_and_reopen(self):
   rows={'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor','is_published':'false'}],
   'PERSONER':[{'person_source_id':'p','full_name':'Synthetic person','contact_source_id':f'c{i}','contact_type':'PHONE','contact_value':f'12345{i}','contact_primary':'false'}for i in range(5)]+[{'person_source_id':'empty','full_name':'No contact'}],

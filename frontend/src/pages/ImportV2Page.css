@@ -466,3 +466,23 @@
   .import-flow .import-step-link { overflow-wrap: anywhere; padding: 4px; }
   .import-tip { font-size: 14px; }
 }
+
+.import-enrichment > :last-child { margin: 10px 0 0; }
+.import-enrichment .import-source-option small { text-transform: none; font-size: 12px; letter-spacing: 0; }
+.import-rule-group .mini-pill { margin: 0 0 6px; }
+.import-preflight-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.import-preflight-summary > div {
+  display: grid; align-content: start; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: 12px;
+}
+.import-preflight-summary span { color: #555c53; font-size: 12px; }
+.import-running-percent { font-size: 20px; }
+.import-analysis-bottom.is-running dl { display: grid; gap: 10px; }
+.import-flow .import-analysis-bottom.is-running dl div {
+  align-items: center; min-height: 58px; border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+}
+.import-analysis-bottom.is-running dt { font-weight: 600; }
+.import-analysis-bottom.is-running dd { font-size: 12px; }
+@media (max-width: 800px) {
+  .import-preflight-summary { grid-template-columns: minmax(0,1fr); }
+  .import-preflight-summary span, .import-analysis-bottom.is-running dd { font-size: 14px; }
+}

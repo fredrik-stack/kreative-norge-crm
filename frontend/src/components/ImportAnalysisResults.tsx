@@ -133,7 +133,6 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
         </section>
       </aside>}
     </div>}
-    {!completed&&<ImportTip>Et manglende bilde stopper ikke importen. Du kan gå ut og åpne jobben igjen mens analysen pågår.</ImportTip>}
     {completed && !reviewMode && <>
       <p>{status.proposed_review_actions??0} forslag til gjennomgang</p>
       <p className="meta">Gjennomgang er ikke tilgjengelig for denne jobben.</p>
@@ -150,7 +149,7 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
         <button type="button" className="ghost-button" disabled={page.next_offset===null} onClick={()=>setOffset(page.next_offset??offset)}>Neste 50</button>
       </div>}
     </>}
-    <div className="import-analysis-bottom">
+    <div className={"import-analysis-bottom"+(completed?"":" is-running")}>
       <section className="panel" aria-label="Behandlingsfremdrift"><h2>Behandlingsfremdrift</h2><dl>
         <div><dt>Fil og struktur</dt><dd>{status.source_rows} rader kontrollert</dd></div>
         <div><dt>Sammenligning med eksisterende aktører og personer</dt><dd>{progress(["MATCH"],status.candidates)}</dd></div>
@@ -158,7 +157,10 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
         <div><dt>Aktørbilder</dt><dd>{progress(["IMAGE_PLAN","IMAGE_KEEP","IMAGE_PROVIDER"])}</dd></div>
         <div><dt>Telefonkontroll og klargjøring for gjennomgang</dt><dd>{progress(["REVIEW_PREP"],status.candidates)}</dd></div>
       </dl></section>
-      <section className="panel" aria-label="Nylige jobber"><div className="import-panel-heading"><h2>Nylige jobber</h2>
+      {!completed?<aside className="panel"><h2>Etter analysen</h2>
+        <p>Velg riktig oppføring, avgjør forskjeller og kontroller eventuell offentlig synlighet.</p>
+        <ImportTip>Et manglende bilde stopper ikke importen. Du kan gå ut og åpne jobben igjen mens analysen pågår.</ImportTip>
+      </aside>:<section className="panel" aria-label="Nylige jobber"><div className="import-panel-heading"><h2>Nylige jobber</h2>
         {recentJobs.length>5&&<button type="button" className="ghost-button" onClick={()=>setAllJobs(previous=>!previous)}>{allJobs?"Vis færre":"Se alle"}</button>}
       </div><ul>
         {recentJobs.slice(0,allJobs?undefined:5).map(job=><li key={job.id}>
@@ -166,7 +168,7 @@ export function ImportAnalysisResults({status,source,office,jobName,tenantId,job
           {job.id===jobId?<span className="import-choice-pill">Aktiv</span>:
             <button type="button" className="ghost-button" aria-label={`Åpne ${job.name}`} disabled={!canOpenJobs} onClick={()=>onOpenJob(job.id)}>Åpne</button>}
         </li>)}
-      </ul></section>
+      </ul></section>}
     </div>
   </>;
 }
