@@ -1,5 +1,13 @@
 # UI-6-FELLES – felles utforming av eksisterende Editor-flater
 
+## Desember 2026 – lokal utvidelse av ordinær Editor
+
+[Arbeidsflyt, bevis og avgrensning](../operations/EDITOR_CARD_AND_REGISTRY.md)
+beskriver aktørkort fra Personer, intern tagg i hovedsøket, navigasjonsvern,
+kontaktrekkefølge, grønn profil og manuelt BRREG-oppslag. Avgrensningen til
+«Søk tag» i novemberhistorikken gjelder den daværende leveransen.
+
+
 ## Inaktiv managed 6A-profilreise – leveranse D1 2026-11-29
 
 Eksisterende Editor-shell, kontorvalg, Field, ProfileThumbnail, typed grønne og
