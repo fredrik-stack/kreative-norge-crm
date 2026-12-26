@@ -1,0 +1,108 @@
+.import-review-title { min-width: 0; }
+.import-review-title :is(h1,p) { margin: 0; }
+.import-review-title p { margin-top: 4px; overflow-wrap: anywhere; }
+.import-review-profile h2 { font-family: inherit; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.import-review-warnings ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.import-review-warnings li { margin: 0; }
+.import-review-warnings .ghost-button { padding: 4px 7px; text-align: left; }
+.import-review-file p { margin-block: 4px 0; }
+.import-review-action-summary {
+  display: grid;
+  gap: 4px;
+  margin-block: 10px;
+}
+.import-review-choice-count {
+  justify-self: start;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #fff3cf;
+  color: #5b3800;
+  font-size: 12px;
+}
+.import-review-detour {
+  flex: 0 0 auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted, #f3efe7);
+}
+.import-review-detour p { margin-block: 4px 8px; }
+.import-review-source-offer > a { display: block; margin-top: 4px; }
+.import-review-source-value { margin-top: 10px; }
+.import-review-source-value p { margin-block: 4px 6px; overflow-wrap: anywhere; }
+.import-review-source-value .ghost-button { text-align: left; }
+.import-review .import-review-title h1 {
+  font-family: "Space Grotesk", "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 23px;
+  line-height: 1.25;
+}
+
+.import-review .panel, .import-review-header {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  background: var(--panel-strong);
+}
+.import-review .import-review-header {
+  display: flex;
+  gap: 14px;
+  padding: 10px 12px;
+  align-items: center;
+}
+.import-review-title { flex: 1; }
+.import-review-title > div { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.import-review-title > div strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-review-title > div span { flex-shrink: 0; }
+.import-review-title progress { display: block; width: 100%; accent-color: var(--accent); margin-top: 4px; }
+.import-review .meta { color: #555c53; }
+.import-review .import-review-row {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: #fff;
+}
+.import-review-row small { font-weight: 400; color: #555c53; font-size: 12px; margin-top: 2px; }
+.import-review .import-review-row[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, white);
+  border-color: color-mix(in srgb, var(--accent) 50%, white);
+}
+.import-review :is(h2, h3) { margin: 0; }
+.import-review h3 { font-size: 14px; margin-block: 8px 4px; }
+.import-review :is(.import-review-source, .import-review-file) { overflow-wrap: anywhere; }
+.import-review-profile p { margin: 4px 0; }
+.import-review-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.import-review-tags .mini-pill { max-width: 100%; white-space: normal; }
+.import-review .import-review-action-summary { margin-block: 8px 0; gap: 1px; }
+.import-review-profile { padding-bottom: 10px; }
+.import-review .import-review-warnings { margin-top: 8px; padding: 4px 10px; }
+.import-review .import-review-warnings summary { padding: 4px 0; }
+.import-review .import-review-section-toggle { padding: 4px 0; }
+.import-review-warnings summary, .import-review .import-review-needed { font-weight: 600; font-size: 12px; }
+.import-review .import-review-needed { padding: 4px 7px; min-height: 32px; }
+.import-review .import-review-section-toggle { font-size: 14px; }
+.import-review-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 8px; }
+.import-review-values p { padding: 8px; background: var(--bg); border-radius: 8px; }
+.import-review-values strong { display: block; }
+.import-review-actions { padding-top: 8px; border-top: 1px solid var(--line); }
+.import-review-actions .actions, .import-review-pages { gap: 5px; }
+.import-review .import-review-actions button, .import-review .import-review-pages button {
+  padding: 5px 7px;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.import-review-actions .primary-button { margin-inline-start: auto; }
+.import-review-actions .meta { display: block; margin-top: 5px; }
+.import-review :is(button, input, select, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (max-width: 1160px) {
+  .import-review-grid { grid-template-columns: minmax(164px,19%) minmax(0,1fr) minmax(190px,23%); }
+  .import-review .import-review-profile { flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .import-review .import-review-header { flex-wrap: wrap; }
+  .import-review-title { order: 3; flex-basis: 100%; }
+}

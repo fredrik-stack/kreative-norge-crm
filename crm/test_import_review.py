@@ -52,6 +52,32 @@ class ImportReviewTests(TransactionTestCase):
         with self.assertRaises(DatabaseError), transaction.atomic():
             ImportReviewRevision.objects.update(status=ImportReviewRevision.Status.SKIPPED)
 
+    @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=False)
+    def test_disabled_lookup_shows_no_fields_and_cannot_be_accepted(self):
+        self.choices["enrichment"] = "TARGETED"
+        _, scope = self.ready({"AKTØRER": [
+            {"actor_source_id": "a", "name": "Synthetic actor", "org_number": "123456785"}
+        ]})
+        offer = review.detail(**scope)["sources"][0]
+        self.assertEqual(offer, {"id": offer["id"], "provider": "BRREG", "outcome": "DISABLED", "url": "", "fields": {}})
+        with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
+            review.save(expected_revision=0, operation_id=uuid4(), command={
+                "type": "SOURCE", "source_id": offer["id"], "field": "name",
+            }, **scope)
+
+    def test_reviewed_draft_rejects_mapping_selection_rules_and_exclusions(self):
+        state, scope = self.ready()
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
+        for action in (
+            {"kind": "MAPPING", "mapping": {}},
+            {"kind": "SELECT", "selection": {"scope": "ALL"}},
+            {"kind": "RULE", "field": "enrichment", "mode": "REPLACE", "value": "TARGETED"},
+            {"kind": "SET_EXCLUSIONS", "keys": []},
+        ):
+            with self.assertRaisesMessage(jobs.DraftError, "REVIEW_IN_PROGRESS"):
+                self.command(state, action)
+        self.assertEqual(review.detail(**scope)["review"]["status"], "APPROVED")
+
     def test_conflicts_use_explicit_choice_blank_is_preserved_and_false_can_be_selected(self):
         _, scope = self.ready({"AKTØRER": [
             {"actor_source_id": "a", "name": "Synthetic actor", "website": "https://first.example.test"},
@@ -233,13 +259,29 @@ class ImportReviewTests(TransactionTestCase):
             self.assertEqual((dashboard["approved"], dashboard["candidate_groups"]), (1, remaining["candidate_groups"]))
         self.assertEqual(query_counts[0], query_counts[1])
 
+    def test_normalized_business_name_matches_editorial_spelling_without_renaming(self):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="dama Di AS")
+        fixture_assignment(OrganizationTenantAssignment, tenant=self.tenant, organization=actor)
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": "DAMA DI AS"}]})
+        detail = review.detail(**scope)
+        self.assertEqual(detail["candidate"]["original_fields"]["name"], "DAMA DI AS")
+        self.assertEqual(detail["candidate"]["fields"]["name"], "Dama DI AS")
+        self.assertEqual([match["id"] for match in detail["matches"]], [actor.pk])
+        actor.refresh_from_db()
+        self.assertEqual(actor.name, "dama Di AS")
+
     def test_unaffected_source_choices_can_be_reused_on_new_analysis_without_approval(self):
         state, scope = self.ready({"AKTØRER": [{"actor_source_id":"a","name":"Synthetic actor","description":"Source description"}]})
         review.save(expected_revision=0, operation_id=uuid4(),
                     command={"type":"FIELD","field":"description","mode":"IMPORT","index":None}, **scope)
         review.save(expected_revision=1, operation_id=uuid4(), command={"type":"APPROVE"}, **scope)
         choices = state["payload"]["settings"] | {"name":"Renamed synthetic job"}
-        revised = self.command(state, {"kind":"SETTINGS","settings":choices})
+        # A second tab opened before review cannot silently invalidate approvals on blur.
+        for extra in ({}, {"new_analysis": False}, {"new_analysis": 1}):
+            with self.assertRaisesMessage(jobs.DraftError, "REVIEW_IN_PROGRESS"):
+                self.command(state, {"kind": "SETTINGS", "settings": choices, **extra})
+        self.assertEqual(review.detail(**scope)["review"]["status"], "APPROVED")
+        revised = self.command(state, {"kind":"SETTINGS","settings":choices, "new_analysis":True})
         analysis.start(job_id=state["id"], expected_revision=revised["revision"], operation_id=uuid4(), **self.ctx)
         while analysis.run_one():
             pass
