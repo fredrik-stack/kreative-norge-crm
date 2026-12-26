@@ -42,6 +42,11 @@ def channels(candidate, choices, state):
         if identifier is None and duplicate is not None:
             if rows[duplicate]["action"] == "DELETE":
                 raise jobs.DraftError("CONTACT_CONTEXT_CHANGED")
+            if key in decided and item["primary"] and not rows[duplicate]["is_primary"]:
+                for previous in rows.values():
+                    if previous["type"] == kind and previous["is_primary"] and previous["action"] != "DELETE":
+                        previous.update(is_primary=False, action="SET")
+                rows[duplicate].update(is_primary=True, action="SET")
             source[key] = rows[duplicate]["key"]
             continue
         primary = item["primary"] and (key in decided or kind not in explicit)
