@@ -287,6 +287,7 @@ export type OrganizationPatch = Pick<
 };
 
 export type PersonPayload = {
+  relation_changes?: import("./relationTitles").RelationChange[];
   full_name: string;
   title: string | null;
   email: string | null;
@@ -549,7 +550,7 @@ export async function createOrganization(
 
 export type OrganizationPersonCreate = Pick<
   OrganizationPerson,
-  "organization" | "person" | "status" | "publish_person"
+  "organization" | "person" | "status" | "publish_person" | "title" | "role"
 >;
 
 export async function createOrganizationPerson(

@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.forms.models import BaseInlineFormSet
+from django.core.exceptions import ValidationError
 
 from .models import (
     Tenant,
@@ -82,11 +83,18 @@ class PersonContactInlineFormSet(BaseInlineFormSet):
 
 
 class OrganizationPersonInlineFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        for form in self.initial_forms:
+            if "person" in form.changed_data and not self._should_delete_form(form):
+                raise ValidationError("Opprett en ny kobling for en annen person. Rolle og tittel følger koblingen.")
+
     def save_new(self, form, commit=True):
         instance = super().save_new(form, commit=False)
 
         # self.instance er Organization-objektet i admin
         instance.organization = self.instance
+        instance.title = ""
         instance.tenant = self.instance.tenant
 
         if commit:
@@ -131,6 +139,7 @@ class OrganizationAdmin(BoundLegacyTenantAdminMixin, admin.ModelAdmin):
 
 @admin.register(Person)
 class PersonAdmin(BoundLegacyTenantAdminMixin, admin.ModelAdmin):
+    readonly_fields = ("title",)
     exclude = ("sharing_domain", "canonical_write_stamp", "internal_tags")
     list_display = ("id", "full_name", "tenant", "email", "phone", "municipality", "created_at")
     list_filter = ("tenant",)
@@ -141,6 +150,14 @@ class PersonAdmin(BoundLegacyTenantAdminMixin, admin.ModelAdmin):
 
 @admin.register(OrganizationPerson)
 class OrganizationPersonAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return ("tenant", "person", "organization") if obj else ()
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.title = ""
+        super().save_model(request, obj, form, change)
+
     exclude = ("sharing_domain", "role", "title")
     list_display = ("id", "tenant", "organization", "person", "status", "publish_person", "created_at")
     list_filter = ("tenant", "status", "publish_person")

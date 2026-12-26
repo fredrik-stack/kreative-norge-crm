@@ -2753,6 +2753,24 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 .image-processing-controls { scroll-margin-top: 90px; }
 .image-processing-controls:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
+.actor-relation {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.actor-relation legend {
+  padding: 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.actor-relation .inline-check { align-items: start; }
+.person-results .table-linked-items .result-secondary { display: block; }
+
 /* Editor cards and lookup. PUBLIC keeps its separate stylesheet. */
 .primary-button:enabled:hover { background: var(--accent-hover); }
 .compact-editor .editor-user-panel select:focus-visible { outline-color: var(--accent); }

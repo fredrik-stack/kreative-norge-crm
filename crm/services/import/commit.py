@@ -450,7 +450,7 @@ def commit_import_job(import_job: ImportJob, *, skip_unresolved: bool = False) -
                     person = Person.objects.create(
                         tenant=import_job.tenant,
                         full_name=person_data["full_name"],
-                        title=person_data["title"] or None,
+                        title=None if organization else (person_data["title"] or None),
                         email=person_data["email"] or None,
                         phone=(
                             person_phone_identity.raw_value
@@ -468,9 +468,14 @@ def commit_import_job(import_job: ImportJob, *, skip_unresolved: bool = False) -
                     )
                     person_action = ImportCommitLog.Action.CREATED
                 if person and person_action == ImportCommitLog.Action.UPDATED:
+                    standalone_title = None
+                    if not organization and person_data["title"]:
+                        if person.person_orgs.exists():
+                            raise ImportCommitBlocked("Velg en aktør før du endrer en tilknyttet persons tittel.")
+                        standalone_title = person_data["title"]
                     for field, value in {
                         "full_name": person_data["full_name"],
-                        "title": person_data["title"] or None,
+                        **({"title": standalone_title} if standalone_title else {}),
                         "email": person_data["email"] or None,
                         "municipality": person_data["municipality"],
                         "website_url": person_data["website_url"] or None,
@@ -494,11 +499,15 @@ def commit_import_job(import_job: ImportJob, *, skip_unresolved: bool = False) -
                         tenant=import_job.tenant,
                         organization=organization,
                         person=person,
-                        defaults={"status": link_data["status"], "publish_person": link_data["publish_person"]},
+                        defaults={"status": link_data["status"], "publish_person": link_data["publish_person"],
+                                  "title": person_data["title"] or ""},
                     )
                     if not created:
                         link.status = link_data["status"]
                         update_fields = ["status"]
+                        if person_data["title"]:
+                            link.title = person_data["title"]
+                            update_fields.append("title")
                         if link_data.get("publish_person_explicit"):
                             link.publish_person = link_data["publish_person"]
                             update_fields.append("publish_person")
