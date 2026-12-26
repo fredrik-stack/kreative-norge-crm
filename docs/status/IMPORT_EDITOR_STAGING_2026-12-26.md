@@ -373,7 +373,7 @@ analyse og gjennomgang. Alle 53 tidligere jobber var bevart og 38 var
 synlige for eier hos Nord. Kontorets antall og det samlede antallet
 uferdige jobber er to forskjellige målinger. Bruk **Import → Importoversikt
 → Tidligere importhistorikk** for å lese egne tidligere jobber hos valgt
-kontor. Det finnes ingen opprinnelige kildefiler for disse jobbene.
+kontor. De opprinnelige kildefilene var utilgjengelige i staging.
 
 På tvers av kontorene viste de ordinære listene 127 aktører og 178
 personer. De to arkiverte testene var utelatt fra søk, lister og PUBLIC
