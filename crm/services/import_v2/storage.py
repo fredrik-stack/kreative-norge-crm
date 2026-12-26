@@ -52,7 +52,14 @@ def root():
 @contextmanager
 def storage_lock(*, shared=False):
     path = root() / '.maintenance.lock'
-    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    # The worker may only read snapshots. Use the existing lock on its
+    # read-only mount, creating it only on an initial writable API setup.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW) if shared else os.open(
+            path, os.O_RDWR | os.O_NOFOLLOW,
+        )
+    except FileNotFoundError:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
         yield
