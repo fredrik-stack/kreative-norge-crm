@@ -1,5 +1,14 @@
 # Data Model
 
+## 7D – fullføring av en gjennomgått import
+
+0063 legger til ImportCompletion med én uforanderlig kvittering per
+jobb og analyse og en unik operasjon. ImportDelivery har én oppgave
+per kvittering og ordinal for rapport eller konkret bildevalg. Tidligere
+importjobber endres ikke. Databasens kontroller forvalter medlemskap i
+kategorier og utvidede profilfelt i en autorisert transaksjon.
+[Fullføring og tilbakeføring](../operations/IMPORT_V2_COMPLETION.md).
+
 ## 7B – versjonerte analyseresultater og private bildevalg
 
 0058 legger til kompakte, versjonerte ImportAnalysisResult-poster med

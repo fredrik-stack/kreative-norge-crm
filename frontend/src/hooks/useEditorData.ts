@@ -1,5 +1,5 @@
 import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
-import { editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
+import { editorSearchText, editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
 import { parseInternalTags } from "../editor-utils";
 import { usePersonForm } from "./usePersonForm";
 import type { FormEvent } from "react";
@@ -420,17 +420,6 @@ export function useEditorData() {
     );
   }, [deferredOverviewQuery, organizationPeople, organizations, overviewCategorySlug, overviewSubcategorySlug, overviewTagKey, persons]);
 
-  const overviewFilterSummary = useMemo(
-    () =>
-      describeOverviewFilters({
-        query: overviewQuery,
-        categorySlug: overviewCategorySlug,
-        subcategorySlug: overviewSubcategorySlug,
-        tagLabel: overviewTagLabel,
-      }),
-    [overviewCategorySlug, overviewQuery, overviewSubcategorySlug, overviewTagLabel],
-  );
-
   const visiblePersons = useMemo(() => {
     const q = deferredPersonQuery.trim().toLowerCase();
     if (!q) return persons;
@@ -551,6 +540,7 @@ export function useEditorData() {
   async function reloadOrganizations(nextSelectedId?: number | "new") {
     if (!tenantId) return;
     const data = await getOrganizations(tenantId);
+    if (currentTenantId.current !== tenantId) return;
     setOrganizations(data);
     if (nextSelectedId !== undefined) {
       setSelectedOrgId(nextSelectedId);
@@ -563,6 +553,7 @@ export function useEditorData() {
   async function reloadPeopleAndLinks() {
     if (!tenantId) return;
     const [people, links] = await Promise.all([getPersons(tenantId), getOrganizationPeople(tenantId)]);
+    if (currentTenantId.current !== tenantId) return;
     setPersons(people);
     setOrganizationPeople(links);
     setLinkPersonId((current) => {
@@ -902,7 +893,15 @@ export function useEditorData() {
   }
 
   function applyTenantSelection(nextTenantId: number | null) {
-    setOverviewTagKey("");
+    if (nextTenantId === tenantId) return;
+    // Do not leave private cards, counts or previous search terms visible during a switch or a failed load.
+    resetOverviewFilters();
+    setManagedMode("checking");
+    setOrganizations([]);
+    setPersons([]);
+    setTags([]);
+    setOrganizationPeople([]);
+    setInternalTagCatalog(null);
     setTenantId(nextTenantId);
     setSelectedOrgId(null);
     setSelectedPersonId(null);
@@ -969,7 +968,6 @@ export function useEditorData() {
     filteredOverviewSubcategories,
     filteredOverviewOrganizations,
     filteredOverviewPersons,
-    overviewFilterSummary,
     query,
     setQuery,
     personQuery,
@@ -1379,10 +1377,10 @@ function matchesOrganizationOverviewFilter(input: {
     return false;
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = editorSearchText(query);
   if (!normalizedQuery) return true;
 
-  const haystack = [
+  const haystack = editorSearchText([
     organization.name,
     organization.org_number ?? "",
     organization.email ?? "",
@@ -1398,15 +1396,14 @@ function matchesOrganizationOverviewFilter(input: {
     organization.youtube_url ?? "",
     organization.primary_link ?? "",
     ...(organization.tags ?? []).map((tag) => tag.name),
+    ...(organization.internal_tags ?? []).map((tag) => tag.name),
     ...(organization.categories ?? []).map((category) => category.name),
     ...(organization.subcategories ?? []).map((subcategory) => subcategory.name),
     ...((organization.active_people ?? []).map((link) => link.person?.full_name ?? "")),
     ...((organization.active_people ?? []).flatMap((link) =>
       (link.person?.public_contacts ?? []).map((contact) => contact.value ?? ""),
     )),
-  ]
-    .join(" ")
-    .toLowerCase();
+  ].join(" "));
 
   return haystack.includes(normalizedQuery);
 }
@@ -1430,14 +1427,15 @@ function matchesPersonOverviewFilter(input: {
     return false;
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = editorSearchText(query);
   if (!normalizedQuery) return true;
 
-  const haystack = [
+  const haystack = editorSearchText([
     person.full_name,
     person.title ?? "",
     person.email ?? "",
     person.phone ?? "",
+    ...(person.contacts ?? []).map(contact => contact.value),
     person.municipality ?? "",
     person.note ?? "",
     person.website_url ?? "",
@@ -1447,32 +1445,11 @@ function matchesPersonOverviewFilter(input: {
     person.facebook_url ?? "",
     person.youtube_url ?? "",
     ...(person.tags ?? []).map((tag) => tag.name),
+    ...(person.internal_tags ?? []).map((tag) => tag.name),
     ...(person.categories ?? []).map((category) => category.name),
     ...(person.subcategories ?? []).map((subcategory) => subcategory.name),
     ...linkedOrganizationNames,
-  ]
-    .join(" ")
-    .toLowerCase();
+  ].join(" "));
 
   return haystack.includes(normalizedQuery);
-}
-
-function describeOverviewFilters(input: {
-  query: string;
-  categorySlug: string;
-  subcategorySlug: string;
-  tagLabel: string;
-}): string | null {
-  const { query, categorySlug, subcategorySlug, tagLabel } = input;
-  const parts: string[] = [];
-  if (query.trim()) parts.push(`søk "${query.trim()}"`);
-  if (categorySlug) parts.push(`hovedkategori ${humanizeSlug(categorySlug)}`);
-  if (subcategorySlug) parts.push(`underkategori ${humanizeSlug(subcategorySlug)}`);
-  if (tagLabel) parts.push(tagLabel);
-  if (parts.length === 0) return null;
-  return `Viser kort filtrert på ${parts.join(", ")}.`;
-}
-
-function humanizeSlug(value: string): string {
-  return value.replace(/-/g, " ");
 }
