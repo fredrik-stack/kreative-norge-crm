@@ -36,6 +36,15 @@ class ContactPublicTests(TransactionTestCase):
             projected=dict(preview['people'][0]);projected['public_contacts']=[{k:c[k] for k in ('type','value')} for c in projected['public_contacts']]
             self.assertEqual(projected,person)
 
+    def test_unassigned_roles_remain_absent_from_public_responses(self):
+        from django.urls import reverse
+        self.save(relations=[self.relation(0, role=None), self.relation(1, role='')])
+        for actor in self.actors:
+            url = reverse('public-actors-canonical-detail', kwargs={'canonical_id': actor.pk})
+            response = APIClient().get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn('role', response.json()['people'][0])
+
     def test_marker_prevents_legacy_fallback_when_flag_is_off(self):
         client=APIClient()
         with override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=False):
