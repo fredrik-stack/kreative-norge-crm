@@ -73,9 +73,9 @@ Importretensjon skal aldri slette etablerte CRM-data eller tatt-i-bruk-bilder.
 6. Borg arkiverer en konsistent DB og privat importroot under sharedflock.
    Generell 14/8/12-retensjon er ikke endret til 30 dager. Eldre krypterte arkiver
    kan fortsatt inneholde bytes etter aktiv sletting. Ingen purge av disse er
-   utført eller godkjent her. Nødvendig avklaring av backupkopiers lovlige levetid,
-   tilgang og expiry består før retensjonsporten kan åpnes; 30-dagersmålet er ikke
-   bevist av en vellykket live-unlink.
+   utført eller godkjent her. Kontroller faktisk rotasjon, tilgang og utløp i hvert
+   kopilag før åpning. En vellykket sletting i aktivt lager dokumenterer
+   bare dette lagets tilstand.
 7. Storage Box-snapshots og Hetzner Cloud Backups er egne kopilag. Deres faktiske
    innhold, retention/expiry, tilgang og restorepunkter må inventeres og inngå i
    gjennomføringsplanen. Borg-policy alene beviser ingen sletting i disse lagene.
