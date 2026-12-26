@@ -1873,6 +1873,12 @@ class OrganizationPerson(models.Model):
             condition=models.Q(sharing_domain__isnull=False), name="op_canonical_edge_unique",
         )]
 
+    @property
+    def legacy_display_title(self):
+        # Only untouched legacy rows use the former global value. Explicit
+        # empty titles stay empty. The 6B projection reads edge.title directly.
+        return self.person.title if self.title is None and self.sharing_domain_id is None else self.title
+
     def __str__(self) -> str:
         return f"{self.person} @ {self.organization} ({self.status})"
 
@@ -2644,6 +2650,27 @@ from .place_models import GeographicTenantRuleSet, GeographicTenantRule, Geograp
 # ADR-013 private persistent import history; legacy jobs remain workflow version 1.
 from .import_v2_models import ImportFileSnapshot
 from .import_v2_models import ImportDraftState, ImportDraftRevision
-from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportImagePreparation, ImportPreparedImageApproval
+from .import_v2_models import ImportAnalysisAttempt, ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportImageRenewal, ImportImagePreparation, ImportPreparedImageApproval
 from .import_v2_models import ImportReviewRevision
 from .import_v2_models import ImportCompletion, ImportDelivery
+
+
+class OrganizationArchiveEvent(SharingRecord):
+    """Local worklist state. Assignments, image home and contact edges stay intact."""
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="archive_events")
+    tenant = models.ForeignKey(Tenant, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_id = models.UUIDField(unique=True)
+    archived = models.BooleanField()
+    unpublished = models.BooleanField(default=False)
+    basis = models.CharField(max_length=64)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta(SharingRecord.Meta):
+        indexes = [
+            models.Index(fields=["tenant", "organization", "-id"], name="actor_archive_latest"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(unpublished=False) | models.Q(archived=True),
+                                   name="only_archive_can_unpublish"),
+        ]

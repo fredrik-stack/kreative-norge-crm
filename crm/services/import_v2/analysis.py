@@ -460,6 +460,20 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
             image_stages = list(image_stages)
             plans = {stage["ordinal"]:stage["data"] for stage in image_stages if stage["task__kind"] == Task.Kind.IMAGE_PLAN}
             stale_sites = _stale_known_sites(plans, state.sharing_domain_id, tenant_id=state.job.tenant_id)
+            from crm.models import ImportImageRenewal
+            refreshed = ImportImageRenewal.objects.filter(
+                run=run, ordinal__in=ordinals, reviewer_id=user_id,
+            ).order_by("ordinal", "-number").distinct("ordinal")
+            observed_at = clock()
+            for row in refreshed:
+                observed = row.outcome
+                if observed == "LEASED":
+                    observed = "PLANNED" if row.lease_until > observed_at else "PROVIDER_ERROR"
+                image_stages.append(dict(
+                    ordinal=row.ordinal, outcome=observed,
+                    task__operation=9 if row.provider == "BRAVE" else 8,
+                    data={"cache_id": row.cache_id, "organization_id": plans.get(row.ordinal, {}).get("organization_id")},
+                ))
             for stage in image_stages:
                 data = stage["data"]
                 outcome = stage["outcome"]
@@ -472,8 +486,9 @@ def result_page(*, job_id, user_id, tenant_id, revision, offset=0, group=None, k
                 elif outcome == "FOUND":
                     from . import image_preparation, transient_image
                     try:
-                        if not transient_image.list_candidates(run.pk, stage["ordinal"], data.get("cache_id")):
-                            outcome, count = "CANDIDATES_EXPIRED", 0
+                        count = len(transient_image.list_candidates(run.pk, stage["ordinal"], data.get("cache_id")))
+                        if not count:
+                            outcome = "CANDIDATES_EXPIRED"
                     except image_preparation.ImagePreparationError:
                         outcome, count = "CANDIDATES_EXPIRED", 0
                 ordinals[stage["ordinal"]]["image"] = {
@@ -564,7 +579,9 @@ def _reserved_providers(now):
     reserved = Attempt.objects.exclude(provider="").filter(lease_until__gt=now).filter(
         Q(outcome=Attempt.Outcome.LEASED) | Q(outcome=Attempt.Outcome.STOPPED, transport_started_at__isnull=False),
     )
-    return list(reserved.values_list("provider", flat=True)[:2])
+    from crm.models import ImportImageRenewal
+    manual = ImportImageRenewal.objects.filter(outcome="LEASED", lease_until__gt=now)
+    return list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
 
 
 def _provider_seat(provider):
