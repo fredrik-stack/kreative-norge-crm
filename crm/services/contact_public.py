@@ -89,10 +89,14 @@ def prefetch_people(queryset):
     return queryset.prefetch_related(Prefetch('org_people',queryset=target_edges(),to_attr='_contact_target_edges'))
 
 
-def target_people(actor, *, html=False):
+def target_people(actor, *, html=False, edge_order=()):
     if not actor.is_published or actor.sharing_domain_id is None:return []
     edges=getattr(actor,'_contact_target_edges',None)
     if edges is None:edges=target_edges().filter(organization=actor)
+    if html and edge_order:
+        positions = {edge_id: index for index, edge_id in enumerate(edge_order)}
+        # Order only already published edges. New ones follow in API order.
+        edges = sorted(edges, key=lambda edge: positions.get(edge.pk, len(positions)))
     rows=[]
     for edge in edges:
         edge.organization=actor
