@@ -1,12 +1,18 @@
 # Project Status Current
 
-## 26. desember 2026 – gjenoppretting av Editor
+## 26. desember 2026 kl. 21.01 – delt Editor verifisert i staging
 
-[Kontrollgrunnlag for delt Editor](EDITOR_RESTORE_2026-12-26.md).
-Førmåling på staging bekreftet delt visning og skjema 0067. Rettelsen
-er prøvd lokalt med skjema 0068. Deploy og innlogget verifikasjon
-registreres først når de er gjennomført. Eiers visuelle godkjenning
-og den separate importprøven gjenstår.
+[PR #202](https://github.com/fredrik-stack/kreative-norge-crm/pull/202)
+er merget og satt i drift på `38cf8ed6`, skjema 0068. [Kontroll av delt
+Editor](EDITOR_RESTORE_2026-12-26.md) omfatter innlogget bruk i Nord,
+to kontrollerte gjenopprettinger, 307 profiler, 201 koblinger og 53 eldre
+importjobber. PUBLIC er uendret, også rekkefølgen på personkort.
+Skrivepausen er avsluttet. Tidligere driftsoppføringer nedenfor beskriver
+sine respektive tidspunkter.
+
+Eier tar visuell sluttgodkjenning. Den separate importprøven med reelt
+bildesøk og lagring gjenstår. Ingen prøveimport eller endring av
+redaksjonelle data inngikk i rettingen.
 
 ## 26. desember 2026 kl. 11.32 – Google-klient i staging
 
