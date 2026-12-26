@@ -520,9 +520,10 @@
             {% if link.status == "ACTIVE" and link.publish_person %}
               <article class="person-card">
                 <p class="person-name">{{ link.person.full_name }}</p>
-                {% if link.person.title %}
-                  <p class="person-title">{{ link.person.title }}</p>
+                {% if link.legacy_display_title %}
+                  <p class="person-title">{{ link.legacy_display_title }}</p>
                 {% endif %}
+                {% if link.role %}<p>{{ link.role }}</p>{% endif %}
                 <div class="person-municipality">{% person_place_text link as location_text %}{{ location_text|default:"Ingen kommune registrert" }}</div>
 
                 {% with public_emails=link.person.get_public_emails public_phones=link.person.get_public_phone_contacts %}

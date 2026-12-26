@@ -2,6 +2,7 @@ import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
 import { editorSearchText, editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
 import { parseInternalTags } from "../editor-utils";
 import { usePersonForm } from "./usePersonForm";
+import { appliedTitle, relationText } from "../relationTitles";
 import type { FormEvent } from "react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -44,6 +45,7 @@ import type {
 } from "../types";
 
 export type LinkedPersonDraft = {
+  role: string;
   full_name: string;
   title: string;
   municipality: string;
@@ -129,6 +131,7 @@ const emptyPersonDraft: PersonPayload = {
 };
 
 const emptyLinkedPersonDraft: LinkedPersonDraft = {
+  role: "",
   full_name: "",
   title: "",
   municipality: "",
@@ -312,7 +315,7 @@ export function useEditorData() {
   }, [tenantId, selectedOrgId, selectedTenant?.default_phone_region]);
 
   const organizationFormState = JSON.stringify(selectedOrganization
-    ? { ...selectedOrganization, preview_image_url: undefined, preview_image_kind: undefined } : null);
+    ? { ...selectedOrganization, active_people: undefined, preview_image_url: undefined, preview_image_kind: undefined } : null);
 
   useEffect(() => {
     if (selectedOrgId === "new") {
@@ -355,7 +358,7 @@ export function useEditorData() {
     if (!organizationWriting.current) setSaveState("idle");
     setOrganizationFieldErrors({});
     // A fresh server-derived image must not reset unsaved profile fields.
-    // organizationFormState includes all persisted fields except the preview.
+    // organizationFormState includes all persisted fields except the preview and separately saved contacts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedOrgId, organizationFormState, selectedTenant?.default_phone_region]);
 
@@ -405,7 +408,7 @@ export function useEditorData() {
       const organization = organizations.find((item) => item.id === link.organization);
       if (!organization) continue;
       const current = linkedOrganizationsByPersonId.get(link.person) ?? [];
-      current.push(organization.name);
+      current.push(organization.name, relationText(link, personsById.get(link.person)?.title));
       linkedOrganizationsByPersonId.set(link.person, current);
     }
     return persons.filter((person) =>
@@ -418,7 +421,7 @@ export function useEditorData() {
         linkedOrganizationNames: linkedOrganizationsByPersonId.get(person.id) ?? [],
       }),
     );
-  }, [deferredOverviewQuery, organizationPeople, organizations, overviewCategorySlug, overviewSubcategorySlug, overviewTagKey, persons]);
+  }, [deferredOverviewQuery, organizationPeople, organizations, overviewCategorySlug, overviewSubcategorySlug, overviewTagKey, persons, personsById]);
 
   const visiblePersons = useMemo(() => {
     const q = deferredPersonQuery.trim().toLowerCase();
@@ -503,6 +506,11 @@ export function useEditorData() {
 
   const personForm = usePersonForm({
     tenantId, selectedId: selectedPersonId, person: selectedPerson,
+    hasRelations: organizationPeople.some(link => link.person === selectedPersonId),
+    rememberTitles: changes => setOrganizationPeople(current => current.map(link => {
+      const change = changes.find(item => link.id === item.id && link.person === selectedPersonId);
+      return change ? appliedTitle(link, change) : link;
+    })),
     region: selectedTenant?.default_phone_region ?? null, empty: emptyPersonDraft,
     normalize: normalizePersonDraft, validate: validatePersonDraft,
     editorialTags: editorialTagForms.person,
@@ -650,14 +658,17 @@ export function useEditorData() {
     }
   }
 
-  async function onCreateLink(event: FormEvent) {
+  async function onCreateLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId || typeof selectedOrgId !== "number" || !linkPersonId) return;
     try {
       setError(null);
+      const form = new FormData(event.currentTarget);
       await createOrganizationPerson(tenantId, {
         organization: selectedOrgId,
         person: linkPersonId,
+        title: String(form.get("link_title") ?? "").trim(),
+        role: String(form.get("link_role") ?? "").trim(),
         status: linkStatus,
         publish_person: linkPublishPerson,
       });
@@ -689,7 +700,7 @@ export function useEditorData() {
       const createdPerson = await createPerson(tenantId, {
         ...emptyPersonDraft,
         full_name: fullName,
-        title: nullableString(linkedPersonDraft.title),
+        title: null,
         municipality: linkedPersonDraft.municipality.trim(),
         email: nullableString(linkedPersonDraft.email),
         phone: nullableString(linkedPersonDraft.phone),
@@ -732,6 +743,8 @@ export function useEditorData() {
       await createOrganizationPerson(tenantId, {
         organization: selectedOrgId,
         person: createdPerson.id,
+        title: linkedPersonDraft.title.trim(),
+        role: linkedPersonDraft.role.trim(),
         status: linkedPersonDraft.status,
         publish_person: linkedPersonDraft.publish_person,
       });
@@ -763,6 +776,9 @@ export function useEditorData() {
     try {
       setError(null);
       await deletePerson(tenantId, selectedPersonId);
+      setOrganizations(current => current.map(actor => ({
+        ...actor, active_people: actor.active_people?.filter(link => link.person?.id !== selectedPersonId),
+      })));
       await reloadPeopleAndLinks();
 
     } catch (err) {
@@ -816,6 +832,9 @@ export function useEditorData() {
     try {
       setError(null);
       await deleteOrganizationPerson(tenantId, linkId);
+      setOrganizations(current => current.map(actor => ({
+        ...actor, active_people: actor.active_people?.filter(link => link.id !== linkId),
+      })));
       setOrganizationPeople((current) => current.filter((link) => link.id !== linkId));
     } catch (err) {
       setError(apiErrorMessage(err, "Kunne ikke slette kobling"));
@@ -1432,7 +1451,7 @@ function matchesPersonOverviewFilter(input: {
 
   const haystack = editorSearchText([
     person.full_name,
-    person.title ?? "",
+    linkedOrganizationNames.length ? "" : person.title ?? "",
     person.email ?? "",
     person.phone ?? "",
     ...(person.contacts ?? []).map(contact => contact.value),
