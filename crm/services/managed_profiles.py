@@ -69,6 +69,23 @@ def _classify(values, state, ctx, confirmed):
     return target, {"before": baseline, "after": target, "confirmed": confirmed is True}
 
 
+def validate_actor_field(key, value):
+    from django.core.exceptions import ValidationError
+    try:
+        if key in ("publish_phone", "is_published"):
+            if type(value) is not bool:
+                raise ValidationError("boolean")
+        elif value is not None and not isinstance(value, str):
+            raise ValidationError("type")
+        if key == "name" and not (value or "").strip():
+            raise ValidationError("empty")
+        Organization._meta.get_field(key).clean(value, None)
+    except ValidationError:
+        field = {"org_number":"ORGANIZATION_NUMBER", "phone_normalization_region":"PHONE",
+                 "phone_normalized":"PHONE"}.get(key, key.upper())
+        raise ManagedProfileError(f"INVALID_{field}") from None
+
+
 def _phone(values, current):
     from crm.services.phone_writes import prepare_phone_write, PhoneWriteValidationError
     if not {"phone", "phone_normalization_region"}.intersection(values):
@@ -112,6 +129,9 @@ def read_profile(**ctx):
             _,links,field,_=place_relations.CASES[ctx['entity_type']]
             place_relations._lock_places(set(links.objects.filter(**{field:entity.pk}).values_list('place_id',flat=True)))
             structured={'structured_places':place_relations._visible(entity,ctx)}
+        if ctx["entity_type"] == "organization":
+            from .managed_cards import actor_preview
+            structured["preview"] = actor_preview(ctx, entity)
         return {**structured,'core':state['core'],'note':state['note'],'revision':_token(state),
             'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
             'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),
@@ -169,8 +189,8 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
         raise ManagedProfileError('INVALID_FIELDS')
     patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
     if ctx["entity_type"] == "organization" and not import_fields:
-        if "name" in patch and (not isinstance(patch["name"], str) or not patch["name"].strip()):
-            raise ManagedProfileError("INVALID_VALUES")
+        for key, value in patch.items():
+            validate_actor_field(key, value)
         if patch.get("org_number"):
             from crm.services.import_v2.matching import organization_number
             number = organization_number(patch["org_number"]) if isinstance(patch["org_number"], str) else None

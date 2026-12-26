@@ -13,18 +13,32 @@ class ContactCreationTests(TransactionTestCase):
         ctx={k:self.ctx[k] for k in ('user_id','tenant_id','sharing_domain_id')}
         payload=dict(organization_id=self.actors[0].pk,operation_id=op or str(uuid.uuid4()),full_name='New synthetic person',contact_patch={'action':'EDIT','rows':[dict(key='email',id=None,type='EMAIL',value='new@example.invalid',region=None,is_primary=True,action='SET')]},relation_patch=[dict(action='SET',organization_id=self.actors[0].pk,role='Booking',title='Coordinator',status='ACTIVE',publish_person=False,public_contact_keys=[])],confirmed_public=True)
         return writer.create_contact_person(**(payload|patches),**ctx)
+    @override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=True)
+    def test_editor_preview_selects_only_channels_for_this_actor(self):
+        from crm.services.managed_cards import actor_preview
+        for i, actor in enumerate(self.actors):
+            people = actor_preview(self.ctx, actor)["people"]
+            self.assertEqual(len(people), 1)
+            self.assertEqual(people[0]["title"], "Title "+str(i))
+            self.assertEqual([c["value"] for c in people[0]["public_contacts"]], [self.contacts[i].value])
+        actor.is_published = False
+        self.assertEqual(actor_preview(self.ctx, actor)["people"], [])
+
     def test_editor_create_without_actor(self):
         from rest_framework.test import APIClient
         client = APIClient()
         client.force_authenticate(user=self.user)
         payload = dict(operation_id=str(uuid.uuid4()), full_name="New independent person",
-                       contact_patch={"action":"KEEP"}, relation_patch=[], confirmed_public=False)
+                       contact_patch={"action":"EDIT","rows":[dict(key="email", id=None, type="EMAIL",
+                           value="standalone@example.invalid", region=None, is_primary=True, action="SET")]},
+                       relation_patch=[], confirmed_public=False)
         url = f"/api/tenants/{self.tenant.pk}/contact-persons/new/"
         response = client.post(url, payload, format="json")
         self.assertEqual(response.status_code, 201, response.content[:200])
         pk = response.json()["person_id"]
         self.assertEqual(PersonTenantAssignment.objects.filter(person_id=pk,tenant=self.tenant).count(), 1)
         self.assertFalse(OrganizationPerson.objects.filter(person_id=pk).exists())
+        self.assertEqual(PersonContact.objects.get(person_id=pk).value, "standalone@example.invalid")
         self.assertEqual(client.post(url, payload, format="json").status_code, 409)
         self.assertEqual(Person.objects.filter(full_name=payload["full_name"]).count(), 1)
 

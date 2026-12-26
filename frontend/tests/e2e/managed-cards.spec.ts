@@ -23,6 +23,8 @@ async function setup(page: Page, path: string) {
     title:i?"Bookingansvarlig":"Daglig leder",
   }));
   const person = {...common,id:23,full_name:"Ada Eksempel",relations,contacts};
+  const colleague={...person,id:24,full_name:"Bea Test",relations:[{...relations[0],id:99,public_contact_ids:[]}],
+    contacts:contacts.map(c=>({...c,id:c.id+10})).reverse()};
   const others = Array.from({length:16},(_,i)=>({...common,full_name:"Fiktiv person "+i,id:100+i,contacts:[],relations:[]}));
   await page.route("**/api/tenants/1/editorial-tags/",r=>r.fulfill({json:{
     mode:"shared",enabled:true,profile_journey:true,contact_journey:true,shared_catalog:common.tags,
@@ -33,7 +35,7 @@ async function setup(page: Page, path: string) {
   });
   await page.route("**/api/tenants/1/managed-profiles/person/",async r=>{
     await new Promise(resolve=>setTimeout(resolve,100));
-    await r.fulfill({json:[...others,person]});
+    await r.fulfill({json:[...others,person,colleague]});
   });
   await page.route("**/api/tenants/1/places/context/",r=>r.fulfill({json:{enabled:false}}));
   await page.route("**/api/tenants/1/import-v2/context/",r=>r.fulfill({json:{enabled:false}}));
@@ -42,6 +44,8 @@ async function setup(page: Page, path: string) {
       revision:"b".repeat(64),shared:[],internal:[],internal_catalog:[],can_write_shared:true,can_write_internal:true,
     }}));
     await page.route(`**/api/tenants/1/managed-profiles/${kind}/${id}/`,r=>r.fulfill({json:{
+      preview:{places:["Valgt sted"],image:{url:"/synthetic.png",alt:"Offentlig logo"},
+        people:[{full_name:"Ada Eksempel",title:"Daglig leder",public_contacts:[{type:"EMAIL",value:"en@example.invalid"}]}]},
       revision:"b".repeat(64),core,can_write_core:true,can_write_private:true,can_publish:false,note:{state:"null",value:null},
     }}));
   }
@@ -89,11 +93,15 @@ for (const width of [390, 1366]) test(`shared contact cards, filters, focus and 
     await expect(dialog).not.toContainText("Bookingansvarlig");
     await expect(dialog.getByRole("heading",{name:"Beskrivelse"})).toBeVisible();
     await expect(dialog.getByRole("heading",{name:"Internt notat"})).toBeVisible();
-    await expect(dialog.locator(".contact-channels a")).toHaveText(expected);
+    await expect(dialog.locator(".editor-contact-card")).toHaveCount(2);
+    await expect(dialog.locator(".contact-channels a")).toHaveText([...expected,...expected]);
+    await expect(dialog.locator(".contact-channels svg")).toHaveCount(8);
     await expect(dialog.locator(".contact-channels a").last()).toHaveAttribute("href","tel:+4790000002");
     await expect(dialog.getByText("Offentlig",{exact:true})).toHaveCount(1);
     if(mode==="x"){
       await page.screenshot({path:info.outputPath("shared-actor.png")});
+      await dialog.getByRole("button",{name:"Vis mer",exact:true}).click();
+      await dialog.getByRole("button",{name:"Vis mindre",exact:true}).click();
       await dialog.getByRole("button",{name:"Lukk kort",exact:true}).click();
     }else if(mode==="escape")await page.keyboard.press("Escape");
     else if(mode==="back")await page.goBack();
@@ -220,4 +228,39 @@ test("dependent filters and failed office switch discard private suggestions",as
   await expect(page.getByRole("searchbox")).toHaveValue("");
   await expect(page.locator(".editor-card-grid article,.overview-tag-suggestion")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Privat oppfølging");
+});
+
+test("both save buttons, specific errors, phone country and selected preview",async({page})=>{
+  await setup(page,"/organizations/10");
+  const country=page.getByLabel("Land/region for telefonnummer");
+  const save=page.getByRole("button",{name:"Lagre aktør",exact:true});
+  await expect(save).toHaveCount(2);
+  await country.selectOption("SE");
+  await expect(save.first()).toBeDisabled();
+  await page.getByLabel("Telefon",{exact:true}).fill("+4790000001");
+  await expect(country).toHaveValue("");
+  await expect(country).toBeDisabled();
+  const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
+  await preview.locator("summary").click();
+  await expect(preview).toContainText("Valgt sted");
+  await expect(preview.getByAltText("Offentlig logo")).toHaveAttribute("src","/synthetic.png");
+  await expect(preview).toContainText("en@example.invalid");
+  await expect(preview).not.toContainText(/Harstad|Årlig møte|Privat oppfølging|to@example.invalid|90000001/);
+  await page.getByText("Lenker og sosiale medier",{exact:true}).click();
+  const address=page.getByLabel("Facebook",{exact:true});
+  await address.fill("https://x");
+  let count=0;
+  await page.route("**/managed-profiles/organization/10/",async r=>{
+    expect(r.request().method()).toBe("PUT");
+    expect(r.request().postDataJSON().values.phone_normalization_region).toBeNull();
+    count++;
+    await r.fulfill(count===1?{status:400,json:{code:"INVALID_FACEBOOK_URL"}}:{status:409,json:{code:"NO_CHANGES"}});
+  });
+  await save.first().click();
+  await expect(page.locator(".field.has-error")).toHaveCount(1);
+  await expect(address).toHaveAttribute("aria-invalid","true");
+  await address.fill("https://example.org");
+  await save.last().click();
+  await expect(page.getByRole("alert").filter({hasText:"Ingen endrede verdier"})).toBeVisible();
+  expect(count).toBe(2);
 });

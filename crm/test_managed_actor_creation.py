@@ -42,6 +42,10 @@ class ManagedActorCreationTests(TransactionTestCase):
         values.update(phone="90000002", phone_normalization_region="NO", publish_phone=True,
                       category_ids=[self.main.pk], subcategory_ids=[self.sub.pk],
                       instagram_url="https://example.org/social")
+        for field, value, code in [("phone","5"*256,"PHONE"), ("org_number","1"*256,"ORGANIZATION_NUMBER"),
+                                   ("instagram_url","https://x","INSTAGRAM_URL"), ("email","x","EMAIL")]:
+            bad = {**self.command, "values": {**values, field: value}}
+            self.assertEqual(self.submit(bad).json()["code"], "INVALID_"+code)
         created = self.submit()
         self.assertEqual(created.status_code, 201, created.content)
         actor = created.json()["entity_id"]
@@ -61,6 +65,8 @@ class ManagedActorCreationTests(TransactionTestCase):
         self.assertEqual(self.api.put(url, patch, format="json").status_code, 409)
         patch.update(revision=current["revision"])
         self.assertEqual(self.api.put(url, patch, format="json").json()["code"], "INVALID_PHONE")
+        patch.update(values={"facebook_url":"https://example.org/"+"a"*800})
+        self.assertEqual(self.api.put(url, patch, format="json").json()["code"], "INVALID_FACEBOOK_URL")
         self.member.role="leser"
         self.member.save()
         patch.update(values={"name":"No permission"})

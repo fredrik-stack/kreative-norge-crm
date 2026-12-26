@@ -1,5 +1,5 @@
 """Private card fields for the assignments already authorized by list_profiles."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from django.conf import settings
 from django.db.models import F
@@ -15,7 +15,7 @@ def _location_label(legacy, link, place):
     # The initial mapping retained the exact original string on the link.
     # Only restore a spelling that is actually a name of this same place.
     source = (legacy or "").strip()
-    if (source and link.raw_text.strip() == source and link.revision == 1
+    if (source and link.raw_text.strip() == source
             and link.place_id == place.pk):
         for name in [place.name, *place.aliases]:
             if name.casefold() == source.casefold():
@@ -33,7 +33,7 @@ def _locations(ctx, kind, entities):
     model, links, field, legacy = place_relations.CASES[kind]
     scope = dict(sharing_domain_id=ctx["sharing_domain_id"])
     all_text = dict(model.objects.filter(pk__in=entities, **scope).values_list("id", legacy))
-    labels, terms = defaultdict(list), defaultdict(list)
+    labels, terms = defaultdict(dict), defaultdict(list)
     rows = links.objects.filter(**scope, **{field+"__in": entities}).select_related("place")
     mapped = set()
     for link in rows.order_by("-is_primary", "id"):
@@ -46,13 +46,23 @@ def _locations(ctx, kind, entities):
         except places.PlaceError as exc:
             raise ManagedProfileError("INVALID_PLACE") from exc
         if place.status == "ACTIVE":
-            labels[key].append(_location_label(all_text[key], link, place))
+            label = _location_label(all_text[key], link, place)
+            labels[key].setdefault(place.pk, (label, place))
             terms[key].extend([place.name, place.municipality, link.raw_text, *place.aliases,
                                link.place.name, *link.place.aliases])
     result = {}
     for key, original in all_text.items():
-        names = list(dict.fromkeys(labels[key])) if key in mapped else [original] if original else []
-        result[key] = {"place_text": names[0] if names else "", "place_names": names,
+        places_for_profile = list(labels[key].values())
+        short = places_for_profile[0][0] if places_for_profile else "" if key in mapped else original or ""
+        frequencies = Counter(label.casefold() for label, _ in places_for_profile)
+        names = []
+        for label, place in places_for_profile:
+            if frequencies[label.casefold()] > 1:
+                context = dict.fromkeys(part for part in (place.municipality, place.region, place.country_code)
+                                        if part and part.casefold() != label.casefold())
+                label += " (" + ", ".join(context) + ")"
+            names.append(label)
+        result[key] = {"place_text": short, "place_names": names or ([short] if short else []),
                        "place_search": " ".join(dict.fromkeys(filter(None, [original, *terms[key]])))}
     return result
 
@@ -99,3 +109,36 @@ def details(ctx, kind, ids):
         for pk, values in _people(ctx, ids).items():
             fields.setdefault(pk, {}).update(values)
     return fields
+
+
+def actor_preview(ctx, actor):
+    """Saved selections only, within an already authorized Editor profile."""
+    from crm.models import OrganizationPlace, PersonTenantAssignment
+    from . import contact_public, place_public
+    from .images.projection import project_public_image
+    domain = ctx["sharing_domain_id"]
+    preview = {"places": [], "people": [], "image": None}
+    if (settings.PLACE_READ_ENABLED and settings.STRUCTURED_PLACE_PUBLIC_ENABLED
+            and place_public.authoritative(actor)):
+        links = place_public.link_query(OrganizationPlace).filter(organization=actor, sharing_domain_id=domain)
+        preview["places"] = [p["label"] for p in place_public.project_links(domain, links)]
+    if settings.PUBLIC_IMAGE_API_SCHEMA_ENABLED and actor.is_published:
+        image = project_public_image(actor).projection
+        if image.kind != "system_fallback":
+            preview["image"] = {"url": image.square.url, "alt": image.alt_text, "credit": image.credit}
+    if (settings.CONTACT_WRITER_ENABLED and settings.CONTACT_PUBLIC_PROJECTION_ENABLED
+            and ContactDomainAuthority.objects.filter(sharing_domain_id=domain).exists()):
+        assigned = PersonTenantAssignment.objects.filter(tenant_id=ctx["tenant_id"]).values("person_id")
+        edges = contact_public.target_edges().filter(organization=actor, sharing_domain_id=domain,
+                                                     person_id__in=assigned)
+        rows = []
+        for edge in edges:
+            selected = sorted(edge._contact_target_publications, key=lambda p: contact_public.html_order_key(
+                p.contact.type, p.contact.is_primary, p.contact_id))
+            rows.append(dict(status=edge.status, publish_person=edge.publish_person, full_name=edge.person.full_name,
+                             title=edge.title, role=edge.role, selected_contacts=[
+                                 dict(type=p.contact.type, value=p.contact.value, comparison_key=p.contact.comparison_key,
+                                      normalized_value=p.contact.normalized_value)
+                                 for p in selected if p.contact.person_id == edge.person_id]))
+        preview["people"] = contact_public.project_people(actor_published=actor.is_published, rows=rows, ordered=True)
+    return preview

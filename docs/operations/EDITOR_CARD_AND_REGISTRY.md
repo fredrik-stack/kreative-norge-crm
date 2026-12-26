@@ -79,13 +79,23 @@ Lokale PostgreSQL-prøver dekker tilbakeføring, avtale- og rollekontroll,
 nye felt, privat bilde, sted og kvittering. Chromium-prøvene bruker
 kontrollerte svar og dekker blant annet feltvalg, opplasting og tapt svar.
 
+## Forhåndsvisning
+
+Utkastet viser felt med etiketter, valgt telefonpublisering, kategorier og
+felles tags. Lagrede offentlige stedskoblinger, offentlig bilde og publiserte
+kontaktpersoner innenfor kontorets tilgang hentes separat fra profilen.
+Hver kobling viser egne titler og eksplisitt valgte kanaler. Private bilder,
+notater, interne tags og ikke valgte kanaler holdes utenfor. Ny aktør
+lagres upublisert. Bildetjenesten med godkjent kvadratisk utsnitt erstatter
+tidligere oppdatering fra Open Graph i skjemaet.
+
 ## Slik brukes Editor
 
 - Klikk **Editor CRM** for å gå til Aktører uten søk og filtre. «Bli her»
   beholder utkastet og søket. Vanlig retur fra detalj beholder filtrene.
   Innlogging beholder valgt rute og nettleserens historikk.
 - Søk i Personer og trykk på en aktør. Aktørkortet åpner over listen.
-  Lukk med krysset, Escape, klikk i bakgrunnen eller Tilbake.
+  Bruk «Lukk», krysset, Escape, klikk i bakgrunnen eller nettleserens tilbakeknapp.
   Fra et personkort går samme handling tilbake til personkortet, også når
   du startet i Aktører og åpnet en annen aktør fra kontaktpersonen.
   En direkte adresse som `/people?openOrg=<id>` bruker det valgte kontorets

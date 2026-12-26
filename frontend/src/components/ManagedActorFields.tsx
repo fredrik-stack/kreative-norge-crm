@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { ManagedValues } from "../api";
+import type { ActorPreview, ManagedValues } from "../api";
 import { useEditor } from "../context/EditorContext";
 import { Field } from "./Field";
 import { OrganizationNumberField } from "./OrganizationNumberField";
@@ -26,6 +26,7 @@ type Props = {
   note: ReactNode;
   hasNote: boolean;
   error?: string;
+  errorField?: string;
 };
 
 export function ManagedActorFields(props: Props) {
@@ -34,36 +35,43 @@ export function ManagedActorFields(props: Props) {
   const value = (key:string) => String(values[key] ?? "");
   const ids = (key:string) => Array.isArray(values[key]) ? values[key] as number[] : [];
   const main = ids("category_ids"), sub = ids("subcategory_ids");
-  const region = values.phone_normalization_region===null && values.phone ? "" :
-    value("phone_normalization_region") || tenants.find(t=>t.id===tenantId)?.default_phone_region || "";
+  const defaultRegion=tenants.find(t=>t.id===tenantId)?.default_phone_region || "";
+  const [pendingRegion,setPendingRegion]=useState<string>();
+  const international=value("phone").trim().startsWith("+");
+  const region=international ? "" : !value("phone").trim() ? pendingRegion??defaultRegion : values.phone_normalization_region===null ? "" :
+    value("phone_normalization_region") || defaultRegion;
   const summary = [...categories.filter(c=>main.includes(c.id)),...subcategories.filter(c=>sub.includes(c.id))]
     .map(c=>c.name).concat(props.tagSummary||"").filter(Boolean).join(" · ");
-  const linkError=error?.includes("nettadresse")?error:undefined;
+  const fieldError=(key:string)=>props.errorField===key?error:undefined;
+  const linkError=linkFields.some(([key])=>key===props.errorField)?error:undefined;
   return <>
     <fieldset className="profile-fields" disabled={disabled}>
       <div className="grid two">
-        <Field label="Navn" name="name" error={error?.includes("navn")?error:undefined}>
+        <Field label="Navn" name="name" error={fieldError("name")}>
           <input required maxLength={255} value={value("name")} onChange={e=>change({name:e.target.value})}/>
         </Field>
         <OrganizationNumberField tenantId={tenantId} managedId={id} placeEnabled={props.placeEnabled}
           draft={{name:value("name"),org_number:value("org_number"),website_url:value("website_url"),municipalities:props.placeQuery}}
-          error={error?.toLowerCase().includes("organisasjonsnummer")?error:undefined}
+          error={fieldError("org_number")}
           change={({municipalities,...fields})=>{
             if(municipalities)props.suggestPlace(municipalities);
             change(fields);
           }}/>
       </div>
       <div className="grid two">
-        <Field label="E-post" name="email" error={error?.includes("e-post")?error:undefined}>
+        <Field label="E-post" name="email" error={fieldError("email")}>
           <input type="email" value={value("email")} onChange={e=>change({email:e.target.value||null})}/>
         </Field>
-        <Field label="Telefon" name="phone" error={error?.includes("telefon")?error:undefined}>
+        <Field label="Telefon" name="phone" error={fieldError("phone")}>
           <div className="contact-inline-input">
-            <PhoneRegionSelect value={region} onChange={r=>change({phone_normalization_region:r||null})}/>
+            <PhoneRegionSelect disabled={international} value={region}
+              onChange={r=>value("phone").trim()?change({phone_normalization_region:r||null}):setPendingRegion(r)}/>
             <input aria-label="Telefon" type="tel" value={value("phone")} onChange={e=>change({
-              phone:e.target.value||null,phone_normalization_region:e.target.value?region||null:null,
+              phone:e.target.value||null,phone_normalization_region:!e.target.value.trim()||e.target.value.trim().startsWith("+")
+                ? null : (international ? defaultRegion : region)||null,
             })}/>
           </div>
+          <small className="meta">Velg land hvis nummeret ikke starter med +.</small>
         </Field>
       </div>
       {props.placePicker}
@@ -79,7 +87,7 @@ export function ManagedActorFields(props: Props) {
       </Field>
     </fieldset>
     <ProfileSection title="Kategorisering og tags" summary={summary||"Ingen kategorier eller tags valgt"}
-      errors={[props.tagError,error?.includes("kategori")?error:undefined]}>
+      errors={[props.tagError,fieldError("classification")]}>
       <div className="grid two">
         <Field label="Hovedkategori">
           <select disabled={disabled} value="" onChange={e=>{
@@ -118,7 +126,7 @@ export function ManagedActorFields(props: Props) {
     </ProfileSection>
     <ProfileSection title="Lenker og sosiale medier" summary={value("website_url")||"Nettside og sosiale profiler"} errors={[linkError]}>
       <div className="grid two">{linkFields.map(([key,label])=>
-        <Field label={label} name={key} key={key}>
+        <Field label={label} name={key} key={key} error={fieldError(key)}>
           <input type="url" pattern="https?://.+" placeholder="https://" value={value(key)} disabled={disabled}
             onChange={e=>change({[key]:e.target.value||null})}/>
         </Field>)}</div>
@@ -134,7 +142,7 @@ export function ManagedActorFields(props: Props) {
   </>;
 }
 
-export function ActorDraftPreview({values,tags}:{values:ManagedValues;tags?:string}) {
+export function ActorDraftPreview({values,tags,preview}:{values:ManagedValues;tags?:string;preview?:ActorPreview}) {
   const {categories,subcategories}=useEditor();
   return <ProfileSection title="Forhåndsvisning" summary="Se opplysningene før publisering">
     <h3>{String(values.name||"Ny aktør")}</h3>
@@ -146,8 +154,21 @@ export function ActorDraftPreview({values,tags}:{values:ManagedValues;tags?:stri
         .map(c=><span className="mini-pill subcategory" key={c.id}>{c.name}</span>)}
       {tags}
     </div>
-    {["description","email",...(values.publish_phone?["phone"]:[]),"org_number",...linkFields.map(([key])=>key)]
-      .map(key=>values[key]?<p key={key}>{String(values[key])}</p>:null)}
-    <small>Utkast til aktøropplysninger. Bilder, steder og kontaktpersoner har egne publiseringsvalg.</small>
+    {preview?.image && <figure>
+      <img width={90} height={90} src={preview.image.url} alt={preview.image.alt}/>
+      {preview.image.credit && <figcaption>{preview.image.credit}</figcaption>}
+    </figure>}
+    {preview?.places.length ? <p><strong>Sted</strong> {preview.places.join(" · ")}</p> : null}
+    {[["description","Beskrivelse"],["email","E-post"],...(values.publish_phone?[["phone","Telefon"]]:[]),
+      ["org_number","Org.nr"],...linkFields].map(([key,label])=>values[key]?
+      <p key={key}><strong>{label}</strong> {String(values[key])}</p>:null)}
+    {preview?.people.length ? <section>
+      <h4>Kontaktpersoner</h4>
+      {preview.people.map((person,i)=><div key={i}>
+        <strong>{person.full_name}</strong> {[person.title,person.role].filter(Boolean).join(" · ")}
+        {person.public_contacts.map((channel,k)=><p key={k}>{channel.type==="EMAIL"?"E-post":"Telefon"} {channel.value}</p>)}
+      </div>)}
+    </section> : null}
+    <small>Utkast med egne feltvalg og lagrede offentlige steder. Kun allerede publiserte bilder og kontakter vises.</small>
   </ProfileSection>;
 }

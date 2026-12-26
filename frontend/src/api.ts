@@ -809,7 +809,9 @@ export type ManagedProfileRow = {id:number; org_number?:string|null; website_url
   facebook_url?:string|null;instagram_url?:string|null;tiktok_url?:string|null;linkedin_url?:string|null;youtube_url?:string|null;
   categories?:ManagedCardTag[]; subcategories?:ManagedCardTag[]; contacts?:ManagedCardChannel[]; relations?:ManagedCardRelation[]; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
 export type ManagedValues = Record<string,string|boolean|number[]|null>;
-export type ManagedProfile = {core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
+export type ActorPreview = {places:string[]; image:{url:string;alt:string;credit?:string}|null;
+  people:{full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri?:string|null}[]}[]};
+export type ManagedProfile = {preview?:ActorPreview;core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
 export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
   return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});
 }

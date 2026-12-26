@@ -1,4 +1,4 @@
-import {ManagedActorCreate, managedActorError} from "./ManagedActorCreate";
+import {ManagedActorCreate, managedActorError, managedActorField} from "./ManagedActorCreate";
 import {ManagedActorFields,ActorDraftPreview} from "../components/ManagedActorFields";
 import {ProfileSection,revealInvalidProfileField} from "../components/ProfileSection";
 import {useEditor} from "../context/EditorContext";
@@ -69,6 +69,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
     if(navigationType!=="POP"&&location.state?.editorHome){resetFilters();}
   },[location.key,navigationType]);
   const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
+  const [errorField,setErrorField]=useState<string>();
   const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
   const writing=useRef(false);const generation=useRef(0);
   const path=entity==="organization"?"organizations":"people";
@@ -94,7 +95,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
     if(form && !form.reportValidity())return false;
     if(publicEffect&&!confirmed){
       form?.querySelector<HTMLInputElement>(".confirm-public input")?.focus();
-      setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
+      setErrorField(undefined);setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
     writing.current=true;setSaving(true);setError(null);setStatus(null);
     const payload={revision:loaded.revision,operation_id:crypto.randomUUID(),values:changed,note_patch:noteDirty?(deletingNote?{action:"delete" as const}:{action:"set" as const,value:note}):null,tag_patch:tagForm.dirty?tagForm.profilePatch:null,confirmed_public:confirmed};
     try {
@@ -114,6 +115,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
     } catch(err){
       if(!(err instanceof ApiError&&err.status<500))setUncertain(true);
       requestAnimationFrame(()=>document.querySelector<HTMLElement>(".managed-profiles .has-error input, .managed-profiles [role=alert]")?.scrollIntoView({block:"center"}));
+      setErrorField(managedActorField(err));
       setError(managedActorError(err)??(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse."));return false;
     } finally {writing.current=false;setSaving(false);}
   },[tenantId,entity,selected,loaded,changed,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy,imageBusy]);
@@ -226,7 +228,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           canPublish={!disabled&&loaded.can_publish} disabled={disabled||!loaded.can_write_core}
           placeText={row?.place_names?.join(" · ")||row?.place_text} placeQuery={placeQuery} suggestPlace={setPlaceQuery}
           note={formNote} hasNote={!!note} tags={formTags} tagSummary={tagForm?.summary}
-          tagError={tagForm?.error||undefined} error={error||undefined}/>
+          tagError={tagForm?.error||undefined} error={error||undefined} errorField={errorField}/>
         :<>
           <Field label="Navn"><input required value={name} disabled={disabled||!loaded.can_write_core||contactJourney}
             onChange={e=>setValues(v=>({...v,full_name:e.target.value}))}/></Field>
@@ -243,9 +245,15 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           : <ProfileThumbnail url={row?.image?.square.url} kind={row?.image?.kind} name={name}/>}
       </div>}
       {entity==="organization"?<ImageHomeControl key={`${tenantId}:${selected}`} tenantId={tenantId} organizationId={selected} disabled={dirty||saving||imageBusy||Boolean(tagForm?.saving)} onBusy={setHomeBusy} onContext={setImageHome}/>:null}
-      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={uncertain||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
+      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={uncertain||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{
+        const request=generation.current;
+        setLoaded(prev=>prev&&({...prev,preview:undefined}));
+        void getManagedProfile(tenantId,entity,selected).then(data=>{
+          if(request===generation.current)setLoaded(prev=>prev&&({...prev,preview:data.preview}));
+        }).catch(()=>setError("Last inn profilen igjen for å se det lagrede bildet i forhåndsvisningen."));
+        setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
       {actor&&contactJourney&&<ManagedActorContacts key={selected} tenantId={tenantId} actorId={selected} disabled={dirty||disabled}/>}
-      {actor&&<ActorDraftPreview values={values} tags={tagForm?.sharedNames}/>}
+      {actor&&<ActorDraftPreview preview={loaded.preview} values={values} tags={tagForm?.sharedNames}/>}
       <div className="actions profile-bottom-actions actor-profile-footer">
         {saveButton}
         <button type="button" className="ghost-button" disabled={disabled||!dirty} onClick={discard}>Forkast endringer</button>

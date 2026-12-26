@@ -1,7 +1,6 @@
 """Single-office Editor creation under the existing assignment and profile guards."""
 from uuid import uuid4
 
-from django.core.exceptions import ValidationError
 from django.db import connection
 
 from crm.models import Organization
@@ -42,27 +41,18 @@ def create(*, actor, ctx, command):
     values, patch, note = command["values"], command["tags"], command["note"]
     if (not isinstance(values, dict) or not {"name", "org_number", "website_url", "description", "email"} <= set(values)
             or set(values) - (profiles.CORE_FIELDS["organization"] - {"is_published"}) - set(profiles.CLASSIFICATION)
-            or not isinstance(values["name"], str) or not values["name"].strip()
             or not isinstance(patch, dict) or set(patch) != {"shared_ids", "internal_names"}
             or not isinstance(patch["shared_ids"], list) or not isinstance(patch["internal_names"], list)
             or any(type(key) is not int or key < 1 for key in patch["shared_ids"])
             or any(not isinstance(label, str) for label in patch["internal_names"])
             or not isinstance(note, str)):
         raise profiles.ManagedProfileError("INVALID_FIELDS")
-    try:
-        for key, value in values.items():
-            if key in profiles.CLASSIFICATION:
-                if not isinstance(value, list):
-                    raise ValidationError("classification")
-                continue
-            if key == "publish_phone":
-                if type(value) is not bool:
-                    raise ValidationError("publish_phone")
-            elif value is not None and not isinstance(value, str):
-                raise ValidationError("type")
-            Organization._meta.get_field(key).clean(value, None)
-    except ValidationError:
-        raise profiles.ManagedProfileError("INVALID_VALUES") from None
+    for key, value in values.items():
+        if key in profiles.CLASSIFICATION:
+            if not isinstance(value, list):
+                raise profiles.ManagedProfileError("INVALID_CLASSIFICATION")
+        else:
+            profiles.validate_actor_field(key, value)
     tenant = ctx["tenant_id"]
     with core._boundary():
         tags.lock_context(ctx, access.Capability.CREATE_SHARED_ORGANIZATION, object_required=False)

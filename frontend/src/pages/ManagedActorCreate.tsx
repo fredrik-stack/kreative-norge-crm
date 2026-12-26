@@ -4,6 +4,7 @@ import {
   ApiError, createManagedActor, getEditorialTagContext, getPlaceContext, readManagedActorCreation,
   type EditorialTag, type PlaceContext, type PlaceRecord,
 } from "../api";
+import {linkFields} from "../components/ManagedCards";
 import {Field} from "../components/Field";
 import {ManagedActorFields, ActorDraftPreview} from "../components/ManagedActorFields";
 import {revealInvalidProfileField} from "../components/ProfileSection";
@@ -24,7 +25,16 @@ const messages:Record<string,string> = {
   INVALID_ORGANIZATION_NUMBER: "Kontroller organisasjonsnummeret. Det må ha ni sifre og gyldig kontrollsiffer.",
   INVALID_DUPLICATE_NUMBER: "Organisasjonsnummeret finnes allerede i samarbeidet. Søk etter aktøren før du fortsetter.",
   INVALID_PLACE: "Kontroller at stedet fremdeles er tilgjengelig, eller fortsett uten sted.",
-  INVALID_VALUES: "Kontroller navn, e-post og nettadresse.",
+  INVALID_NAME: "Fyll ut et gyldig navn.",
+  INVALID_EMAIL: "Kontroller e-postadressen.",
+  NO_CHANGES: "Ingen endrede verdier å lagre. Du kan forkaste utkastet eller fortsette å redigere.",
+  ...Object.fromEntries(linkFields.map(([key,label])=>["INVALID_"+key.toUpperCase(),label+" må ha en gyldig nettadresse. Kontroller lengden og adressen."])),
+};
+
+export function managedActorField(error: unknown) {
+  const code = error instanceof ApiError ? (error.data as {code?: string})?.code : undefined;
+  if(code==="INVALID_ORGANIZATION_NUMBER"||code==="INVALID_DUPLICATE_NUMBER")return "org_number";
+  return code?.startsWith("INVALID_")?code.slice(8).toLowerCase():undefined;
 };
 
 export function managedActorError(error: unknown) {
@@ -50,6 +60,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   const [saving,setSaving]=useState(false);
   const [saved,setSaved]=useState<number>();
   const [uncertain,setUncertain]=useState<string>();
+  const [errorField,setErrorField]=useState<string>();
   const [error,setError]=useState("");
   const writing=useRef(false);
   const dirty=!saved && (Object.values(extra).some(Boolean)||Object.values(draft).some(Boolean)||Boolean(shared.length||image.choice||imageBusy||place||placeQuery||uncertain));
@@ -86,9 +97,9 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     if(writing.current||uncertain||placeBusy||saved||!editor.canWrite)return false;
     const form=document.getElementById("create-managed-actor") as HTMLFormElement|null;
     if(form && !form.reportValidity())return false;
-    if(!draft.name.trim()){setError("Fyll ut aktørens navn.");return false;}
-    if(imageBusy){setError("Godkjenn bildevalget eller fortsett uten bilde.");return false;}
-    if(placeQuery && !place){setError("Velg riktig sted eller fortsett uten sted.");return false;}
+    if(!draft.name.trim()){setErrorField("name");setError("Fyll ut aktørens navn.");return false;}
+    if(imageBusy){setErrorField(undefined);setError("Godkjenn bildevalget eller fortsett uten bilde.");return false;}
+    if(placeQuery && !place){setErrorField(undefined);setError("Velg riktig sted eller fortsett uten sted.");return false;}
     writing.current=true;setSaving(true);setError("");
     const operation=crypto.randomUUID();
     try {
@@ -103,6 +114,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
       setSaved(result.entity_id);return true;
     }catch(reason){
       if(reason instanceof ApiError && reason.status<500) {
+        setErrorField(managedActorField(reason));
         setError(managedActorError(reason)??"Aktøren kunne ikke opprettes. Kontroller feltene og tilgangen til musikkontoret.");
         return false;
       }
@@ -151,7 +163,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
           }
         }}
         placeEnabled={!!context?.enabled} placeQuery={placeQuery} placePicker={picker}
-        suggestPlace={name=>{setPlaceQuery(name);setPlace(undefined);}} hasNote={!!draft.note} error={error}
+        suggestPlace={name=>{setPlaceQuery(name);setPlace(undefined);}} hasNote={!!draft.note} error={error} errorField={errorField}
         note={<Field label="Privat notat"><textarea disabled={disabled} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></Field>}
         tags={<fieldset className="profile-fields" disabled={disabled}>
           {catalog.length>0 && <ProfileSection title="Felles tags" summary={`${shared.length} valgt`}>
