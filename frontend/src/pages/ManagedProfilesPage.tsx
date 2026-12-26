@@ -1,8 +1,9 @@
+import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
 import {ImagePickerTrigger,ProfileThumbnail} from "../components/ProfileThumbnail";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Link,useParams} from "react-router-dom";
+import {Link,useNavigate,useParams} from "react-router-dom";
 import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow,type ImageHomeContext} from "../api";
 import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {EditorialTagsField} from "../components/EditorialTagsField";
@@ -11,6 +12,7 @@ import {ManagedActorContacts} from "../components/ManagedActorContacts";
 export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean>;discard:()=>void};
 
 export function ManagedProfilesPage({tenantId,entity,register,contactJourney=false}:{tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void;contactJourney?:boolean}) {
+  const navigate=useNavigate();
   const params=useParams();const selected=Number(entity==="organization"?params.orgId:params.personId)||null;
   const [homeBusy,setHomeBusy]=useState(false);
   const [imageHome,setImageHome]=useState<ImageHomeContext|null>(null);const [imageBusy,setImageBusy]=useState(false);
@@ -70,6 +72,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
   return <section className="editor-overview-layout managed-profiles" aria-label={entity==="organization"?"Felles aktører":"Felles personer"}>
+    {selected===null && entity==="organization" && <ActorArchive key={tenantId} tenantId={tenantId} onRestored={reload}/>}
     {selected===null?<div className="overview-tools"><Field label="Søk"><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Søk navn, felles tags eller egne private notater" /></Field><Field label="Søk tag"><select value={tagKey} onChange={e=>setTagKey(e.target.value)}><option value="">Alle tags</option>{choices.map(t=><option key={t.key} value={t.key}>{t.name}</option>)}</select></Field></div>:null}
     {error?<p role="alert" className="banner error">{error}</p>:null}{status?<p role="status">{status}</p>:null}
     {selected===null?<div className="editor-card-grid">{visible.map(row=><article className="editor-card public-like" key={row.id}>
@@ -95,6 +98,9 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
       {publicEffect?<label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter at endringen gjelder aktøren i hele samarbeidet og på PUBLIC.</label>:null}
       <p className="meta">Øvrige eksisterende profilopplysninger er bevart. Kontakt-/relasjons- og stedsredigering åpnes gjennom sine egne godkjente overganger.</p>
       <div className="profile-form-actions"><button className="primary-button" disabled={disabled||!dirty||tagForm?.mode!=="shared"}>Lagre profil</button><button type="button" className="ghost-button" disabled={disabled||!dirty} onClick={discard}>Forkast endringer</button></div>
+      {entity==="organization" && selected && loaded.can_write_core && <ArchiveActionButton
+        key={`archive:${tenantId}:${selected}`} tenantId={tenantId} actorId={selected} disabled={dirty||disabled}
+        onDone={async()=>{await reload();navigate("/organizations");}}/>}
     </form>:<p role="status">Henter profil…</p>}
   </section>;
 }
