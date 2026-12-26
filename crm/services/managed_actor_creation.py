@@ -59,7 +59,7 @@ def create(*, actor, ctx, command):
     with core._boundary():
         tags.lock_context(ctx, access.Capability.CREATE_SHARED_ORGANIZATION, object_required=False)
         initial = {key: values[key] for key in ("name", "description", "email")}
-        result = assignments._create_organization_locked(initial, [tenant], tenant, operation, ctx)
+        result = assignments._create_organization_locked(initial, [tenant], tenant, operation, ctx, matching_number=values["org_number"])
         _defer()
         target = dict(ctx, entity_type="organization", entity_id=result["entity_id"], assignment_id=result["assignment_id"])
         entity, _ = tags.lock_context(target, access.Capability.READ_PRIVATE_OVERLAY)

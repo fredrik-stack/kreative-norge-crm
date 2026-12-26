@@ -15,6 +15,7 @@ import type {ManagedForm} from "./ManagedProfilesPage";
 
 const empty = {name:"", org_number:"", website_url:"", description:"", email:"", note:"", internal:""};
 const messages:Record<string,string> = {
+  ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den fra aktøroversikten.",
   INVALID_IMAGE_DRAFT: "Bildevalget må bekreftes på nytt. Velg bildet igjen eller fortsett uten bilde.",
   INVALID_ORGANIZATION_NUMBER: "Kontroller organisasjonsnummeret. Det må ha ni sifre og gyldig kontrollsiffer.",
   INVALID_DUPLICATE_NUMBER: "Organisasjonsnummeret finnes allerede i samarbeidet. Søk etter aktøren før du fortsetter.",

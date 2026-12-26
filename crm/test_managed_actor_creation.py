@@ -62,6 +62,18 @@ class ManagedActorCreationTests(TransactionTestCase):
         self.assertEqual(changed.status_code, 200, changed.content)
         self.assertEqual(self.api.get(url).json()["core"]["website_url"], "https://other.example.org/")
 
+    def test_same_name_only_when_distinct_number_after_archive(self):
+        from crm.test_archive_actions import command
+        actor = self.submit().json()["entity_id"]
+        url = self.base + f"actor-archive/{actor}/"
+        archived = self.api.post(url, command(self.api.get(url).json(), "archive"), format="json")
+        self.assertEqual(archived.status_code, 200, archived.content)
+        for number in ("974760673", None):
+            result = self.submit(dict(self.command, operation_id=str(uuid4()), values=self.command["values"]|{"org_number":number}))
+            self.assertEqual(result.json()["code"], "ARCHIVED_MATCH")
+        created = self.submit(dict(self.command, operation_id=str(uuid4()), values=self.command["values"]|{"org_number":"923609016"}))
+        self.assertEqual(created.status_code, 201, created.content)
+
     def test_invalid_image_and_unauthorized_fields_roll_back_all_changes(self):
         result = self.submit(dict(self.command, image_draft={"bad": True}))
         self.assertEqual(result.status_code, 400, result.content)
