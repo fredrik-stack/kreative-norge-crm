@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./AccessManagementPage.css";
 import {
   ApiError, getSession, getManagementContext, getManagedMemberships, saveManagedMembership,
@@ -42,6 +42,9 @@ export function AccessManagementPage({username, userId, tenantId, onAccessChange
   const [showManagement, setShowManagement] = useState(false);
   const [generation, setGeneration] = useState(0);
   const saving = useRef(false);
+  // Invalidate the pending account check even when switching away and back.
+  const scope = useRef(0);
+  useLayoutEffect(() => () => {scope.current += 1;}, [tenantId, username, userId]);
   useEffect(() => {
     let active = true;
     getManagementContext().then(value => {if (active) setContext(value);})
@@ -50,6 +53,7 @@ export function AccessManagementPage({username, userId, tenantId, onAccessChange
   }, []);
   async function run(action?: () => Promise<unknown>) {
     if (saving.current) return;
+    const submittedScope = scope.current;
     saving.current = true;
     setBusy(true); setError(""); setMessage("");
     try {
@@ -59,6 +63,10 @@ export function AccessManagementPage({username, userId, tenantId, onAccessChange
           setError("Kontoen er endret. Last inn Editor på nytt før du fortsetter.");
           return;
         }
+      }
+      if (submittedScope !== scope.current) {
+        setError("Aktivt kontor er endret. Hent status på nytt før du fortsetter.");
+        return;
       }
       if (action) await action();
       const updated = await getManagementContext();

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { AccessManagementPage } from "./AccessManagementPage";
@@ -87,4 +87,24 @@ it("refuses to submit on a different authenticated account",async () => {
   await userEvent.click(screen.getByRole("button",{name:"Aksepter delingsavtalen"}));
   expect(await screen.findByRole("alert")).toHaveTextContent("Kontoen er endret");
   expect(api.acceptSharingAgreement).not.toHaveBeenCalled();
+});
+
+it("cancels the pending POST if the office changes while checking the session",async () => {
+  const memberships=[10,11].map(id=>({...context.memberships[0],tenant_id:id,tenant_name:"Kontor "+id}));
+  vi.mocked(api.getManagementContext).mockResolvedValue({...context,memberships});
+  let finish!: (session:api.AuthSession)=>void;
+  vi.mocked(api.getSession).mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+  const page=(id:number)=><AccessManagementPage username="synthetic" userId={7} tenantId={id} />;
+  const view=render(page(10));
+  await userEvent.click(await screen.findByRole("checkbox"));
+  await userEvent.click(screen.getByRole("button",{name:"Aksepter delingsavtalen"}));
+  expect(api.getSession).toHaveBeenCalledTimes(1);
+  view.rerender(page(11));
+  view.rerender(page(10));
+  await act(async()=>finish({authenticated:true,user:{
+    id:7,username:"synthetic",is_superuser:false,memberships:[],
+  }}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Aktivt kontor er endret");
+  expect(api.acceptSharingAgreement).not.toHaveBeenCalled();
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
 });
