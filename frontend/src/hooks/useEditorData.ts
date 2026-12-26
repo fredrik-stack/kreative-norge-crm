@@ -1,11 +1,13 @@
 import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
-import { editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
+import { editorSearchText, editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
 import { parseInternalTags } from "../editor-utils";
 import { usePersonForm } from "./usePersonForm";
+import { appliedTitle, relationText } from "../relationTitles";
 import type { FormEvent } from "react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ApiError,
+  type ActorImageDraftChoice,
   createTag,
   createOrganization,
   getCategories,
@@ -44,6 +46,7 @@ import type {
 } from "../types";
 
 export type LinkedPersonDraft = {
+  role: string;
   full_name: string;
   title: string;
   municipality: string;
@@ -129,6 +132,7 @@ const emptyPersonDraft: PersonPayload = {
 };
 
 const emptyLinkedPersonDraft: LinkedPersonDraft = {
+  role: "",
   full_name: "",
   title: "",
   municipality: "",
@@ -155,6 +159,8 @@ export function useEditorData() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [organizationPeople, setOrganizationPeople] = useState<OrganizationPerson[]>([]);
+  const [newActorImage, setNewActorImage] = useState<{ id: string; choice?: ActorImageDraftChoice; preview?: string }>({ id: "" });
+  const [newActorImageBusy, setNewActorImageBusy] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState<number | "new" | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<OrganizationPatch>(emptyDraft);
@@ -294,6 +300,10 @@ export function useEditorData() {
       : null;
 
   const selectedTenant = tenants.find((tenant) => tenant.id === tenantId) ?? null;
+  const canDraftImage = selectedOrgId === "new" && Boolean(selectedTenant?.image_asset_feature_enabled);
+  useEffect(() => {
+    setNewActorImage({ id: canDraftImage ? crypto.randomUUID() : "" });
+  }, [tenantId, canDraftImage]);
 
   const selectedPerson =
     typeof selectedPersonId === "number"
@@ -312,7 +322,7 @@ export function useEditorData() {
   }, [tenantId, selectedOrgId, selectedTenant?.default_phone_region]);
 
   const organizationFormState = JSON.stringify(selectedOrganization
-    ? { ...selectedOrganization, preview_image_url: undefined, preview_image_kind: undefined } : null);
+    ? { ...selectedOrganization, active_people: undefined, preview_image_url: undefined, preview_image_kind: undefined } : null);
 
   useEffect(() => {
     if (selectedOrgId === "new") {
@@ -355,7 +365,7 @@ export function useEditorData() {
     if (!organizationWriting.current) setSaveState("idle");
     setOrganizationFieldErrors({});
     // A fresh server-derived image must not reset unsaved profile fields.
-    // organizationFormState includes all persisted fields except the preview.
+    // organizationFormState includes all persisted fields except the preview and separately saved contacts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedOrgId, organizationFormState, selectedTenant?.default_phone_region]);
 
@@ -405,7 +415,7 @@ export function useEditorData() {
       const organization = organizations.find((item) => item.id === link.organization);
       if (!organization) continue;
       const current = linkedOrganizationsByPersonId.get(link.person) ?? [];
-      current.push(organization.name);
+      current.push(organization.name, relationText(link, personsById.get(link.person)?.title));
       linkedOrganizationsByPersonId.set(link.person, current);
     }
     return persons.filter((person) =>
@@ -418,18 +428,7 @@ export function useEditorData() {
         linkedOrganizationNames: linkedOrganizationsByPersonId.get(person.id) ?? [],
       }),
     );
-  }, [deferredOverviewQuery, organizationPeople, organizations, overviewCategorySlug, overviewSubcategorySlug, overviewTagKey, persons]);
-
-  const overviewFilterSummary = useMemo(
-    () =>
-      describeOverviewFilters({
-        query: overviewQuery,
-        categorySlug: overviewCategorySlug,
-        subcategorySlug: overviewSubcategorySlug,
-        tagLabel: overviewTagLabel,
-      }),
-    [overviewCategorySlug, overviewQuery, overviewSubcategorySlug, overviewTagLabel],
-  );
+  }, [deferredOverviewQuery, organizationPeople, organizations, overviewCategorySlug, overviewSubcategorySlug, overviewTagKey, persons, personsById]);
 
   const visiblePersons = useMemo(() => {
     const q = deferredPersonQuery.trim().toLowerCase();
@@ -510,10 +509,16 @@ export function useEditorData() {
     );
   }, [draft, organizationTagInput, organizationInternalTagInput, selectedOrgId, selectedOrganization, selectedTenant?.default_phone_region]);
 
-  const organizationHasUnsavedChanges=organizationLegacyHasUnsavedChanges||Boolean(editorialTagForms.organization?.dirty);
+  const organizationHasUnsavedChanges = organizationLegacyHasUnsavedChanges || Boolean(editorialTagForms.organization?.dirty)
+    || (canDraftImage && Boolean(newActorImage.choice));
 
   const personForm = usePersonForm({
     tenantId, selectedId: selectedPersonId, person: selectedPerson,
+    hasRelations: organizationPeople.some(link => link.person === selectedPersonId),
+    rememberTitles: changes => setOrganizationPeople(current => current.map(link => {
+      const change = changes.find(item => link.id === item.id && link.person === selectedPersonId);
+      return change ? appliedTitle(link, change) : link;
+    })),
     region: selectedTenant?.default_phone_region ?? null, empty: emptyPersonDraft,
     normalize: normalizePersonDraft, validate: validatePersonDraft,
     editorialTags: editorialTagForms.person,
@@ -551,6 +556,7 @@ export function useEditorData() {
   async function reloadOrganizations(nextSelectedId?: number | "new") {
     if (!tenantId) return;
     const data = await getOrganizations(tenantId);
+    if (currentTenantId.current !== tenantId) return;
     setOrganizations(data);
     if (nextSelectedId !== undefined) {
       setSelectedOrgId(nextSelectedId);
@@ -563,6 +569,7 @@ export function useEditorData() {
   async function reloadPeopleAndLinks() {
     if (!tenantId) return;
     const [people, links] = await Promise.all([getPersons(tenantId), getOrganizationPeople(tenantId)]);
+    if (currentTenantId.current !== tenantId) return;
     setPersons(people);
     setOrganizationPeople(links);
     setLinkPersonId((current) => {
@@ -578,6 +585,10 @@ export function useEditorData() {
 
   async function submitOrganizationDraft(): Promise<boolean> {
     if (organizationWriting.current) return false;
+    if (canDraftImage && newActorImageBusy) {
+      setError("Vent til bildebehandlingen er fullført, eller fortsett uten bilde.");
+      return false;
+    }
     if (!tenantId) return false;
     const tags=editorialTagForms.organization;
     if(tags){
@@ -605,7 +616,10 @@ export function useEditorData() {
         payload.internal_tag_names = internalNames;
       }
       if (selectedOrgId === "new") {
-        const created = await createOrganization(tenantId, payload);
+        const created = await createOrganization(tenantId, {
+          ...payload,
+          ...(canDraftImage && newActorImage.choice ? { image_draft: newActorImage.choice } : {}),
+        });
         await reloadOrganizations(created.id);
       } else if (typeof selectedOrgId === "number") {
         await patchOrganization(tenantId, selectedOrgId, payload);
@@ -659,14 +673,17 @@ export function useEditorData() {
     }
   }
 
-  async function onCreateLink(event: FormEvent) {
+  async function onCreateLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId || typeof selectedOrgId !== "number" || !linkPersonId) return;
     try {
       setError(null);
+      const form = new FormData(event.currentTarget);
       await createOrganizationPerson(tenantId, {
         organization: selectedOrgId,
         person: linkPersonId,
+        title: String(form.get("link_title") ?? "").trim(),
+        role: String(form.get("link_role") ?? "").trim(),
         status: linkStatus,
         publish_person: linkPublishPerson,
       });
@@ -698,7 +715,7 @@ export function useEditorData() {
       const createdPerson = await createPerson(tenantId, {
         ...emptyPersonDraft,
         full_name: fullName,
-        title: nullableString(linkedPersonDraft.title),
+        title: null,
         municipality: linkedPersonDraft.municipality.trim(),
         email: nullableString(linkedPersonDraft.email),
         phone: nullableString(linkedPersonDraft.phone),
@@ -741,6 +758,8 @@ export function useEditorData() {
       await createOrganizationPerson(tenantId, {
         organization: selectedOrgId,
         person: createdPerson.id,
+        title: linkedPersonDraft.title.trim(),
+        role: linkedPersonDraft.role.trim(),
         status: linkedPersonDraft.status,
         publish_person: linkedPersonDraft.publish_person,
       });
@@ -772,6 +791,9 @@ export function useEditorData() {
     try {
       setError(null);
       await deletePerson(tenantId, selectedPersonId);
+      setOrganizations(current => current.map(actor => ({
+        ...actor, active_people: actor.active_people?.filter(link => link.person?.id !== selectedPersonId),
+      })));
       await reloadPeopleAndLinks();
 
     } catch (err) {
@@ -825,6 +847,9 @@ export function useEditorData() {
     try {
       setError(null);
       await deleteOrganizationPerson(tenantId, linkId);
+      setOrganizations(current => current.map(actor => ({
+        ...actor, active_people: actor.active_people?.filter(link => link.id !== linkId),
+      })));
       setOrganizationPeople((current) => current.filter((link) => link.id !== linkId));
     } catch (err) {
       setError(apiErrorMessage(err, "Kunne ikke slette kobling"));
@@ -835,6 +860,7 @@ export function useEditorData() {
     editorialTagForms.organization?.discard();
     if (saveState === "saving") return;
     if (selectedOrgId === "new") {
+      if (canDraftImage) setNewActorImage({ id: crypto.randomUUID() });
       setDraft({ ...emptyDraft, phone_region: selectedTenant?.default_phone_region ?? null });
       setOrganizationFieldErrors({});
       setOrganizationTagInput("");
@@ -902,7 +928,15 @@ export function useEditorData() {
   }
 
   function applyTenantSelection(nextTenantId: number | null) {
-    setOverviewTagKey("");
+    if (nextTenantId === tenantId) return;
+    // Do not leave private cards, counts or previous search terms visible during a switch or a failed load.
+    resetOverviewFilters();
+    setManagedMode("checking");
+    setOrganizations([]);
+    setPersons([]);
+    setTags([]);
+    setOrganizationPeople([]);
+    setInternalTagCatalog(null);
     setTenantId(nextTenantId);
     setSelectedOrgId(null);
     setSelectedPersonId(null);
@@ -947,6 +981,10 @@ export function useEditorData() {
     subcategories,
     selectedOrgId,
     setSelectedOrgId,
+    newActorImage,
+    setNewActorImage,
+    setNewActorImageBusy,
+    canDraftImage,
     selectedPersonId,
     setSelectedPersonId,
     draft,
@@ -969,7 +1007,6 @@ export function useEditorData() {
     filteredOverviewSubcategories,
     filteredOverviewOrganizations,
     filteredOverviewPersons,
-    overviewFilterSummary,
     query,
     setQuery,
     personQuery,
@@ -1187,6 +1224,8 @@ function extractApiBannerMessage(data: unknown): string | null {
   if (typeof data !== "object" || Array.isArray(data)) return null;
 
   const source = data as Record<string, unknown>;
+  const imageError = normalizeBackendFieldMessage(source.image_draft);
+  if (imageError) return imageError;
   const detail = normalizeBackendFieldMessage(source.detail);
   if (detail) return detail;
 
@@ -1379,10 +1418,10 @@ function matchesOrganizationOverviewFilter(input: {
     return false;
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = editorSearchText(query);
   if (!normalizedQuery) return true;
 
-  const haystack = [
+  const haystack = editorSearchText([
     organization.name,
     organization.org_number ?? "",
     organization.email ?? "",
@@ -1398,15 +1437,14 @@ function matchesOrganizationOverviewFilter(input: {
     organization.youtube_url ?? "",
     organization.primary_link ?? "",
     ...(organization.tags ?? []).map((tag) => tag.name),
+    ...(organization.internal_tags ?? []).map((tag) => tag.name),
     ...(organization.categories ?? []).map((category) => category.name),
     ...(organization.subcategories ?? []).map((subcategory) => subcategory.name),
     ...((organization.active_people ?? []).map((link) => link.person?.full_name ?? "")),
     ...((organization.active_people ?? []).flatMap((link) =>
       (link.person?.public_contacts ?? []).map((contact) => contact.value ?? ""),
     )),
-  ]
-    .join(" ")
-    .toLowerCase();
+  ].join(" "));
 
   return haystack.includes(normalizedQuery);
 }
@@ -1430,14 +1468,15 @@ function matchesPersonOverviewFilter(input: {
     return false;
   }
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = editorSearchText(query);
   if (!normalizedQuery) return true;
 
-  const haystack = [
+  const haystack = editorSearchText([
     person.full_name,
-    person.title ?? "",
+    linkedOrganizationNames.length ? "" : person.title ?? "",
     person.email ?? "",
     person.phone ?? "",
+    ...(person.contacts ?? []).map(contact => contact.value),
     person.municipality ?? "",
     person.note ?? "",
     person.website_url ?? "",
@@ -1447,32 +1486,11 @@ function matchesPersonOverviewFilter(input: {
     person.facebook_url ?? "",
     person.youtube_url ?? "",
     ...(person.tags ?? []).map((tag) => tag.name),
+    ...(person.internal_tags ?? []).map((tag) => tag.name),
     ...(person.categories ?? []).map((category) => category.name),
     ...(person.subcategories ?? []).map((subcategory) => subcategory.name),
     ...linkedOrganizationNames,
-  ]
-    .join(" ")
-    .toLowerCase();
+  ].join(" "));
 
   return haystack.includes(normalizedQuery);
-}
-
-function describeOverviewFilters(input: {
-  query: string;
-  categorySlug: string;
-  subcategorySlug: string;
-  tagLabel: string;
-}): string | null {
-  const { query, categorySlug, subcategorySlug, tagLabel } = input;
-  const parts: string[] = [];
-  if (query.trim()) parts.push(`søk "${query.trim()}"`);
-  if (categorySlug) parts.push(`hovedkategori ${humanizeSlug(categorySlug)}`);
-  if (subcategorySlug) parts.push(`underkategori ${humanizeSlug(subcategorySlug)}`);
-  if (tagLabel) parts.push(tagLabel);
-  if (parts.length === 0) return null;
-  return `Viser kort filtrert på ${parts.join(", ")}.`;
-}
-
-function humanizeSlug(value: string): string {
-  return value.replace(/-/g, " ");
 }

@@ -1,5 +1,22 @@
 # Data Model
 
+## Privat bildevalg ved oppretting
+
+0064 legger bare til ActorImageDraftReceipt. En unik UUID per skjema og
+tidspunktet da skjemaet ble brukt hindrer dobbeltlagring. Raden inneholder
+ingen profil, bildekilde eller brukeridentitet. Første binding krever en
+gyldig signatur og følger profiltransaksjonen helt til commit.
+[Eksisterende valg og utløp](../operations/IMAGE_DISCOVERY.md#bilde-før-aktøren-har-id).
+
+## 7D – fullføring av en gjennomgått import
+
+0063 legger til ImportCompletion med én uforanderlig kvittering per
+jobb og analyse og en unik operasjon. ImportDelivery har én oppgave
+per kvittering og ordinal for rapport eller konkret bildevalg. Tidligere
+importjobber endres ikke. Databasens kontroller forvalter medlemskap i
+kategorier og utvidede profilfelt i en autorisert transaksjon.
+[Fullføring og tilbakeføring](../operations/IMPORT_V2_COMPLETION.md).
+
 ## 7B – versjonerte analyseresultater og private bildevalg
 
 0058 legger til kompakte, versjonerte ImportAnalysisResult-poster med
@@ -1108,3 +1125,24 @@ migrasjonsdatabase, samt to ekstra InternalTag-indekser på tenant/name og
 tenant/slug. Funksjoner, triggere og constraints stemte.6B endrer ingen av disse
 fem definisjonene; den eksakte gamle katalogtilstanden inngår eksplisitt i før-
 /etter-/restorekontrakten. Dette er bevaring, ikke schemareparasjon eller ny gate.
+
+## Arkivhistorikk, 0065
+
+`OrganizationArchiveEvent` registrerer aktør, musikkontor, utførende
+bruker, unik operasjons-ID, tidspunkt, grunnlagsfingeravtrykk, arkivstatus
+og eventuell avpublisering. Siste hendelse per aktør og kontor avgjør
+arbeidslistens status. Ingen hendelse betyr ordinær aktør.
+Databasen verner hendelsene mot endring og sletting. Hendelser kan bare
+føres for aktørens opprinnelige eller eksplisitt tilknyttede kontor.
+Eksisterende tilknytninger, personer og bildeansvar er uendret.
+Migrasjonen oppretter tom tabell, indeks og vern, uten dataflytting.
+Etter første hendelse kreves retting fremover. Ved tom tabell kan 0065
+reverseres til 0064. Før staging kreves kontrollert sikkerhetskopi,
+gjenopprettingsprøve og uendret grunnlag etter migrasjon.
+
+## 0066 og manuell fornying
+
+ImportImageRenewal registrerer en autorisert fornying med unik operasjon
+per analyse og et avgrenset forsøksnummer per kandidat. Resultatdata
+forblir i den private, kortlivede cachen. Se
+[fornying av forslag](../operations/IMAGE_DISCOVERY.md#utløpte-forslag-i-åpen-importjobb).

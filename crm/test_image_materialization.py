@@ -156,7 +156,9 @@ class PublicImageMaterializationTests(SimpleTestCase):
                 "public_storage_key": self.items[0].public_storage_key,
             }
         )
-        with self.assertRaisesRegex(ImageMaterializationError, "square"):
+        with self.assertRaisesRegex(ImageMaterializationError, "complete versioned"):
+            materialize_release((self.items[0],))
+        with self.assertRaisesRegex(ImageMaterializationError, "complete versioned"):
             materialize_release((self.items[0], self.items[1], duplicate))
 
         with override_settings(PUBLIC_IMAGE_DELIVERY_ROOT=Path("/")):

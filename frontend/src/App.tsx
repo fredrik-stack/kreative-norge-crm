@@ -1,3 +1,4 @@
+import { editorSearchText } from "./editorTagFilter";
 import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
 import {getImportV2Context} from "./api";
 import {PlaceProfilePage} from "./pages/PlaceProfilePage";
@@ -17,6 +18,7 @@ import {
   createBrowserRouter,
   useLocation,
   useNavigate,
+  useNavigationType,
 } from "react-router-dom";
 import { AuthGate } from "./components/AuthGate";
 import { EditorIcon } from "./components/EditorIcon";
@@ -105,10 +107,15 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
     isSaving: Boolean(managedForm?.saving)||editor.editorialTagsSaving || editor.saveState === "saving" || editor.personSaveState === "saving" || editor.organizationDeleting,
   });
 
-  const goToEditorHome = () => {
-    resetOverviewFilters();
-    navigate("/organizations");
-  };
+  // A blocked Link has no effect on filters until the router actually commits it.
+  // A later Back to the same history entry is a normal return, not a new reset.
+  const navigationType = useNavigationType();
+  useEffect(() => {
+    if (navigationType !== "POP" && location.state?.editorHome && location.pathname === "/organizations") {
+      resetOverviewFilters();
+      window.scrollTo(0, 0);
+    }
+  }, [location.key, navigationType]);
 
   useEffect(() => {
     if (editor.tenantDataLoaded && !editor.canImportExport && ["/import", "/export", "/import-export"].includes(location.pathname)) {
@@ -124,16 +131,16 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
 
   useEffect(() => {
     if (tagChoiceIsExplicit) return;
-    const raw = overviewTagQuery.trim().toLocaleLowerCase("nb");
-    const matches = editor.overviewTagChoices.filter(tag => tag.name.toLocaleLowerCase("nb") === raw);
+    const raw = editorSearchText(overviewTagQuery);
+    const matches = editor.overviewTagChoices.filter(tag => editorSearchText(tag.name) === raw);
     editor.setOverviewTagKey(matches.length === 1 ? matches[0].key : "");
   }, [overviewTagQuery, editor.overviewTagChoices, editor.setOverviewTagKey, tagChoiceIsExplicit]);
 
   const overviewTagSuggestions = useMemo(() => {
-    const query = overviewTagQuery.trim().toLocaleLowerCase("nb");
+    const query = editorSearchText(overviewTagQuery);
     if (!query) return [];
     return editor.overviewTagChoices
-      .filter(tag => tag.name.toLocaleLowerCase("nb").includes(query))
+      .filter(tag => editorSearchText(tag.name).includes(query))
       .slice(0, 8);
   }, [overviewTagQuery, editor.overviewTagChoices]);
   function resetOverviewFilters() {
@@ -148,7 +155,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
     <div className="app-shell editor-shell compact-editor">
       <aside className="editor-sidebar" aria-label="Editor-meny">
         <header className="editor-brand-header">
-          <Link to="/organizations" className="editor-brand"><strong>Editor CRM</strong></Link>
+          <Link to="/organizations" state={{ editorHome: true }} className="editor-brand"><strong>Editor CRM</strong></Link>
           <div className="editor-mobile-session"><span className="user-initials" aria-hidden="true">{initials}</span><button type="button" className="editor-logout-icon" aria-label="Logg ut" title="Logg ut" onClick={() => unsavedGuard.requestAction("Logg ut", onLogout)}><EditorIcon name="logout" /></button></div>
         </header>
         <nav className={`editor-nav${editor.canImportExport ? "" : " read-only-nav"}`} aria-label="Hovednavigasjon">

@@ -1,8 +1,9 @@
+import {editorSearchText} from "../editorTagFilter";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
-import {ProfileThumbnail} from "../components/ProfileThumbnail";
+import {ImagePickerTrigger,ProfileThumbnail} from "../components/ProfileThumbnail";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Link,useParams} from "react-router-dom";
+import {Link,useParams,useLocation,useNavigationType} from "react-router-dom";
 import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBackManagedProfile,type ManagedProfile,type ManagedProfileRow,type ImageHomeContext} from "../api";
 import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {EditorialTagsField} from "../components/EditorialTagsField";
@@ -21,6 +22,11 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   const [tagForm,setTagForm]=useState<EditorialTagForm|null>(null);
   const registerTags=useCallback((_entity:EditorialEntity,form:EditorialTagForm|null)=>setTagForm(form),[]);
   const [query,setQuery]=useState("");const [tagKey,setTagKey]=useState("");
+  const location=useLocation();
+  const navigationType=useNavigationType();
+  useEffect(()=>{
+    if(navigationType!=="POP"&&location.state?.editorHome){setQuery("");setTagKey("");}
+  },[location.key,navigationType]);
   const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
   const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
   const writing=useRef(false);const generation=useRef(0);
@@ -65,7 +71,7 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>{const map=new Map<string,{key:string;name:string}>();for(const r of rows)for(const [kind,list] of [["shared_editorial",r.tags],["internal",r.internal_tags]] as const)for(const t of list)map.set(`${kind}:${t.id}`,{key:`${kind}:${t.id}`,name:`${t.name}${kind==="internal"?" (intern)":" (felles)"}`});return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"nb"));},[rows]);
   const visible=rows.filter(row=>{
-    if(query&&!JSON.stringify([row.name,row.full_name,row.description,row.email,row.note,row.tags.map(t=>t.name),row.internal_tags.map(t=>t.name)]).toLocaleLowerCase("nb").includes(query.toLocaleLowerCase("nb")))return false;
+    if(query&&!editorSearchText([row.name,row.full_name,row.description,row.email,row.note,...row.tags.map(t=>t.name),...row.internal_tags.map(t=>t.name)].join(" ")).includes(editorSearchText(query)))return false;
     if(tagKey){const [kind,id]=tagKey.split(":");if(!(kind==="internal"?row.internal_tags:row.tags).some(t=>t.id===Number(id)))return false;}return true;
   });
   const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
@@ -77,14 +83,16 @@ export function ManagedProfilesPage({tenantId,entity,register,contactJourney=fal
       <div className="internal-tag-chips">{row.tags.map(t=><span key={`s:${t.id}`} className="mini-pill tag">{t.name}</span>)}{row.internal_tags.map(t=><span key={`i:${t.id}`} className="mini-pill internal-tag">{t.name} · intern</span>)}</div></div>
     </article>)}</div>:loaded?<form className="managed-profile-form" onSubmit={e=>{e.preventDefault();void save();}}>
       <Link to={`/${path}`}>Tilbake til oversikten</Link>
-      <ProfileThumbnail url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>
+      {entity==="organization"&&imageHome?.can_write_private_image
+        ? <ImagePickerTrigger url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>
+        : <ProfileThumbnail url={rows.find(r=>r.id===selected)?.image?.square.url} kind={rows.find(r=>r.id===selected)?.image?.kind} name={String(values.name??values.full_name??"")}/>}
       <h1>{entity==="organization"?"Rediger aktør":"Rediger person"}</h1>
       <Field label="Navn"><input value={String(values[entity==="organization"?"name":"full_name"]??"")} disabled={disabled||!loaded.can_write_core||(entity==="person"&&contactJourney)} onChange={e=>setValues(v=>({...v,[entity==="organization"?"name":"full_name"]:e.target.value}))}/></Field>
       {entity==="person"&&contactJourney?<p><Link to={`/people/${selected}/contacts`}>Rediger person, kontakter og aktørkoblinger</Link></p>:null}
       {entity==="organization"&&contactJourney&&selected?<ManagedActorContacts tenantId={tenantId} actorId={selected} disabled={dirty||disabled}/>:null}
       {entity==="organization"?<><Field label="Beskrivelse"><textarea value={String(values.description??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,description:e.target.value}))}/></Field><Field label="Offisiell aktøre-post"><input type="email" value={String(values.email??"")} disabled={disabled||!loaded.can_write_core} onChange={e=>setValues(v=>({...v,email:e.target.value}))}/></Field><label><input type="checkbox" checked={values.is_published===true} disabled={disabled||!loaded.can_publish} onChange={e=>setValues(v=>({...v,is_published:e.target.checked}))}/>Vis aktøren offentlig</label></>:null}
       {entity==="organization"?<ImageHomeControl key={`${tenantId}:${selected}`} tenantId={tenantId} organizationId={selected} disabled={dirty||saving||imageBusy||Boolean(tagForm?.saving)} onBusy={setHomeBusy} onContext={setImageHome}/>:null}
-      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={dirty||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
+      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={uncertain||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
       <h2>Felles og interne tags</h2><EditorialTagsField tenantId={tenantId} entity={entity} entityId={selected} register={registerTags} disabled={disabled}>{null}</EditorialTagsField>
       <Field label="Privat notat"><textarea value={note} disabled={disabled||!loaded.can_write_private||deletingNote} onChange={e=>setNote(e.target.value)} /></Field>
       <small>Notatet tilhører ditt aktive Musikkontor og vises aldri offentlig.</small>

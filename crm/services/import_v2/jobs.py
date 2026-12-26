@@ -81,7 +81,7 @@ def serialize(state,last):
  payload=copy.deepcopy(last.payload)
  value={'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
   'source_availability':storage.verify(state.source),'source_version':state.source.version,'source_format':state.source.source['format'],
-  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':'DRAFT'}
+  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':state.job.status}
  if settings.IMPORT_V2_REVIEW_ENABLED is True:
   value['review_started']=state.job.review_revisions.filter(candidate__task__run__draft=last).exists()
  return value
@@ -96,6 +96,9 @@ def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value
  if not isinstance(content,bytes) or not content or len(content)>storage.MAX_FILE_BYTES:raise DraftError('IMPORT_FILE_SIZE')
  if branch not in ('PACKAGE','CUSTOM','CHECKIN'):raise DraftError('INVALID_SOURCE_BRANCH')
  source=sources.inspect(content,format)
+ if format=='GOOGLE_SHEET':
+  from .sheets import client_id
+  if branch!=('PACKAGE' if source['contract']==schema.VERSION else 'CUSTOM'):raise DraftError('SHEETS_BRANCH_CHANGED')
  if branch=='PACKAGE':base=candidates.build(source,branch,{})
  else:base={'candidates':[],'source_problems':[],'mapping_complete':False}
  request_digest=digest(dict(content_sha256=hashlib.sha256(content).hexdigest(),format=format,branch=branch,settings=settings_value,target_tenant_id=target_tenant_id))
@@ -108,7 +111,8 @@ def create(*,user_id,tenant_id,operation_id,content,format,branch,settings_value
     state,last=_state(old.job_id,user_id,tenant_id)
     if state.create_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
     return serialize(state,last)
-   metadata={'format':format,'contract':source['contract'],'sheets':list(source['sheets']),'origin':'USER_UPLOAD'}
+   if format=='GOOGLE_SHEET' and not client_id():raise DraftError('GOOGLE_SHEETS_UNAVAILABLE')
+   metadata={'format':format,'contract':source['contract'],'sheets':list(source['sheets']),'origin':'GOOGLE_SHEET' if format=='GOOGLE_SHEET' else 'USER_UPLOAD'}
    storage._validate_snapshot('ORIGINAL',content,metadata)
    job=ImportJob.objects.create(tenant_id=tenant_id,created_by_id=user_id,workflow_version=2,source_type=format,import_mode='COMBINED')
    key,checksum,size=storage._publish(content)
@@ -144,10 +148,16 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
    if old:
     if old.actor_id!=user_id or old.request_digest!=request_digest:raise DraftError('OPERATION_CONTENT_CONFLICT')
     return serialize(state,last)|{'ack_revision':old.revision}
+   if state.job.status!='DRAFT':raise DraftError('JOB_CLOSED')
    if state.revision!=expected_revision:raise DraftError('STALE_REVISION')
    if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
    payload=copy.deepcopy(last.payload);kind=action.get('kind')
-   if kind=='SETTINGS' and set(action)=={'kind','settings'}:payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
+   new_analysis=(kind=='SETTINGS' and set(action)=={'kind','settings','new_analysis'} and action['new_analysis'] is True)
+   if kind in ('SETTINGS','MAPPING','RULE','SELECT','SET_EXCLUSIONS') and not new_analysis:
+    if state.job.review_revisions.filter(candidate__task__run__draft=last).exists():
+     raise DraftError('REVIEW_IN_PROGRESS')
+   if kind=='SETTINGS' and (set(action)=={'kind','settings'} or new_analysis):
+    payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
    elif kind=='MAPPING' and set(action)=={'kind','mapping'}:
     if payload['branch']=='PACKAGE':raise DraftError('PACKAGE_MAPPING_NOT_REQUIRED')
     source=sources.inspect(storage.file_path(state.source.storage_key).read_bytes(),state.source.source['format'])
@@ -181,7 +191,7 @@ def list_jobs(*, user_id, tenant_id):
   drafts=list(ImportDraftRevision.objects.filter(
    Q(job__created_by_id=user_id)|Q(payload__settings__reviewer_id=user_id),
    job__tenant_id=tenant_id,job__v2_draft__sharing_domain=domain,revision=F('job__v2_draft__revision'),
-  ).order_by('-job_id').values('job_id','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
+  ).order_by('-job_id').values('job_id','job__status','revision','payload__settings__name','job__v2_draft__source__availability')[:200])
   by_job={draft['job_id']:draft for draft in drafts}
   states={}
   if settings.IMPORT_V2_DASHBOARD_ENABLED is True:
@@ -197,5 +207,5 @@ def list_jobs(*, user_id, tenant_id):
     states[job_id]=status
   # Job history reports recording, not verified results. Opening the individual
   # job uses analysis.status for scope, current progress and terminal file proof.
-  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=states.get(d['job_id'],'DRAFT'))
+  return [dict(id=d['job_id'],name=d['payload__settings__name'],revision=d['revision'],status=d['job__status'] if d['job__status'] != 'DRAFT' else states.get(d['job_id'],'DRAFT'))
           for d in drafts]

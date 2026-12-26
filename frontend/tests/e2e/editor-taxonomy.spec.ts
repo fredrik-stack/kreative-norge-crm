@@ -40,7 +40,8 @@ for (const width of [1920,390,320]) test(`square thumbnails, fixed cards and sem
   const dialog=page.getByRole('dialog');await expectTaxonomyColors(dialog);
   const edit=dialog.getByRole('button',{name:'Rediger',exact:true});
   await edit.scrollIntoViewIfNeeded();await expect(edit).toBeVisible();
-  await expect(edit).toHaveCSS('background-image','linear-gradient(135deg, rgb(12, 122, 91), rgb(21, 150, 111))');
+  await expect(edit).toHaveCSS('background-color','rgb(1, 121, 84)');
+  await expect(edit).toHaveCSS('background-image','none');
   expect(await edit.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));})).toBe(true);
   await page.screenshot({path:info.outputPath(`actor-modal-${width}.png`)});
   await edit.click();await expect(page).toHaveURL(/\/organizations\/10$/);

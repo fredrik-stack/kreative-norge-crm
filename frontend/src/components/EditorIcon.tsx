@@ -1,5 +1,7 @@
-export function EditorIcon({ name }: { name: "actors" | "people" | "import" | "export" | "map" | "admin" | "logout" }) {
+export function EditorIcon({ name }: { name: "actors" | "people" | "import" | "export" | "map" | "admin" | "logout" | "email" | "phone" }) {
   const paths = {
+    email: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></>,
+    phone: <path d="M7 3H5a2 2 0 0 0-2 2c0 8 8 16 16 16a2 2 0 0 0 2-2v-3l-5-2-2 2a18 18 0 0 1-6-6l2-2-2-5Z"/>,
     actors: <><path d="M5 21V3h14v18M3 21h18M10 21v-5h4v5"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01"/></>,
     people: <><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
     import: <><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></>,

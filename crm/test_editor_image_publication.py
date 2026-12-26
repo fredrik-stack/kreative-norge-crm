@@ -129,9 +129,12 @@ class EditorPublicationTests(TransactionTestCase):
         self.assertEqual(image['credit'],'Synthetic author')
         self.assertEqual(image['alt_text'],'Synthetic public image')
         self.assertNotIn('note',self.public());self.assertNotIn('tenants/',str(image))
-        for variant in ('square','landscape','share'):
-            response=APIClient().get(urlsplit(image[variant]['url']).path)
-            self.assertEqual(response.status_code,200);self.assertIn('X-Accel-Redirect',response)
+        self.assertEqual(set(image), {'square','kind','alt_text','credit'})
+        path=urlsplit(image['square']['url']).path
+        response=APIClient().get(path)
+        self.assertEqual(response.status_code,200);self.assertIn('X-Accel-Redirect',response)
+        for missing in ('landscape', 'share'):
+            self.assertEqual(APIClient().get(path.replace('square.',missing+'.')).status_code,404)
         html=APIClient().get(f'/public/actors/id/{self.target.pk}/');self.assertEqual(html.status_code,200)
         self.assertContains(html,image['square']['url'])
         repeat=self.publish(revision);self.assertEqual(repeat.status_code,200)
@@ -183,7 +186,7 @@ class EditorPublicationTests(TransactionTestCase):
         self.assertEqual(OrganizationImageRelease.objects.count(),0)
         self.assertEqual(self.public()['image']['kind'],'system_fallback')
         files=sorted(p.relative_to(self.delivery_root) for p in self.delivery_root.rglob('*') if p.is_file())
-        self.assertEqual(len(files),3)
+        self.assertEqual(len(files),1)
         result=self.publish(revision);self.assertEqual(result.status_code,200,result.data)
         self.assertEqual(files,sorted(p.relative_to(self.delivery_root) for p in self.delivery_root.rglob('*') if p.is_file()))
         self.assertEqual(OrganizationImageRelease.objects.count(),1)
@@ -270,7 +273,7 @@ class EditorPublicationTests(TransactionTestCase):
             self.assertEqual(state.data["editor_preview_image_kind"], "asset")
             self.assertEqual(state.data["editor_preview_image_url"], state.data["public_image"]["image"]["square"]["url"])
             operations = [call.args[0] for call in calls.call_args_list]
-            self.assertEqual(operations.count("authorize"), 3)  # One projection, three variants; never twice.
+            self.assertEqual(operations.count("authorize"), 1)  # One projection, one square.
             self.assertEqual(operations.count("authorize_many"), 1)
 
     def test_unpublished_preparation_is_private_and_same_release_follows_later_publication(self):

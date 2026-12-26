@@ -18,6 +18,10 @@ class NameProposalTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertEqual(display_names.proposal(source), expected)
 
+    def test_business_name_source_alias_survives_header_case(self):
+        source = {"sheets": {"Ark": {"headers": ["VIRKSOMHETSNAVN"], "rows": []}}}
+        self.assertEqual(candidates.mapping_suggestions(source)["Ark"][0]["target"], ["AKTØRER", "name"])
+
     def test_short_place_is_not_a_company_suffix(self):
         self.assertEqual(display_names.proposal("ÅS", kind="place"), "Ås")
         self.assertEqual(display_names.proposal("nordlys scene as"), "Nordlys Scene AS")
