@@ -1,5 +1,18 @@
 # ADR-012: Place identity, geografisk klassifikasjon og actor-only kart
 
+## Eierbeslutning 28. desember 2026 – staging
+
+Fredrik Forssman godkjente aktivering av alle 16 vedtatte områder i §14
+gjennom den autoriserte, loggførte funksjonen. Førmåling viste ingen
+aktiv versjon og avslått forslagstjeneste. Alle 16 standardreglene kunne
+bygges med dagens koder og kontorer. Dette er et vedtak om aktivering.
+
+Vis råd fra gjeldende regler og kildevaliderte steder. Uavklart er egen
+gruppe ved manglende grunnlag. Jobbkontoret er ingen geografisk fasit.
+Ingen automatisk tildeling, flytting av profiler, deling eller ny tilgang.
+Kontroller regelversjon, lesekvittering, avvik og uendrede tilknytninger.
+Ved behov kan forslag deaktiveres uten å slette regelhistorikken.
+
 ## 1. Status
 
 Godkjent målarkitektur – 6C-stedskjerne implementert; koordinat-/kartmål gjenstår

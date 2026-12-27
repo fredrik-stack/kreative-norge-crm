@@ -1,5 +1,32 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Eierbeslutning 28. desember 2026 – nettsøk i staging
+
+Fredrik Forssman har bekreftet avtaledekning og godkjent ett avgrenset
+Brave-nettsøk per aktør og analyse når offisiell kilde mangler. Dette
+gjelder bare eierkontoen på staging ved målrettet eller utvidet berikelse.
+Bildesøk holdes separat. Bruk kun offentlig virksomhetsnavn og eventuelt
+nødvendig offentlig sted. Ingen personer, private jobbnavn eller andre
+interne data. Hold treff kortvarig. Ikke bruk bilderesultater som kilde
+for nettsted. Ingen treffliste eller treff skal lagres varig. Ingen automatisk godkjenning.
+Identitet må bekreftes uavhengig eller domenet avklares manuelt.
+
+Grensene på ett nettsøk per aktør per analyse og 20 i hele prøven
+gjelder faktiske eksterne kall. Avbrudd og tapt svar bruker kvote.
+Det er ingen automatiske nye forsøk. Dette er et unntak fra §4.
+Prøven holdes innenfor eksisterende ramme. Veiledende
+kostnad ved [listepris](https://brave.com/search/api/) på 5 USD per
+1 000 forespørsler er høyst 0,10 USD. Ingen ny tjeneste, ekstra abonnement
+eller betalte modellkall. [Vilkår for kortvarig bruk](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service).
+Før aktivering prøves sperrer for feil konto, manglende grunnlag, flere
+faner, avbrudd og brukt budsjett. Deaktivering skal bevare kvoter og
+revisjonsspor. Grensene i §4 for register og sidelesing består.
+
+For bildesøk gjelder ett automatisk kall også dersom svaret går tapt.
+Fornying er en eksplisitt handling innenfor gjenværende budsjett.
+Dette er et vedtatt krav. Staging på `38cf8ed6` kan fortsatt gjenta
+slike kall ved forbigående feil eller utløpt reservasjon.
+
 ## Supplerende eierbeslutning 26. desember 2026
 
 Utløpte bildeforslag i en åpen jobb kan fornyes uttrykkelig av reviewer
