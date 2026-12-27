@@ -742,12 +742,10 @@ export function OrganizationImagePanel(props: {
   const [activeExpanded, setActiveExpanded] = useState(false);
   const [activePreviews, setActivePreviews] = useState<Partial<Record<ImageVariant, string>>>({});
   const [loadedImageState, setImageState] = useState<OrganizationImageState | null>(null);
-  const municipalities = (draft?.municipalities ?? "").split(",").map(value => value.trim().replace(/\s+/g, " ")).filter(Boolean);
-  const singlePlace = new Set(municipalities.map(name => name.toLocaleLowerCase("nb"))).size === 1;
   const imageState = loadedImageState && draft ? {
     ...loadedImageState,
     website_registered: Boolean(draft.website_url),
-    brave_default_query: [draft.name.replace(/\s+/g, " "), singlePlace ? municipalities[0] : ""].filter(Boolean).join(" "),
+    brave_default_query: draft.name.trim(),
   } : loadedImageState;
   const [altText, setAltText] = useState("");
   const [publicCredit, setPublicCredit] = useState("");

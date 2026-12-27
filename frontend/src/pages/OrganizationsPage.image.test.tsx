@@ -155,6 +155,19 @@ describe("OrganizationImagePanel", () => {
     expect(screen.getByText("Revisjon 1")).toBeInTheDocument();
   });
 
+  it("keeps a draft place private and still searches with the displayed actor name", async () => {
+    const draft = {managed:true, draft_id:"private", name:"Demo", municipalities:"Oslo", website_url:""};
+    api.getOrganizationImageState.mockResolvedValue({expected_revision:0, website_registered:false, brave_search_enabled:true});
+    api.getImageSearchContext.mockResolvedValue({suggested_query:"Demo", query_sources:["organization_name"],
+      municipalities:[], categories:[], people:[], tags:[]});
+    api.searchBraveImages.mockResolvedValue({search_query:"Demo", query_sources:["organization_name"], candidates:[]});
+    render(<OrganizationImagePanel tenantId={1} organizationId={0} organizationName="Demo" apiMode={draft}/>);
+    await screen.findByText("Ingen aktivt valgt bilde ennå.");
+    await userEvent.click(screen.getByRole("button", {name:"Finn bilder"}));
+    await waitFor(()=>expect(api.searchBraveImages).toHaveBeenCalledTimes(1));
+    expect(api.searchBraveImages).toHaveBeenCalledWith(1,0,expect.objectContaining({query:"Demo",municipality:null}),draft);
+  });
+
   it("offers an authorized automatic logo/photo pair without a website, then preserves the choice", async () => {
     vi.mocked(URL.createObjectURL).mockReturnValue("blob:result");
     api.getOrganizationImageState.mockResolvedValue({expected_revision: 1, website_registered: false, brave_search_enabled: true});
