@@ -20,6 +20,11 @@ commit = previous.commit.replace("NEW.entity_type <> 'organization'", "NEW.entit
     "(CASE WHEN NEW.entity_type='person' THEN crm_person_categories(NEW.entity_id) ELSE crm_editor_categories(NEW.entity_id) END)")
 person_check = previous.check.replace("crm_editor_categories", "crm_person_categories").replace(
     "crm_organization_", "crm_person_").replace("organization_id", "person_id").split("CREATE CONSTRAINT TRIGGER")[0]
+# An office-only receipt cannot authorize any shared contact, title or name mutation.
+contact = previous.prior.contact.FORWARD.split("CREATE FUNCTION crm_contact_managed_guard()", 1)[1].split("END $$;", 1)[0]
+old_guard = "CREATE OR REPLACE FUNCTION crm_contact_managed_guard()" + contact + "END $$;"
+contact_guard = old_guard.replace("c.transaction_id=txid_current()", "c.office_only IS NOT TRUE AND c.transaction_id=txid_current()")
+assert contact_guard != old_guard
 check = """
 DROP TRIGGER editor_categories_complete ON crm_managedprofilecommit;
 CREATE CONSTRAINT TRIGGER editor_categories_complete AFTER INSERT ON crm_managedprofilecommit
@@ -31,6 +36,9 @@ CREATE CONSTRAINT TRIGGER person_categories_complete AFTER INSERT ON crm_managed
 CREATE FUNCTION crm_office_email_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE edge record; assigned bigint;
 BEGIN
+ IF NEW.office_only IS TRUE AND (NEW.office_emails IS NULL OR NEW.organization_ids <> '[]'::jsonb OR NEW.created_person) THEN
+   RAISE EXCEPTION 'Private receipt must only contain preferences' USING ERRCODE='23514';
+ END IF;
  IF jsonb_typeof(NEW.office_emails) <> 'object' OR NEW.office_emails='{}'::jsonb THEN
    RAISE EXCEPTION 'Invalid preference set' USING ERRCODE='23514';
  END IF;
@@ -49,7 +57,7 @@ BEGIN
  RETURN NEW;
 END $$;
 CREATE TRIGGER office_email_authorized BEFORE INSERT ON crm_contactwritecommit
- FOR EACH ROW WHEN (NEW.office_emails IS NOT NULL) EXECUTE FUNCTION crm_office_email_guard();
+ FOR EACH ROW WHEN (NEW.office_emails IS NOT NULL OR NEW.office_only IS TRUE) EXECUTE FUNCTION crm_office_email_guard();
 """
 undo = """
 DO $$ BEGIN
@@ -71,8 +79,10 @@ assert "is_published" not in person_related
 class Migration(migrations.Migration):
     dependencies = [("crm", "0069_site_search_seats")]
     operations = [
+        migrations.AddField(model_name="contactwritecommit", name="office_only",
+                            field=models.BooleanField(null=True, editable=False)),
         migrations.AddField(model_name="contactwritecommit", name="office_emails",
                             field=models.JSONField(null=True, editable=False)),
-        migrations.RunSQL(person_check + check + commit + guard + stamp + related,
-                          previous.commit + previous.guard + previous.stamp + previous.related + undo),
+        migrations.RunSQL(person_check + check + contact_guard + commit + guard + stamp + related,
+                          old_guard + previous.commit + previous.guard + previous.stamp + previous.related + undo),
     ]

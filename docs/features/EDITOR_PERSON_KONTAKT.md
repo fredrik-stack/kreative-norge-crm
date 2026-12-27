@@ -21,7 +21,9 @@ Endringer av telefon- og e-postverdier har egne konsekvenskontroller.
 0070 utvider eksisterende uforanderlige kontaktkvitteringer med en
 valgfri liste av kontakt-ID-er per koblings-ID. Siste eksplisitte valg i
 kontoret gjelder. En tom liste nullstiller. Fjernede koblinger og
-slettede kontakter kan ikke gi treff. Ingen adresser kopieres til loggen.
+slettede kontakter kan ikke gi treff. Rene kontorvalg påvirker bare
+kontaktrevisjonen i det aktuelle kontoret. Kvitteringen kan ikke godkjenne
+en felles endring. Ingen adresser kopieres til loggen.
 Ingen profil, kobling eller historisk kvittering tilbakefylles. Tidligere
 personlenker leses i redigeringsskjemaet og personens kategoriendring
 krever en revisjonsbundet før- og etterkontroll som for aktører.

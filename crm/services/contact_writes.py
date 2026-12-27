@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from uuid import UUID
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.db import connection, transaction, DatabaseError, InterfaceError
 from django.utils import timezone
 from crm.models import (Person, PersonContact, Organization, OrganizationPerson,
@@ -49,7 +50,9 @@ def _snapshot(person, ctx):
         'contacts': list(PersonContact.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'type', 'value', 'comparison_key', 'normalized_value', 'normalization_region', 'is_primary', 'is_public')),
         'relations': list(OrganizationPerson.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'organization_id', 'status', 'publish_person', 'role', 'title')),
         'publications': list(Publication.objects.filter(organization_person__person=person).order_by('pk').values_list('id', 'organization_person_id', 'contact_id')),
-        'commit': ContactWriteCommit.objects.filter(person_id=person.pk).order_by('-pk').values_list('pk', flat=True).first() or 0,
+        'commit': ContactWriteCommit.objects.filter(
+            Q(tenant_id=ctx["tenant_id"]) | ~Q(office_only=True), person_id=person.pk
+        ).order_by('-pk').values_list('pk', flat=True).first() or 0,
         'scope': {k: ctx[k] for k in ('tenant_id', 'sharing_domain_id', 'entity_id', 'assignment_id')}}
 
 
@@ -308,6 +311,8 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
             selected = [by_key[key] for key in keys]
             if selected != old_choices.get(edge, []):
                 choices[str(edge)] = selected
+    office_only = bool(choices and not created_person and not edits and channels is None
+                       and full_name == before_state["person"]["full_name"])
     if not choices and not created_person and _token(_snapshot(person,ctx)) == before:
         raise ContactWriteError('NO_CHANGES')
     # The receipt's own ID participates in the token: even change-and-undo
@@ -316,7 +321,7 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         cursor.execute("SELECT nextval(pg_get_serial_sequence('crm_contactwritecommit','id'))")
         receipt_id=cursor.fetchone()[0]
     after_state=_snapshot(person,ctx);after_state['commit']=receipt_id;after=_token(after_state)
-    ContactWriteCommit.objects.create(id=receipt_id,office_emails=choices or None,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),created_person=created_person,publication_confirmed=confirmed_public,occurred_at=timezone.now())
+    ContactWriteCommit.objects.create(id=receipt_id,office_only=office_only,office_emails=choices or None,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),created_person=created_person,publication_confirmed=confirmed_public,occurred_at=timezone.now())
     with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
     return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 

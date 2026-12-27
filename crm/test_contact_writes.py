@@ -139,14 +139,31 @@ class ContactWriteTests(TransactionTestCase):
         api.force_authenticate(self.user)
         url="/api/tenants/{}/managed-profiles/person/"
         prior=api.get(url.format(self.other.pk)).json()
+        foreign=dict(tenant_id=self.other.pk,assignment_id=self.other_assignment.pk)
+        prior_state=self.read(**foreign)
         self.save(confirmed=False, relations=[dict(action="PERSON", organization_id=self.actors[0].pk,
                   title="Title 0", preferred_email_keys=[str(self.contacts[1].pk)])])
         own=api.get(url.format(self.tenant.pk)).json()
         self.assertEqual(own[0]["relations"][0]["preferred_email_ids"], [self.contacts[1].pk])
         self.assertEqual(api.get(url.format(self.other.pk)).json(), prior)
         other=self.read(tenant_id=self.other.pk,assignment_id=self.other_assignment.pk)
+        self.assertEqual(other, prior_state)
         self.assertEqual(other["relations"][0]["preferred_email_ids"], [])
         self.assertEqual(self.read()["contacts"],other["contacts"])
+        op = uuid.uuid4()
+        saved = self.save(revision=prior_state["revision"],op=op,confirmed=False,**foreign,relations=[dict(
+            action="PERSON", organization_id=self.actors[1].pk, title="Title 1", preferred_email_keys=[str(self.contacts[0].pk)])])
+        prior_state=self.read(**foreign)
+        self.save(confirmed=False,relations=[dict(action="PERSON",organization_id=self.actors[0].pk,
+                  title="Title 0",preferred_email_keys=[])])
+        receipt=writer.read_back(operation_id=op,before_revision=other["revision"],**(self.ctx|foreign))
+        self.assertTrue(receipt["committed"] and receipt["current"])
+        self.assertEqual(receipt["revision"],saved["revision"])
+        for title in ("Daglig leder", "Title 0"):
+            self.save(relations=[dict(action="PERSON",organization_id=self.actors[0].pk,
+                      title=title, preferred_email_keys=[str(self.contacts[0].pk)])])
+        self.assertNotEqual(self.read(**foreign)["revision"], prior_state["revision"])
+        self.assertEqual(self.read(**foreign)["relations"],prior_state["relations"])
 
     def test_assignment_scoped_card_contacts_and_archived_actor_filter(self):
         from crm.test_archive_actions import command
