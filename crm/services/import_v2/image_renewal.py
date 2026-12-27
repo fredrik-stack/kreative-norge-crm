@@ -98,7 +98,9 @@ def _transport(reservation, plan, name):
         return "FOUND", key
     except image_discovery.SvgOnly:
         return "SVG_ONLY", ""
-    except (fetch.SecureImageFetchError, brave.BraveImageSearchError, OSError):
+    except brave.BraveImageSearchError as error:
+        return ("RATE_LIMITED" if error.code == "provider_rate_limited" else "PROVIDER_ERROR"), ""
+    except (fetch.SecureImageFetchError, OSError):
         return "PROVIDER_ERROR", ""
     except ImagePreparationError:
         return "TRANSIENT_UNAVAILABLE", ""

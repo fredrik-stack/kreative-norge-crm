@@ -583,7 +583,8 @@ function imageFlowError(error: unknown, operation: ImageFlowOperation = "generic
   if (["provider_not_configured", "brave_not_configured", "missing_provider_key"].includes(code)) {
     return "Bildesøk er ikke konfigurert i dette miljøet.";
   }
-  if (["provider_unavailable", "provider_timeout", "provider_rate_limited", "rate_limited"].includes(code)) {
+  if (["provider_rate_limited", "rate_limited"].includes(code)) return "Brave har nådd søkegrensen. Prøv senere.";
+  if (["provider_unavailable", "provider_timeout"].includes(code)) {
     return "Bildesøket er midlertidig utilgjengelig. Prøv igjen senere.";
   }
 
@@ -1776,7 +1777,8 @@ export function OrganizationImagePanel(props: {
               ) : (
                 <span className="empty-state compact">Laster preview...</span>
               )}
-              {candidate.suggested_kind && <strong>{candidate.suggested_kind === "logo" ? "Logoforslag" : "Fotoforslag"}</strong>}
+              {candidate.suggested_kind ? <strong>{candidate.suggested_kind === "logo" ? "Logo" : "Representativt bilde"}</strong>
+                : candidate.provider==="brave_image_search" && <strong>Usikker tilknytning · kontroller kilden</strong>}
               <span>{candidate.source_label}</span>
               {candidate.source_title ? <span>{candidate.source_title}</span> : null}
               <span className="meta">{candidateSourceDetails(candidate)}</span>
@@ -1840,7 +1842,8 @@ export function OrganizationImagePanel(props: {
                 ) : (
                   <span className="empty-state compact">Åpne for å se bildet</span>
                 )}
-                {candidate.suggested_kind && <strong>{candidate.suggested_kind === "logo" ? "Logoforslag" : "Fotoforslag"}</strong>}
+                {candidate.suggested_kind ? <strong>{candidate.suggested_kind === "logo" ? "Logo" : "Representativt bilde"}</strong>
+                : candidate.provider==="brave_image_search" && <strong>Usikker tilknytning · kontroller kilden</strong>}
               <span>{candidate.source_label}</span>
                 <span className="meta">{candidate.source_domain ?? "Ukjent kilde"}</span>
                 <span>{selectedRef === candidate.candidate_ref ? "Valgt bilde" : "Forhåndsvis og velg"}</span>

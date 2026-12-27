@@ -137,7 +137,7 @@ def brave_image_lookup(query, leader_id):
     images = brave.search_brave_images(query, actor=actor)
     ranked = brave.rank_for_actor(images, query)
     return [dict(url=image.image_url, preview=image.thumbnail_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH,
-                 provider="BRAVE", suggested_kind=brave.brave_kind(image), domain=image.source_domain)
+                 provider="BRAVE", suggested_kind=brave.suggestion(image, query), domain=image.source_domain)
             for image in ranked[:6]]
 
 
@@ -157,8 +157,7 @@ def invoke(provider, *, slot, argument):
     except enrichment.ProviderTimeout:
         return "RETRYABLE_ERROR", []
     except brave.BraveImageSearchError as error:
-        status = "RETRYABLE_ERROR" if error.code in {"provider_timeout", "provider_unavailable", "provider_rate_limited"} else "PROVIDER_ERROR"
-        return status, []
+        return ("RATE_LIMITED" if error.code == "provider_rate_limited" else "PROVIDER_ERROR"), []
     except fetch.SecureImageFetchError as error:
         if error.http_status in enrichment.RETRY_HTTP or error.code in enrichment.RETRY_TRANSPORT:
             return "RETRYABLE_ERROR", []

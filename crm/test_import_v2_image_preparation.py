@@ -364,7 +364,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
 
     @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
     @patch.object(brave, "brave_user_allowed", return_value=True)
-    def test_svg_only_preserves_brave_worker_fallback_and_retry_budget(self, _access):
+    def test_svg_only_never_retries_a_dispatched_brave_request_automatically(self, _access):
         url = "https://official.example.org/"
         page = SecureFetchResult(url, url, "text/html", b'<header><img src="/logo.svg"></header>', 0)
         retry = brave.BraveImageSearchError("provider_timeout", "fixture")
@@ -375,11 +375,13 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertTrue(state["suggestions"]["svg_only"])
             self.assertFalse(state["suggestions"]["can_fallback"])
             self.assertTrue(state["suggestions"]["can_search"])
-            self.assertEqual(state["suggestions"]["remaining"], 1)
+            self.assertEqual(state["suggestions"]["remaining"], 2)
             self.assertEqual(state["suggestions"]["provider"], "BRAVE")
-            self.assertEqual(transport.call_count, 2)
+            self.assertEqual(state["suggestions"]["status"], "PROVIDER_ERROR")
+            self.assertEqual(transport.call_count, 1)
             self.assertEqual(self._renew(failed_refs=[uuid4().hex]).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
-            self.assertTrue(self._renew(query="Synthetic Jazz").data["suggestions"]["exhausted"])
+            self.assertFalse(self._renew(query="Synthetic Jazz").data["suggestions"]["exhausted"])
+            self.assertTrue(self._renew(query="Synthetic Jazz 2").data["suggestions"]["exhausted"])
             self.assertEqual(transport.call_count, 3)
             fetch.assert_called_once()
 
@@ -622,3 +624,24 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     self.assertEqual(requests, [("BRAVE", 9)])
             self.assertNotIn(image_url,str(ImportImagePreparation.objects.get().provenance))
             self.assertEqual(OrganizationImageRelease.objects.count(),0)
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_worker_disappears_after_dispatch_never_resends_image_query(self, _access):
+        state = self.create()
+        with patch.object(transient_image, "root", return_value=Path(self.tmp.name)):
+            analysis.start(job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4(), **self.ctx)
+            def lost_response(provider, **_kwargs):
+                self.assertEqual(provider, "BRAVE")
+                raise InterruptedError()
+            with self.assertRaises(InterruptedError):
+                while analysis.run_one(provider_runner=lost_response):
+                    pass
+            task = analysis.Task.objects.get(operation=9)
+            self.assertTrue(task.attempts.get().transport_started_at)
+            analysis.Task.objects.filter(pk=task.pk).update(due_at=analysis.clock()-analysis.LEASE)
+            with patch.object(image_discovery, "invoke") as retry:
+                analysis.run_one(provider_runner=retry)
+                analysis.run_one(provider_runner=retry)
+                retry.assert_not_called()
+            self.assertEqual(task.attempts.count(), 1)

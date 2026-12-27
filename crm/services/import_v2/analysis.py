@@ -621,7 +621,12 @@ def claim(*, synthetic_transport=False):
             Attempt.objects.filter(task=task, outcome=Attempt.Outcome.LEASED).update(
                 outcome=Attempt.Outcome.EXPIRED, finished_at=now,
             )
-        if task.attempt_count >= MAX_ATTEMPTS:
+        # A worker may have disappeared after dispatch but before recording
+        # the result. A fresh lease must never repeat that paid image search.
+        sent = task.kind == Task.Kind.PROVIDER and task.operation == 9 and task.attempts.filter(
+            transport_started_at__isnull=False,
+        ).exists()
+        if task.attempt_count >= MAX_ATTEMPTS or sent:
             task.status, task.due_at = Task.Status.FAILED, None
             task.save(update_fields=["status", "due_at"])
             _maybe_review(run, now)
@@ -905,7 +910,7 @@ def _run_image(reservation, work, runner):
                     except ImagePreparationError:
                         outcome = "TRANSIENT_UNAVAILABLE"
         if outcome == "RETRYABLE_ERROR":
-            if work.attempt_number < MAX_ATTEMPTS:
+            if work.operation != image_discovery.BRAVE_OPERATION and work.attempt_number < MAX_ATTEMPTS:
                 finish(reservation, Attempt.Outcome.RETRY)
                 return
             outcome = "PROVIDER_ERROR"

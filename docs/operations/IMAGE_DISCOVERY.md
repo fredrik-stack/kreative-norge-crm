@@ -216,3 +216,28 @@ Verifiser med `crm.test_import_v2_image_preparation` og
 `ImportPrivateImagePanel.test.tsx`. Bruk også et ekte nettsted og et søk
 uten registrert nettsted ved stagingkontroll. Skill leverandørens antall
 treff fra antall synlige og faktisk anvendelige forslag.
+
+## 28. desember 2026 – relevans og antall betalte oppslag
+
+Bestilling 27. desember punkt 3B. En førprøve i innlogget Editor på
+`38cf8ed6` ga to synlige bilder på rundt 3,4 sekunder uten nettsted.
+Første logo gjaldt en annen aktør. Rangeringen fremhevet den første
+logoen uansett identitet. Arbeideren kunne også sende et nytt bildesøk
+automatisk etter tidsavbrudd.
+
+Den lokale endringen rangerer etter registrert domene og gjenkjennelig
+virksomhetsnavn i kildedata før den velger type. Den fjerner logoer uten
+slike signaler og samler størrelsesvarianter. Et foto uten identitetssignal
+kan vises med «Usikker tilknytning» og trenger redaksjonell kontroll.
+«Logo» og «Representativt bilde» er forslag. Domene eller navnetreff
+gir ingen godkjenning. Se også [mandatet](../status/EDITOR_IMPORT_2026-12-27.md).
+Ingen nye mottakere, permanente treff, overføringer av rettigheter eller
+endringer i PUBLIC.
+
+Arbeideren bruker høyst ett automatisk Brave-bildekall per kandidatsøk
+i analysen, også ved timeout, tapt svar eller utløpt reservasjon etter
+påbegynt transport. Et avbrutt forsøk kan derfor kreve manuell handling.
+Fornying krever fortsatt restbudsjett. Leverandørgrense og eget oppbrukt
+budsjett har separate meldinger. Ingen skjemaendring. Ved tilbakeføring
+må arbeid som allerede har startet transport få løpe ferdig eller stoppes
+kontrollert før gammel arbeider kan overta.

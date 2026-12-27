@@ -30,7 +30,8 @@ from .brave import (
     build_search_context,
     prepare_search_query,
     rank_brave_results,
-    brave_kind,
+    registered_domain,
+    suggestion,
     search_brave_images,
 )
 from .fetch import SecureImageFetchError, fetch_external_resource, normalize_external_url
@@ -486,6 +487,7 @@ def discover_brave_image_candidates(
     )
 
     candidates: list[OfficialImageCandidate] = []
+    domain = registered_domain(organization)
     for result in ranked_results:
         if result.image_url is None:
             continue
@@ -507,7 +509,9 @@ def discover_brave_image_candidates(
             query_sources=prepared_query.query_sources,
             derive_source_domain=False,
         )
-        payload["suggested_kind"] = brave_kind(result)
+        payload["suggested_kind"] = suggestion(
+            result, organization.name, domain,
+        )
         candidates.append(_candidate_from_payload(payload))
     return prepared_query.query, prepared_query.query_sources, tuple(candidates)
 

@@ -166,8 +166,8 @@ describe("OrganizationImagePanel", () => {
     render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Kreativ Demo AS" />);
     await screen.findByText("Ingen aktivt valgt bilde ennå.");
     await userEvent.click(screen.getByRole("button", {name:"Finn bilder"}));
-    await screen.findByText("Logoforslag");
-    expect(screen.getByText("Fotoforslag")).toBeVisible();
+    await screen.findByText("Logo", {selector:"strong"});
+    expect(screen.getByText("Representativt bilde")).toBeVisible();
     expect(screen.queryByText("Forslag 2")).toBeNull();
     expect(api.discoverOfficialImages).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", {name:/Forslag 0/}));
