@@ -1,3 +1,4 @@
+import {ImportCountry} from "../components/ImportCountry";
 import {ImportJobList,ImportExpiryNotice} from "../components/ImportJobList";
 import {LegacyHistory} from "../components/LegacyHistory";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -73,7 +74,7 @@ const createMessages: Record<string, [ImportInputName, string]> = {
  XLSX_FORMULA_REQUIRES_VALUES:["file","Erstatt formlene i regnearket med verdier før opplasting"],
  XLSX_EXTERNAL_RELATIONSHIP:["file","Fjern eksterne koblinger fra regnearket"],
  KN_IMPORT_COLUMNS_MUST_MATCH_SCHEMA:["file","Kontroller kolonnene mot standardmalen eller velg Egen CSV eller XLSX"],
- KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED:["file","Bruk den gjeldende standardpakken med fire ark, eller velg Egen CSV eller XLSX"],
+ KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED:["file","Bruk fire ark og dokumentegenskapen dc:identifier KN_IMPORT/1. For egne kolonner velger du Egen CSV eller XLSX"],
  AMBIGUOUS_PACKAGE_VERSION:["file","Filen har motstridende pakkeversjoner. Bruk den gjeldende standardmalen"],
 };
 const sheetErrors:Record<string,string>={
@@ -584,10 +585,11 @@ function RuleField({field,context,parent,rule,draft,onDraft,onChange}:{field:str
  const tagText=draft?.text??(Array.isArray(rule?.value)?rule.value.join("; "):"");const [mode,setMode]=useState(rule?.mode??"REPLACE");
  useEffect(()=>{setMode(rule?.mode??"REPLACE");},[rule]);
  const value=typeof rule?.value==="string"?rule.value:"";
- const options=field==="category"?Object.entries(context.contract?.categories??{}):field==="subcategory"?(context.contract?.subcategories[parent??""]??[]).map(v=>[v,v]):field==="phone_country"?(context.countries??[]).map(v=>[v,v]):field==="enrichment"?Object.entries(enrichment):[["INDIVIDUAL","Avklar hver stedsopplysning"],["GROUP_EQUAL","Samle like stedsverdier til avklaring"]];
+ if(field==="phone_country")return <ImportCountry label={fieldNames[field]} context={context} value={value} onChange={value=>onChange(value,mode)}/>;
+ const options=field==="category"?Object.entries(context.contract?.categories??{}):field==="subcategory"?(context.contract?.subcategories[parent??""]??[]).map(v=>[v,v]):field==="enrichment"?Object.entries(enrichment):[["INDIVIDUAL","Avklar hver stedsopplysning"],["GROUP_EQUAL","Samle like stedsverdier til avklaring"]];
  const pill=({category:"category",subcategory:"subcategory",editorial_tags:"tag",internal_tags:"internal-tag"} as Record<string,string>)[field];
  return <div>{pill&&<span aria-hidden="true" className={"mini-pill "+pill}>{fieldNames[field]}</span>}{pill?<Field label={`Handling for ${fieldNames[field]}`}><select value={mode} onChange={e=>{setMode(e.target.value);if(field.endsWith("tags")){onDraft(tagText,e.target.value);}else if(rule)void onChange(rule.value,e.target.value);}}><option value="ADD">Legg til</option><option value="REPLACE">Erstatt</option><option value="REMOVE">Fjern</option></select></Field>:null}
- {field.endsWith("tags")?<><Field label={fieldNames[field]}><input value={tagText} placeholder="Skill tags med semikolon" onChange={e=>onDraft(e.target.value,mode)}/></Field><div className="tag-row">{tagText.split(";").filter(t=>t.trim()).map((tag,i)=><span key={i} className={field==="internal_tags"?"mini-pill internal-tag":"mini-pill tag"}>{tag.trim()}</span>)}</div></>:<Field label={fieldNames[field]}><select value={value} disabled={field==="subcategory"&&!parent} onChange={e=>onChange(e.target.value,mode)}><option value="">Ingen endring</option>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>}
+ {field.endsWith("tags")?<><Field label={fieldNames[field]}><input value={tagText} placeholder="Skill tags med semikolon" onChange={e=>onDraft(e.target.value,mode)}/></Field><div className="tag-row">{tagText.split(";").filter(t=>t.trim()).map((tag,i)=><span key={i} className={field==="internal_tags"?"mini-pill internal-tag":"mini-pill tag"}>{tag.trim()}</span>)}</div></>:<Field label={fieldNames[field]}><select value={value} disabled={field==="subcategory"&&(!parent||!options.length)} onChange={e=>onChange(e.target.value,mode)}><option value="">Ingen endring</option>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>}
  {field==="subcategory"&&!parent?<p className="meta">Velg en etablert hovedkategori for dette utvalget først.</p>:null}
  </div>;
 }

@@ -1,3 +1,4 @@
+import {ImportCountry} from "./ImportCountry";
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
 import type {ManagedForm} from "../pages/ManagedProfilesPage";
 import {
@@ -807,7 +808,6 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     : field==="category" ? Object.entries(context.contract?.categories??{})
     : field==="subcategory" ? (context.contract?.subcategories?.[String(category)]??[]).map(label=>[label,label])
     : field==="status" ? [["ACTIVE","Aktiv"],["INACTIVE","Sluttet"]]
-    : field==="phone_country" ? (context.countries??[]).map(code=>[code,code])
     : undefined;
   const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp});
   const selected = typeof effective==="boolean" ? String(effective) : display(effective);
@@ -819,8 +819,11 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     else void change({type:"FIELD",field,mode:decision.mode,index:decision.index??null,expected_stamp});
   };
   return <div className="import-review-field">
+    {field==="phone_country" ? <ImportCountry review label={fields[field]} context={context}
+      value={decision?.mode==="KEEP"?"":selected} disabled={choosingDisabled}
+      onChange={next=>next?apply(next):change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}/> :
     <Field label={fields[field] ?? field}>{options
-      ? <select data-review-field={field} disabled={choosingDisabled} value={selected} onChange={event=>{
+      ? <select data-review-field={field} disabled={choosingDisabled||(field==="subcategory"&&!options.length)} value={selected} onChange={event=>{
         const option=event.target.value;
         if(option) apply(booleanField ? option==="true" : option);
       }}>
@@ -834,7 +837,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
           stage(field,next === text ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
             value:isTag?next.split(";").map(tag=>tag.trim()).filter(Boolean):next}});
         }}/>}
-    </Field>
+    </Field>}
     <div className="import-review-values">
       {display(existing)&&<p className="meta"><strong>I CRM</strong> {display(existing)}</p>}
       {display(value)&&(display(existing)||decision||draft||detail.candidate.original_fields?.[field])&&<p className="meta">

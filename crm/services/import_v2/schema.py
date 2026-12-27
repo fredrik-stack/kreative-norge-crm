@@ -21,11 +21,40 @@ def contract():
  return {'version':VERSION,'sheets':SHEETS,'types':TYPES,'enrichment':ENRICHMENT,'filters':FILTERS,'categories':CATEGORY_NAMES,'subcategories':SUBCATEGORIES}
 
 
+PROMPT_REVISION = "2026-12-28.1"
+
+# Public geographical advice for external tools. Editor must re-evaluate
+# source-verified places against the currently active domain rules.
+OFFICES = {
+    "musikkontoretnord": "Nord", "musikkontorettempo": "Tempo",
+    "musikkontoretbrak": "Brak", "musikkontoretstar": "STAR",
+    "musikkontoretsorf": "SØRF", "musikkontoretoks": "ØKS",
+    "musikkontoretmxst": "MØST",
+}
+AREAS = {
+    "18": "Nordland", "55": "Troms", "56": "Finnmark", "2100": "Svalbard",
+    "50": "Trøndelag", "15": "Møre og Romsdal", "46": "Vestland",
+    "11": "Rogaland", "42": "Agder", "40": "Telemark", "33": "Buskerud",
+    "39": "Vestfold", "03": "Oslo", "32": "Akershus", "34": "Innlandet", "31": "Østfold",
+}
+
+
 def ai_prompt():
- return ('Lag en XLSX-importpakke med metadata dc:identifier='+VERSION+'. Nøyaktig fire ark med følgende kolonner:\n'+
- '\n'.join(k+': '+', '.join(v) for k,v in SHEETS.items())+
- '\nKilde-ID er lokal i pakken, aldri en CRM-ID. Flere kontaktlinjer per person gir samme person_source_id. '
- 'Person uten kontakt er gyldig. Kontakt-ID tilhører bare én person. Koblings-ID peker til samme aktør/person-par. '
- 'Bevar kilde og råtekst; ikke finn på kontakt, identitet eller sted. Tomt betyr ikke oppgitt/bevar; false er et eksplisitt valg. '
- 'Ingen godkjenning eller publisering skjer ved opplasting. Land for nasjonale telefonnumre må være eksplisitt. '
- 'Aldri ta med Google-koordinater, midlertidige providerresultater, private CRM-notater eller avtaledata.\n')
+    from pathlib import Path
+    from crm.services.geography import DEFAULT_RULES
+    from . import sources, storage
+    prompt = Path(__file__).with_name("package_prompt.txt").read_text(encoding="utf-8")
+    offices = []
+    for slug, label in OFFICES.items():
+        areas = [AREAS[code] for _, code, tenant in DEFAULT_RULES if tenant == slug]
+        offices.append(f"• Musikkontoret {label}    " + ", ".join(areas))
+    return prompt.format(
+        revision=PROMPT_REVISION, version=VERSION,
+        columns="\n\n".join(sheet + "\n" + ", ".join(fields) for sheet, fields in SHEETS.items()),
+        taxonomy="\n".join(key.ljust(19) + (", ".join(values) or "La subcategory være tom")
+                           for key, values in SUBCATEGORIES.items()),
+        offices="\n".join(offices),
+        rows=f"{sources.MAX_ROWS:,}".replace(",", " "),
+        characters=f"{sources.MAX_CELL:,}".replace(",", " "),
+        size=min(sources.MAX_TEXT_BYTES, storage.MAX_FILE_BYTES) // (1024 * 1024),
+    )

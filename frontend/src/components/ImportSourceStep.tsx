@@ -1,5 +1,7 @@
-import {type FormEvent, useId} from "react";
+import {type FormEvent, useId, useRef} from "react";
 import {importV2Download, type ImportV2Context, type ImportV2Settings, type ImportV2State} from "../api";
+import {ImportTip} from "./ImportTip";
+import {ImportCountry} from "./ImportCountry";
 import {Field} from "./Field";
 
 export const importEnrichment: Record<string, string> = {
@@ -47,6 +49,8 @@ export function ImportSourceStep({
   onFile: (file: File) => void;
   onSubmit: () => void;
 }) {
+  const guide=useRef<HTMLDialogElement>(null);
+  const opener=useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const errorMessages = Object.values(errors).filter(Boolean);
   const selected = sheets ? "SHEETS" : branch === "CHECKIN" ? "CUSTOM" : branch;
@@ -78,7 +82,23 @@ export function ImportSourceStep({
       </label>}
       {selected === "PACKAGE" && <div className="actions import-source-downloads">
         <a href={importV2Download(tenantId,"prompt")}>↓ Last ned KI-prompt</a>
-        <a href={importV2Download(tenantId,"template")}>Last ned standardmal</a>
+        <button className="ghost-button" type="button" ref={opener} onClick={()=>guide.current?.showModal()}>Slik bruker du importpakken</button>
+        <dialog ref={guide} aria-labelledby="import-guide-title" className="confirm-modal import-cancel-dialog import-guide"
+          onClose={()=>opener.current?.focus()}>
+          <h2 id="import-guide-title">Slik bruker du importpakken</h2>
+          <ol>
+            <li>Last ned KI-prompten og lag en kopi av listen. Ta bort opplysninger du ikke kan dele med KI-tjenesten.</li>
+            <li>Åpne ChatGPT eller Claude med filstøtte. Legg ved prompten og listen. Be om å få laget importpakken.</li>
+            <li>Kontroller personer, koblinger, steder og forslag til Musikkontor. Avklar usikre treff før du går videre.</li>
+            <li>Last ned Excel-filen fra samtalen. Behold de fire arkene og kolonnenavnene.</li>
+            <li>Velg riktig Musikkontor for jobben, gi jobben et navn og last opp filen her. Kontroller innholdet før du fullfører.</li>
+          </ol>
+          <ImportTip>En importjobb gjelder ett Musikkontor. Stedsforslagene hjelper deg å sortere. Du bestemmer hvilke oppføringer som skal bli med.</ImportTip>
+          <div className="actions">
+            <a href={importV2Download(tenantId,"template")}>Last ned tom mal</a>
+            <button className="ghost-button" type="button" onClick={()=>guide.current?.close()}>Lukk</button>
+          </div>
+        </dialog>
       </div>}
     </section>}
     <form className="panel import-job-form" onSubmit={submit} noValidate>
@@ -105,13 +125,8 @@ export function ImportSourceStep({
             {context.reviewers?.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
           </select>
         </Field>
-        <Field label="Land for nasjonale telefonnumre">
-          <select value={choices.phone_country} disabled={disabled} onChange={event => onPhone(event.target.value)}>
-            <option value="">Ingen standardland</option>
-            {context.countries?.map(country => <option key={country}>{country}</option>)}
-          </select>
-          <span className="meta">For numre uten landskode. Kan avklares senere.</span>
-        </Field>
+        <ImportCountry context={context} label="Land for nasjonale telefonnumre" value={choices.phone_country}
+          disabled={disabled} onChange={onPhone}/>
         <Field label="Foreløpig berikelsesnivå">
           <select value={choices.enrichment} disabled={disabled} onChange={event => onEnrichment(event.target.value)}>
             {Object.entries(importEnrichment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}

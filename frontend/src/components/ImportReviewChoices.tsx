@@ -1,3 +1,4 @@
+import {ImportCountry} from "./ImportCountry";
 import {useEffect, useRef, useState} from "react";
 import {
   ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
@@ -207,10 +208,8 @@ function ReviewContact({source,existing,context,disabled,decision,change,onEditi
       <Field label={kind==="PHONE"?"Telefonnummer":"E-postadresse"}><input value={value} maxLength={255} disabled={disabled}
         data-review-field={kind==="PHONE"?"phone":undefined} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></Field>
       {kind==="PHONE"&&<>
-        <Field label="Telefonland"><select value={country} data-review-field="phone_country" disabled={disabled}
-          onChange={e=>{setCountry(e.target.value);setConfirmed(false);}}>
-          <option value="">Ingen standardland</option>{context.countries?.map(code=><option key={code} value={code}>{code}</option>)}
-        </select></Field>
+        <ImportCountry review label="Telefonland" context={context} value={country} disabled={disabled}
+          onChange={region=>{setCountry(region);setConfirmed(false);}}/>
         <label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/> Bekreft at nummeret tilhører denne personen</label>
       </>}
       <label><input type="checkbox" checked={primary} disabled={disabled} onChange={e=>setPrimary(e.target.checked)}/> Primær intern kontakt</label>

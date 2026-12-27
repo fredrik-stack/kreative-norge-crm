@@ -14,7 +14,7 @@
 .import-page-header p { margin: 0; }
 .import-page-header .import-job-context { color: var(--accent); font-weight: 600; }
 .import-flow h1 {
-  font-family: "Space Grotesk", "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  font-family: "Avenir Next", "IBM Plex Sans", "Segoe UI", sans-serif;
   font-size: 23px;
   line-height: 1.25;
 }
@@ -502,3 +502,10 @@
 .import-cancel-dialog { border: 1px solid var(--line); overflow-wrap: anywhere; }
 .import-cancel-dialog::backdrop { background: rgb(24 34 30 / 48%); }
 .import-cancel-dialog .primary-button { background: var(--danger); }
+
+.import-guide[open] { width:min(36rem, calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; }
+.import-guide ol { padding-inline-start:1.4em; line-height:1.45; }
+.import-guide li + li { margin-top:.6rem; }
+.import-guide .actions { justify-content:space-between; margin-top:1rem; }
+.import-flow, .import-flow .import-review-workspace { font-family:"Avenir Next", "IBM Plex Sans", "Segoe UI", sans-serif; }
+.import-source-downloads .import-guide a { background:transparent; border:0; padding:0; text-decoration:underline; }
