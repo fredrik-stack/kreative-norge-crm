@@ -2,7 +2,7 @@
 
 **Status:** Gjeldende grunnarbeidsflyt
 
-**Sist oppdatert:** 2026-10-23
+**Sist oppdatert:** 2026-12-28
 
 ## Fredrik Development System
 
@@ -15,6 +15,22 @@ Denne arbeidsflyten inngår i `FREDRIK_DEVELOPMENT_SYSTEM.md`. Repoets fem grunn
 5. Ny teknisk gate eller mekanisme må løse en konkret blocker for neste brukerreise eller en nødvendig drifts-/sikkerhetsgaranti; ellers utsettes den.
 
 Se `FREDRIK_SKILL_PACK.md` for valg og verifisering av skills, `EXAMPLES.md` for praktiske CRM-eksempler og `../decisions/ADR-006-SESSION_WORKFLOW.md` for session-kontrakten.
+
+## Design og brukerflyt i Editor CRM og PUBLIC
+
+[Eierinstruksen i AGENTS.md](../../AGENTS.md#bindende-eierinstruks-for-design-og-brukerflyt)
+gjelder ved alle endringer, også tekniske migrasjoner. Bevar godkjent
+visning og atferd ved tvil. Vis Fredrik Forssman en konkret sammenligning
+og arbeid videre med uavhengige deler. Hvert synlig avvik krever hans
+uttrykkelige godkjenning av akkurat den endringen.
+
+Bruk [PR-sjekklisten](../../.github/pull_request_template.md). Dokumenter
+referanse, beslutning og faktisk brukeropplevelse per flate. Kontroller
+relevante bredder, tilstander og tilgang i aktiv modus. La en uavhengig
+gjennomgang omfatte de faktiske sammenligningene. Del bare syntetiske
+eksempler og hold reelle data og bilder privat. Nye bilder er kandidater
+frem til visuell eiergodkjenning. CI, review, deploy eller stillhet gir
+ingen slik godkjenning. Endre aldri fasit bare for å få grønn test.
 
 ## Roller
 
