@@ -47,3 +47,12 @@ class ReviewReadBackView(ReviewCandidateView):
     def post(self, request, tenant_id, job_id, ordinal):
         command = self.data(request, ("revision", "operation_id"))
         return Response(review.read_back(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+
+
+class ReviewSiteSearchView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import site_search
+        command = self.data(request, ("revision", "public_name"))
+        return Response(site_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))

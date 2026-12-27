@@ -106,3 +106,16 @@
   .import-review .import-review-header { flex-wrap: wrap; }
   .import-review-title { order: 3; flex-basis: 100%; }
 }
+
+.import-site-search {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.import-site-search label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.import-site-search p { margin: 0; }

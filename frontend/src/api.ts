@@ -1001,7 +1001,13 @@ export type ImportReviewQueue = {
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
+export type SiteResults = {status:string; domains:{domain:string; name_in_title:boolean}[]};
+export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string) =>
+  request<SiteResults>(`${importReviewPath(tenant,job)}${ordinal}/site-search/`,
+    {method:"POST",body:JSON.stringify({revision,public_name})},{forbiddenIsLocal:true});
+
 export type ImportReviewDetail = {
+  site_search?: {name:string; status:string} | null;
   analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
   review: Omit<ImportReviewRow, "label" | "problem_count"> & {
     problems: ImportReviewProblem[];

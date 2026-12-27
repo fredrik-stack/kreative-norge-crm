@@ -360,3 +360,19 @@ class ImportOriginal(models.Model):
 
 class ImportRenditions(models.Model):
     rendition_set = models.OneToOneField('ImageRenditionSet', on_delete=models.PROTECT)
+
+
+class ImportSiteSearch(models.Model):
+    """One irreversible trial seat. No source, query, actor, job FK or provider response."""
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    candidate = models.CharField(max_length=64, unique=True)
+    name_key = models.CharField(max_length=64, unique=True)
+    number_key = models.CharField(max_length=64, null=True, unique=True)
+    lease_until = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    outcome = models.CharField(max_length=16, default="LEASED")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id__gte=1, id__lte=20), name="import_site_trial_twenty")
+        ]

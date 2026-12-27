@@ -1,3 +1,4 @@
+import {ImportSiteSearch} from "./ImportSiteSearch";
 import {ImportCountry} from "./ImportCountry";
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
 import type {ManagedForm} from "../pages/ManagedProfilesPage";
@@ -700,6 +701,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                     </button>}
                   </>}
                   {section === "image" && !imageAllowed && <p>Avklar hvilken aktør bildevalget tilhører først.</p>}
+                  {section==="sources" && active.site_search && <ImportSiteSearch
+                    key={`${tenantId}:${jobId}:${revision}:${activeOrdinal}`} disabled={navigationDisabled}
+                    tenant={tenantId} job={jobId} detail={active}/>}
                   {(section==="identity"||section==="sources")&&active.sources.filter(source=>source.provider==="BRREG").map(source=>
                     <div key={source.id}><strong>Brønnøysundregistrene</strong>
                       {Object.entries(source.fields).filter(([field])=>section==="sources"?field==="website":field!=="website").map(([field,value])=>
