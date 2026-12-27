@@ -214,7 +214,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
         operation = str(uuid4())
         edited = "Synthetic edited private query"
 
-        def transport(name, actor_id):
+        def transport(name, actor_id, actor_name=None):
             self.assertFalse(connection.in_atomic_block)
             self.assertEqual(actor_id, self.user.pk)
             self.assertIn("BRAVE", analysis._reserved_providers(analysis.clock()))
@@ -257,7 +257,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
             network.assert_called_once_with("Synthetic", self.user.pk)
             second = self._renew(query=edited)
             self.assertEqual(second.status_code, 200, second.data)
-            network.assert_called_with(edited, self.user.pk)
+            network.assert_called_with(edited, self.user.pk, "Synthetic")
             self.assertEqual(network.call_count, 2)
             self.assertTrue(second.data["suggestions"]["exhausted"])
             self.assertFalse(second.data["suggestions"]["can_search"])
@@ -290,7 +290,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
             result = self._renew(**command)
             self.assertEqual(result.data["image"], approval)
             self.assertEqual(self._renew(**command).data, result.data)
-            transport.assert_called_once_with("Synthetic edited", self.user.pk)
+            transport.assert_called_once_with("Synthetic edited", self.user.pk, "Synthetic")
             self.assertEqual(self._renew().data["image"], approval)
             transport.assert_called_with("Synthetic", self.user.pk)
             self.assertEqual(transport.call_count, 2)
@@ -576,7 +576,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 self.assertEqual(state['candidates'],[])
                 self.assertEqual(state["suggestions"]["status"], "EXPIRED")
                 self.assertTrue(state["suggestions"]["can_renew"])
-                def transport(name, actor_id):
+                def transport(name, actor_id, actor_name=None):
                     self.assertFalse(connection.in_atomic_block)
                     self.assertEqual(actor_id, self.ctx["user_id"])
                     self.assertTrue(name)
@@ -627,6 +627,7 @@ class PrivateImagePreparationTests(TransactionTestCase):
 
     @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
     @patch.object(brave, "brave_user_allowed", return_value=True)
+    @override_settings(IMPORT_V2_DASHBOARD_ENABLED=True)
     def test_worker_disappears_after_dispatch_never_resends_image_query(self, _access):
         state = self.create()
         with patch.object(transient_image, "root", return_value=Path(self.tmp.name)):
@@ -639,9 +640,29 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     pass
             task = analysis.Task.objects.get(operation=9)
             self.assertTrue(task.attempts.get().transport_started_at)
-            analysis.Task.objects.filter(pk=task.pk).update(due_at=analysis.clock()-analysis.LEASE)
+            self.assertEqual(task.run.analysis_version, 5)
+            past = analysis.clock() - analysis.LEASE
+            analysis.Task.objects.filter(pk=task.pk).update(due_at=past)
+            task.attempts.update(lease_until=past)
             with patch.object(image_discovery, "invoke") as retry:
                 analysis.run_one(provider_runner=retry)
                 analysis.run_one(provider_runner=retry)
                 retry.assert_not_called()
-            self.assertEqual(task.attempts.count(), 1)
+            task.refresh_from_db()
+            self.assertEqual(task.status, "SUCCEEDED")
+            self.assertEqual(task.attempts.get().outcome, "EXPIRED")
+            review = ImportAnalysisResult.objects.get(task__kind="REVIEW_PREP", ordinal=0)
+            self.assertNotEqual(review.outcome, "BLOCKED")
+            scope = self.ctx | dict(job_id=state["id"], revision=state["revision"], ordinal=0, organization_id=None)
+            info = images.current(**scope)["suggestions"]
+            self.assertEqual(info["status"], "PROVIDER_ERROR")
+            self.assertEqual(info["remaining"], 2)
+            self.assertTrue(info["can_search"])
+
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_manual_terms_are_not_identity_evidence(self, _permission):
+        other = brave.BraveImageResult("https://bank.example/logo.png", None, None, "bank.example",
+                                        "Fjordvik Sparebank logo", None, 300, 300, 0)
+        with patch.object(brave, "search_brave_images", return_value=[other]) as search:
+            self.assertEqual(image_discovery.brave_image_lookup("Fjordvik", self.user.pk, "Fjordvik Jazzklubb"), [])
+            search.assert_called_once_with("Fjordvik", actor=self.user)

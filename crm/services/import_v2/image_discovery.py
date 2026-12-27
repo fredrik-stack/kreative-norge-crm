@@ -130,14 +130,15 @@ def official_image_lookup(url, name=""):
     return hits
 
 
-def brave_image_lookup(query, leader_id):
+def brave_image_lookup(query, leader_id, actor_name=None):
     actor = get_user_model().objects.filter(pk=leader_id, is_active=True).first()
     if not actor or not brave.brave_user_allowed(actor):
         return None
     images = brave.search_brave_images(query, actor=actor)
-    ranked = brave.rank_for_actor(images, query)
+    name = actor_name or query
+    ranked = brave.rank_for_actor(images, name)
     return [dict(url=image.image_url, preview=image.thumbnail_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH,
-                 provider="BRAVE", suggested_kind=brave.suggestion(image, query), domain=image.source_domain)
+                 provider="BRAVE", suggested_kind=brave.suggestion(image, name), domain=image.source_domain)
             for image in ranked[:6]]
 
 

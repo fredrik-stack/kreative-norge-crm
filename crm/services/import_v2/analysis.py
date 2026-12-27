@@ -626,7 +626,18 @@ def claim(*, synthetic_transport=False):
         sent = task.kind == Task.Kind.PROVIDER and task.operation == 9 and task.attempts.filter(
             transport_started_at__isnull=False,
         ).exists()
-        if task.attempt_count >= MAX_ATTEMPTS or sent:
+        if sent:
+            # The lease expired, so only the provider outcome is unknown.
+            # A missing optional image must not block profile review.
+            _save_step(run, task, [dict(
+                ordinal=task.ordinal, candidate_kind="actor", outcome="PROVIDER_ERROR",
+                data={"provider": enrichment.BRAVE, "candidate_count": 0},
+            )], [], now)
+            task.status, task.due_at = Task.Status.SUCCEEDED, None
+            task.save(update_fields=["status", "due_at"])
+            _maybe_review(run, now)
+            return None
+        if task.attempt_count >= MAX_ATTEMPTS:
             task.status, task.due_at = Task.Status.FAILED, None
             task.save(update_fields=["status", "due_at"])
             _maybe_review(run, now)

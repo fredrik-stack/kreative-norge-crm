@@ -241,3 +241,9 @@ Fornying krever fortsatt restbudsjett. Leverandørgrense og eget oppbrukt
 budsjett har separate meldinger. Ingen skjemaendring. Ved tilbakeføring
 må arbeid som allerede har startet transport få løpe ferdig eller stoppes
 kontrollert før gammel arbeider kan overta.
+
+Ved avbrudd etter utsending viser Import leverandørfeil og beholder
+mulighet for manuell fornying og gjennomgang uten bilde. Manuell søketekst
+endrer ikke identiteten ved rangering. Delt Editor og nye utkast utelater
+eldre eller privat kommunetekst fra søket. Skriv bare inn offentlig
+søkegrunnlag ved manuell presisering.

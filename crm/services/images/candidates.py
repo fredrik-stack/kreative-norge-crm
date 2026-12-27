@@ -962,7 +962,7 @@ def get_organization_image_state(
     _validate_actor(actor, tenant_id, allow_reader=True)
     organization = _organization(tenant_id, organization_id)
     from .publication import public_image_state, image_use_state
-    from .brave import brave_user_allowed, parse_municipalities
+    from .brave import brave_user_allowed, search_municipalities
     from .selections import IMAGE_APPROVAL_TEXT
     selection = OrganizationImageSelection.objects.filter(
         tenant_id=tenant_id,
@@ -978,7 +978,7 @@ def get_organization_image_state(
         from .projection import _active_selections
         organization._public_image_projection_selections=list(_active_selections(organization))
     brave_enabled = brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY)
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
     common = {
         "image_use": image_use_state(selection),
         "public_image": public_image_state(organization),

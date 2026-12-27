@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
-from .discovery import _tokens, best_pair_first, classify
+from .discovery import UNRELATED, _tokens, best_pair_first, classify
 from crm.services.open_graph import ImageCandidate
 
 
@@ -220,8 +220,16 @@ def query_suggestions(organization: Organization) -> tuple[dict[str, str], ...]:
     return tuple(unique)
 
 
+def search_municipalities(organization):
+    # Draft and legacy free text on shared profiles have no public place
+    # decision attached. Do not send either as an automatic refinement.
+    if not organization.pk or organization.sharing_domain_id:
+        return ()
+    return parse_municipalities(organization.municipalities)
+
+
 def build_search_context(organization: Organization,*,include_people: bool = True) -> BraveSearchContext:
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
     suggested_parts = [organization.name]
     query_sources = [QUERY_SOURCE_ORGANIZATION]
     if len(municipalities) == 1:
@@ -272,7 +280,7 @@ def prepare_search_query(
             selected_person=None,
         )
 
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
 
     selected_municipality = None
     if municipality is not None and municipality != "":
@@ -514,7 +522,7 @@ def _identity(result, name, official_domain):
     # Do not count a search term repeated in a referring page's query string.
     for part in (title, result.publisher, host, urlsplit(result.image_url or "").path,
                  urlsplit(result.source_page_url or "").path):
-        if part and len(key) >= 6 and key in _tokens(part).replace(" ", ""):
+        if part and len(key) >= 6 and re.search(r"\b" + " *".join(key) + r"\b", _tokens(part)):
             return 1
     return 0
 
@@ -544,7 +552,7 @@ def rank_for_actor(results, name, official_domain="", prepared_query=None):
         if not kind:
             continue
         identified = _identity(result, name, official_domain)
-        if not identified and kind == "logo":
+        if kind == "logo" and (not identified or UNRELATED.search(_tokens(urlsplit(result.source_page_url or "").path))):
             continue
         url = urlsplit(result.image_url)
         key = url._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", url.path, flags=re.I), fragment="")

@@ -88,6 +88,11 @@ class DiscoverySelectionTests(SimpleTestCase):
         self.assertEqual(suggestion(logo, name), "logo")
         self.assertEqual(suggestion(photo, name), "photo")
         self.assertNotIn(other, ranked)
+        from dataclasses import replace
+        self.assertEqual(rank_for_actor([
+            hit(4, "Vestfjordvik Jazzklubb logo", "regional.jpg"),
+            replace(logo, source_page_url="https://festival.example/partners/fjordvik-jazzklubb"),
+        ], name), ())
         self.assertEqual(rank_for_actor([other, weak], name), (weak,))
 
     def test_query_variations_do_not_duplicate_assets_or_demote_a_known_site(self):
@@ -98,3 +103,11 @@ class DiscoverySelectionTests(SimpleTestCase):
         ranked = rank_for_actor([logo, hit(1,"logo-160x160.png"), hit(2, "scenery.jpg")], "Test Actor", "www.demo.example")
         self.assertEqual(len(ranked), 2)
         self.assertEqual(suggestion(logo, "Test Actor", "www.demo.example"), "logo")
+
+    def test_nonpublic_place_text_is_never_a_default_query_term(self):
+        from crm.models import Organization
+        from crm.services.images.brave import search_municipalities, prepare_search_query
+        for pk in (None, 123):
+            org = Organization(id=pk, name="Test Actor", sharing_domain_id=3, municipalities="Only private")
+            self.assertEqual(search_municipalities(org), ())
+            self.assertEqual(prepare_search_query(org, query="Test Actor").query, "Test Actor")
