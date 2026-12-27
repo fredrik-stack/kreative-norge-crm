@@ -172,7 +172,7 @@ it("shows transient site suggestions only on an explicit request and never saves
   expect(searchImportSite).not.toHaveBeenCalled();
   fireEvent.click(button);
   expect(await screen.findByText(/scene.example · Usikkert treff/)).toBeVisible();
-  expect(searchImportSite).toHaveBeenCalledWith(2,13,4,1,"Tilknyttet aktør");
+  expect(searchImportSite).toHaveBeenCalledWith(2,13,4,1,"Tilknyttet aktør",1);
   expect(saveImportReview).not.toHaveBeenCalled();
   expect(screen.queryByRole("link",{name:/scene.example/})).toBeNull();
 });

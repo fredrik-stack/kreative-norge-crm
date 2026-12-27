@@ -35,3 +35,12 @@ og kontrollsummer for å hindre gjenbruk innen analysen. Ingen treff,
 klartekst eller fremmednøkkel til importjobb. Ved tilbakeføring av
 applikasjonen beholdes tabellen. Reversering av migrering er bare
 utprøvd med tom tabell i isolert testmiljø.
+
+Samme navn og samme organisasjonsnummer deler kvote per analyse.
+Ved CRM-treff må det være nøyaktig ett uendret, offentlig treff med samme
+navn og uten nettside. Andre navn på samme profil gir ingen ekstra oppslag.
+Endringer i identitet eller nettsted, utelatelse og ferdig godkjenning
+stopper søket. Bekreftelsen gjelder vist revisjon av kandidaten.
+Påviselig sammenfall med personnavn, kontaktfelt, interne verdier og
+jobbnavn kontrolleres før reservasjon. Det er fortsatt eieren som må
+bekrefte at virksomhetsnavnet er offentlig.

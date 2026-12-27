@@ -3,6 +3,7 @@ import json
 from threading import Event
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock
+from uuid import uuid4
 
 from django.db import close_old_connections, connection
 from django.test import TransactionTestCase, override_settings
@@ -50,10 +51,10 @@ class SiteSearchTests(TransactionTestCase):
 
         with self.allowed():
             self.assertEqual(review.detail(**self.scope)["site_search"]["status"], "AVAILABLE")
-            result = site_search.search(**self.scope, public_name=self.name, transport=transport)
+            result = site_search.search(**self.scope, expected_revision=0, public_name=self.name, transport=transport)
             self.assertEqual(result, {"status": "FOUND", "domains": [{"domain": "example.org", "name_in_title": True}]})
             self.assertEqual(review.detail(**self.scope)["site_search"]["status"], "USED")
-            self.assertEqual(site_search.search(**self.scope, public_name=self.name, transport=None)["status"], "USED")
+            self.assertEqual(site_search.search(**self.scope, expected_revision=0, public_name=self.name, transport=None)["status"], "USED")
             self.assertFalse(review.detail(**self.scope)["sources"])
         seat = str(ImportSiteSearch.objects.values().get())
         self.assertNotIn("example", seat)
@@ -70,10 +71,10 @@ class SiteSearchTests(TransactionTestCase):
                              dict(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=False), dict(IMPORT_V2_SITE_SEARCH_ENABLED=False)):
                 with self.settings(**settings):
                     with self.assertRaises(review.ReviewError):
-                        site_search.search(**self.scope, public_name=self.name, transport=transport)
+                        site_search.search(**self.scope, expected_revision=0, public_name=self.name, transport=transport)
             for scope, name in ((self.scope, "Private job"), (person, self.name), (none, self.name)):
                 with self.assertRaises(review.ReviewError):
-                    site_search.search(**scope, public_name=name, transport=transport)
+                    site_search.search(**scope, expected_revision=0, public_name=name, transport=transport)
         self.assertFalse(ImportSiteSearch.objects.exists())
         transport.assert_not_called()
 
@@ -87,7 +88,7 @@ class SiteSearchTests(TransactionTestCase):
 
         def first():
             try:
-                return site_search.search(**self.scope, public_name=self.name, transport=wait)
+                return site_search.search(**self.scope, expected_revision=0, public_name=self.name, transport=wait)
             finally:
                 close_old_connections()
 
@@ -95,13 +96,65 @@ class SiteSearchTests(TransactionTestCase):
             pending = pool.submit(first)
             self.assertTrue(start.wait(4))
             try:
-                self.assertEqual(site_search.search(**self.scope, public_name=self.name)["status"], "USED")
+                self.assertEqual(site_search.search(**self.scope, expected_revision=0, public_name=self.name)["status"], "USED")
             finally:
                 finish.set()
             self.assertEqual(pending.result()["status"], "FAILED")
-            self.assertEqual(site_search.search(**self.scope, public_name=self.name)["status"], "USED")
+            self.assertEqual(site_search.search(**self.scope, expected_revision=0, public_name=self.name)["status"], "USED")
             self.assertEqual(ImportSiteSearch.objects.count(), 1)
             for i in range(2, 21):
                 ImportSiteSearch.objects.create(id=i, candidate=str(i), name_key=str(i), lease_until=analysis.clock())
             _, scope = self.ready()
-            self.assertEqual(site_search.search(**scope, public_name=self.name)["status"], "EXHAUSTED")
+            self.assertEqual(site_search.search(**scope, expected_revision=0, public_name=self.name)["status"], "EXHAUSTED")
+
+    def test_changed_or_excluded_in_other_tab(self):
+        with self.allowed():
+            for command in ({"type":"FIELD", "field":"name", "mode":"VALUE", "value":"Rettet navn"},
+                            {"type":"SKIP", "reason":"Utelatt"},
+                            {"type":"FIELD", "field":"description", "mode":"VALUE", "value":"Endring"}):
+                _, scope = self.ready()
+                review.save(**scope, command=command, expected_revision=0, operation_id=uuid4())
+                with self.assertRaises(review.ReviewError):
+                    site_search.search(**scope, public_name=self.name, expected_revision=0)
+                if command.get("field") != "description":
+                    self.assertIsNone(review.detail(**scope)["site_search"])
+        self.assertFalse(ImportSiteSearch.objects.exists())
+
+    def test_private_source_values_and_formatted_numbers_do_not_leave(self):
+        transport = Mock()
+        with self.allowed():
+            for name in ("Nordli Kultur", "Scenen 1234/5678", "Scenen (123) 45 678", "Scene – Synthetic import"):
+                _, scope = self.ready({"AKTØRER":[{"actor_source_id":"a","name":name}],
+                                       "PERSONER":[{"person_source_id":"p","full_name":"Nordli Kultur"}]})
+                with self.assertRaises(review.ReviewError):
+                    site_search.search(**scope, public_name=name, expected_revision=0, transport=transport)
+        transport.assert_not_called()
+        self.assertFalse(ImportSiteSearch.objects.exists())
+
+    def test_existing_actor_requires_public_exact_name_and_no_known_site(self):
+        from crm.test_phase6a1_foundation import fixture_bound, fixture_assignment
+        from crm.models import Organization, OrganizationTenantAssignment
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,
+                              name=self.name, is_published=True, org_number="123456785")
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        _, scope = self.ready({"AKTØRER":[{"actor_source_id":"a", "name":self.name},
+            {"actor_source_id":"b", "name":"Another name", "org_number":"123456785"}]})
+        transport = Mock(return_value=(200,"application/json",b'{"web":{"results":[]}}'))
+        with self.allowed():
+            for ordinal in (0,1):
+                candidate = dict(scope,ordinal=ordinal)
+                target = review.detail(**candidate)["matches"][0]
+                review.save(**candidate, command={"type":"IDENTITY","mode":"EXISTING","target_id":target["id"],
+                    "target_stamp":target["stamp"]}, expected_revision=0, operation_id=uuid4())
+                if ordinal:
+                    with self.assertRaises(review.ReviewError):
+                        site_search.search(**candidate, public_name="Another name", expected_revision=1, transport=transport)
+                else:
+                    site_search.search(**candidate, public_name=self.name, expected_revision=1, transport=transport)
+            transport.assert_called_once()
+        known = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,
+                              name="Known site", is_published=True, website_url="https://known.example/")
+        fixture_assignment(OrganizationTenantAssignment, organization=known, tenant=self.tenant)
+        _, scope = self.ready({"AKTØRER":[{"actor_source_id":"c","name":"Known site"}]})
+        with self.allowed():
+            self.assertIsNone(review.detail(**scope)["site_search"])

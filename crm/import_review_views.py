@@ -54,5 +54,5 @@ class ReviewSiteSearchView(ReviewCandidateView):
 
     def post(self, request, tenant_id, job_id, ordinal):
         from crm.services.import_v2 import site_search
-        command = self.data(request, ("revision", "public_name"))
+        command = self.data(request, ("revision", "public_name", "expected_revision"))
         return Response(site_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))

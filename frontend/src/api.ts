@@ -1002,9 +1002,9 @@ export type ImportReviewQueue = {
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
 export type SiteResults = {status:string; domains:{domain:string; name_in_title:boolean}[]};
-export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string) =>
+export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number) =>
   request<SiteResults>(`${importReviewPath(tenant,job)}${ordinal}/site-search/`,
-    {method:"POST",body:JSON.stringify({revision,public_name})},{forbiddenIsLocal:true});
+    {method:"POST",body:JSON.stringify({revision,public_name,expected_revision})},{forbiddenIsLocal:true});
 
 export type ImportReviewDetail = {
   site_search?: {name:string; status:string} | null;

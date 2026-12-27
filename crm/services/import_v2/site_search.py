@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.utils.crypto import salted_hmac
 
-from crm.models import ImportAnalysisResult, ImportDraftRevision, ImportSiteSearch
+from crm.models import ImportAnalysisResult, ImportDraftRevision, ImportSiteSearch, Organization
 from crm.services.images import brave
 from . import analysis, enrichment, image_renewal, matching, review
 
@@ -26,6 +26,35 @@ def _enabled(user_id):
     )
 
 
+def _private_overlap(draft, name):
+    def words(value):
+        return " ".join(re.findall(r"[^\W_]+", matching.normalized_name(value)))
+
+    query = f" {words(name)} "
+    def includes(value):
+        return isinstance(value, str) and bool(words(value)) and f" {words(value)} " in query
+
+    if includes(draft["settings"]["name"]):
+        return True
+    for selection in draft.get("mapping", {}).values():
+        entities = selection.get("entities", {})
+        actor = entities.get("AKTØRER", {})
+        column = actor.get("name")
+        if column and (column in entities.get("PERSONER", {}).values()
+                       or column in (actor.get("internal_tags"), actor.get("email"), actor.get("phone"))):
+            return True
+    for item in draft["candidates"]:
+        for key in ("full_name", "tenant_note", "internal_tags", "email", "phone"):
+            values = [item["fields"].get(key), *item.get("conflicts", {}).get(key, [])]
+            for value in values:
+                parts = value if isinstance(value, list) else str(value or "").split(";")
+                if any(includes(part) for part in parts):
+                    return True
+        if any(includes(contact.get("contact_value")) for contact in item.get("contacts", [])):
+            return True
+    return False
+
+
 def _basis(run, ordinal, candidate, user_id):
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
@@ -33,11 +62,32 @@ def _basis(run, ordinal, candidate, user_id):
         return None
     name = " ".join((candidate["fields"].get("name") or "").split())
     if (not re.fullmatch(r"[\w '&+.,()/–-]{3,150}", name) or len(name.split()) > 30
-            or re.search(r"(?:\d[ .-]*){6}|\.\w{2,}\b|^kn eierprøve", name, re.I)
+            or len(re.findall(r"\d", name)) >= 6 or re.search(r"\.\w{2,}\b|^kn eierprøve", name, re.I)
             or not any(c.isalpha() for c in name)):
         return None
-    job_name = ImportDraftRevision.objects.values_list("payload__settings__name", flat=True).get(pk=run.draft_id)
-    if matching.normalized_name(job_name) == matching.normalized_name(name):
+    result, match = review._results(run, ordinal)
+    latest = review._latest(result)
+    decisions = latest.decisions if latest else {}
+    if (result.outcome == "SKIPPED" or (latest and latest.status in ("SKIPPED", "APPROVED"))
+            or {"name", "website", "org_number"} & decisions.get("fields", {}).keys()):
+        return None
+    # A hit is eligible only with a single published, unchanged exact name.
+    # All rows for that actor therefore share the same name quota key.
+    targets = match.data["targets"]
+    if not review._proposes_create(match):
+        if len(targets) != 1 or targets[0].get("conflicts") or match.data.get("targets_truncated"):
+            return None
+        target = targets[0]
+        if decisions.get("identity", {}).get("target_id", target["id"]) != target["id"]:
+            return None
+        existing = Organization.objects.filter(
+            pk=target["id"], is_published=True, sharing_domain_id=run.draft.job.v2_draft.sharing_domain_id,
+            canonical_write_stamp=target["stamp"],
+        ).values("name", "website_url").first()
+        if (not existing or existing["website_url"]
+                or matching.normalized_name(existing["name"]) != matching.normalized_name(name)):
+            return None
+    if _private_overlap(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id), name):
         return None
     rows = ImportAnalysisResult.objects.filter(task__run=run, ordinal=ordinal, task__status="SUCCEEDED")
     plan = rows.filter(task__kind="ENRICH_PLAN").first()
@@ -49,7 +99,7 @@ def _basis(run, ordinal, candidate, user_id):
         Q(outcome="CONFLICT") | Q(outcome="FOUND", data__values__official_website__isnull=False)
     ).exists():
         return None
-    return name
+    return name, latest.revision if latest else 0
 
 
 def _keys(run, ordinal, name, candidate):
@@ -73,8 +123,9 @@ def _status(keys):
 
 
 def option(run, ordinal, candidate, user_id):
-    name = _basis(run, ordinal, candidate, user_id)
-    if name:
+    basis = _basis(run, ordinal, candidate, user_id)
+    if basis:
+        name, _ = basis
         return {"name": name, "status": _status(_keys(run, ordinal, name, candidate))}
     return None
 
@@ -104,17 +155,18 @@ def _lookup(name, transport):
                 continue
             seen.add(host)
             title = matching.normalized_name(hit.get("title") if isinstance(hit.get("title"), str) else "")
-            domains.append({"domain": host, "name_in_title": matching.normalized_name(name) in title})
+            domains.append({"domain": host, "name_in_title": bool(re.search(r"(?<!\w)" + re.escape(matching.normalized_name(name)) + r"(?!\w)", title))})
         return ("FOUND" if domains else "EMPTY"), domains
     except (http.client.HTTPException, OSError, ValueError, AttributeError, RecursionError):
         return "FAILED", []
 
 
-def search(*, ordinal, public_name, transport=None, **scope):
+def search(*, ordinal, public_name, expected_revision, transport=None, **scope):
     with review._current(**scope) as (_, run):
         candidate = review._candidate(run, ordinal)
-        name = _basis(run, ordinal, candidate, scope["user_id"])
-        if not name or public_name != name:
+        name = public_name
+        if (type(expected_revision) is not int
+                or _basis(run, ordinal, candidate, scope["user_id"]) != (name, expected_revision)):
             raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
         keys = _keys(run, ordinal, name, candidate)
         # Same transaction lock and provider accounting as worker and manual image search.
@@ -133,6 +185,6 @@ def search(*, ordinal, public_name, transport=None, **scope):
     ImportSiteSearch.objects.filter(pk=seat.pk).update(outcome=status)
     with review._current(**scope) as (_, current):
         if (current.pk != run.pk or analysis.clock() >= seat.lease_until
-                or _basis(current, ordinal, review._candidate(current, ordinal), scope["user_id"]) != name):
+                or _basis(current, ordinal, review._candidate(current, ordinal), scope["user_id"]) != (name, expected_revision)):
             raise review.ReviewError("STALE_REVISION")
     return {"status": status, "domains": domains}

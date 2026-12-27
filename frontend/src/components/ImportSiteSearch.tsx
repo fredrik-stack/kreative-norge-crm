@@ -18,7 +18,8 @@ export function ImportSiteSearch({tenant, job, detail, disabled}: {
 }) {
   const option = detail.site_search;
   const [result,setResult] = useState<SiteResults>();
-  const [confirmed,setConfirmed] = useState(false);
+  const [confirmedAt,setConfirmed] = useState<number>();
+  const confirmed=confirmedAt===detail.review.revision;
   const sending = useRef(false);
   const [pending,setPending] = useState(false);
   useEffect(()=>{
@@ -33,7 +34,7 @@ export function ImportSiteSearch({tenant, job, detail, disabled}: {
     sending.current=true;
     setPending(true);
     try {
-      setResult(await searchImportSite(tenant,job,detail.analysis_revision,detail.review.ordinal,option.name));
+      setResult(await searchImportSite(tenant,job,detail.analysis_revision,detail.review.ordinal,option.name,detail.review.revision));
     } catch {
       setResult({status:"LOST",domains:[]});
     } finally {
@@ -44,7 +45,7 @@ export function ImportSiteSearch({tenant, job, detail, disabled}: {
   return <div className="import-review-source import-site-search">
     {(status==="AVAILABLE" || status==="BUSY") && <>
       <label><input type="checkbox" checked={confirmed} disabled={disabled||pending}
-        onChange={event=>setConfirmed(event.target.checked)}/>
+        onChange={event=>setConfirmed(event.target.checked?detail.review.revision:undefined)}/>
         <span>Jeg kan sende det offentlige virksomhetsnavnet «{option.name}» til Brave.</span>
       </label>
       <button type="button" className="ghost-button" disabled={!confirmed || disabled || pending}
