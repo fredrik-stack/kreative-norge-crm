@@ -2,7 +2,7 @@ import type { OrganizationPersonNested, Person, PersonContact } from "../types";
 import { EditorIcon } from "./EditorIcon";
 import { PhoneLink } from "./PhoneLink";
 
-type Channel = Pick<PersonContact, "type" | "value" | "phone_dial_uri"> &
+type Channel = {preference?:number} & Pick<PersonContact, "type" | "value" | "phone_dial_uri"> &
   Partial<Pick<PersonContact, "phone_country_calling_code_hint" | "is_primary" | "is_public">>;
 
 /** Prefer the authorized contact rows. Older profiles can have a primary field without a corresponding row. */
@@ -27,6 +27,10 @@ export function contactChannels(person?: Person, nested?: OrganizationPersonNest
 }
 
 function channelOrder(a: Channel, b: Channel) {
+  if (a.type === "EMAIL" && b.type === "EMAIL") {
+    const rank = (channel:Channel) => (channel.preference ?? -1) >= 0 ? channel.preference! : Number.MAX_SAFE_INTEGER;
+    if (rank(a)!==rank(b)) return rank(a)-rank(b);
+  }
   return a.type !== b.type ? (a.type === "EMAIL" ? -1 : 1)
     : Number(!!b.is_primary) - Number(!!a.is_primary);
 }

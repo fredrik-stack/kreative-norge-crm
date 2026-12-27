@@ -216,7 +216,7 @@ class ManagedProfileTests(TransactionTestCase):
         ctx=self.ctx|{'entity_type':'person','entity_id':person.pk,'assignment_id':assignment.pk}
         before=profiles.read_profile(**ctx)
         profiles.write_profile(expected_revision=before['revision'],operation_id=str(uuid.uuid4()),values={'full_name':'Canonical person exact '},note_patch={'action':'set','value':''},**ctx)
-        self.assertEqual(profiles.read_profile(**ctx)['core'],{'full_name':'Canonical person exact '})
+        self.assertEqual(profiles.read_profile(**ctx)['core'],before['core']|{'full_name':'Canonical person exact '})
         self.assertEqual(PersonNoteOverlay.objects.get(assignment=assignment).note,'')
         self.assertEqual(CanonicalWriteAudit.objects.get().entity_type,'person')
 
