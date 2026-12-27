@@ -150,6 +150,11 @@ class SiteSearchTests(TransactionTestCase):
                     with self.assertRaises(review.ReviewError):
                         site_search.search(**candidate, public_name="Another name", expected_revision=1, transport=transport)
                 else:
+                    from unittest.mock import patch
+                    with patch("crm.services.organization_archive.unavailable_ids") as archive:
+                        archive.return_value.filter.return_value.exists.return_value = True
+                        with self.assertRaises(review.ReviewError):
+                            site_search.search(**candidate, public_name=self.name, expected_revision=1, transport=transport)
                     site_search.search(**candidate, public_name=self.name, expected_revision=1, transport=transport)
             transport.assert_called_once()
         known = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,

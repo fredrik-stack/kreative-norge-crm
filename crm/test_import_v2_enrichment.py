@@ -38,6 +38,22 @@ class EnrichmentAdaptersTests(SimpleTestCase):
                 self.assertEqual(data["source"]["url"], redirect)
                 self.assertEqual(len(factory.calls), 2)
 
+    def test_register_cannot_resolve_an_ambiguous_or_truncated_match_for_images(self):
+        from types import SimpleNamespace
+        from crm.services.import_v2 import image_discovery
+        fields = dict(name="Test Scene",org_number="123456785")
+        candidate = dict(type="actor", problems=[], fields=fields)
+        registration = SimpleNamespace(pk=1, data={"values":{"official_name":fields["name"],
+            "organization_number":fields["org_number"],"official_website":"https://scene.example.org/"}})
+        discovery = image_discovery.DiscoveryContext({}, {}, "AVAILABLE", True)
+        for decision, truncated in (("CONFLICT",False),("AMBIGUOUS",False),("PROBABLE",True)):
+            match = {"outcome":decision,"data":{"targets":[{"signals":["WEBSITE_DOMAIN"],"conflicts":[]}],
+                                                "targets_truncated":truncated}}
+            _, plan = image_discovery.plan(candidate,match,discovery,registration)
+            self.assertFalse(plan["official_root"])
+            self.assertNotIn("register_result",plan)
+            self.assertEqual(image_discovery.lookup_operation(plan), image_discovery.BRAVE_OPERATION)
+
     def test_missing_contact_and_unconfirmed_identity_are_real_gaps(self):
         fields = dict(website="https://site.example.org", category="musikk", description="Text",
                       org_number="123456785", enrichment="TARGETED")
@@ -60,6 +76,8 @@ class EnrichmentAdaptersTests(SimpleTestCase):
                   '<a href="https://www.youtube.com/@demo">YouTube</a>')
         self.assertEqual(enrichment.supported_links({"social_links":page.social}),
                          ({"youtube_url":"https://www.youtube.com/@demo"}, ["https://open.spotify.com/artist/example"]))
+        for path in ("share/", "sharer.php", "LOGIN", "watch", "posts/test"):
+            self.assertEqual(enrichment.supported_links({"social_links":["https://facebook.com/" + path]}), ({}, []))
         self.assertEqual(enrichment.supported_category({"industry":{"label":"Filmproduksjon"}}), "film")
         self.assertIsNone(enrichment.supported_category({"industry":{"label":"Film og musikk"}}))
 

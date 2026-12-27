@@ -87,7 +87,9 @@ def plan(candidate, match, discovery, registration=None):
             root = known_root
             data["official_root"] = root
             data["known_site"] = {"id": identity, "stamp": current_stamp, "requires_visibility": True}
-    if not root and registration and not candidate["problems"]:
+    if (not root and registration and not candidate["problems"]
+            and match["outcome"] in {"NO_MATCH", "IDENTITY_CONTEXT", "PROBABLE"}
+            and not match["data"].get("targets_truncated")):
         from .matching import normalized_name, organization_number
         source = registration.data.get("values", {})
         site = enrichment.official_root(source.get("official_website"))

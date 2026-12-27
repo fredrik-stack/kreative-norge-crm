@@ -65,6 +65,15 @@ def official_root(value):
     return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
 
 
+def _profile_path(path):
+    return bool(re.fullmatch(r"/[a-zA-Z0-9_@.-][a-zA-Z0-9_@./-]{0,119}", path)
+                and not {".", ".."}.intersection(path.split("/"))
+                and path.strip("/").split("/")[0].lower() not in {
+                    "", "share", "share.php", "sharer", "sharer.php", "intent", "login", "watch",
+                    "dialog", "reel", "reels", "p", "posts", "stories", "shorts", "playlist", "profile.php"
+                })
+
+
 class OfficialPage(HTMLParser):
     def __init__(self, url):
         super().__init__(convert_charrefs=True)
@@ -90,11 +99,7 @@ class OfficialPage(HTMLParser):
             if label:
                 self.links.setdefault(label, target)
         elif len(self.social) < 8 and parsed.hostname.removeprefix("www.") in SOCIAL_HOSTS:
-            if (re.fullmatch(r"/[a-zA-Z0-9_@.-][a-zA-Z0-9_@./-]{0,119}", parsed.path)
-                    and parsed.path.strip("/").split("/")[0].lower() not in {
-                        "", "share", "share.php", "sharer", "sharer.php", "intent", "login", "watch",
-                        "dialog", "reel", "reels", "p", "posts", "stories", "shorts", "playlist", "profile.php"
-                    }):
+            if _profile_path(parsed.path):
                 self.social.add(target)
 
 
@@ -141,7 +146,7 @@ def official_lookup(url, *, fetch=fetch_external_resource):
 def supported_links(values):
     links, music = {}, []
     for url in values.get("social_links", ()):
-        if not url or len(url) > 200 or _url(url) != url:
+        if not url or len(url) > 200 or _url(url) != url or not _profile_path(urlsplit(url).path):
             continue
         host = urlsplit(url).hostname.removeprefix("www.")
         field = SOCIAL_FIELDS.get(host)
