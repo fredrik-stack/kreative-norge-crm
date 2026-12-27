@@ -52,6 +52,27 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.scope = self.ctx | dict(job_id=state['id'], revision=state['revision'], ordinal=0, organization_id=None)
         return state
 
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True)
+    def test_register_corroborated_name_and_number_feed_same_analysis_image_plan(self):
+        self.choices["enrichment"] = "TARGETED"
+        state = self.create({"AKTØRER":[{"actor_source_id":"a","name":"Test Scene","org_number":"123456785"}]})
+        analysis.start(job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4(), **self.ctx)
+        url = "https://scene.example.org/"
+        images_seen = []
+        def runner(provider, *, slot, argument):
+            if provider == "BRREG":
+                return "FOUND", {"values":{"organization_number":"123456785","official_name":"TEST SCENE",
+                                            "official_website":url}}
+            if slot == 8:
+                images_seen.append(argument)
+                return "NO_RESULT", []
+            return "NO_RESULT", {}
+        with patch.object(transient_image, "root", return_value=Path(self.tmp.name)):
+            while analysis.run_one(provider_runner=runner):
+                pass
+        self.assertEqual(images_seen, [{"name":"Test Scene", "website":url}])
+        self.assertFalse(Organization.objects.filter(name="Test Scene").exists())
+
     def encoded_image(self, color='#154DA6'):
         out = BytesIO()
         Image.new('RGB', (720, 540), color).save(out, 'JPEG')

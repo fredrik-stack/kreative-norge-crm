@@ -176,3 +176,20 @@ it("shows transient site suggestions only on an explicit request and never saves
   expect(saveImportReview).not.toHaveBeenCalled();
   expect(screen.queryByRole("link",{name:/scene.example/})).toBeNull();
 });
+
+it("offers supported social links by field and leaves music links read-only",async()=>{
+  const row=detail(1,{sources:[{id:16,provider:"OFFICIAL",url:"https://scene.example/",
+    fields:{instagram_url:"https://www.instagram.com/testscene/"},
+    music:["https://open.spotify.com/artist/synthetic"]}]});
+  mount([row]);
+  const toggle=await screen.findByRole("button",{name:"Nettside"});
+  if(toggle.getAttribute("aria-expanded")!=="true")fireEvent.click(toggle);
+  expect(screen.getByRole("textbox",{name:"Instagram"})).toHaveValue("");
+  expect(screen.getByText(/eget felt for slike musikklenker/)).toBeVisible();
+  expect(screen.queryByRole("button",{name:/Bruk forslag til Musikk/})).toBeNull();
+  expect(saveImportReview).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Bruk forslag til Instagram"}));
+  await waitFor(()=>expect(saveImportReview).toHaveBeenCalledWith(2,13,1,expect.objectContaining({
+    command:expect.objectContaining({type:"SOURCE",source_id:16,field:"instagram_url"}),
+  })));
+});

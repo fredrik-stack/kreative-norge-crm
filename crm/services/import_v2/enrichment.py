@@ -24,7 +24,9 @@ SITE_LINK_LABELS = {
     "about": "ABOUT", "om": "ABOUT", "om-oss": "ABOUT", "kontakt": "CONTACT", "contact": "CONTACT",
     "musikk": "MUSIC", "music": "MUSIC", "prosjekter": "MUSIC", "projects": "MUSIC",
 }
-SOCIAL_HOSTS = frozenset({"facebook.com", "instagram.com", "soundcloud.com", "spotify.com", "youtube.com"})
+SOCIAL_FIELDS = {name+".com": name+"_url" for name in ("facebook", "instagram", "youtube", "linkedin", "tiktok")}
+MUSIC_HOSTS = {"soundcloud.com", "spotify.com", "open.spotify.com"}
+SOCIAL_HOSTS = MUSIC_HOSTS | SOCIAL_FIELDS.keys()
 RETRY_HTTP = frozenset({408, 425, 429, 500, 502, 503, 504})
 RETRY_TRANSPORT = frozenset({"timeout", "connection_failed", "dns_failed"})
 
@@ -88,7 +90,11 @@ class OfficialPage(HTMLParser):
             if label:
                 self.links.setdefault(label, target)
         elif len(self.social) < 8 and parsed.hostname.removeprefix("www.") in SOCIAL_HOSTS:
-            if re.fullmatch(r"/[a-zA-Z0-9_@/-]{1,120}", parsed.path):
+            if (re.fullmatch(r"/[a-zA-Z0-9_@.-][a-zA-Z0-9_@./-]{0,119}", parsed.path)
+                    and parsed.path.strip("/").split("/")[0].lower() not in {
+                        "", "share", "share.php", "sharer", "sharer.php", "intent", "login", "watch",
+                        "dialog", "reel", "reels", "p", "posts", "stories", "shorts", "playlist", "profile.php"
+                    }):
                 self.social.add(target)
 
 
@@ -120,8 +126,8 @@ def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
 def official_lookup(url, *, fetch=fetch_external_resource):
     if _url(url) != url or not official_root(url):
         return "NO_BASIS", {}
-    response = fetch(url, expected="html", max_bytes=256 * 1024, max_redirects=0)
-    parser = OfficialPage(url)
+    response = fetch(url, expected="html", max_bytes=1_000_000, max_redirects=1, canonical_site_only=True)
+    parser = OfficialPage(response.final_url)
     parser.feed(response.body.decode("utf-8", errors="replace"))
     values = {}
     if parser.description:
@@ -130,6 +136,28 @@ def official_lookup(url, *, fetch=fetch_external_resource):
         values["social_links"] = sorted(parser.social)
     data = {"source": _provenance(response), "values": values, "official_links": parser.links}
     return ("FOUND" if values else "NO_RESULT"), data
+
+
+def supported_links(values):
+    links, music = {}, []
+    for url in values.get("social_links", ()):
+        if not url or len(url) > 200 or _url(url) != url:
+            continue
+        host = urlsplit(url).hostname.removeprefix("www.")
+        field = SOCIAL_FIELDS.get(host)
+        if field:
+            links.setdefault(field, set()).add(url)
+        elif host in MUSIC_HOSTS:
+            music.append(url)
+    return {field: next(iter(urls)) for field, urls in links.items() if len(urls) == 1}, music
+
+
+def supported_category(values):
+    # Require explicit words in the register's description of the registered activity.
+    label = values.get("industry", {}).get("label", "").casefold()
+    matches = [category for word, category in (("musikk", "musikk"), ("film", "film"),
+               ("scenekunst", "scenekunst"), ("litteratur", "litteratur")) if word in label]
+    return matches[0] if len(matches) == 1 else None
 
 
 def structure_sources(sources, adapter):
@@ -199,8 +227,6 @@ def plan(candidate, match):
         return "NOT_REQUESTED", data
     if candidate["type"] != "actor" or candidate["problems"]:
         return "NO_BASIS", data
-    if level == "TARGETED" and all(fields.get(field) for field in ("category", "description", "website")):
-        return "NO_GAP", data
     number = organization_number(fields.get("org_number"))
     website = official_root(fields.get("website"))
     if number:
@@ -213,6 +239,9 @@ def plan(candidate, match):
         target = known[0]
         if {"NAME", "ORGANIZATION_NUMBER"}.intersection(target["signals"]):
             data["known_site"] = {"id": target["id"], "stamp": target["stamp"]}
+    if level == "TARGETED" and number and data.get("known_site") and all(
+            fields.get(field) for field in ("category", "description", "email", "phone")):
+        return "NO_GAP", data
     return ("PLANNED" if number or data.get("known_site") else "NO_BASIS"), data
 
 
@@ -239,7 +268,9 @@ def next_operation(plan_data, completed):
         return 3
     official_links = completed.get(3, {}).get("data", {}).get("official_links", {})
     for slot, name in ((4, "ABOUT"), (5, "CONTACT"), (6, "MUSIC")):
-        if slot not in completed and name in official_links and (slot == 4 or level == "EXTENDED"):
+        if level == "TARGETED" and any(index in completed for index in (4, 5, 6)):
+            break
+        if slot not in completed and name in official_links:
             return slot
     if 7 not in completed and any(value["data"].get("values", {}).get("description") for value in completed.values()):
         return 7

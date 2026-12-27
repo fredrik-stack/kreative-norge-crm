@@ -3,6 +3,7 @@ import {importImagePreview, type ImportFinalPlan, type ImportPublicChange, type 
 import {ImportTip} from "./ImportTip";
 
 const fieldLabels: Record<string,string> = {
+  facebook_url:"Facebook", instagram_url:"Instagram", youtube_url:"YouTube", linkedin_url:"LinkedIn", tiktok_url:"TikTok",
   name:"Aktørnavn", full_name:"Personnavn", description:"Beskrivelse", org_number:"Organisasjonsnummer",
   category:"Hovedkategori", subcategory:"Underkategori", editorial_tags:"Redaksjonelle tags", website:"Nettside",
   email:"E-post", phone:"Telefon", image:"Bilde", municipality:"Kommune", places:"Steder", structured_places:"Steder",

@@ -10,6 +10,7 @@ from crm.services import contact_writes, managed_profiles, place_public, place_r
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
 from . import completion_taxonomy, image_preparation, jobs, matching, review_basis, review_queue, rules
+from .review_choices import SOCIAL_FIELDS
 from .completion_contacts import aggregate, fields_for, projection
 
 
@@ -202,7 +203,8 @@ def _actor_fields(profile, will_publish, stamp):
         current = projected.projection
         image = dict(kind=current.kind, alt=current.alt_text, credit=current.credit, square=current.square.url)
     return dict(editorial_tags=shared, image=image, name=entity.name, description=entity.description, email=serializer.get_email(entity),
-                phone=serializer.get_phone(entity), website=entity.website_url, org_number=entity.org_number)
+                phone=serializer.get_phone(entity), website=entity.website_url, org_number=entity.org_number,
+                **{name:getattr(entity,name) for name in SOCIAL_FIELDS})
 
 
 def _effects(profiles, state, run, user_id, rows):
@@ -235,7 +237,7 @@ def _effects(profiles, state, run, user_id, rows):
         (prior_text, prior_places), (resulting_text, resulting_places) = _places(p.entity, p)
         before = dict(_actor_fields(p, new, stamps[p.ordinal]), **current, municipality=prior_text, places=prior_places)
         after = {**before, **{k: v for k, v in p.values.items() if k in {
-            "name", "description", "email", "website", "org_number"}}}
+            "name", "description", "email", "website", "org_number", *SOCIAL_FIELDS}}}
         after.update(proposed, municipality=resulting_text, places=resulting_places)
         if "editorial_tags" in p.values:
             shared = p.values["editorial_tags"]
