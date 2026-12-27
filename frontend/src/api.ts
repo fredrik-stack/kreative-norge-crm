@@ -949,7 +949,7 @@ export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"
 export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
   suggestions?:{status:string;provider:string|null;website:boolean;can_renew:boolean;remaining:number;exhausted:boolean;
     can_fallback?:boolean;can_search?:boolean;svg_only?:boolean};
-  candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"}[]};
+  candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"|null}[]};
 const importImagePath = (tenant:number,job:number,ordinal:number) => analysisPath(tenant,job)+`images/${ordinal}/`;
 const scopeQuery = ({revision,organization_id}:ImportImageScope) => new URLSearchParams({revision:String(revision),organization_id:organization_id===null?"":String(organization_id)});
 export const getImportImageState = (tenant:number,job:number,ordinal:number,scope:ImportImageScope,signal?:AbortSignal) =>

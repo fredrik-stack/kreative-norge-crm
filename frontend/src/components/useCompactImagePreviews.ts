@@ -33,6 +33,7 @@ export function useCompactImagePreviews<T extends Preview>(
 
   const result:T[] = [];
   for (const item of items) {
+    if (!item.suggested_kind && result.length) continue;
     if (result.some(other=>other.suggested_kind===item.suggested_kind)) continue;
     const sample = samples[reference(item)];
     if (sample && result.some(other=>{

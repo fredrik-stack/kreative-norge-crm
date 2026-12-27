@@ -258,7 +258,9 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
             {suggestions.provider==="BRAVE"?"Brave · ":suggestions.provider==="OFFICIAL"?"Nettside · ":""}
             {suggestions.status==="EXPIRED"?"Forslagene er utløpt.":
               suggestions.status==="FOUND"?(remaining.length?"Bildeforslag hentet.":"Ingen egnede treff."):
-              suggestions.status==="PROVIDER_ERROR"||suggestions.status==="DISABLED"
+              suggestions.status==="RATE_LIMITED"?"Brave har nådd søkegrensen. Prøv senere.":
+              suggestions.status==="DISABLED"?"Søk er ikke tilgjengelig med denne tilgangen.":
+              suggestions.status==="PROVIDER_ERROR"
                 ? suggestions.provider==="BRAVE"?"Brave er utilgjengelig.":"Kilden avviste henting eller svarte ikke.":
               suggestions.status==="TRANSIENT_UNAVAILABLE"?"Midlertidig bildelagring er utilgjengelig.":
               state.keep_status==="KEEP_AVAILABLE"?"Godkjent bilde kan beholdes.":"Ingen egnede treff."}
@@ -300,7 +302,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
               onLoad={event=>previews.loaded(item,event.currentTarget)}
               onError={()=>{setFailedRefs(current=>[...current,item.ref]);if(item.ref===previewRef)setPreviewRef(undefined);}}
               src={importImageCandidatePreview(tenantId,jobId,ordinal,item.ref,scope)}/>
-            <strong>{item.suggested_kind==="logo"?"Logoforslag":"Fotoforslag"}</strong>
+            <strong>{item.suggested_kind==="logo"?"Logo":item.suggested_kind==="photo"?"Representativt bilde":"Usikker tilknytning · kontroller kilden"}</strong>
             <span className="meta">{item.provider==="BRAVE"?"Brave":"Nettside"} · {item.domain}</span>
             <span>{item.ref===previewRef?"Valgt bilde":"Velg bilde"}</span>
           </button>)}

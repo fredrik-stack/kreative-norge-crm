@@ -82,12 +82,13 @@ def suggestions(run, ordinal, reviewer_id, candidates, selection):
                 exhausted=allowed and remaining == 0)
 
 
-def _transport(reservation, plan, name):
+def _transport(reservation, plan, name, query=None):
     # No automatic retries or signal handlers in a web-server thread. The
     # existing hardened HTML and Brave transports enforce their own timeouts.
     try:
         if reservation.provider == "BRAVE":
-            hits = image_discovery.brave_image_lookup(name, reservation.reviewer_id)
+            hits = (image_discovery.brave_image_lookup(query, reservation.reviewer_id, name)
+                    if query else image_discovery.brave_image_lookup(name, reservation.reviewer_id))
         else:
             hits = image_discovery.official_image_lookup(plan["official_root"], name)
         if hits is None:
@@ -98,7 +99,9 @@ def _transport(reservation, plan, name):
         return "FOUND", key
     except image_discovery.SvgOnly:
         return "SVG_ONLY", ""
-    except (fetch.SecureImageFetchError, brave.BraveImageSearchError, OSError):
+    except brave.BraveImageSearchError as error:
+        return ("RATE_LIMITED" if error.code == "provider_rate_limited" else "PROVIDER_ERROR"), ""
+    except (fetch.SecureImageFetchError, OSError):
         return "PROVIDER_ERROR", ""
     except ImagePreparationError:
         return "TRANSIENT_UNAVAILABLE", ""
@@ -159,7 +162,7 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
         return current(**scope)
     # Replays only read current state. Edited queries live in this HTTP request
     # alone, never in the reservation, worker arguments or later renewals.
-    outcome, key = _transport(reservation, plan, query if manual else name)
+    outcome, key = _transport(reservation, plan, name, query if manual else None)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")
     with jobs.boundary():

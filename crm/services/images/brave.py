@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import http.client
 import json
+import re
 import socket
 import ssl
 from typing import Callable
@@ -14,7 +15,7 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
-from .discovery import best_pair_first, classify
+from .discovery import UNRELATED, _tokens, best_pair_first, classify
 from crm.services.open_graph import ImageCandidate
 
 
@@ -219,8 +220,16 @@ def query_suggestions(organization: Organization) -> tuple[dict[str, str], ...]:
     return tuple(unique)
 
 
+def search_municipalities(organization):
+    # Draft and legacy free text on shared profiles have no public place
+    # decision attached. Do not send either as an automatic refinement.
+    if not organization.pk or organization.sharing_domain_id:
+        return ()
+    return parse_municipalities(organization.municipalities)
+
+
 def build_search_context(organization: Organization,*,include_people: bool = True) -> BraveSearchContext:
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
     suggested_parts = [organization.name]
     query_sources = [QUERY_SOURCE_ORGANIZATION]
     if len(municipalities) == 1:
@@ -271,7 +280,7 @@ def prepare_search_query(
             selected_person=None,
         )
 
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
 
     selected_municipality = None
     if municipality is not None and municipality != "":
@@ -484,39 +493,71 @@ def rank_brave_results(
     organization: Organization,
     prepared_query: PreparedBraveQuery,
 ) -> tuple[BraveImageResult, ...]:
-    official_domain = ""
-    if organization.website_url:
-        try:
-            official_domain = urlsplit(normalize_external_url(organization.website_url)).hostname or ""
-        except SecureImageFetchError:
-            official_domain = ""
-    return rank_for_actor(results, organization.name, official_domain, prepared_query)
+    return rank_for_actor(results, organization.name, registered_domain(organization), prepared_query)
+
+
+def registered_domain(organization):
+    if not organization.pk or not organization.website_url:
+        return ""
+    try:
+        return urlsplit(normalize_external_url(organization.website_url)).hostname or ""
+    except (SecureImageFetchError, ValueError):
+        return ""
+
+
+def _identity(result, name, official_domain):
+    """Never infer an actor match from the shared type of business alone."""
+    host = (result.source_domain or "").casefold().removeprefix("www.")
+    if official_domain and host == official_domain.casefold().removeprefix("www."):
+        return 3
+    words = _tokens(name).split()
+    if len(words) > 1 and words[-1] in ("as", "asa", "sa"):
+        words.pop()
+    key = "".join(words)
+    if len(key) < 3:
+        return 0
+    title = _tokens(result.title or "")
+    if " " + " ".join(words) + " " in " " + title + " ":
+        return 2
+    # Do not count a search term repeated in a referring page's query string.
+    for part in (title, result.publisher, host, urlsplit(result.image_url or "").path,
+                 urlsplit(result.source_page_url or "").path):
+        if part and len(key) >= 6 and re.search(r"\b" + " *".join(key) + r"\b", _tokens(part)):
+            return 1
+    return 0
+
+
+def suggestion(result, name, official_domain=""):
+    return brave_kind(result) if _identity(result, name, official_domain) else None
 
 
 def rank_for_actor(results, name, official_domain="", prepared_query=None):
-    organization_name = name.casefold()
     refinements = () if prepared_query is None else tuple(
-        value.casefold()
-        for value in (
-            prepared_query.selected_municipality,
-            prepared_query.selected_category,
+        value.casefold() for value in (
+            prepared_query.selected_municipality, prepared_query.selected_category,
             prepared_query.selected_person,
-        )
-        if value
+        ) if value
     )
-
-    def rank(result: BraveImageResult):
-        source_domain = result.source_domain or ""
-        searchable = " ".join(
-            value for value in (result.title, result.publisher) if value
-        ).casefold()
+    def rank(result):
+        searchable = " ".join(value for value in (result.title, result.publisher) if value).casefold()
         return (
-            int(bool(official_domain and source_domain.removeprefix("www.") == official_domain.removeprefix("www."))),
-            int(bool(organization_name and organization_name in searchable)),
+            _identity(result, name, official_domain),
             sum(1 for refinement in refinements if refinement in searchable),
-            int(bool(result.width and result.height and 0.65 <= result.width / result.height <= 1.6)),
-            min(512, result.width or 0, result.height or 0),
             -result.provider_index,
         )
 
-    return tuple(best_pair_first(sorted(results, key=rank, reverse=True), brave_kind))
+    seen, known, uncertain = set(), [], []
+    for result in sorted(results, key=rank, reverse=True):
+        kind = brave_kind(result)
+        if not kind:
+            continue
+        identified = _identity(result, name, official_domain)
+        if kind == "logo" and (not identified or UNRELATED.search(_tokens(urlsplit(result.source_page_url or "").path))):
+            continue
+        url = urlsplit(result.image_url)
+        key = url._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", url.path, flags=re.I), fragment="")
+        if key in seen:
+            continue
+        seen.add(key)
+        (known if identified else uncertain).append(result)
+    return tuple(best_pair_first(known, brave_kind) + uncertain)

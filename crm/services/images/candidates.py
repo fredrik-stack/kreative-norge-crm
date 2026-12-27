@@ -30,7 +30,8 @@ from .brave import (
     build_search_context,
     prepare_search_query,
     rank_brave_results,
-    brave_kind,
+    registered_domain,
+    suggestion,
     search_brave_images,
 )
 from .fetch import SecureImageFetchError, fetch_external_resource, normalize_external_url
@@ -486,6 +487,7 @@ def discover_brave_image_candidates(
     )
 
     candidates: list[OfficialImageCandidate] = []
+    domain = registered_domain(organization)
     for result in ranked_results:
         if result.image_url is None:
             continue
@@ -507,7 +509,9 @@ def discover_brave_image_candidates(
             query_sources=prepared_query.query_sources,
             derive_source_domain=False,
         )
-        payload["suggested_kind"] = brave_kind(result)
+        payload["suggested_kind"] = suggestion(
+            result, organization.name, domain,
+        )
         candidates.append(_candidate_from_payload(payload))
     return prepared_query.query, prepared_query.query_sources, tuple(candidates)
 
@@ -958,7 +962,7 @@ def get_organization_image_state(
     _validate_actor(actor, tenant_id, allow_reader=True)
     organization = _organization(tenant_id, organization_id)
     from .publication import public_image_state, image_use_state
-    from .brave import brave_user_allowed, parse_municipalities
+    from .brave import brave_user_allowed, search_municipalities
     from .selections import IMAGE_APPROVAL_TEXT
     selection = OrganizationImageSelection.objects.filter(
         tenant_id=tenant_id,
@@ -974,7 +978,7 @@ def get_organization_image_state(
         from .projection import _active_selections
         organization._public_image_projection_selections=list(_active_selections(organization))
     brave_enabled = brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY)
-    municipalities = parse_municipalities(organization.municipalities)
+    municipalities = search_municipalities(organization)
     common = {
         "image_use": image_use_state(selection),
         "public_image": public_image_state(organization),
