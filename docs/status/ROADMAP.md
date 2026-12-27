@@ -1,5 +1,13 @@
 # Roadmap
 
+## 28. desember 2026 – videre arbeid med Editor og Import
+
+[Ny bestilling og førmåling](EDITOR_IMPORT_2026-12-27.md). Eier har sett
+førstesiden i Import. Full eierprøve og visuell godkjenning gjenstår.
+Tillegg i ADR-011 til 013 vedtar kontorprivat e-post per kobling,
+geografiske råd og avgrenset nettsøk. Gjennomføring og aktivering skal
+verifiseres separat. Sist bekreftede app i staging er `38cf8ed6`.
+
 ## 26. desember 2026 – samlet bestilling til staging
 
 Mandatet omfatter 7D, 7E, sikker overgang og reell eiertest. Kode,

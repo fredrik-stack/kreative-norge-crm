@@ -1,4 +1,27 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
+
+## Supplerende eierbeslutning 28. desember 2026 – foretrukket e-post
+
+Fredrik Forssman godkjente en additiv kontorprivat liste over foretrukne
+e-poster per aktørkobling. Tittel hører fortsatt til den enkelte koblingen.
+Personen skal gjenbrukes. Valget starter tomt. Bare personens egne
+e-postkanaler kan velges, og aktivt kontor må ha tilgang til begge profiler.
+Når en adresse er valgt, kommer den først under Kontaktpersoner på det
+aktuelle aktørkortet i Editor for samme kontor. Tomt valg bevarer dagens
+rekkefølge. Andre kontorer skal verken få adressevalget eller en markør.
+
+Publisering, primærvalg, rolle, status og telefon er selvstendige valg.
+Offentlig kanalvalg ville gitt utilsiktet publisering, mens global primær
+ville endret andre aktørkort. Ingen av dem kan brukes til å lagre valget.
+Personskjemaet har kun tittel og e-post som redigerbare koblingsfelt.
+Publisering og koblingsstyring hører hjemme hos aktøren. Gjeldende
+avtale-, tilgangs-, revisjons- og konfliktkontroller består.
+
+Ingen tilbakefylling eller omskriving av eksisterende opplysninger.
+Prøv to aktører, flere adresser, ulike kontorer, ny innlasting, tapt svar,
+uvedkommende kontakt og uendret PUBLIC. Opprett tom lagring før bruk.
+Etter første valg må data og revisjonsspor bevares ved tilbakeføring.
+
 ## Reversibel arkivering i staging – eierbeslutning 2026-12-26
 
 Eierens bestilling §5 presiserer §§4 og 11. «Arkiver for mitt musikkontor»
