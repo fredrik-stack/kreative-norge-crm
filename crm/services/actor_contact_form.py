@@ -7,14 +7,38 @@ from . import contact_writes as contacts, managed_profiles as profiles
 from . import shared_editorial_tags as tags, sharing_access as access
 
 
+def publication_basis(ctx, actor):
+    """Only contacts already selected for publication, within this office."""
+    from copy import copy
+    from django.conf import settings
+    from crm.models import ContactDomainAuthority
+    from . import contact_public
+    from .domain_backfill import _hash
+    if (not settings.CONTACT_PUBLIC_PROJECTION_ENABLED or not settings.CONTACT_WRITER_ENABLED
+            or not ContactDomainAuthority.objects.filter(sharing_domain_id=ctx["sharing_domain_id"]).exists()
+            or not access.assess_access(**ctx, capability=access.Capability.PUBLISH).allowed):
+        return None
+    assigned = PersonTenantAssignment.objects.filter(tenant_id=ctx["tenant_id"]).values("person_id")
+    selected = contact_public.target_edges().filter(organization=actor)
+    if selected.exclude(person_id__in=assigned).exists():
+        return None
+    proposed = copy(actor)
+    proposed.is_published = True
+    proposed._contact_target_edges = list(selected)
+    people = contact_public.target_people(proposed, html=True)
+    result = [dict(person_id=edge.person_id, **person)
+              for edge, person in zip(proposed._contact_target_edges, people, strict=True)]
+    return {"revision": _hash(result), "people":result}
+
+
 def write(ctx, data):
     profiles.enabled(ctx["sharing_domain_id"])
     contacts.enabled(ctx["sharing_domain_id"])
     op = contacts._operation_id(data["operation_id"])
-    rows = data["actor_contacts"]
+    rows = data.get("actor_contacts", [])
     values = data["values"]
     if (ctx.get("entity_type") != "organization" or type(data["confirmed_public"]) is not bool
-            or not isinstance(rows, list) or not 1 <= len(rows) <= 100
+            or not isinstance(rows, list) or len(rows) > 100
             or not isinstance(values, dict)
             or set(values) - profiles.CORE_FIELDS["organization"] - set(profiles.CLASSIFICATION)):
         raise profiles.ManagedProfileError("INVALID_FIELDS")
@@ -39,6 +63,15 @@ def write(ctx, data):
             raise profiles.ManagedProfileError("STALE_REVISION")
         if (before["core"]["is_published"] or values.get("is_published")) and not data["confirmed_public"]:
             raise contacts.ContactWriteError("GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED")
+        if "is_published" in values:
+            basis = publication_basis(ctx, actor)
+            if not basis or data.get("publication_revision") != basis["revision"]:
+                raise profiles.ManagedProfileError("STALE_REVISION")
+        if not rows:
+            return profiles._write_profile_locked(
+                data["revision"], op, values, data["note_patch"], data["tag_patch"],
+                data["confirmed_public"], ctx,
+            )
         # Edge changes use the original published state. For a new publication
         # the profile writer checks the final state and publishing permission.
         for index, row in enumerate(rows):
@@ -58,7 +91,8 @@ def write(ctx, data):
         if not values and data["note_patch"] is None and data["tag_patch"] is None:
             return {"saved":True, "operation_id":str(op), "revision":data["revision"]}
         _defer()
-        return profiles._write_profile_locked(
+        result = profiles._write_profile_locked(
             data["revision"], op, values, data["note_patch"], data["tag_patch"],
-            data["confirmed_public"], ctx,
+            data["confirmed_public"], ctx, completing_contact=True,
         )
+        return result or {"saved":True, "operation_id":str(op), "revision":data["revision"]}

@@ -22,9 +22,12 @@ class ManagedProfileView(PrivateTagsView):
     def put(self,request,tenant_id,entity_type,entity_id):
         ctx=self.context(request,tenant_id,entity_type,entity_id)
         keys={'revision','operation_id','values','note_patch','tag_patch','confirmed_public'}
-        if not isinstance(request.data,dict) or set(request.data)-{'actor_contacts'}!=keys:raise ValidationError({'code':'EXPLICIT_PROFILE_PAYLOAD_REQUIRED'})
+        if not isinstance(request.data,dict) or set(request.data)-{'actor_contacts','publication_revision'}!=keys:raise ValidationError({'code':'EXPLICIT_PROFILE_PAYLOAD_REQUIRED'})
         if type(request.data['confirmed_public']) is not bool:raise ValidationError({'code':'EXPLICIT_CONFIRMATION_REQUIRED'})
-        if "actor_contacts" in request.data:
+        from django.conf import settings
+        if ("actor_contacts" in request.data or "publication_revision" in request.data
+                or (settings.CONTACT_WRITER_ENABLED and entity_type == "organization"
+                    and isinstance(request.data["values"], dict) and "is_published" in request.data["values"])):
             from crm.services.actor_contact_form import write
             return Response(write(ctx, request.data))
         return Response(profiles.write_profile(expected_revision=request.data['revision'],operation_id=request.data['operation_id'],values=request.data['values'],note_patch=request.data['note_patch'],tag_patch=request.data['tag_patch'],confirmed_public=request.data['confirmed_public'],**ctx))

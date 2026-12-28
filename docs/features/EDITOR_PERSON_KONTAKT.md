@@ -54,3 +54,11 @@ Samme databasetransaksjon inneholder profil og koblinger. Ved feil
 rulles alt tilbake. Første kontaktkvittering har skjemaets operasjons-ID
 og kan brukes ved tapt svar. Andre koblinger har egne revisjonsspor.
 Ingen ny tabell, ingen endring av offentlig projeksjon.
+
+I aktiv kontaktmodus krever skifte av publiseringsstatus fra Editor
+også `publication_revision`. Dette er revisjonen av de valgte offentlige
+kontaktpersonene i HTML-rekkefølge. Bare publiseringsansvarlig med
+tilgang til hele utvalget kan se grunnlaget. Endret eller ufullstendig
+grunnlag stanser lagring. En gyldig uendret profildel gir ingen separat
+profilkvittering når en kobling faktisk endres. Aktiv/inaktiv for en
+offentlig valgt person krever egen publiseringsrett.

@@ -138,6 +138,28 @@ class ContactWriteTests(TransactionTestCase):
         self.assertEqual(self.read(**ctx)["contacts"],[])
         self.assertEqual(profiles.read_profile(**ctx)["core"]["website_url"],"https://scene.example")
 
+    @override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=True)
+    def test_actor_publication_binds_unchanged_visible_contacts(self):
+        api = APIClient()
+        api.force_authenticate(self.user)
+        actor = self.actors[0]
+        url = f"/api/tenants/{self.tenant.id}/managed-profiles/organization/{actor.id}/"
+        old = api.get(url).data
+        self.assertEqual(len(old["publication"]["people"]),1)
+        body = dict(revision=old["revision"],operation_id=str(uuid.uuid4()),confirmed_public=True,
+                    values={"is_published":False},note_patch=None,tag_patch=None)
+        self.assertEqual(api.put(url,body,format="json").status_code,409)
+        body["publication_revision"] = old["publication"]["revision"]
+        self.save(relations=[self.relation(0,title="Ny tittel")])
+        self.assertEqual(api.put(url,body,format="json").status_code,409)
+        actor.refresh_from_db()
+        self.assertTrue(actor.is_published)
+        body["publication_revision"] = api.get(url).data["publication"]["revision"]
+        self.assertEqual(api.put(url,body,format="json").status_code,200)
+        hidden = api.get(url).data
+        self.assertEqual(hidden["preview"]["people"],[])
+        self.assertEqual(hidden["publication"]["people"][0]["title"],"Ny tittel")
+
     def test_actor_form_rejects_foreign_edge_and_rolls_back_all_deltas(self):
         from crm.services import managed_profiles as profiles
         actor = self.actors[0]
@@ -179,7 +201,7 @@ class ContactWriteTests(TransactionTestCase):
         self.assertEqual(self.read()["contacts"],before["contacts"])
         self.assertEqual(self.read()["relations"][0]["status"],"INACTIVE")
         self.assertEqual(profiles.read_profile(**ctx)["core"]["name"],"Scene")
-        body.update(revision=profiles.read_profile(**ctx)["revision"],operation_id=str(uuid.uuid4()),values={})
+        body.update(revision=profiles.read_profile(**ctx)["revision"],operation_id=str(uuid.uuid4()),values={"name":"Scene"})
         item.update(revision=self.read()["revision"],relation={"action":"DELETE","organization_id":actor.id})
         self.assertEqual(send().status_code,200)
         self.assertEqual(self.read()["relations"],[before["relations"][1]])
@@ -366,6 +388,8 @@ class ContactWriteTests(TransactionTestCase):
         with self.assertRaisesMessage(writer.ContactWriteError,'GLOBAL_PUBLIC_EFFECT'):self.save(name='Public effect',confirmed=False)
         with patch.object(access,'CAPABILITY_ROLES',access.CAPABILITY_ROLES|{access.Capability.PUBLISH:frozenset()}):
             with self.assertRaisesMessage(writer.ContactWriteError,'CAPABILITY_DENIED'):self.save(relations=[self.relation(0,publish_person=False)])
+            with self.assertRaisesMessage(writer.ContactWriteError,'CAPABILITY_DENIED'):
+                self.save(relations=[self.relation(0,status="INACTIVE")])
         self.assertEqual(ContactWriteCommit.objects.count(),0)
 
     def test_membership_agreement_domain_assignment_and_gate_fail_closed(self):
