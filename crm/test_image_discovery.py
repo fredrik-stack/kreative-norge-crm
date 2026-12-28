@@ -71,3 +71,43 @@ class DiscoverySelectionTests(SimpleTestCase):
         ranked = rank_for_actor(hits, "Synthetic")
         self.assertEqual([item.provider_index for item in ranked[:2]], [13, 14])
         self.assertNotIn(hits[12], ranked)
+
+    def test_unrelated_club_cannot_claim_a_logo_slot_and_weak_photos_stay_uncertain(self):
+        from crm.services.images.brave import suggestion
+        def hit(index, title, path):
+            return BraveImageResult("https://media.example/" + path, None, None, "media.example", title, "", 900, 600, index)
+        name = "Fjordvik Jazzklubb"
+        other = hit(0, "Dalvik Jazz-klubb logo", "logo.jpg")
+        weak = hit(1, "Festival med jazzband", "stage.jpg")
+        photo = hit(2, "Fjordvik jazz-klubb", "stage2.jpg")
+        logo = hit(3, "Profil", "fjordvik-jazzklubb-logo.png")
+        ranked = rank_for_actor([other, weak, photo, logo], name)
+        self.assertEqual(ranked[:2], (logo, photo))
+        self.assertIsNone(suggestion(weak, name))
+        self.assertIsNone(suggestion(other, name))
+        self.assertEqual(suggestion(logo, name), "logo")
+        self.assertEqual(suggestion(photo, name), "photo")
+        self.assertNotIn(other, ranked)
+        from dataclasses import replace
+        self.assertEqual(rank_for_actor([
+            hit(4, "Vestfjordvik Jazzklubb logo", "regional.jpg"),
+            replace(logo, source_page_url="https://festival.example/partners/fjordvik-jazzklubb"),
+        ], name), ())
+        self.assertEqual(rank_for_actor([other, weak], name), (weak,))
+
+    def test_query_variations_do_not_duplicate_assets_or_demote_a_known_site(self):
+        from crm.services.images.brave import suggestion
+        def hit(index, path):
+            return BraveImageResult("https://demo.example/" + path, None, None, "demo.example", None, "", 900, 600, index)
+        logo = hit(0, "logo.png")
+        ranked = rank_for_actor([logo, hit(1,"logo-160x160.png"), hit(2, "scenery.jpg")], "Test Actor", "www.demo.example")
+        self.assertEqual(len(ranked), 2)
+        self.assertEqual(suggestion(logo, "Test Actor", "www.demo.example"), "logo")
+
+    def test_nonpublic_place_text_is_never_a_default_query_term(self):
+        from crm.models import Organization
+        from crm.services.images.brave import search_municipalities, prepare_search_query
+        for pk in (None, 123):
+            org = Organization(id=pk, name="Test Actor", sharing_domain_id=3, municipalities="Only private")
+            self.assertEqual(search_municipalities(org), ())
+            self.assertEqual(prepare_search_query(org, query="Test Actor").query, "Test Actor")

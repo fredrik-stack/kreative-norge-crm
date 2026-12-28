@@ -919,7 +919,8 @@ class AlternativeImageSourceFlowTests(TestCase):
         self._new_actor_draft()
         result = self.api.post(self.draft_url+"search-context/", self.draft, format="json")
         self.assertEqual(result.status_code, 200, result.data)
-        self.assertEqual(result.data["suggested_query"], "Draft Venue Bodø")
+        self.assertEqual(result.data["suggested_query"], "Draft Venue")
+        self.assertEqual(result.data["municipalities"], [])  # Draft places are private.
         self.assertEqual(result.data["people"], [])
         result = self.api.post(self.draft_url+"url-candidate/",
                                dict(self.draft, image_url="https://example.com/photo.jpg"), format="json")
