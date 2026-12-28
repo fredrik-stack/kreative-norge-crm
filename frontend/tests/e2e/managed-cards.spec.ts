@@ -331,3 +331,48 @@ test("public changes keep keyboard control on top of navigation confirmation",as
   await page.getByRole("button",{name:"Bli her"}).click();
   await expect(title).toHaveValue("Ny tittel");
 });
+
+test("bounded keyboard search, existing link, cancellation and atomic contact save",async({page})=>{
+  const {person,actors}=await setup(page,"/organizations/10");
+  const newPerson={...person,id:42,relations:[],full_name:"Prøve"};
+  const candidates=Array.from({length:2000},(_,i)=>({...newPerson,id:42+i,full_name:"Prøve "+i}));
+  await page.route("**/managed-profiles/person/",r=>r.fulfill({json:[person,...candidates]}));
+  await page.route("**/managed-profiles/organization/10/",async r=>{
+    if(r.request().method()==="PUT")return r.fulfill({status:409,json:{code:"STALE_REVISION"}});
+    return r.fulfill({json:{core:{name:actors[0].name,is_published:true},revision:"a".repeat(64),
+      can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}}});
+  });
+  await page.route("**/contact-profiles/42/",r=>r.fulfill({json:{...newPerson,can_write:true,actors,revision:"c".repeat(64)}}));
+  await page.reload(); await loginAsEditor(page);
+  const search=page.getByRole("combobox",{name:"Knytt til eksisterende person"});
+  await search.fill("Ingen match");
+  await expect(page.getByText("Ingen treff",{exact:true})).toBeVisible();
+  await search.fill(person.full_name);
+  await expect(page.getByRole("option",{name:/Allerede tilknyttet/})).toBeDisabled();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.fill("Prøve");
+  await expect(page.getByRole("listbox",{name:"Personforslag"}).getByRole("option")).toHaveCount(8);
+  await search.press("ArrowDown");await search.press("ArrowUp");await search.press("Enter");
+  const title=page.getByLabel("Tittel hos aktøren");
+  await title.fill("Ny tittel");
+  await page.getByLabel("Vis personen",{exact:true}).check();
+  await page.getByLabel("en@example.invalid",{exact:true}).check();
+  await page.getByLabel("Beskrivelse").fill("Felles endring");
+  const save=page.getByRole("button",{name:"Lagre aktør"}).last();
+  await save.click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("en@example.invalid");
+  await expect(dialog).not.toContainText("to@example.invalid");
+  await dialog.getByText("Avbryt").click();
+  await expect(title).toHaveValue("Ny tittel");
+  await save.click();
+  const sent=page.waitForRequest(r=>r.method()==="PUT");
+  await dialog.getByText("Bekreft og lagre").click();
+  expect((await sent).postDataJSON()).toMatchObject({values:{description:"Felles endring"},confirmed_public:true,
+    actor_contacts:[{person_id:42,revision:"c".repeat(64),relation:{action:"SET",organization_id:10,public_contact_keys:["4"]}}]});
+  await expect(page.getByText(/Profilen er endret/)).toBeVisible();
+  await expect(title).toHaveValue("Ny tittel");
+  await page.getByRole("button",{name:"Forkast endringer"}).click();
+  await expect(title).toHaveCount(0);
+});

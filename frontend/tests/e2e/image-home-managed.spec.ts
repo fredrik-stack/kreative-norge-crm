@@ -19,7 +19,11 @@ async function setup(page:Page,lost=false,beforeOpen?:()=>Promise<void>){
   await page.route(`**/api/tenants/1/managed-images/${org.id}/state/`,r=>r.fulfill({json:{expected_revision:0,active_selection:null,brave_search_enabled:false}}));
   await page.route(`**/api/tenants/1/managed-images/${org.id}/legacy-candidates/`,r=>r.fulfill({json:{candidates:[]}}));
   await beforeOpen?.();
-  await page.goto(`/organizations/${org.id}`);await loginAsEditor(page);await expect(page.getByRole('region',{name:'Bildeansvar'})).toContainText('Første kontor');return {counts:()=>({puts,reads})};
+  await page.goto(`/organizations/${org.id}`);await loginAsEditor(page);
+  await expect(page.getByRole('region',{name:'Bildeansvar'})).not.toBeVisible();
+  await page.locator('summary strong',{hasText:/^Bilde$/}).click();
+  await page.getByText('Administrer bildeansvar',{exact:true}).click();
+  await expect(page.getByRole('region',{name:'Bildeansvar'})).toContainText('Første kontor');return {counts:()=>({puts,reads})};
 }
 for(const width of [1280,390])test(`explicit image home transfer at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});const fixture=await setup(page);const region=page.getByRole('region',{name:'Bildeansvar'});const transfer=region.getByRole('button',{name:'Overfør bildeansvar',exact:true});await expect(transfer).toBeDisabled();

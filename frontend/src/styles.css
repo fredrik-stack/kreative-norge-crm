@@ -2862,3 +2862,12 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 .classification-heading, .editorial-tags-body {display:grid;gap:8px;min-width:0}
 .managed-profiles .place-picker fieldset {min-inline-size:0;margin:0;padding:0;border:0}
 .managed-profiles .place-picker button {max-width:100%;overflow-wrap:anywhere}
+.actor-links {min-width:0;display:grid;gap:10px;margin-top:16px;overflow-wrap:anywhere}
+.actor-links-header,.actor-link-item {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.actor-links h3 {margin:0}
+.actor-links [role=listbox] button {display:block;text-align:left;white-space:normal;width:100%;background:white;border:1px solid var(--line);padding:8px}
+.actor-links [role=listbox] [aria-selected=true] {background:#e9f3ee}
+.actor-links .actor-link-item {border-top:1px solid var(--line);padding:8px 0}
+.actor-links .actor-relation {display:grid;gap:10px}
+.actor-links .table-link {justify-self:start}
+.managed-profiles .profile-form.managed-profile-form {max-width:none;min-width:0}

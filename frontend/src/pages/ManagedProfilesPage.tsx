@@ -17,7 +17,10 @@ import {ApiError,getManagedProfiles,getManagedProfile,saveManagedProfile,readBac
 import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {EditorialTagsField} from "../components/EditorialTagsField";
 import {Field} from "../components/Field";
-import {ManagedActorContacts} from "../components/ManagedActorContacts";
+import {ProfileSave,usePublicConfirmation} from "../components/ProfileSave";
+import {ActorPublicChange} from "../components/ActorPublicChange";
+import {readBackContact} from "../api";
+import {ManagedActorContacts,type ActorContactForm} from "../components/ManagedActorContacts";
 export type ManagedForm = {dirty:boolean;saving:boolean;save:()=>Promise<boolean>;discard:()=>void};
 
 type ManagedProps = {tenantId:number;entity:EditorialEntity;register:(form:ManagedForm|null)=>void;contactJourney?:boolean};
@@ -71,58 +74,111 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
   useEffect(()=>{
     if(navigationType!=="POP"&&location.state?.editorHome){resetFilters();}
   },[location.key,navigationType]);
-  const [confirmed,setConfirmed]=useState(false);const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
+  const [edges,setEdges]=useState<ActorContactForm|null>(null);
+  const [edgeKey,setEdgeKey]=useState(0);
+  const {ask,confirmation}=usePublicConfirmation();
+  const pending=useRef<{write:()=>Promise<unknown>;check:()=>Promise<boolean>}|null>(null);
+  const [retry,setRetry]=useState(false);
+  const [saving,setSaving]=useState(false);const [uncertain,setUncertain]=useState(false);
   const [errorField,setErrorField]=useState<string>();
   const [error,setError]=useState<string|null>(null);const [status,setStatus]=useState<string|null>(null);
   const writing=useRef(false);const generation=useRef(0);
   const path=entity==="organization"?"organizations":"people";
   const reload=useCallback(async()=>setRows(await getManagedProfiles(tenantId,entity)),[tenantId,entity]);
   useEffect(()=>{let active=true;setRows([]);setReady(false);setListFailed(false);resetFilters();getManagedProfiles(tenantId,entity).then(data=>{if(active){setRows(data);setReady(true);}}).catch(()=>{if(active){setReady(true);setListFailed(true);}});return()=>{active=false;};},[tenantId,entity]);
-  useEffect(()=>{const current=++generation.current;setLoaded(null);setImageHome(null);setImageBusy(false);setValues({});setNote("");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);
+  useEffect(()=>{const current=++generation.current;setLoaded(null);setImageHome(null);setImageBusy(false);setValues({});setNote("");setDeletingNote(false);pending.current=null;setRetry(false);setEdges(null);setEdgeKey(k=>k+1);setUncertain(false);setError(null);setStatus(null);
     if(selected!==null)void getManagedProfile(tenantId,entity,selected).then(data=>{if(current!==generation.current)return;setLoaded(data);setValues(data.core);setNote(data.note.value??"");}).catch(()=>{if(current===generation.current)setError("Profilen kunne ikke hentes. Ingen private legacydata brukes som fallback.");});
     return()=>{generation.current++;};
   },[tenantId,entity,selected]);
   const changed = useMemo(()=>Object.fromEntries(Object.entries(values).filter(([k,v])=>
     JSON.stringify(v)!==JSON.stringify(loaded?.core[k]))),[values,loaded]);
   const coreDirty=Boolean(loaded&&Object.keys(changed).length);
-  useEffect(()=>{setConfirmed(false);},[values,tagForm?.sharedNames]);
+
   useEffect(()=>{if(selected)window.scrollTo(0,0);},[selected]);
   const noteDirty=Boolean(loaded&&(deletingNote||note!==(loaded.note.value??"")));
-  const dirty=coreDirty||noteDirty||Boolean(tagForm?.dirty)||uncertain;
-  const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty));
-  const discard=useCallback(()=>{if(!loaded||writing.current)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);setConfirmed(false);setUncertain(false);setError(null);setStatus(null);setPlaceQuery("");tagForm?.discard();},[loaded,tagForm]);
-  const save=useCallback(async()=>{
-    if(imageBusy||homeBusy||writing.current||uncertain||tagForm?.saving||!loaded||selected===null||!tagForm||tagForm.mode!=="shared"||!tagForm.profilePatch)return false;
+  const dirty=coreDirty||noteDirty||Boolean(tagForm?.dirty||edges?.changes.length)||uncertain;
+  const publicEffect=Boolean(entity==="organization"&&(loaded?.core.is_published||values.is_published)&&(coreDirty||tagForm?.sharedDirty||edges?.changes.length));
+  const discard=useCallback(()=>{if(!loaded||writing.current||uncertain)return;setValues(loaded.core);setNote(loaded.note.value??"");setDeletingNote(false);pending.current=null;setRetry(false);setEdges(null);setEdgeKey(k=>k+1);setUncertain(false);setError(null);setStatus(null);setPlaceQuery("");tagForm?.discard();},[loaded,tagForm,uncertain]);
+  const save=useCallback(async(mode:"save"|"check"|"retry"="save")=>{
+    if(imageBusy||homeBusy||edges?.busy||writing.current||tagForm?.saving||!loaded||selected===null||
+        !tagForm||(mode==="save"&&(tagForm.mode!=="shared"||!tagForm.profilePatch))||(mode==="save"&&uncertain))return false;
     if(!dirty)return true;
     const form=document.getElementById("managed-profile") as HTMLFormElement|null;
-    if(form && !form.reportValidity())return false;
-    if(publicEffect&&!confirmed){
-      form?.querySelector<HTMLInputElement>(".confirm-public input")?.focus();
-      setErrorField(undefined);setError("Bekreft den globale PUBLIC-effekten før du lagrer.");return false;}
-    writing.current=true;setSaving(true);setError(null);setStatus(null);
-    const payload={revision:loaded.revision,operation_id:crypto.randomUUID(),values:changed,note_patch:noteDirty?(deletingNote?{action:"delete" as const}:{action:"set" as const,value:note}):null,tag_patch:tagForm.dirty?tagForm.profilePatch:null,confirmed_public:confirmed};
-    try {
-      try {await saveManagedProfile(tenantId,entity,selected,payload);}
-      catch(err){
-        if(err instanceof ApiError&&err.status<500)throw err;
-        const receipt=await readBackManagedProfile(tenantId,entity,selected,payload.revision,payload.operation_id);
-        if(!receipt.committed||!receipt.current){setUncertain(true);throw new Error("Uavklart commit");}
+    if(mode==="save"&&form&&!form.reportValidity())return false;
+    if("is_published" in changed&&contactJourney&&!loaded.publication){
+      setError("Kan ikke kontrollere alle offentlige kontaktpersoner. Les inn på nytt og kontroller tilgangen.");return false;
+    }
+    const current=generation.current;
+    writing.current=true;
+    let committed=false;
+    try{
+      if(mode!=="check"&&publicEffect){
+        const ok=await ask(<ActorPublicChange before={loaded} changes={changed} values={values} edges={edges?.changes??[]}
+          row={rows.find(r=>r.id===selected)} tags={tagForm.sharedDirty?tagForm.sharedNames:undefined}/>);
+        if(!ok||current!==generation.current)return false;
       }
-
-      try {
-        const fresh=await getManagedProfile(tenantId,entity,selected);
-        setLoaded(fresh);setValues(fresh.core);setNote(fresh.note.value??"");setDeletingNote(false);setConfirmed(false);
-        await tagForm.afterCommit?.();await reload();setUncertain(false);setStatus("Profilen er lagret.");
-      } catch {setUncertain(true);setError("Lagringen er bekreftet. Last inn gjeldende status før neste endring.");}
-      return true;
-    } catch(err){
-      if(!(err instanceof ApiError&&err.status<500))setUncertain(true);
-      requestAnimationFrame(()=>document.querySelector<HTMLElement>(".managed-profiles .has-error input, .managed-profiles [role=alert]")?.scrollIntoView({block:"center"}));
+      setSaving(true);setError(null);setStatus(null);setRetry(false);
+      if(mode==="save"){
+        const operation_id=crypto.randomUUID();
+        const contacts=edges?.changes.map(e=>e.command);
+        const first=contacts?.[0];
+        const payload:Parameters<typeof saveManagedProfile>[3]={
+          revision:loaded.revision,operation_id,values:changed,
+          note_patch:noteDirty?(deletingNote?{action:"delete"}:{action:"set",value:note}):null,
+          tag_patch:tagForm.dirty?tagForm.profilePatch??null:null,confirmed_public:publicEffect,
+          ...(first?{actor_contacts:contacts}:{}),
+          ...("is_published" in changed&&loaded.publication?{publication_revision:loaded.publication.revision}:{}),
+        };
+        pending.current={
+          write:()=>saveManagedProfile(tenantId,entity,selected,payload),
+          check:async()=>first?(await readBackContact(tenantId,first.person_id,first.revision,operation_id)).committed:
+            (await readBackManagedProfile(tenantId,entity,selected,payload.revision,operation_id)).committed,
+        };
+      }
+      const op=pending.current;
+      if(!op)return false;
+      let rejected:ApiError|undefined;
+      if(mode!=="check"){
+        try{await op.write();committed=true;}
+        catch(reason){
+          if(reason instanceof ApiError&&reason.status<500){
+            if(mode==="save")throw reason;
+            rejected=reason;
+          }
+        }
+      }
+      if(!committed)committed=await op.check();
+      if(current!==generation.current)return false;
+      if(!committed){
+        if(rejected&&(rejected.data as {code?:string})?.code!=="OPERATION_ALREADY_COMMITTED"){
+          setUncertain(false);throw rejected;
+        }
+        setRetry(true);setUncertain(true);setError("Ingen lagring funnet. Kontroller på nytt eller send samme utkast igjen.");return false;
+      }
+      const fresh=await getManagedProfile(tenantId,entity,selected);
+      if(current!==generation.current)return false;
+      setLoaded(fresh);setValues(fresh.core);setNote(fresh.note.value??"");setDeletingNote(false);
+      setEdges(null);setEdgeKey(k=>k+1);
+      await tagForm.afterCommit?.();await reload();
+      pending.current=null;setUncertain(false);setStatus("Profilen er lagret.");return true;
+    }catch(err){
+      if(current!==generation.current)return false;
+      if(committed){
+        setUncertain(true);
+        if(pending.current)pending.current.check=async()=>true;
+        setError("Lagringen er bekreftet. Last inn gjeldende status før neste endring.");return false;
+      }
+      if(!(err instanceof ApiError&&err.status<500)){
+        setUncertain(true);setError("Kontroller lagret status før du går videre.");return false;
+      }
       setErrorField(managedActorField(err));
-      setError(managedActorError(err)??(err instanceof ApiError&&err.status===409?"Profilen er endret. Utkastet er beholdt; les nytt grunnlag før ny lagring.":"Endringen kunne ikke bekreftes. Utkastet er beholdt. Ingen automatisk gjentakelse."));return false;
-    } finally {writing.current=false;setSaving(false);}
-  },[tenantId,entity,selected,loaded,changed,note,deletingNote,tagForm,uncertain,dirty,coreDirty,noteDirty,confirmed,publicEffect,reload,homeBusy,imageBusy]);
-  const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,imageBusy,homeBusy,tagForm?.saving,save,discard]);
+      setError(managedActorError(err)??(err.status===409?"Profilen er endret. Utkastet er beholdt. Les nytt grunnlag før ny lagring.":"Lagringen ble avvist. Kontroller feltene og tilgangen."));
+      return false;
+    }finally{if(current===generation.current){writing.current=false;setSaving(false);}}
+  },[tenantId,entity,selected,loaded,changed,note,deletingNote,tagForm,uncertain,dirty,noteDirty,publicEffect,
+    reload,homeBusy,imageBusy,edges,ask,rows,values,contactJourney]);
+  const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving||edges?.busy),save:()=>save(),discard}),
+    [dirty,saving,imageBusy,homeBusy,tagForm?.saving,edges?.busy,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>editorTagChoices(rows.flatMap(row=>row.tags),rows.flatMap(row=>row.internal_tags)),[rows]);
   const categories=sortedCategories(editor.categories);
@@ -144,7 +200,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
       ...(row.relations??[]).flatMap(link=>[link.organization_name,link.role,link.title])];
     return !query||editorSearchText(searchable.join(" ")).includes(editorSearchText(query));
   });
-  const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving);
+  const disabled=saving||imageBusy||homeBusy||uncertain||Boolean(tagForm?.saving||edges?.busy);
   if(selected===null)return <main className="managed-profiles">
     <section className="overview-tools" aria-label={actor?"Søk og filtrer aktører":"Søk og filtrer personer"}>
       <div className="hero-controls">
@@ -219,12 +275,12 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           <div className="profile-heading">
             <Link className="profile-back" to={`/${path}`}>{actor?"← Til aktøroversikt":"← Til personoversikt"}</Link>
             <p className="eyebrow small">{actor?"Aktør":"Person"} #{selected}</p><h2>{name}</h2>
-            <p className="meta profile-scope">{actor?"Bilde, sted og personkoblinger lagres separat.":"Kontaktopplysninger og aktørkoblinger lagres separat."}</p>
+            <p className="meta profile-scope">{actor?"Lagre aktør lagrer også personkoblingene.":"Kontaktopplysninger og aktørkoblinger lagres separat."}</p>
           </div>
           <div className="profile-form-actions">{dirty&&<span className="profile-status">Ulagrede endringer</span>}{saveButton}</div>
         </div>
         {status&&!dirty?<p role="status">{status}</p>:null}
-        {error?<p role="alert" className="banner error">{error}</p>:null}
+
         {actor?<ManagedActorFields tenantId={tenantId} id={selected} values={values} placeEnabled={placeEnabled}
           change={patch=>{setValues(v=>({...v,...patch}));setError(null);setStatus(null);}}
           canPublish={!disabled&&loaded.can_publish} disabled={disabled||!loaded.can_write_core}
@@ -238,27 +294,32 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           <ProfileSection title="Kategorisering og tags" summary={tagForm?.summary||"Tags og interne tags"} errors={[tagForm?.error||undefined]}>{formTags}</ProfileSection>
           <ProfileSection title="Internt notat" summary={note?"Notat for eget Musikkontor":"Ingen interne notater"}>{formNote}</ProfileSection>
         </>}
-        {publicEffect?<label className="inline-check confirm-public"><input type="checkbox" checked={confirmed} disabled={disabled}
-          onChange={e=>setConfirmed(e.target.checked)}/>Jeg bekrefter at endringen gjelder aktøren i hele samarbeidet og på PUBLIC.</label>:null}
       </form>
       {actor&&<div className="profile-image-entry">
         {imageHome?.can_write_private_image
           ? <ImagePickerTrigger url={row?.image?.square.url} kind={row?.image?.kind} name={name}/>
           : <ProfileThumbnail url={row?.image?.square.url} kind={row?.image?.kind} name={name}/>}
-      </div>}
+        <ProfileSection title="Bilde" summary={row?.image?.square.url?"Bilde valgt":"Intet bilde valgt"}>
       {entity==="organization"?<ImageHomeControl key={`${tenantId}:${selected}`} tenantId={tenantId} organizationId={selected} disabled={dirty||saving||imageBusy||Boolean(tagForm?.saving)} onBusy={setHomeBusy} onContext={setImageHome}/>:null}
-      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" disabled={uncertain||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{
+      {entity==="organization"&&imageHome?.can_write_private_image?<OrganizationImagePanel key={`${tenantId}:${selected}:${imageHome.revision.revision}`} tenantId={tenantId} organizationId={selected} organizationName={String(values.name??"")} apiMode="managed" pendingProfile={dirty} disabled={uncertain||saving||homeBusy||Boolean(tagForm?.saving)} onBusyChange={setImageBusy} onImageChanged={(url,kind)=>{
         const request=generation.current;
         setLoaded(prev=>prev&&({...prev,preview:undefined}));
         void getManagedProfile(tenantId,entity,selected).then(data=>{
           if(request===generation.current)setLoaded(prev=>prev&&({...prev,preview:data.preview}));
         }).catch(()=>setError("Last inn profilen igjen for å se det lagrede bildet i forhåndsvisningen."));
         setRows(current=>current.map(row=>row.id===selected?{...row,image:url?{kind:kind??"asset",square:{url}}:null}:row));void reload().catch(()=>setError("Bildet er lagret. Oversikten kunne ikke oppdateres."));}}/>:null}
-      {actor&&contactJourney&&<ManagedActorContacts key={selected} tenantId={tenantId} actorId={selected} disabled={dirty||disabled}/>}
+        </ProfileSection>
+      </div>}
+      {actor&&contactJourney&&<ManagedActorContacts key={selected+"-"+edgeKey} tenantId={tenantId} actorId={selected}
+        disabled={disabled||!loaded.can_write_core} canPublish={loaded.can_publish} register={setEdges}/>}
       {actor&&<ActorDraftPreview preview={loaded.preview} values={values} tags={tagForm?.sharedNames}/>}
+      <ProfileSave form="managed-profile" label={actor?"Lagre aktør":"Lagre person"}
+        dirty={dirty} disabled={disabled||tagForm?.mode!=="shared"} saving={saving} discard={discard} error={error}>
+        {uncertain&&<button type="button" className="ghost-button" disabled={saving} onClick={()=>void save("check")}>Kontroller lagret status</button>}
+        {retry&&<button type="button" className="ghost-button" disabled={saving} onClick={()=>void save("retry")}>Send samme utkast igjen</button>}
+      </ProfileSave>
+      {confirmation}
       <div className="actions profile-bottom-actions actor-profile-footer">
-        {saveButton}
-        <button type="button" className="ghost-button" disabled={disabled||!dirty} onClick={discard}>Forkast endringer</button>
       {entity==="organization" && selected && loaded.can_write_core && <ArchiveActionButton
         key={`archive:${tenantId}:${selected}`} tenantId={tenantId} actorId={selected} disabled={dirty||disabled}
         onDone={async()=>{await reload();navigate("/organizations");}}/>}

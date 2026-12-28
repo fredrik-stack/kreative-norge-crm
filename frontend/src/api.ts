@@ -811,14 +811,15 @@ export type ManagedProfileRow = {id:number; org_number?:string|null; website_url
 export type ManagedValues = Record<string,string|boolean|number[]|null>;
 export type ActorPreview = {places:string[]; image:{url:string;alt:string;credit?:string}|null;
   people:{full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri?:string|null}[]}[]};
-export type ManagedProfile = {preview?:ActorPreview;core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
+export type ActorContactCommand={person_id:number;revision:string;relation:ContactRelationPatch};
+export type ManagedProfile = {publication?:{revision:string;people:(ActorPreview["people"][number]&{person_id:number;municipality?:string})[]}|null;preview?:ActorPreview;core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
 export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
   return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});
 }
 export function getManagedProfile(tenant:number,entity:EditorialEntity,id:number) {
   return request<ManagedProfile>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,undefined,{forbiddenIsLocal:true});
 }
-export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:number,payload:{revision:string;operation_id:string;values:ManagedValues;note_patch:{action:"set";value:string|null}|{action:"delete"}|null;tag_patch:{shared_ids:number[];internal_names:string[]}|null;confirmed_public:boolean}) {
+export function saveManagedProfile(tenant:number,entity:EditorialEntity,id:number,payload:{actor_contacts?:ActorContactCommand[];publication_revision?:string;revision:string;operation_id:string;values:ManagedValues;note_patch:{action:"set";value:string|null}|{action:"delete"}|null;tag_patch:{shared_ids:number[];internal_names:string[]}|null;confirmed_public:boolean}) {
   return request<{saved:boolean;revision:string}>(`/api/tenants/${tenant}/managed-profiles/${entity}/${id}/`,{method:"PUT",body:JSON.stringify(payload)});
 }
 export function readBackManagedProfile(tenant:number,entity:EditorialEntity,id:number,before_revision:string,operation_id:string) {

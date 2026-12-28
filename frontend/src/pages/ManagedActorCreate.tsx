@@ -19,7 +19,7 @@ import type {ManagedForm} from "./ManagedProfilesPage";
 
 const empty = {name:"", org_number:"", website_url:"", description:"", email:"", note:""};
 const messages:Record<string,string> = {
-  ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den fra aktøroversikten.",
+  ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den i Admin.",
   INVALID_PHONE: "Kontroller telefonnummer og telefonland.",
   INVALID_CLASSIFICATION: "Kontroller at hver underkategori har riktig hovedkategori.",
   INVALID_IMAGE_DRAFT: "Bildevalget må bekreftes på nytt. Velg bildet igjen eller fortsett uten bilde.",
@@ -130,7 +130,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     <Link to="/organizations">Til aktøroversikten</Link>
   </section>;
   const submit=<button className="primary-button" type="submit" form="create-managed-actor"
-    disabled={disabled||placeBusy||tags?.mode!=="shared"||tags.saving}>{saving?"Lagrer …":"Opprett aktør"}</button>;
+    disabled={disabled||placeBusy||imageBusy||tags?.mode!=="shared"||tags.saving}>{saving?"Lagrer …":"Opprett aktør"}</button>;
   const picker=<>
     {context?.enabled && <details key={placeQuery} className="profile-section" open={Boolean(placeQuery)}>
       <summary>{place ? "Sted valgt · "+place.name : "Sted (valgfritt)"}</summary>
@@ -148,7 +148,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
           <Link className="profile-back" to="/organizations">← Til aktøroversikt</Link>
           <p className="eyebrow small">Ny aktør</p>
           <h2>{draft.name||"Ny aktør"}</h2>
-          <p className="meta profile-scope">Aktøren opprettes upublisert hos {office?.name}. Musikkontoret får bildeansvaret.</p>
+          <p className="meta profile-scope">Aktøren opprettes upublisert hos {office?.name}.</p>
         </div>
         {submit}
       </div>
@@ -172,6 +172,10 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
       managed value={image} onChange={setImage} onBusy={setImageBusy} disabled={disabled}/>}
     {error && <p role="alert" className="banner error">{error}</p>}
     {uncertain && <button type="button" className="ghost-button" onClick={()=>void check(uncertain)}>Kontroller lagret status</button>}
+    <section className="actor-links">
+      <div className="actor-links-header"><h3>Personkoblinger</h3><small className="meta">0 koblinger</small></div>
+      <p className="meta">Opprett aktøren først. Deretter kan du knytte til personer eller opprette en ny kontaktperson.</p>
+    </section>
     <ActorDraftPreview values={values} tags={tags?.sharedNames??""}/>
     <div className="actions profile-bottom-actions">
       {submit}
