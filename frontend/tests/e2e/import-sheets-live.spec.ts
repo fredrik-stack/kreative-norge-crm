@@ -95,6 +95,8 @@ test("selected formatted cells become a private custom copy and survive a revoke
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if(evidence)await page.screenshot({path:evidence+"/after-sheets-"+width+".png",fullPage:true});
   }
+  await page.setViewportSize({width:1366,height:768});
+  await expect(tab).toBeChecked();
   calls.expired=true;
   await page.getByRole("button",{name:"Hent ny kopi"}).click();
   await expect(page.getByText(/Tilgangen til Google er utløpt/)).toBeVisible();

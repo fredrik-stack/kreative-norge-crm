@@ -6,7 +6,7 @@ import {getPlaceContext} from "../api";
 import {editorSearchText, editorTagChoices, matchesEditorTag} from "../editorTagFilter";
 import {ContactProfilePage} from "./ContactProfilePage";
 import {ManagedCards} from "../components/ManagedCards";
-import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
+import { ArchiveActionButton } from "../components/ActorArchive";
 import {OrganizationImagePanel} from "./OrganizationsPage";
 import {ImageHomeControl} from "../components/ImageHomeControl";
 import {ImagePickerTrigger,ProfileThumbnail} from "../components/ProfileThumbnail";
@@ -186,7 +186,6 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           <div><p className="eyebrow small">{actor?"Oversikt":"Kontaktoversikt"}</p><h2>{actor?"Aktører":"Personer"}</h2>
             {!actor && <p className="meta overview-hint"><span aria-hidden="true">💡</span> Åpne et navn for kontaktinfo</p>}
           </div>
-          {actor && canWrite && <ActorArchive key={tenantId} tenantId={tenantId} onRestored={reload}/>}
           {ready && (actor||summary) && <span className="meta">{visible.length} {actor?"synlige":"treff"}</span>}
         </div>
         {listFailed ? <p role="alert" className="banner error">Profiler kunne ikke hentes. Prøv igjen.</p> :

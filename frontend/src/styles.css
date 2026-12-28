@@ -2820,3 +2820,17 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
 }
 .image-processing-controls { scroll-margin-top: 90px; }
 .image-processing-controls:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.editor-workspace:not([hidden]) { display: contents; }
+.editor-brand strong { position:relative; isolation:isolate; }
+.editor-brand svg {
+  position:absolute; z-index:-1; pointer-events:none; left:-9%; top:-30%;
+  width:122%; height:160%; fill:none; stroke:#C8FA00; stroke-width:3.6;
+}
+.editor-administration { display:grid; gap:16px; justify-items:start; }
+.editor-administration .archive-list { width:100%; }
+.editor-administration .archive-list ul:empty::after { content:"Ingen treff"; }
+@media(max-width:900px) {
+  .editor-sidebar .editor-nav.has-access, .editor-sidebar .editor-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .editor-brand svg { top:-29%; height:158%; width:120%; }
+}

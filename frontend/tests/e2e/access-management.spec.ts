@@ -31,6 +31,7 @@ async function start(page: Page, type: "member" | "manager" | "publisher", stale
     return json({code:"ACCESS_DENIED"},403);
   });
   await page.goto("/organizations");await loginAsEditor(page);
+  await page.getByRole("link",{name:"Admin"}).click();
   await page.getByRole("link",{name:"Tilgang og avtale"}).click();
 }
 
@@ -42,6 +43,9 @@ test("explicit own acceptance and withdrawal, desktop and mobile",async ({page},
   await page.getByRole("checkbox").check();await accept.click();
   await expect(page.getByText("Du har akseptert denne versjonen.",{exact:false})).toBeVisible();
   await page.setViewportSize({width:390,height:844});
+  await expect(page.getByText(/Åpne denne siden på en datamaskin/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Tilbakekall min aksept"})).toHaveCount(0);
+  await page.setViewportSize({width:1024,height:768});
   await page.getByRole("button",{name:"Tilbakekall min aksept"}).click();
   await expect(page.getByRole("button",{name:"Aksepter delingsavtalen"})).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("mobile.png"),fullPage:true});
@@ -106,6 +110,16 @@ for(const width of [1280,390]){
     await page.route("**/api/tenants/1/import-v2/context/",r=>r.fulfill({json:{enabled:!!posts}}));
     await page.goto("/organizations");
     await loginAsEditor(page);
+    if(width<=900){
+      await expect(page.getByText(/Les og godta gjeldende/)).toBeVisible();
+      await expect(page.getByRole("button",{name:"Logg ut"})).toBeVisible();
+      await expect(page.getByRole("link",{name:"Se delingsavtalen"})).toHaveCount(0);
+      await page.goto("/access");
+      await expect(page.getByText(/Les og godta gjeldende/)).toBeVisible();
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      await page.goto("/organizations");
+      await page.setViewportSize({width:1024,height:844});
+    }
     const invitation=page.getByRole("region",{name:"Delingsavtale"});
     await expect(invitation).toContainText("Kontor 1");
     await expect(invitation).toContainText("versjon 3");

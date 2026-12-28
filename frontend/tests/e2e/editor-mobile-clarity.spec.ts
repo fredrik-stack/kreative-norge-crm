@@ -14,7 +14,7 @@ for (const width of [1920, 390, 320]) test(`Editor identity, fitted tags and lin
   await page.goto('/organizations');await loginAsEditor(page);
   await expect(page).toHaveTitle('Editor CRM');await expect(page.locator('.editor-brand')).toHaveText('Editor CRM');await expect(page.locator('.editor-sidebar')).not.toContainText('Kreative Norge');
   await expect(page.getByRole('button',{name:'Kart',exact:true})).toBeDisabled();
-  await expect(page.getByRole('navigation',{name:'Hovednavigasjon'}).locator('svg')).toHaveCount(5);
+  await expect(page.getByRole('navigation',{name:'Hovednavigasjon'}).locator('svg')).toHaveCount(width<=900?3:6);
   const card=page.locator('.editor-card-grid article').filter({has:page.getByRole('button',{name:actor.name,exact:true})});
   await expect(card.locator('.card-name')).toHaveCSS('font-weight','600');
   expect(await card.evaluate(e=>{const body=e.querySelector('.editor-card-body')!.getBoundingClientRect(),heading=e.querySelector('h3')!.getBoundingClientRect(),button=e.querySelector('.card-name')!.getBoundingClientRect();return button.left>=body.left-.5&&button.right<=body.right+.5&&heading.right<=body.right+.5;})).toBe(true);
@@ -76,23 +76,25 @@ test('Admin is desktop-only at the responsive boundary and still requires admin 
  const user={id:1,username:'synthetic-admin',display_name:'Ada Eksempel',is_superuser:true,can_access_admin:true,memberships:[{id:1,tenant:1,user:1,role:'superadmin'}]};
  await page.route('**/api/auth/session/',route=>route.fulfill({json:{authenticated:true,user}}));
  await page.goto('/organizations');
- const nav=page.getByRole('navigation',{name:'Hovednavigasjon'}),admin=nav.locator('a[href="/admin/"]');
+ const nav=page.getByRole('navigation',{name:'Hovednavigasjon'}),admin=nav.getByRole('link',{name:'Admin'});
  for(const width of [1920,390,320,900,901,390,1920]) {
   await page.setViewportSize({width,height:width>900?1080:844});
   if(width<=900) {
    await expect(admin).toBeHidden();
-   await expect(nav.getByRole('link')).toHaveText(['Aktører','Personer','Import','Eksport']);
-   await expect(nav.locator('svg:visible')).toHaveCount(5);
+   await expect(nav.getByRole('link')).toHaveText(['Aktører','Personer']);
+   await expect(nav.locator('svg:visible')).toHaveCount(3);
   } else {
-   await expect(admin).toBeVisible();await expect(admin).toHaveAttribute('href','/admin/');
+   await expect(admin).toBeVisible();await expect(admin).toHaveAttribute('href','/forvaltning');
    await expect(nav.getByRole('link')).toHaveText(['Aktører','Personer','Import','Eksport','Admin']);
    await expect(nav.locator('svg:visible')).toHaveCount(6);
   }
   await expect(nav.getByRole('button',{name:'Kart',exact:true})).toBeDisabled();
   await page.screenshot({path:info.outputPath(`admin-menu-${width}.png`)});
  }
+ await admin.click();
+ await expect(page.getByRole('link',{name:'Logg inn i Django'})).toHaveAttribute('href','/admin/');
  await page.route('**/api/auth/session/',route=>route.fulfill({json:{authenticated:true,user:{...user,is_superuser:false,can_access_admin:false}}}));
- await page.reload();await expect(page.locator('.editor-brand')).toHaveText('Editor CRM');await expect(admin).toHaveCount(0);
+ await page.reload();await expect(page.locator('.editor-brand')).toHaveText('Editor CRM');await expect(page.locator('a[href="/admin/"]')).toHaveCount(0);
 });
 
 test('very long tags retain a readable first tag and an exact overflow count',async({page})=>{
@@ -111,4 +113,16 @@ test('direct linked-person card returns to the actor without an external history
  await expect(page.getByRole('dialog').getByRole('heading',{name:person.full_name,exact:true})).toBeVisible();
  await page.getByRole('dialog').getByRole('button',{name:'Tilbake til aktør',exact:true}).click();
  await expect(page).toHaveURL(new RegExp(`openOrg=${actor.id}$`));await expect(page.getByRole('dialog').getByRole('heading',{name:actor.name,exact:true})).toBeVisible();
+});
+
+test("a mobile reader retains the desktop hint after office load",async({page})=>{
+  const state=await setupMockEditorApi(page,{authenticated:true});
+  state.tenants[0].current_user_role="leser";
+  await page.setViewportSize({width:390,height:844});
+  for(const path of ["/import","/export","/import-export","/IMPORT/"]){
+    await page.goto(path);
+    await expect(page.getByText("Leser i aktivt kontor")).toBeAttached();
+    await expect(page.getByText(/Åpne denne siden på en datamaskin/)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+  }
 });
