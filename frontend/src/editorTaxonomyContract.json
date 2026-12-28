@@ -1,0 +1,44 @@
+{
+  "musikk": {
+    "name": "Musikk",
+    "children": [
+      "Artister & Band",
+      "Konsertarrangører",
+      "Musikere",
+      "Musikkbransjen"
+    ]
+  },
+  "film": {
+    "name": "Film",
+    "children": [
+      "Produsent",
+      "Regi & Manus",
+      "Foto/ Lys",
+      "Filmlyd",
+      "Filmproduksjon"
+    ]
+  },
+  "kunst-design": {
+    "name": "Kunst & Design",
+    "children": [
+      "Visuell kunst",
+      "Grafisk design",
+      "Klesdesign"
+    ]
+  },
+  "scenekunst": {
+    "name": "Scenekunst",
+    "children": [
+      "Teater",
+      "Dans"
+    ]
+  },
+  "kreativ-teknologi": {
+    "name": "Kreativ teknologi",
+    "children": []
+  },
+  "litteratur": {
+    "name": "Litteratur",
+    "children": []
+  }
+}

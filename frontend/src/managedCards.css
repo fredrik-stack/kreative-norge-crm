@@ -47,3 +47,10 @@
 .managed-profiles input.visually-hidden-input { left: 0; top: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; }
 .managed-profiles .editor-form .confirm-public { display: flex; gap: 8px; align-items: center; }
 .managed-profiles .editor-form .confirm-public input { width: auto; }
+
+/* Measured at the current font size. The article remains the single click target. */
+.mixed-tags { position:relative; }
+.mixed-tags > :is(.card-fit,.empty-fit) { position:absolute; inset:0; pointer-events:none; }
+.mixed-tags > .card-fit > :is(.mini-pill,.tag-count) { position:absolute; display:block; pointer-events:auto; }
+.mixed-tags .card-tags-probe { width:max-content; max-width:none; }
+.mixed-tags .card-tags-probe > .mini-pill { width:max-content; max-width:none; }

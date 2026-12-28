@@ -8,6 +8,19 @@ from crm.test_import_v2_start import package
 
 
 class PackageTests(SimpleTestCase):
+    def test_editor_and_import_use_identical_order_names_and_parents(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "frontend/src/editorTaxonomyContract.json"
+        editor = json.loads(path.read_text(encoding="utf-8"))
+        contract = schema.contract()
+        self.assertEqual(list(editor), list(contract["categories"]))
+        for slug, group in editor.items():
+            self.assertEqual(group["name"], contract["categories"][slug])
+            self.assertEqual(group["children"], list(contract["subcategories"][slug]))
+
+
     def test_instructions_match_accepted_contract_and_exclude_the_order(self):
         prompt = schema.ai_prompt().encode("utf-8").decode("utf-8")
         self.assertTrue(prompt.startswith("KREATIVE NORGE  |  KLARGJØR IMPORTPAKKE"))

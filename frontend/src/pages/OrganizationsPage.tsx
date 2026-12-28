@@ -2528,7 +2528,7 @@ function CategorySelectFields(props: {
           <select
             value={selectedSubcategoryId ?? ""}
             onChange={(e) => onSelect(selectedCategoryId, e.target.value ? Number(e.target.value) : null)}
-            disabled={selectedCategoryId === null}
+            disabled={!availableSubcategories.length}
           >
             <option value="">
               {selectedCategoryId === null
@@ -2649,7 +2649,7 @@ function matchesOrganizationFilters(input: {
 }) {
   const { organization, query, categorySlug, subcategorySlug, tagSlug, personNames } = input;
   const normalizedQuery = query.trim().toLowerCase();
-  if (categorySlug && !organization.categories.some((category) => category.slug === categorySlug)) {
+  if (categorySlug==="none" ? organization.categories.length : categorySlug && !organization.categories.some((category) => category.slug === categorySlug)) {
     return false;
   }
   if (subcategorySlug && !organization.subcategories.some((subcategory) => subcategory.slug === subcategorySlug)) {

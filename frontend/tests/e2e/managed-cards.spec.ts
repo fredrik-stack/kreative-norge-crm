@@ -56,6 +56,18 @@ async function setup(page: Page, path: string) {
   await page.route("**/api/tenants/1/contact-actors/10/",r=>r.fulfill({json:[
     {...relations[0], person_id:person.id, person__full_name:person.full_name},
   ]}));
+  if(path==="/organizations?filters"){
+    actors[0].tags=[{name:"jazz",id:400,slug:"jazz"}];
+    actors[0].internal_tags=[{name:"arrangør Nordland",id:410,slug:"nordland"}];
+    actors[1].tags=[];
+    state.categories.push({...state.categories[0],id:101,name:"Litteratur",slug:"litteratur"});
+    state.subcategories.push({...state.subcategories[0],id:201,name:"Konsertarrangører",slug:"konsertarrangrer"});
+    state.subcategories.push({...state.subcategories[0],id:202,name:"Musikere",slug:"musikere",category:state.categories[1]});
+    actors.forEach((actor,i)=>{
+      actor.categories=i?[state.categories[0]]:[];
+      actor.subcategories=i?[{...state.subcategories[1],category_id:100}]:[];
+    });
+  }
   await page.goto(path); await loginAsEditor(page);
   return {actors,person};
 }
@@ -210,18 +222,26 @@ test.describe("shared actor layout", () => {
 });
 
 test("dependent filters and failed office switch discard private suggestions",async({page})=>{
-  await setup(page,"/organizations");
+  await setup(page,"/organizations?filters");
   const main=page.getByLabel("Hovedkategori",{exact:true});
   const sub=page.getByLabel("Underkategori",{exact:true});
   await expect(sub).toBeDisabled();
-  await main.selectOption({label:"Scene 0"});
-  await sub.selectOption({label:"Arrangør 0"});
+  await expect(main.locator("option")).toHaveText(["Velg hovedkategori","Ingen hovedkategori","Musikk","Litteratur"]);
+  await main.selectOption("none");
+  await expect(page.locator(".editor-card-grid article")).toHaveCount(1);
+  await main.selectOption({label:"Musikk"});
+  await sub.selectOption({label:"Konsertarrangører"});
   await expect(sub.locator("option")).toHaveCount(2);
-  await expect(page.locator(".filter-summary")).toContainText("Arrangør 0");
+  await expect(page.locator(".filter-summary")).toContainText("Konsertarrangører");
+  await expect(page.locator(".editor-card-grid article")).toHaveCount(15);
+  await main.selectOption("101");
+  await expect(sub).toBeDisabled();
+  await expect(sub).toHaveValue("");
+  await main.selectOption("");
   const tags=page.getByRole("textbox",{name:"Søk tag"});
   await tags.fill("Årlig");
   await page.getByRole("searchbox").fill("Privat oppfølging");
-  await expect(page.locator(".editor-card-grid article")).toHaveCount(16);
+  await expect(page.locator(".editor-card-grid article")).toHaveCount(15);
   await page.getByLabel("Aktivt Musikkontor").selectOption("2");
   await expect(tags).toBeDisabled();
   await expect(tags).toHaveValue("");
@@ -263,4 +283,27 @@ test("both save buttons, specific errors, phone country and selected preview",as
   await save.last().click();
   await expect(page.getByRole("alert").filter({hasText:"Ingen endrede verdier"})).toBeVisible();
   expect(count).toBe(2);
+});
+
+test("shared chips pack left and internal tags are discoverable in either search",async({page})=>{
+  await page.setViewportSize({width:1920,height:1080});
+  await setup(page,"/organizations?filters");
+  await page.evaluate(()=>document.fonts.ready);
+  const cards=page.locator(".editor-card-grid article");
+  await expect(cards).toHaveCount(16);
+  const left=cards.first().locator(".card-fit-tag > .mini-pill");
+  const right=cards.first().locator(".card-fit-internal-tag > .mini-pill");
+  await expect(right).toHaveText("arrangør Nordland");
+  const a=(await left.boundingBox())!,b=(await right.boundingBox())!;
+  expect(Math.abs(b.x-a.x-a.width-4)).toBeLessThan(.2);
+  expect(b.y).toBe(a.y);
+  expect(await right.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  const second=cards.nth(1);
+  expect((await second.locator(".card-fit-internal-tag > .mini-pill").first().boundingBox())!.x)
+    .toBe((await second.locator(".card-name").boundingBox())!.x);
+  for(const element of [page.getByRole("searchbox"),page.getByRole("textbox",{name:"Søk tag"})]){
+    await element.fill("Arrangør Nordland");
+    await expect(cards).toHaveCount(1);
+    await element.clear();
+  }
 });

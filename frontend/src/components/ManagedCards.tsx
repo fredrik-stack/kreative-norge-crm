@@ -9,7 +9,7 @@ import { CardText } from "./OrganizationOverviewModal";
 import { ContactChannels } from "./ContactChannels";
 import {PhoneLink} from "./PhoneLink";
 import { ProfileThumbnail } from "./ProfileThumbnail";
-import { OverviewTags } from "./OverviewTags";
+import { MixedTags, OverviewTags } from "./OverviewTags";
 import "../managedCards.css";
 
 type Open = ReturnType<typeof useCardNavigation>["openCard"];
@@ -198,10 +198,7 @@ export function ManagedCards({ rows, visibleRows, tenantId, entity, canWrite, co
               <OverviewTags name={name} tags={row.categories ?? []} kind="category"/>
               <OverviewTags name={name} tags={row.subcategories ?? []} kind="subcategory"/>
             </div>
-            <div className="actor-tag-types">
-              <OverviewTags name={name} tags={row.tags}/>
-              <OverviewTags name={name} tags={row.internal_tags} kind="internal-tag"/>
-            </div>
+            <MixedTags tags={row.tags} internal={row.internal_tags}/>
           </div>
         </article>;
       })}</div>}

@@ -117,6 +117,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   const [tagSearchFocused, setTagSearchFocused] = useState(false);
   const [tagChoiceIsExplicit, setTagChoiceIsExplicit] = useState(false);
   const overviewEntityLabel = isPeopleOverview ? "personer" : "aktører";
+  const overviewSubs=filterSubcategoriesForCategory(editor.subcategories,editor.overviewCategorySlug);
   const overviewFilterSummary = buildEditorOverviewFilterSummary({
     entityLabel: overviewEntityLabel,
     query: editor.overviewQuery,
@@ -262,7 +263,8 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
                     editor.setOverviewSubcategorySlug("");
                   }}
                 >
-                  <option value="">Alle hovedkategorier</option>
+                  <option value="">Velg hovedkategori</option>
+                  <option value="none">Ingen hovedkategori</option>
                   {sortedCategories(editor.categories).map((category) => (
                     <option key={category.id} value={category.slug}>
                       {category.name}
@@ -274,12 +276,12 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
                   aria-label="Underkategori"
                   value={editor.overviewSubcategorySlug}
                   onChange={(e) => editor.setOverviewSubcategorySlug(e.target.value)}
-                  disabled={!editor.overviewCategorySlug}
+                  disabled={!overviewSubs.length}
                 >
                   <option value="">
-                    {editor.overviewCategorySlug ? "Alle underkategorier" : "Velg hovedkategori først"}
+                    Velg underkategori
                   </option>
-                  {filterSubcategoriesForCategory(editor.subcategories, editor.overviewCategorySlug).map((subcategory) => (
+                  {overviewSubs.map((subcategory) => (
                     <option key={subcategory.id} value={subcategory.slug}>
                       {subcategory.name}
                     </option>
@@ -403,7 +405,8 @@ function buildEditorOverviewFilterSummary(input: {
   const { entityLabel, query, categorySlug, subcategorySlug, tagLabel } = input;
   const parts: string[] = [];
   if (query.trim()) parts.push(`søk "${query.trim()}"`);
-  if (categorySlug) parts.push(`hovedkategori ${humanizeSlug(categorySlug)}`);
+  if (categorySlug==="none") parts.push("ingen hovedkategori");
+  else if (categorySlug) parts.push(`hovedkategori ${humanizeSlug(categorySlug)}`);
   if (subcategorySlug) parts.push(`underkategori ${humanizeSlug(subcategorySlug)}`);
   if (tagLabel) parts.push(tagLabel);
   if (parts.length === 0) return null;

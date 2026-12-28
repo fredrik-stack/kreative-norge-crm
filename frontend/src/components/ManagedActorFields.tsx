@@ -1,3 +1,4 @@
+import { sortedCategories, filterSubcategoriesForCategory } from "../editorTaxonomy";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ActorPreview, ManagedValues } from "../api";
@@ -35,6 +36,9 @@ export function ManagedActorFields(props: Props) {
   const value = (key:string) => String(values[key] ?? "");
   const ids = (key:string) => Array.isArray(values[key]) ? values[key] as number[] : [];
   const main = ids("category_ids"), sub = ids("subcategory_ids");
+  const allowed=sortedCategories(categories);
+  const children=allowed.filter(c=>main.includes(c.id)).flatMap(parent=>
+    filterSubcategoriesForCategory(subcategories.filter(c=>c.category.id===parent.id),parent.slug)).filter(c=>!sub.includes(c.id));
   const defaultRegion=tenants.find(t=>t.id===tenantId)?.default_phone_region || "";
   const [pendingRegion,setPendingRegion]=useState<string>();
   const international=value("phone").trim().startsWith("+");
@@ -95,7 +99,7 @@ export function ManagedActorFields(props: Props) {
             if(key)change({category_ids:[...main,key]});
           }}>
             <option value="">Velg hovedkategori</option>
-            {categories.filter(c=>!main.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+            {allowed.filter(c=>!main.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <div className="meta-row">{categories.filter(c=>main.includes(c.id)).map(c=>
             <button type="button" key={c.id} className="mini-pill category" disabled={disabled}
@@ -105,12 +109,12 @@ export function ManagedActorFields(props: Props) {
               })}>{c.name} ×</button>)}</div>
         </Field>
         <Field label="Underkategori">
-          <select disabled={disabled||!main.length} value="" onChange={e=>{
+          <select disabled={disabled||!children.length} value="" onChange={e=>{
             const key=Number(e.target.value);
             if(key)change({subcategory_ids:[...sub,key]});
           }}>
             <option value="">{main.length?"Velg underkategori":"Velg hovedkategori først"}</option>
-            {subcategories.filter(c=>main.includes(c.category.id)&&!sub.includes(c.id))
+            {children
               .map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <div className="meta-row">{subcategories.filter(c=>sub.includes(c.id)).map(c=>

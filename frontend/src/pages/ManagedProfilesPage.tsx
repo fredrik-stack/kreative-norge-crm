@@ -1,3 +1,4 @@
+import {filterSubcategoriesForCategory,sortedCategories} from "../editorTaxonomy";
 import {ManagedActorCreate, managedActorError, managedActorField} from "./ManagedActorCreate";
 import {ManagedActorFields,ActorDraftPreview} from "../components/ManagedActorFields";
 import {ProfileSection,revealInvalidProfileField} from "../components/ProfileSection";
@@ -122,17 +123,16 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
   const handle=useMemo(()=>({dirty,saving:saving||imageBusy||homeBusy||Boolean(tagForm?.saving),save,discard}),[dirty,saving,imageBusy,homeBusy,tagForm?.saving,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   const choices=useMemo(()=>editorTagChoices(rows.flatMap(row=>row.tags),rows.flatMap(row=>row.internal_tags)),[rows]);
-  const categories = [...new Map([...editor.categories,...rows.flatMap(row=>row.categories??[])].map(item=>[item.id,item])).values()];
-  const allowed = new Map(editor.subcategories.map(item=>[item.id,item.category.id]));
-  const subcategories = [...new Map([...editor.subcategories,...rows.flatMap(row=>row.subcategories??[])].map(item=>[item.id,item])).values()]
-    .filter(item=>String(allowed.get(item.id)??("category_id" in item?item.category_id:null))===category);
-  const summary=[query.trim() && `søk "${query.trim()}"`,category && "hovedkategori "+categories.find(c=>String(c.id)===category)?.name,
+  const categories=sortedCategories(editor.categories);
+  const parent=categories.find(c=>String(c.id)===category);
+  const subcategories=parent?filterSubcategoriesForCategory(editor.subcategories.filter(c=>c.category.id===parent.id),parent.slug):[];
+  const summary=[query.trim() && `søk "${query.trim()}"`,category==="none"?"ingen hovedkategori":parent && "hovedkategori "+parent.name,
     subcategory && "underkategori "+subcategories.find(c=>String(c.id)===subcategory)?.name,
     tagInput.trim() && (tagKey.startsWith("internal:")?"intern tag ":"tag ")+`«${tagInput.trim()}»`].filter(Boolean).join(", ");
   const actor=entity==="organization";
   const suggestions=choices.filter(tag=>editorSearchText(tag.name).includes(editorSearchText(tagInput)));
   const visible=rows.filter(row=>{
-    if(category && !row.categories?.some(item=>String(item.id)===category))return false;
+    if(category==="none"?row.categories?.length:category && !row.categories?.some(item=>String(item.id)===category))return false;
     if(subcategory && !row.subcategories?.some(item=>String(item.id)===subcategory))return false;
     if(tagKey && !matchesEditorTag(row,tagKey))return false;
     if(!tagKey && tagInput && !suggestions.some(tag=>matchesEditorTag(row,tag.key)))return false;
@@ -152,12 +152,13 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
         <div className="hero-filter-grid">
           <select aria-label="Hovedkategori" className="overview-select" value={category}
             onChange={e=>{setCategory(e.target.value);setSubcategory("");}}>
-            <option value="">Alle hovedkategorier</option>
+            <option value="">Velg hovedkategori</option>
+            <option value="none">Ingen hovedkategori</option>
             {categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-          <select aria-label="Underkategori" className="overview-select" disabled={!category}
+          <select aria-label="Underkategori" className="overview-select" disabled={!subcategories.length}
             value={subcategory} onChange={e=>setSubcategory(e.target.value)}>
-            <option value="">{category?"Alle underkategorier":"Velg hovedkategori først"}</option>
+            <option value="">Velg underkategori</option>
             {subcategories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
       <div className="overview-tag-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setShowTags(false);}}>
