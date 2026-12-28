@@ -4,7 +4,10 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {ContactProfilePage} from './ContactProfilePage';
 import {ManagedActorContacts} from '../components/ManagedActorContacts';
 import * as api from '../api';
-vi.mock('../api',async()=>{const original=await vi.importActual<typeof import('../api')>('../api');return {...original,getContactProfile:vi.fn(),saveContactProfile:vi.fn(),getManagedProfiles:vi.fn(),getActorContacts:vi.fn()};});
+vi.mock('../api',async()=>{const original=await vi.importActual<typeof import('../api')>('../api');return {...original,getContactProfile:vi.fn(),getManagedProfile:async(_:number,_entity:string,key:number)=>({revision:"1",core:{full_name:key===1?"Person A":"Person B"},note:{state:"absent"},can_write_core:true,can_write_private:true}),
+  getPlaceContext:async()=>({enabled:false}),getEditorialTagContext:async()=>({mode:"shared",shared_catalog:[]}),
+  getProfileEditorialTags:async()=>({shared:[],internal:[],internal_catalog:[],revision:"a",can_write_shared:true,can_write_internal:true}),saveContactProfile:vi.fn(),getManagedProfiles:vi.fn(),getActorContacts:vi.fn()};});
+vi.mock('../context/EditorContext',()=>({useEditor:()=>({canWrite:true,categories:[],subcategories:[]})}));
 const profile=(name:string,id=1):api.ContactProfile=>({full_name:name,contacts:[],relations:[],revision:String(id).repeat(64),can_write:true,actors:[]});
 const register=vi.fn();
 function renderContact(){return render(<MemoryRouter initialEntries={['/people/1/contacts']}><Link to='/people/2/contacts'>Force other scope</Link><Routes><Route path='/people/:personId/contacts' element={<ContactProfilePage tenantId={1} register={register}/>}/></Routes></MemoryRouter>);}
@@ -14,14 +17,14 @@ describe('contact stale read journeys',()=>{
     let resolveOld!:(p:api.ContactProfile)=>void;const old=new Promise<api.ContactProfile>(resolve=>{resolveOld=resolve;});
     vi.mocked(api.getContactProfile).mockResolvedValueOnce(profile('Person A')).mockImplementationOnce(()=>old).mockResolvedValue(profile('Person B',2));
     vi.mocked(api.saveContactProfile).mockRejectedValue(new api.ApiError(409,'stale',{code:'STALE_REVISION'}));
-    renderContact();const name=await screen.findByRole('textbox',{name:'Navn'});
-    fireEvent.change(name,{target:{value:'A draft'}});fireEvent.click(screen.getByRole('button',{name:'Lagre person og kontakter'}));
+    renderContact();const name=await screen.findByRole('textbox',{name:/Fullt navn/});
+    fireEvent.change(name,{target:{value:'A draft'}});await waitFor(()=>expect(screen.getAllByRole('button',{name:'Lagre person'})[0]).toBeEnabled());fireEvent.click(screen.getAllByRole('button',{name:'Lagre person'})[0]);
     await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Last inn gjeldende status'}));
     await waitFor(()=>expect(name).toBeDisabled());
     fireEvent.click(screen.getByRole('link',{name:'Force other scope'}));
-    await waitFor(()=>expect(screen.getByRole('textbox',{name:'Navn'})).toHaveValue('Person B'));
+    await waitFor(()=>expect(screen.getByRole('textbox',{name:/Fullt navn/})).toHaveValue('Person B'));
     await act(async()=>resolveOld(profile('Old A response')));
-    expect(screen.getByRole('textbox',{name:'Navn'})).toHaveValue('Person B');
+    expect(screen.getByRole('textbox',{name:/Fullt navn/})).toHaveValue('Person B');
   });
   it('clears actor links and selection until the next actor response arrives',async()=>{
     let resolveNext!:(v:Awaited<ReturnType<typeof api.getActorContacts>>)=>void;

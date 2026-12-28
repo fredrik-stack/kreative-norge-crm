@@ -32,20 +32,13 @@ type Props = {
 
 export function ManagedActorFields(props: Props) {
   const {tenantId,id,values,change,disabled,error} = props;
-  const {tenants,categories,subcategories} = useEditor();
+  const {tenants} = useEditor();
   const value = (key:string) => String(values[key] ?? "");
-  const ids = (key:string) => Array.isArray(values[key]) ? values[key] as number[] : [];
-  const main = ids("category_ids"), sub = ids("subcategory_ids");
-  const allowed=sortedCategories(categories);
-  const children=allowed.filter(c=>main.includes(c.id)).flatMap(parent=>
-    filterSubcategoriesForCategory(subcategories.filter(c=>c.category.id===parent.id),parent.slug)).filter(c=>!sub.includes(c.id));
   const defaultRegion=tenants.find(t=>t.id===tenantId)?.default_phone_region || "";
   const [pendingRegion,setPendingRegion]=useState<string>();
   const international=value("phone").trim().startsWith("+");
   const region=international ? "" : !value("phone").trim() ? pendingRegion??defaultRegion : values.phone_normalization_region===null ? "" :
     value("phone_normalization_region") || defaultRegion;
-  const summary = [...categories.filter(c=>main.includes(c.id)),...subcategories.filter(c=>sub.includes(c.id))]
-    .map(c=>c.name).concat(props.tagSummary||"").filter(Boolean).join(" · ");
   const fieldError=(key:string)=>props.errorField===key?error:undefined;
   const linkError=linkFields.some(([key])=>key===props.errorField)?error:undefined;
   return <>
@@ -90,41 +83,7 @@ export function ManagedActorFields(props: Props) {
           placeholder="En kort beskrivelse til den offentlige aktørsiden."/>
       </Field>
     </fieldset>
-    <ProfileSection title="Kategorisering og tags" summary={summary||"Ingen kategorier eller tags valgt"}
-      errors={[props.tagError,fieldError("classification")]}>
-      <div className="grid two">
-        <Field label="Hovedkategori">
-          <select disabled={disabled} value="" onChange={e=>{
-            const key=Number(e.target.value);
-            if(key)change({category_ids:[...main,key]});
-          }}>
-            <option value="">Velg hovedkategori</option>
-            {allowed.filter(c=>!main.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <div className="meta-row">{categories.filter(c=>main.includes(c.id)).map(c=>
-            <button type="button" key={c.id} className="mini-pill category" disabled={disabled}
-              aria-label={"Fjern hovedkategori "+c.name} onClick={()=>change({
-                category_ids:main.filter(k=>k!==c.id),
-                subcategory_ids:sub.filter(k=>!subcategories.some(t=>t.id===k && t.category.id===c.id)),
-              })}>{c.name} ×</button>)}</div>
-        </Field>
-        <Field label="Underkategori">
-          <select disabled={disabled||!children.length} value="" onChange={e=>{
-            const key=Number(e.target.value);
-            if(key)change({subcategory_ids:[...sub,key]});
-          }}>
-            <option value="">{main.length?"Velg underkategori":"Velg hovedkategori først"}</option>
-            {children
-              .map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <div className="meta-row">{subcategories.filter(c=>sub.includes(c.id)).map(c=>
-            <button type="button" key={c.id} className="mini-pill subcategory" disabled={disabled}
-              aria-label={"Fjern underkategori "+c.name}
-              onClick={()=>change({subcategory_ids:sub.filter(k=>k!==c.id)})}>{c.name} ×</button>)}</div>
-        </Field>
-      </div>
-      {props.tags}
-    </ProfileSection>
+    <ProfileClassification {...props}/>
     <ProfileSection title="Internt notat" summary={props.hasNote?"Notat for eget Musikkontor":"Ingen interne notater"}>
       {props.note}
     </ProfileSection>
@@ -175,4 +134,52 @@ export function ActorDraftPreview({values,tags,preview}:{values:ManagedValues;ta
     </section> : null}
     <small>Utkast med egne feltvalg og lagrede offentlige steder. Kun allerede publiserte bilder og kontakter vises.</small>
   </ProfileSection>;
+}
+
+export function ProfileClassification(props:Pick<Props,"values"|"change"|"disabled"|"tags"|"tagSummary"|"tagError"|"errorField"|"error">) {
+  const {categories,subcategories}=useEditor();
+  const {values,change,disabled}=props;
+  const ids = (key:string) => Array.isArray(values[key]) ? values[key] as number[] : [];
+  const main = ids("category_ids"), sub = ids("subcategory_ids");
+  const allowed=sortedCategories(categories);
+  const children=allowed.filter(c=>main.includes(c.id)).flatMap(parent=>
+    filterSubcategoriesForCategory(subcategories.filter(c=>c.category.id===parent.id),parent.slug)).filter(c=>!sub.includes(c.id));
+  const summary = [...categories.filter(c=>main.includes(c.id)),...subcategories.filter(c=>sub.includes(c.id))]
+    .map(c=>c.name).concat(props.tagSummary||"").filter(Boolean).join(" · ");
+  return (<ProfileSection title="Kategorisering og tags" summary={summary||"Ingen kategorier eller tags valgt"}
+      errors={[props.tagError,props.errorField==="classification"?props.error:undefined]}>
+      <div className="classification-heading"><strong>Kategori og underkategori</strong><small className="meta">Velg hovedkategori, deretter underkategori.</small></div>
+      <div className="grid two">
+        <Field label="Hovedkategori">
+          <select disabled={disabled} value="" onChange={e=>{
+            const key=Number(e.target.value);
+            if(key)change({category_ids:[...main,key]});
+          }}>
+            <option value="">Velg hovedkategori</option>
+            {allowed.filter(c=>!main.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <div className="meta-row">{categories.filter(c=>main.includes(c.id)).map(c=>
+            <button type="button" key={c.id} className="mini-pill category" disabled={disabled}
+              aria-label={"Fjern hovedkategori "+c.name} onClick={()=>change({
+                category_ids:main.filter(k=>k!==c.id),
+                subcategory_ids:sub.filter(k=>!subcategories.some(t=>t.id===k && t.category.id===c.id)),
+              })}>{c.name} ×</button>)}</div>
+        </Field>
+        <Field label="Underkategori">
+          <select disabled={disabled||!children.length} value="" onChange={e=>{
+            const key=Number(e.target.value);
+            if(key)change({subcategory_ids:[...sub,key]});
+          }}>
+            <option value="">{main.length?"Velg underkategori":"Velg hovedkategori først"}</option>
+            {children
+              .map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <div className="meta-row">{subcategories.filter(c=>sub.includes(c.id)).map(c=>
+            <button type="button" key={c.id} className="mini-pill subcategory" disabled={disabled}
+              aria-label={"Fjern underkategori "+c.name}
+              onClick={()=>change({subcategory_ids:sub.filter(k=>k!==c.id)})}>{c.name} ×</button>)}</div>
+        </Field>
+      </div>
+      {props.tags}
+    </ProfileSection>);
 }

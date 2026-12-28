@@ -26,6 +26,9 @@ async function setup(page: Page, path: string) {
   const colleague={...person,id:24,full_name:"Bea Test",relations:[{...relations[0],id:99,public_contact_ids:[]}],
     contacts:contacts.map(c=>({...c,id:c.id+10})).reverse()};
   const others = Array.from({length:16},(_,i)=>({...common,full_name:"Fiktiv person "+i,id:100+i,contacts:[],relations:[]}));
+  await page.route("**/api/tenants/1/contact-profiles/23/",r=>r.fulfill({json:{
+    ...person,actors,can_write:true,revision:"c".repeat(64),
+  }}));
   await page.route("**/api/tenants/1/editorial-tags/",r=>r.fulfill({json:{
     mode:"shared",enabled:true,profile_journey:true,contact_journey:true,shared_catalog:common.tags,
   }}));
@@ -142,6 +145,7 @@ for (const width of [390, 1366]) test(`shared contact cards, filters, focus and 
   await expect(dialog).toContainText("Årlig møte 4");
   await dialog.getByRole("button",{name:person.full_name}).click();
   await expect(page.getByRole("dialog",{name:person.full_name})).toBeVisible();
+  await expect(page.getByRole("dialog",{name:person.full_name}).locator(".modal-thumb, img")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog.getByRole("button",{name:person.full_name})).toBeFocused();
   await page.keyboard.press("Escape");
@@ -159,8 +163,11 @@ test("direct card link and profile destinations from a completed import",async({
   await expect(page.getByRole("textbox",{name:"Navn",exact:true})).toHaveValue("Fiktiv scene");
   await expect(page.getByRole("region",{name:"Kontaktpersoner"}).locator(".contact-channels svg")).toHaveCount(4);
   await page.goto("/people/23");
-  await expect(page.getByRole("textbox",{name:"Navn",exact:true})).toHaveValue("Ada Eksempel");
-  await expect(page.getByRole("link",{name:/Rediger person, kontakter/})).toHaveAttribute("href","/people/23/contacts");
+  await expect(page.getByRole("textbox",{name:/Fullt navn/})).toHaveValue("Ada Eksempel");
+  await page.locator("summary").filter({hasText:"Aktørkoblinger"}).click();
+  await expect(page.getByRole("textbox",{name:"Tittel hos aktøren"})).toHaveCount(2);
+  await expect(page.getByRole("group",{name:"E-post hos aktøren"})).toHaveCount(2);
+  await expect(page.getByText("Rolle hos aktøren")).toHaveCount(0);
 });
 
 test.describe("shared actor layout", () => {
@@ -306,4 +313,21 @@ test("shared chips pack left and internal tags are discoverable in either search
     await expect(cards).toHaveCount(1);
     await element.clear();
   }
+});
+
+test("public changes keep keyboard control on top of navigation confirmation",async({page})=>{
+  await setup(page,"/people/23");
+  await page.locator("summary").filter({hasText:"Aktørkoblinger"}).click();
+  const title=page.getByRole("textbox",{name:"Tittel hos aktøren"}).first();
+  await title.fill("Ny tittel");
+  await page.getByRole("link",{name:/Til personoversikt/}).click();
+  await page.getByRole("button",{name:"Lagre og fortsett"}).click();
+  const confirm=page.getByRole("button",{name:"Bekreft og lagre"});
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).not.toBeVisible();
+  await page.getByRole("button",{name:"Bli her"}).click();
+  await expect(title).toHaveValue("Ny tittel");
 });

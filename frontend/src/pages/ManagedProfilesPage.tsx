@@ -25,6 +25,8 @@ type ManagedProps = {tenantId:number;entity:EditorialEntity;register:(form:Manag
 export function ManagedProfilesPage(props:ManagedProps) {
   const {orgId,personId} = useParams();
   const {canWrite} = useEditor();
+  if(props.entity==="person" && personId && props.contactJourney && canWrite)
+    return <ContactProfilePage key={personId} tenantId={props.tenantId} register={props.register}/>;
   if(props.entity==="person" && personId==="new") return props.contactJourney && canWrite ?
     <ContactProfilePage tenantId={props.tenantId} register={props.register}/> : <p role="alert">Ny person er ikke tilgjengelig.</p>;
   if (props.entity==="organization" && orgId==="new") return <ManagedActorCreate tenantId={props.tenantId} register={props.register}/>;
@@ -169,7 +171,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           {suggestions.map(tag=><button type="button" key={tag.key} className="overview-tag-suggestion"
             onMouseDown={e=>e.preventDefault()} onClick={()=>{setTagKey(tag.key);setTagInput(tag.name);setShowTags(false);}}>
             <span>{tag.name}</span><span className={"mini-pill "+(tag.kind==="internal"?"internal-tag":"tag")}>
-              {tag.kind==="internal"?"Intern tag":"Felles tag"}</span>
+              {tag.kind==="internal"?"Intern tag":"Tag"}</span>
           </button>)}
         </div>}
       </div>
@@ -233,7 +235,7 @@ function ManagedExistingProfiles({tenantId,entity,register,contactJourney=false}
           <Field label="Navn"><input required value={name} disabled={disabled||!loaded.can_write_core||contactJourney}
             onChange={e=>setValues(v=>({...v,full_name:e.target.value}))}/></Field>
           {contactJourney && <Link className="primary-button" to={`/people/${selected}/contacts`}>Rediger person, kontakter og aktørkoblinger</Link>}
-          <ProfileSection title="Kategorisering og tags" summary={tagForm?.summary||"Felles og interne tags"} errors={[tagForm?.error||undefined]}>{formTags}</ProfileSection>
+          <ProfileSection title="Kategorisering og tags" summary={tagForm?.summary||"Tags og interne tags"} errors={[tagForm?.error||undefined]}>{formTags}</ProfileSection>
           <ProfileSection title="Internt notat" summary={note?"Notat for eget Musikkontor":"Ingen interne notater"}>{formNote}</ProfileSection>
         </>}
         {publicEffect?<label className="inline-check confirm-public"><input type="checkbox" checked={confirmed} disabled={disabled}

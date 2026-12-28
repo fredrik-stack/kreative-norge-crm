@@ -73,3 +73,39 @@ endring av størrelse. Kort og bilde beholder 148 og 90 × 90 px.
 Avtalt hvit tekst på lyseblå bakgrunn har fortsatt lav kontrast.
 Interne merker beholder svart tekst. Lokale før- og etterbilder er
 kandidater. Eierprøve og kontroll av aktiv staging gjenstår.
+
+### Personskjema og felles felt, §§5, 7–9
+
+I oversiktsfiltrene beholder eier hoved- og underkategori ved siden av hverandre også ved
+320 og 390 px. Nøytral tekst kan bli avkortet i lukket felt. Ingen endret
+plassering. I aktiv delt profilmodus har de fire skjemaene «Tags» og
+«Interne tags» med eget søk, valg, fjerning og telling under samme
+sammenfoldbare seksjon. Interne forslag ved oppretting hentes fra synlige
+profiler av samme type i aktivt kontor. Katalogoppretting er fortsatt en
+egen autorisert handling. Et søkeord alene lagrer ingen tag.
+
+Ny og Rediger person følger vanlig Editor ved 265959f7, kryssjekket mot
+865f3e9a. Samme kontaktgrupper, seksjoner og kompakte rutenett. De seks
+lenkene er personfelt uten ny offentlig visning. Kontaktvalget «Primær»
+er internt. Global tittel og den gamle globale kontaktbryteren utgår.
+Dagens stedsregister erstatter historisk fritekst. En egen handling for
+hver eksisterende stedskobling ligger fortsatt i Steder. Sletting fra
+tidligere skrivevei er ikke gjeninnført. Begge innganger til personen har
+samme skjema med tittel og kontorets e-postvalg under Aktørkoblinger.
+Publiserte kontaktvalg redigeres hos aktøren. Det er fortsatt mulig å
+opprette personen alene. Bunnlinjen, bekreftelse på lagring ved offentlig
+virkning og direkte lagring ved privat endring følger §9.
+
+Lokal prøve med Chromium og PostgreSQL 16, aktiv delt modus, oppdiktede
+data. Opprettet uten aktør, åpnet alle seks lenkene igjen, endret e-post
+og lenke samlet. To aktører med forskjellig synlighet og to titler.
+Escape ga fokus tilbake og ingen skriving. Dobbeltklikk ga én tittelendring.
+To ulike e-postvalg ble lest tilbake etter avbrutt svar, deretter flervalg.
+Øvrige roller, titler, kanaler og offentlige valg ble sammenlignet etter
+ny innlasting. Sammenligningsbilder er kandidater til eiergjennomgang.
+
+§8 fjerner også navneflisen i personens lesemodal. Ved uteblitt
+kvittering kan samme uendrede personoperasjon sendes igjen eksplisitt.
+Senere redigering av en allerede lagret person gir ny innlesing.
+Bekreftelsens kanalrekkefølge følger HTML-visningen med telefonregion
+ved nasjonale numre. Urørte eldre lenker sendes ikke på nytt.

@@ -36,10 +36,10 @@ for(const width of [1280,390])for(const entity of ['organization','person'] as c
     await page.setViewportSize({width,height:900});const f=await setup(page,entity);
     await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Updated canonical');
     await page.getByRole('textbox',{name:'Privat notat',exact:true}).fill('  Private exact\n');
-    await page.getByRole('textbox',{name:'Søk tag',exact:true}).fill('Annet');
-    await page.getByRole('group',{name:'Felles taggforslag'}).getByRole('button',{name:'Annet kontors begrep',exact:true}).click();
-    await page.getByRole('radio',{name:'Intern tag',exact:true}).check();
-    await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('Privat gul, Ny privat');
+    await page.getByRole('textbox',{name:'Tags',exact:true}).fill('Annet');
+    await page.getByRole('group',{name:'Taggforslag'}).getByRole('button',{name:'Annet kontors begrep',exact:true}).click();
+
+    await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('Ny privat');await page.getByRole('button',{name:/Legg til intern tag/}).click();
     await expect(page.getByRole('button',{name:'Fjern intern tag Privat gul',exact:true})).toHaveCSS('background-color','rgb(200, 250, 0)');
     await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();
     expect(f.counts().puts).toBe(1);expect(f.record().note.value).toBe('  Private exact\n');
@@ -72,8 +72,8 @@ test('pending atomic PUT locks tag editing until commit readback',async({page})=
   });
   await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Wait for commit');await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();
   await expect.poll(()=>pending).toBe(true);
-  const tag=page.getByRole('button',{name:'Fjern felles tag Felles musikk',exact:true});
-  await expect(tag).toBeDisabled();await expect(page.getByRole('textbox',{name:'Søk tag',exact:true})).toBeDisabled();
+  const tag=page.getByRole('button',{name:'Fjern tag Felles musikk',exact:true});
+  await expect(tag).toBeDisabled();await expect(page.getByRole('textbox',{name:'Tags',exact:true})).toBeDisabled();
   await tag.evaluate(button=>(button as HTMLButtonElement).click()); // Native disabled interaction must not edit the draft.
   await expect(tag).toHaveCount(1);release();await expect(page.getByRole('status').filter({hasText:'Profilen er lagret.'})).toBeVisible();await expect(tag).toBeEnabled();
 });
@@ -83,15 +83,15 @@ test('pending catalog creation locks the parent profile save',async({page})=>{
     if(route.request().method()!=='POST'){await route.fallback();return;}
     pending=true;await gate;await route.fulfill({status:201,json:{id:502,name:'Ny felles',slug:'ny',kind:'shared_editorial'}});
   });
-  await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Pending catalog');await page.getByRole('textbox',{name:'Søk tag',exact:true}).fill('Ny felles');await page.getByRole('button',{name:'Opprett felles tag',exact:true}).click();
-  await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeDisabled();release();await expect(page.getByRole('button',{name:'Fjern felles tag Ny felles',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeEnabled();
+  await page.getByRole('textbox',{name:'Navn',exact:true}).fill('Pending catalog');await page.getByRole('textbox',{name:'Tags',exact:true}).fill('Ny felles');await page.getByRole('button',{name:/^Opprett tag/}).click();
+  await expect.poll(()=>pending).toBe(true);await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeDisabled();release();await expect(page.getByRole('button',{name:'Fjern tag Ny felles',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeEnabled();
 });
 test('failed post-commit tag refresh locks discard and next save',async({page})=>{
   const f=await setup(page,'organization');
   await page.route('**/api/tenants/1/editorial-tags/organization/*/',async route=>{
     if(f.counts().puts>0){await route.fulfill({status:503,json:{code:'synthetic_unavailable'}});return;}await route.fallback();
   });
-  await page.getByRole('radio',{name:'Intern tag',exact:true}).check();await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('New committed private');
+  await page.getByRole('textbox',{name:'Interne tags',exact:true}).fill('New committed private');await page.getByRole('button',{name:/Legg til intern tag/}).click();
   await page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first().click();await expect(page.getByText('Lagringen er bekreftet. Last inn gjeldende status før neste endring.',{exact:true})).toBeVisible();
   const discard=page.getByRole('button',{name:'Forkast endringer',exact:true});await expect(discard).toBeDisabled();await expect(page.getByRole('button',{name:/^Lagre (aktør|person)$/}).first()).toBeDisabled();
   await discard.evaluate(button=>(button as HTMLButtonElement).click());expect(f.counts().puts).toBe(1);
@@ -100,4 +100,26 @@ test('failed post-commit tag refresh locks discard and next save',async({page})=
 test('shared mode without full profile gates never attempts legacy reads',async({page})=>{
   await setupMockEditorApi(page);const legacy:string[]=[];page.on('request',r=>{if(r.url().match(/\/api\/tenants\/1\/(organizations|persons|tags|internal-tags|organization-people)\//))legacy.push(r.url());});
   await page.route('**/api/tenants/1/editorial-tags/',r=>r.fulfill({json:{mode:'shared',enabled:true,profile_journey:false}}));await page.goto('/organizations');await loginAsEditor(page);await expect(page.getByText('Profiltilgangen er midlertidig utilgjengelig.',{exact:true})).toBeVisible();expect(legacy).toEqual([]);await expect(page.getByRole('button',{name:'Logg inn',exact:true})).toHaveCount(0);
+});
+
+test("a denied tag and a lost catalog response leave the profile editable",async({page})=>{
+  await setup(page,"organization");
+  const input=page.getByRole("textbox",{name:"Navn",exact:true});
+  await input.fill("Behold dette");
+  let count=0;
+  await page.route("**/api/tenants/1/editorial-tags/",async r=>{
+    if(r.request().method()!=="POST")return r.fallback();
+    if(count++)return r.abort("failed");
+    return r.fulfill({status:403,json:{detail:"avvist"}});
+  });
+  await page.getByRole("textbox",{name:"Tags",exact:true}).fill("Ny tagg");
+  const create=page.getByRole("button",{name:/Opprett tag/});
+  await create.click();
+  await expect(page.getByText(/Taggen ble avvist/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Lagre aktør"}).first()).toBeEnabled();
+  await create.click();
+  await page.getByRole("button",{name:"Kontroller katalogen"}).click();
+  await expect(page.getByRole("button",{name:"Lagre aktør"}).first()).toBeEnabled();
+  await expect(input).toHaveValue("Behold dette");
+  expect(count).toBe(2);
 });

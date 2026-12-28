@@ -58,8 +58,8 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
   await page.getByRole("textbox",{name:/Privat notat/}).fill("Testnotat");
   await page.getByRole("textbox",{name:/Interne tags/}).fill("Test");
   await page.getByRole("textbox",{name:/E-post/}).fill(profile.email);
-  await page.locator("summary").filter({hasText:"Felles tags"}).click();
-  await page.getByRole("checkbox",{name:"Felles musikk"}).check();
+  await page.getByRole("button",{name:/Legg til intern tag/}).click();
+  await page.getByRole("button",{name:"Felles musikk"}).click();
   await page.getByRole("button",{name:"Velg bilde",exact:true}).click();
   await page.getByRole("button",{name:"Last opp bilde",exact:true}).click();
   await page.locator("input[type=file]").setInputFiles("tests/fixtures/editor-image-synthetic.png");

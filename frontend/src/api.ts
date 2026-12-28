@@ -836,7 +836,8 @@ export type ContactRelation = {id?:number;organization_id:number;organization_na
 export type ContactProfile = {full_name:string;contacts:ContactChannel[];relations:ContactRelation[];revision:string;can_write:boolean;actors:{id:number;name:string;is_published:boolean}[]};
 export type ContactDraftRow = {key:string;id:number|null;type:"EMAIL"|"PHONE";value:string;region:string|null;is_primary:boolean;action:"SET"|"KEEP"|"DELETE"};
 export type ContactRelationPatch = {action:"SET"|"DELETE"|"PERSON";preferred_email_keys?:string[];organization_id:number;role?:string|null;title?:string|null;status?:"ACTIVE"|"INACTIVE";publish_person?:boolean;public_contact_keys?:string[]};
-export type ContactPayload = {revision:string;operation_id:string;full_name:string;contact_patch:{action:"EDIT";rows:ContactDraftRow[]};relation_patch:ContactRelationPatch[];confirmed_public:boolean};
+export type PersonPatch=Pick<Parameters<typeof saveManagedProfile>[3],"values"|"note_patch"|"tag_patch"> & {revision:string|null};
+export type ContactPayload = {profile_patch?:PersonPatch;expected_public?:{id:number;name:string}[];place?:{id:number;revision_token:string};revision:string;operation_id:string;full_name:string;contact_patch:{action:"KEEP"}|{action:"EDIT";rows:ContactDraftRow[]};relation_patch:ContactRelationPatch[];confirmed_public:boolean};
 export type ContactPreview = {actor_published:boolean;draft:true;people:{full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri:string|null}[]}[]};
 const contactPath=(tenant:number,person:number)=>`/api/tenants/${tenant}/contact-profiles/${person}/`;
 export const getContactProfile=(tenant:number,person:number)=>request<ContactProfile>(contactPath(tenant,person),undefined,{forbiddenIsLocal:true});

@@ -7,7 +7,7 @@ export function PlacePicker({tenant,context,onSelect,onBusy,blocked=false,initia
   const [places,setPlaces]=useState<PlaceRecord[]>([]);const [sources,setSources]=useState<PlaceSource[]>([]);const [history,setHistory]=useState<PlaceRecord[]>([]);
   const [selected,setSelected]=useState<PlaceSource|null>(null);const [manual,setManual]=useState(false);const [kind,setKind]=useState('LOCALITY');const [region,setRegion]=useState('');const [municipality,setMunicipality]=useState('');const [confirmed,setConfirmed]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [uncertain,setUncertain]=useState(false);const generation=useRef(0);const locked=useRef(false);const pending=useRef<string|null>(null);
-  useEffect(()=>{let active=true;void searchPlaces(tenant,'',country).then(r=>{if(active)setCountries(r.countries);}).catch(()=>{});return()=>{active=false;generation.current++;};},[tenant,country]);
+  useEffect(()=>{let active=true;void searchPlaces(tenant,'',country).then(r=>{if(active&&r.countries)setCountries(r.countries);}).catch(()=>{});return()=>{active=false;generation.current++;};},[tenant,country]);
   useEffect(()=>{onBusy(busy||uncertain);return()=>onBusy(false);},[busy,uncertain,onBusy]);
   async function search(provider=false){if(locked.current||uncertain)return;locked.current=true;setBusy(true);setError('');setSelected(null);setConfirmed(false);const current=generation.current;
     try{if(provider){const r=await lookupPlaceSource(tenant,query);if(current===generation.current){setSources(r.sources);setPlaces([]);setHistory([]);}}
