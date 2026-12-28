@@ -783,6 +783,7 @@ def _run_basis(reservation, work):
         if work.kind == Task.Kind.IMAGE_PLAN:
             from . import image_discovery, site_search
             private_terms = site_search.sensitive_terms(payload)
+            planned_images = set()
             registrations = {row.ordinal: row for row in Result.objects.filter(
                 task__run_id=work.run_id, task__kind=Task.Kind.PROVIDER, task__operation__in=(1, 2),
                 task__status=Task.Status.SUCCEEDED, outcome="FOUND", data__provider=enrichment.BRREG,
@@ -798,7 +799,8 @@ def _run_basis(reservation, work):
             if work.kind == Task.Kind.IMAGE_PLAN:
                 if candidate["type"] != "actor":
                     continue
-                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms)
+                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms,
+                                                     planned_images=planned_images)
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":
@@ -912,6 +914,9 @@ def _run_image(reservation, work, runner):
                 outcome = "DISABLED"
             elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
                 outcome = "RETRYABLE_ERROR"
+            elif work.operation == image_discovery.BRAVE_OPERATION and plan.get("brave_name_checked") is not True:
+                # Do not dispatch a paused plan made before the privacy check.
+                outcome = "DISABLED"
             elif work.operation == image_discovery.WEB_OPERATION and _stale_known_sites({work.ordinal: plan}, work.domain_id, tenant_id=work.tenant_id):
                 outcome, data = "CONFLICT", _stale_source(work.operation)["data"]
             else:

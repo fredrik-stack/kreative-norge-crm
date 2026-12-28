@@ -33,6 +33,9 @@ def _tokens(value):
 def sensitive_terms(draft):
     """Build once per image plan. A mixed owner column blocks automatic search."""
     terms = {_tokens(draft["settings"]["name"])}
+    for rule in draft.get("rules", []):
+        if rule["field"] == "internal_tags":
+            terms.update(_tokens(value) for value in rule["value"])
     for selection in draft.get("mapping", {}).values():
         entities = selection.get("entities", {})
         actor = entities.get("AKTØRER", {})
@@ -46,7 +49,9 @@ def sensitive_terms(draft):
             for value in values:
                 parts = value if isinstance(value, list) else str(value or "").split(";")
                 terms.update(_tokens(part) for part in parts if isinstance(part, str))
-        terms.update(_tokens(contact.get("contact_value")) for contact in item.get("contacts", []))
+        for contact in item.get("contacts", []):
+            terms.add(_tokens(contact.get("contact_value")))
+            terms.update(_tokens(value) for value in contact.get("conflicts", {}).get("contact_value", []))
     terms.discard(())
     return terms
 

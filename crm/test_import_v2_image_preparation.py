@@ -55,6 +55,34 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 self.start(rows)
             network.assert_called_once_with("Trygg scene", self.user.pk)
 
+    def test_private_terms_cover_original_fields_rules_and_disputed_contacts(self):
+        from crm.services.import_v2.site_search import _private_overlap
+        draft = {"settings":{"name":"Privat liste"}, "rules":[{"field":"internal_tags","value":["Skjult område"]}],
+                 "candidates":[{"fields":{"internal_tags":"Opprinnelig"},
+                                "contacts":[{"conflicts":{"contact_value":["Kontakt A","Kontakt B"]}}]}]}
+        for value in ["Privat liste","Skjult område","Opprinnelig","Kontakt A","Kontakt B"]:
+            self.assertTrue(_private_overlap(draft,value+" logo"))
+        self.assertFalse(_private_overlap(draft,"Eget konserthus logo"))
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_existing_plan_from_before_name_check_never_dispatches(self, access):
+        with patch.object(image_discovery,"plan",return_value=("PLANNED",{"brave_available":True})), \
+             patch.object(transient_image,"root",return_value=Path(self.tmp.name)), \
+             patch.object(image_discovery,"brave_image_lookup",return_value=[]) as network:
+            self.start()
+            network.assert_not_called()
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_repeated_actor_in_one_file_has_one_automatic_image_budget(self, access):
+        rows = {"AKTØRER":[dict(actor_source_id=str(i),name=name,org_number="123456785")
+                           for i,name in enumerate(["Scene", "Scene", "Scene AS"])]}
+        with patch.object(image_discovery,"brave_image_lookup",return_value=[]) as network, \
+             patch.object(transient_image,"root",return_value=Path(self.tmp.name)):
+            self.start(rows)
+            network.assert_called_once_with("Scene", self.user.pk)
+
     def start(self, rows=None):
         state = self.create(rows)
         status = analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)
