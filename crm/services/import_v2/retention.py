@@ -151,6 +151,7 @@ def _clear_job(job, sets, assets):
     _delete(m.ImportPreparedImageApproval.objects.filter(run__in=runs))
     _delete(m.ImportImagePreparation.objects.filter(run__in=runs))
     _delete(m.ImportImageRenewal.objects.filter(run__in=runs))
+    _delete(m.ImportRegistrySearch.objects.filter(run__in=runs))
     _delete(m.ImportAnalysisResult.objects.filter(task__in=tasks))
     _delete(m.ImportAnalysisAttempt.objects.filter(task__in=tasks))
     _delete(tasks)
@@ -242,7 +243,8 @@ def _erase_locked(job, folder, *, restore=None):
     now = _now()
     if restore is None and (m.ImportAnalysisAttempt.objects.filter(task__run__draft__job=job,lease_until__gt=now,
                               outcome='LEASED').exists() or m.ImportImageRenewal.objects.filter(
-                              run__draft__job=job,lease_until__gt=now,outcome='LEASED').exists()):
+                              run__draft__job=job,lease_until__gt=now,outcome='LEASED').exists()
+                              or m.ImportRegistrySearch.objects.filter(run__draft__job=job, lease_until__gt=now, outcome='LEASED').exists()):
         raise RetentionError('ACTIVE_LEASE')
     manifests = list(job.file_snapshots.all())
     images,sets,assets = _images(job)

@@ -28,6 +28,7 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
     name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
   });
   await page.getByRole("button", {name: "Lagre og gå til mapping"}).click();
+  await page.getByLabel(/Hva inneholder fanen/).selectOption("actor");
   await page.getByRole("button", {name: "Bekreft mapping og fortsett"}).click();
   const location = page.url();
   const id = new URL(location).searchParams.get("job");

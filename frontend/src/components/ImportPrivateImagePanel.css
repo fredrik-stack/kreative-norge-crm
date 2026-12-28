@@ -1,0 +1,6 @@
+.import-image-large .image-live-crop-grid { grid-template-columns: minmax(0, 512px); }
+.import-image-large .image-logo-frame { width: min(100%, 512px); }
+.import-image-prep [aria-label="Valgt bilde"] > button { margin-block: 6px; }
+.import-image-prep .image-candidate-card { overflow-wrap: anywhere; }
+.import-image-search summary { width: fit-content; cursor: pointer; }
+.import-image-search[open] summary { margin-bottom: 8px; }

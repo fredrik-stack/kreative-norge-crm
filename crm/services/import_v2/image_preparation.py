@@ -158,6 +158,10 @@ def _current_provenance(binding, run, ordinal):
 
 def _discovery_cache(run, ordinal, *, reviewer_id, scope_digest):
     from .image_renewal import latest
+    from .site_search import frozen_actor_basis
+    # Old image plans may still have transient hits even after discovery was disabled.
+    if not frozen_actor_basis(run.draft_id, ordinal):
+        return None, None
     renewal = latest(run, ordinal)
     if renewal and (renewal.scope_digest != scope_digest or renewal.outcome != "FOUND"):
         return None, None

@@ -369,7 +369,7 @@ test("bounded keyboard search, existing link, cancellation and atomic contact sa
   const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
   await preview.locator("summary").click();
   await expect(preview).toContainText("Ny tittel");
-  const publish=page.getByRole("checkbox",{name:/Publiser aktør/});
+  const publish=page.getByRole("switch",{name:"Vis aktøren offentlig"});
   await publish.uncheck();
   await expect(small).toContainText("Aktøren er ikke publisert");
   await expect(preview).not.toContainText("Ny tittel");

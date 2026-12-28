@@ -12,7 +12,7 @@ BOOLS={'is_published','contact_primary','publish_person','publish_contact','is_p
 PROFILES={'actor','person'}
 ENRICHMENT=('NONE','TARGETED','EXTENDED')
 FILTERS=('MISSING_CATEGORY','MISSING_SUBCATEGORY','PHONE_COUNTRY')
-RULE_FIELDS={'category','subcategory','editorial_tags','internal_tags','phone_country','enrichment','place_mode'}
+RULE_FIELDS={'category','subcategory','editorial_tags','internal_tags','phone_country','enrichment','place_mode','missing_place'}
 CATEGORY_NAMES={'musikk':'Musikk','film':'Film','kunst-design':'Kunst & Design','scenekunst':'Scenekunst','kreativ-teknologi':'Kreativ teknologi','litteratur':'Litteratur'}
 SUBCATEGORIES={'musikk':('Artister & Band','Konsertarrangører','Musikere','Musikkbransjen'),'film':('Produsent','Regi & Manus','Foto/ Lys','Filmlyd','Filmproduksjon'),'kunst-design':('Visuell kunst','Grafisk design','Klesdesign'),'scenekunst':('Teater','Dans'),'kreativ-teknologi':(),'litteratur':()}
 

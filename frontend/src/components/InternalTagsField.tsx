@@ -1,3 +1,4 @@
+import {formatTagInput} from "../tagInput";
 import { parseInternalTags } from "../editor-utils";
 import { useEffect, useState } from "react";
 import { getInternalTags } from "../api";
@@ -22,9 +23,9 @@ export function InternalTagsField({ tenantId, value, onChange, disabled, error }
     <div className="internal-tag-chips" aria-label="Valgte interne tags">{names.map(name => <span className="mini-pill internal-tag" key={name}>{name}</span>)}</div>
     <div className="internal-tag-chips" role="group" aria-label="Eksisterende interne tags">
       {options.filter(tag => !names.includes(tag.name)).slice(0, 8).map(tag => <button type="button" key={tag.id} className="mini-pill internal-tag" disabled={disabled}
-        onClick={() => onChange([...names, tag.name].join(", "))}>{tag.name}</button>)}
+        onClick={() => onChange(formatTagInput([...names, tag.name]))}>{tag.name}</button>)}
     </div>
-    <small className="meta">Kun i eget Musikkontors Editor. Skill med komma; lagres med profilen.</small>
+    <small className="meta">Skill interne tags med komma. Bare for eget Musikkontor.</small>
     {unavailable ? <small className="meta">Taggforslag kunne ikke hentes. Lagrede valg beholdes; du kan skrive navn selv.</small> : null}
   </Field>;
 }

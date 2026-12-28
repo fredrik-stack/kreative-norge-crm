@@ -10,7 +10,7 @@ from crm.services import contact_writes, managed_profiles, place_public, place_r
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
 from . import completion_taxonomy, image_preparation, jobs, matching, review_basis, review_queue, rules
-from .review_choices import SOCIAL_FIELDS
+from .review_choices import SOCIAL_FIELDS, TAG_FIELDS, comparison_value, current_profiles
 from .completion_contacts import aggregate, fields_for, projection
 
 
@@ -39,6 +39,22 @@ class Profile:
         return not self.create and self.ctx["assignment_id"] is None
 
 
+def _bind_places(pending):
+    """Recheck each selected revision, taking one ordered lock set for shared places."""
+    ids = {value["place_id"] for _, value, *_ in pending}
+    locked = {p.pk: p for p in Place.objects.select_for_update().filter(pk__in=ids, status="ACTIVE").order_by("pk")}
+    seen = set()
+    for profile, value, flags, ordinal, raw in pending:
+        place = locked.get(value["place_id"])
+        if not place or place.revision != value["revision"]:
+            raise jobs.DraftError("PLACE_CHANGED")
+        key = (profile.ordinal, place.pk)
+        if key in seen:
+            raise jobs.DraftError("PLACE_DUPLICATE")
+        seen.add(key)
+        profile.places.append((place, flags, ordinal, raw))
+
+
 def _profiles(state, run, user_id, rows):
     ctx = dict(user_id=user_id, tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
     candidates = rules.effective(run.draft.payload)
@@ -47,7 +63,12 @@ def _profiles(state, run, user_id, rows):
     latest = {item.candidate.ordinal: item for item in ImportReviewRevision.objects.filter(
         candidate__task__run=run).select_related("candidate").order_by("candidate_id", "-revision").distinct("candidate_id")}
     approved = {row["ordinal"] for row in rows if row["status"] == "APPROVED"}
+    tag_rules = rules.tag_rules(run.draft.payload["rules"])
+    current = current_profiles(((candidates[i]["type"], latest[i].decisions) for i in approved
+                               if candidates[i]["key"] in tag_rules), tenant_id=ctx["tenant_id"],
+                               domain_id=ctx["sharing_domain_id"])
     profiles, seen = {}, set()
+    pending_places = []
     for ordinal in sorted(approved):
         candidate = candidates[ordinal]
         kind = candidate["type"]
@@ -68,7 +89,12 @@ def _profiles(state, run, user_id, rows):
             assigned = assignment.objects.select_for_update().filter(
                 tenant_id=ctx["tenant_id"], **{name: entity}).values_list("id", flat=True).first()
         profile_ctx = dict(ctx, entity_type=name, entity_id=key, assignment_id=assigned)
+        existing = current.get((kind, key), {})
+        candidate = rules.review_tags(candidate, tag_rules, existing)
         values = fields_for(candidate, decisions)
+        for field in candidate.get("tag_rule_fields", ()):
+            if field in values and comparison_value(field, values[field]) == comparison_value(field, existing.get(field)):
+                values.pop(field)
         if actor:
             from crm.services.organization_archive import archived_match, unavailable_ids
             if entity and unavailable_ids(ctx["tenant_id"]).filter(organization_id=key).exists():
@@ -78,7 +104,7 @@ def _profiles(state, run, user_id, rows):
         if entity:
             if not assigned:
                 # A match across offices grants an assignment, never an implicit core edit.
-                values = {k: v for k, v in values.items() if k in decisions.get("fields", {})}
+                values = {k: v for k, v in values.items() if k in decisions.get("fields", {}) and k not in TAG_FIELDS}
             else:
                 _, access = managed_profiles.tags.lock_context(profile_ctx, sharing_access.Capability.READ_PRIVATE_OVERLAY)
                 if access.agreement_id != run.agreement_id:
@@ -90,6 +116,14 @@ def _profiles(state, run, user_id, rows):
         if assigned:
             profile.private_stamp = managed_profiles._token(managed_profiles._snapshot(entity, profile_ctx))
             profile.place_stamp = _hash(place_relations._state(entity, profile_ctx))
+        extra = decisions.get("profile_place", {})
+        if extra.get("mode") == "SELECT":
+            if extra["owner"] != jobs.digest(decisions["identity"]):
+                raise jobs.DraftError("PLACE_IDENTITY_CHANGED")
+            flags = {"is_public": extra["is_public"]} if "is_public" in extra else {}
+            if flags and not actor:
+                raise jobs.DraftError("PLACE_LINK_CONFLICT")
+            pending_places.append((profile, extra, flags, ordinal, ""))
         profiles[candidate["key"]] = profile
 
     for ordinal in sorted(approved):
@@ -103,11 +137,10 @@ def _profiles(state, run, user_id, rows):
         if candidate["type"] == "link":
             profiles[refs[1]].links.append((candidate, decisions, ordinal))
         if candidate["type"] == "place" and decisions["place"]["mode"] == "SELECT":
-            place = Place.objects.select_for_update().get(pk=decisions["place"]["place_id"], status="ACTIVE",
-                                                         revision=decisions["place"]["revision"])
-            profiles[refs[0]].places.append((place, fields_for(candidate, decisions), ordinal,
-                                            candidate.get("original_fields", {}).get("original_place_value",
-                                            candidate["fields"].get("original_place_value", ""))))
+            raw = candidate.get("original_fields", {}).get("original_place_value",
+                                                           candidate["fields"].get("original_place_value", ""))
+            pending_places.append((profiles[refs[0]], decisions["place"], fields_for(candidate, decisions), ordinal, raw))
+    _bind_places(pending_places)
     return profiles, candidates
 
 
@@ -330,7 +363,7 @@ def build(state, run, user_id):
             if ids(record["data"]["targets"]) != ids(targets[record["ordinal"]]):
                 raise jobs.DraftError("STALE_MATCH_CONTEXT")
     counts["approved_links"] = sum(row["status"] == "APPROVED" and row["kind"] == "link" for row in rows)
-    counts["approved_places"] = sum(row["status"] == "APPROVED" and row["kind"] == "place" for row in rows)
+    counts["approved_places"] = sum(len(profile.places) for profile in profiles.values())
     plan["public_changes"] = public
     plan["version"] = jobs.digest([plan, run.basis_digest, run.agreement_id, user_id, sorted(
         (str(k), v) for k, v in stamps.items())])

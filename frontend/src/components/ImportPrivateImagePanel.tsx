@@ -6,13 +6,14 @@ import {
   type ImportImageScope, type ImportImageState, type ImportPreparedImage,
 } from "../api";
 import {Field} from "./Field";
+import "./ImportPrivateImagePanel.css";
 
 const kinds = {UPLOAD:"Lastet opp",DIRECT_URL:"Direkte lenke",DISCOVERED:"Valgt kilde",KEEP:"Behold eksisterende bilde",FALLBACK:"Standardbilde"};
 
 function errorText(error: unknown) {
   if (error instanceof ApiError) {
     const code = typeof error.data === "object" && error.data && "code" in error.data ? error.data.code : "";
-    if (code === "INVALID_IMAGE_QUERY") return "Bruk 1–400 tegn og høyst 50 ord i bildesøket.";
+    if (code === "INVALID_IMAGE_QUERY") return "Bruk kun offentlig aktørnavn og sted, 1–400 tegn og høyst 50 ord.";
     if (code === "INVALID_IMAGE_FORMAT" || code === "INVALID_IMAGE_SOURCE")
       return "Bildet kan ikke leses i dette formatet. Bruk JPEG, PNG eller WebP. Eksporter SVG som PNG først.";
     if (code === "IMAGE_SOURCE_UNAVAILABLE") return "Kunne ikke hente bildet. Kontroller kilden eller last opp JPEG, PNG eller WebP.";
@@ -59,7 +60,8 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const [previewRef,setPreviewRef] = useState<string>();
   const [failedRefs,setFailedRefs] = useState<string[]>([]);
   const [showAll,setShowAll] = useState(false);
-  const [renewing,setRenewing] = useState(false);
+  const [largePreview,setLargePreview] = useState(false);
+  const [readbackRequired,setReadbackRequired] = useState(false);
   const sending = useRef(false);
   const [query,setQuery] = useState("");
   const [searching,setSearching] = useState(false);
@@ -85,6 +87,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const remaining = (state?.candidates??[]).filter(item=>!failedRefs.includes(item.ref));
   const previews = useCompactImagePreviews(remaining,item=>item.ref,previewRef);
   const visible = showAll ? remaining : previews.compact;
+  const hidden = state?.image && !showAll && !previewRef ? remaining.length : remaining.length-visible.length;
   const previewCandidate = state?.candidates.find(candidate=>candidate.ref===previewRef);
   const previewUrl = file ? localUrl : previewCandidate
     ? importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)
@@ -143,15 +146,22 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   // A preview search must not lock the upload control or replace an edit.
   // Hide invalidated references as soon as a search starts. Only update
   // the list underneath any newer file, crop, credit or rights selection.
-  async function alternatives(options:{failed_refs:string[]}|{query:string}) {
-    if (sending.current || editingLocked || file || previewRef || url) return;
+  async function alternatives(options?:{failed_refs:string[]}|{query:string}) {
+    if (sending.current || editingLocked || file || previewRef || url || readbackRequired) return;
     const epoch=++searchEpoch.current;
     sending.current=true;
     setSearching(true);setSearchError("");setError("");
     setState(previous=>previous&&{...previous,candidates:[]});
     try {
-      const current=await renewImportImages(tenantId,jobId,ordinal,scope,crypto.randomUUID(),options);
+      const current=options
+        ? await renewImportImages(tenantId,jobId,ordinal,scope,crypto.randomUUID(),options)
+        : await renewImportImages(tenantId,jobId,ordinal,scope,crypto.randomUUID());
       if (searchEpoch.current!==epoch) return;
+      if (current.revision!==state?.revision) {
+        setReadbackRequired(true);
+        setSearchError("Bildevalget ble endret. Hent lagret bildestatus.");
+        return;
+      }
       setState(previous=>previous&&previous.revision===current.revision
         ? {...previous,suggestions:current.suggestions,candidates:current.candidates}:previous);
       setFailedRefs([]);setShowAll(Boolean(current.image));setQuery("");
@@ -163,16 +173,24 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       try {
         const current=await getImportImageState(tenantId,jobId,ordinal,scope);
         if (searchEpoch.current===epoch) {
+          if (current.revision!==state?.revision) {
+            setReadbackRequired(true);
+            setSearchError("Bildevalget ble endret. Hent lagret bildestatus.");
+            return;
+          }
           const uncertain=!(reason instanceof ApiError)||reason.status>=500;
-          const recovered=uncertain && state?.revision===current.revision &&
-            current.suggestions?.provider==="BRAVE" && current.suggestions.status==="FOUND" &&
+          const recovered=uncertain &&
+            current.suggestions?.status==="FOUND" &&
             current.candidates.some(hit=>!state.candidates.some(old=>old.ref===hit.ref));
           if(recovered) {setSearchError("");setQuery("");setFailedRefs([]);setShowAll(Boolean(current.image));}
           setState(previous=>previous&&previous.revision===current.revision
             ? {...previous,suggestions:current.suggestions,candidates:current.candidates}:previous);
         }
       } catch {
-        if (searchEpoch.current===epoch) setSearchError("Ukjent søkeresultat. Hent lagret bildestatus.");
+        if (searchEpoch.current===epoch) {
+          setReadbackRequired(true);
+          setSearchError("Ukjent søkeresultat. Hent lagret bildestatus.");
+        }
       }
     } finally {
       if(searchEpoch.current===epoch){sending.current=false;setSearching(false);}
@@ -190,17 +208,6 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
     fallbackStarted.current=key;
     void alternatives({failed_refs:refs});
   },[suggestions,state,failedRefs,prepared,editedPreparation,remaining.length,editingLocked,searching,file,previewRef,url,query]);
-
-  async function renew() {
-    if(sending.current||editingLocked||!suggestions?.can_renew)return;
-    sending.current=true;
-    setBusy(true);setRenewing(true);setError("");setSearchError("");
-    try {
-      const current=await renewImportImages(tenantId,jobId,ordinal,scope,crypto.randomUUID());
-      setState(current);setFailedRefs([]);setPreviewRef(undefined);setShowAll(Boolean(current.image));
-    } catch(reason){setError(errorText(reason));}
-    finally {sending.current=false;setRenewing(false);setBusy(false);}
-  }
 
   async function prepare(source: string, extra: Record<string,unknown> = {}) {
     setBusy(true);setError("");setRights(false);setPendingApproval(null);
@@ -220,7 +227,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
 
   async function refresh() {
     setError("");setSearchError("");setBusy(true);
-    try {show(await getImportImageState(tenantId,jobId,ordinal,scope),true);setPendingApproval(null);}
+    try {show(await getImportImageState(tenantId,jobId,ordinal,scope),true);setPendingApproval(null);setReadbackRequired(false);}
     catch(reason){setError(errorText(reason));}
     finally {setBusy(false);}
   }
@@ -252,7 +259,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
           <p role="alert" className="form-error">{searchError}</p>
           <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void refresh()}>Oppdater forslag</button>
         </div>}
-        {searching ? <p role="status">Henter bilder fra Brave …</p> : suggestions.status==="PENDING" || renewing ? <p role="status">Henter bildeforslag …</p> : <>
+        {searching ? <p role="status">{suggestions.can_renew && suggestions.provider==="OFFICIAL" && !query.trim() ? "Henter bildeforslag …":"Henter bilder fra Brave …"}</p> : suggestions.status==="PENDING" ? <p role="status">Henter bildeforslag …</p> : <>
           {!suggestions.website && <p className="meta">Ingen bekreftet nettside registrert.</p>}
           <p role="status" className="meta">
             {suggestions.provider==="BRAVE"?"Brave · ":suggestions.provider==="OFFICIAL"?"Nettside · ":""}
@@ -265,23 +272,9 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
               suggestions.status==="TRANSIENT_UNAVAILABLE"?"Midlertidig bildelagring er utilgjengelig.":
               state.keep_status==="KEEP_AVAILABLE"?"Godkjent bilde kan beholdes.":"Ingen egnede treff."}
           </p>
-          {suggestions.can_search && !previewRef && !url && <details>
-            <summary>Endre bildesøk</summary>
-            <Field label="Søk i Brave"><input type="search" value={query} maxLength={400} disabled={editingLocked}
-              onChange={event=>setQuery(event.target.value)}
-              onKeyDown={event=>{
-                if(event.key!=="Enter" || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                if(query.trim()) void alternatives({query:query.trim()});
-              }}/></Field>
-            <p className="meta">Bruk bare offentlig navn og sted. Søket sendes til Brave.</p>
-            {!suggestions.can_renew && <p className="meta">{suggestions.remaining} søk igjen</p>}
-            <button type="button" className="ghost-button" disabled={editingLocked||!query.trim()}
-              onClick={()=>void alternatives({query:query.trim()})}>Finn bilder</button>
-          </details>}
           {suggestions.exhausted && <p role="status">Søkebudsjettet er brukt opp. {remaining.length>0?"Velg et treff, last opp en fil eller lim inn en bildelenke.":"Last opp en fil eller lim inn en bildelenke."}</p>}
-          {suggestions.can_renew && <div className="actions">
-            <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void renew()}>
+          {suggestions.can_renew && !readbackRequired && !url && !previewRef && <div className="actions">
+            <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void alternatives()}>
               {suggestions.status==="EXPIRED"?"Forny forslag":"Finn alternativer"}
             </button>
             <span className="meta">{suggestions.remaining} søk igjen</span>
@@ -290,11 +283,11 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       </>}
       {!file && !searching && state.candidates.length>0 && (!state.image || showAll || previewCandidate) && <>
         <div className="image-candidate-grid">
-          {visible.map((item,index)=><button type="button" key={item.ref} className="image-candidate-card"
+          {visible.map((item,index)=><button type="button" key={item.ref} className={item.ref===previewRef?"image-candidate-card active":"image-candidate-card"}
             disabled={editingLocked} aria-pressed={item.ref===previewRef}
             aria-label={`Velg treff ${index+1} fra ${item.domain}`}
             onClick={()=>changePreparationInput(()=>{
-              setPreviewRef(item.ref===previewRef ? undefined : item.ref);setUrl("");
+              setPreviewRef(item.ref===previewRef ? undefined : item.ref);setUrl("");setLargePreview(false);
               setKind(item.suggested_kind??"photo");
               setFocusX(0.5);setFocusY(0.5);setZoom(1);
             })}>
@@ -309,11 +302,32 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
         </div>
         {!remaining.length&&!searching&&<p role="status">Ingen tilgjengelige forhåndsvisninger. Prøv en egen fil eller bildelenke.</p>}
       </>}
-      {!file && !searching && (state.image && remaining.length>0 || remaining.length>visible.length || showAll) &&
-        <button className="ghost-button" type="button" disabled={editingLocked} onClick={()=>setShowAll(!showAll)}>
-          {showAll?"Vis færre bilder":state.image?"Finn alternativer":"Vis flere bilder"}
-        </button>}
-      {previewUrl && <div ref={workspace} tabIndex={-1} aria-label="Valgt bilde">
+      {!file && !searching && remaining.length>0 && (hidden>0 || showAll) &&
+        <div className="actions">
+          <button className="ghost-button" type="button" disabled={editingLocked}
+            aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
+            {showAll?"Vis færre bilder":"Vis flere bilder"}
+          </button>
+          <span className="meta">{showAll?`Viser alle ${remaining.length} treff`:`${hidden} flere fra samme søk · bruker ingen ekstra søk`}</span>
+        </div>}
+      {!file && !searching && !readbackRequired && state.network_available && suggestions?.can_search && !previewRef && !url && <details className="import-image-search">
+            <summary className="ghost-button">Endre bildesøk</summary>
+            <Field label="Søk i Brave"><input type="search" value={query} maxLength={400} disabled={editingLocked}
+              onChange={event=>setQuery(event.target.value)}
+              onKeyDown={event=>{
+                if(event.key!=="Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                if(query.trim()) void alternatives({query:query.trim()});
+              }}/></Field>
+            <p className="meta">Bruk kun offentlig aktørnavn og sted. Et nytt søk i Brave erstatter forslagene.</p>
+            {!suggestions.can_renew && <p className="meta">{suggestions.remaining} søk igjen</p>}
+            <button type="button" className="ghost-button" disabled={editingLocked||!query.trim()}
+              onClick={()=>void alternatives({query:query.trim()})}>Finn bilder</button>
+          </details>}
+      {previewUrl && <div ref={workspace} tabIndex={-1} aria-label="Valgt bilde"
+        className={largePreview?"import-image-large":undefined}>
+        <button type="button" className="ghost-button" aria-expanded={largePreview}
+          onClick={()=>setLargePreview(!largePreview)}>{largePreview?"Vis mindre bilde":"Vis større bilde"}</button>
         {kind==="logo" ? <LogoPreview url={previewUrl}/> :
           <LiveCropPreviewGrid url={previewUrl} focusX={focusX} focusY={focusY} zoom={zoom}/>}
         {file && <button type="button" className="ghost-button" disabled={editingLocked}
@@ -331,7 +345,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
             setError("SVG kan ikke brukes direkte. Eksporter logoen som PNG og last den opp på nytt.");return;
           }
           setError("");
-          changePreparationInput(()=>{setFile(selected);setPreviewRef(undefined);
+          changePreparationInput(()=>{setFile(selected);setPreviewRef(undefined);setLargePreview(false);
           setFocusX(0.5);setFocusY(0.5);setZoom(1);setShowAll(false);setUrl("");});}}/></Field>
         {state.network_available&&<Field label="Direkte bildelenke"><input type="url" value={url} disabled={editingLocked} onChange={event=>changePreparationInput(()=>{setUrl(event.target.value);setPreviewRef(undefined);setFile(undefined);})}/></Field>}
         {kind==="photo" && <>

@@ -1,3 +1,4 @@
+import {PublicSwitch} from "./PublicSwitch";
 import { sortedCategories, filterSubcategoriesForCategory } from "../editorTaxonomy";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -95,12 +96,12 @@ export function ManagedActorFields(props: Props) {
         </Field>)}</div>
     </ProfileSection>
     <div className="toggle-grid">
-      {id && <label className="toggle-card"><input type="checkbox" checked={values.is_published===true}
-        disabled={!props.canPublish} onChange={e=>change({is_published:e.target.checked})}/>
-        <div><strong>Publiser aktør</strong><p>Vis aktøren offentlig.</p></div></label>}
-      <label className="toggle-card"><input type="checkbox" checked={values.publish_phone===true}
-        disabled={!props.canPublish||disabled} onChange={e=>change({publish_phone:e.target.checked})}/>
-        <div><strong>Publiser telefon</strong><p>Vis telefon når aktøren er offentlig.</p></div></label>
+      <PublicSwitch label="Vis aktøren offentlig" checked={values.is_published===true}
+        disabled={!id||!props.canPublish} onChange={is_published=>change({is_published})}
+        hint={!id?"Nye aktører opprettes upublisert. Åpne den lagrede aktøren for å publisere.":!props.canPublish?"Du kan ikke endre publisering her.":"Publiser aktørsiden med offisielle kontaktopplysninger."}/>
+      <PublicSwitch label="Vis telefon offentlig" checked={values.publish_phone===true}
+        disabled={!props.canPublish||disabled} onChange={publish_phone=>change({publish_phone})}
+        hint="Gjelder når aktøren er offentlig."/>
     </div>
   </>;
 }

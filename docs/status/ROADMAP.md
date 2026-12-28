@@ -1,5 +1,13 @@
 # Roadmap
 
+## 28. desember 2026 – ny teknisk prøve av Import
+
+[Prøver og begrensninger](IMPORT_BRUKERTEST_2026-12-28.md) og
+[brukerveiledning](../features/IMPORT.md). Endringer i feltvalg, sted,
+gjennomgang, eksterne forslag og visning er prøvd lokalt. Migrasjon 0071
+oppretter en tom tabell for reservasjon av registeroppslag. Staging
+og eiergodkjenning må bekreftes separat. Ingen fordeling mellom kontor.
+
 ## 28. desember 2026 – første brukertest av Import 2.0 er ikke godkjent
 
 Utgangspunktet er `148577005729` med skjema 0070 i staging og

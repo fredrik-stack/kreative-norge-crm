@@ -24,15 +24,18 @@ def _initialize(candidate, settings, excluded):
 
 def _apply(candidate, rule, has_place):
  field=rule['field'];value=copy.deepcopy(rule['value'])
- if field=='place_mode':
+ if field=='missing_place':
+  if candidate['type'] in schema.PROFILES and not candidate.get('excluded'):
+   candidate.setdefault('missing_place',value)
+ elif field=='place_mode':
   if candidate['type']=='place' or candidate['type'] in schema.PROFILES and has_place():
    candidate['fields']['place_mode']=value
  elif candidate['type'] in schema.PROFILES:
   if field=='phone_country':
-   if any(number and not number.startswith('+') for number,country in profile_phones(candidate)):
+   if any(number and not number.lstrip().startswith('+') for number,country in profile_phones(candidate)):
     candidate['fields'][field]=value
     for contact in candidate['contacts']:
-     if contact.get('contact_type')=='PHONE' and not str(contact.get('contact_value','')).startswith('+'):contact['contact_country']=value
+     if contact.get('contact_type')=='PHONE' and not str(contact.get('contact_value','')).lstrip().startswith('+'):contact['contact_country']=value
   elif field in ('editorial_tags','internal_tags'):
    existing=candidate['fields'].get(field,[])
    if isinstance(existing,str):existing=[v.strip() for v in existing.split(';') if v.strip()]
@@ -67,6 +70,43 @@ def effective(payload):
  return result
 
 
+def tag_rules(rules, *, only_key=None):
+    """Index the original operations separately from the frozen analysis basis."""
+    result = {}
+    for rule in rules:
+        if rule["field"] not in ("editorial_tags", "internal_tags"):
+            continue
+        for key in rule["target_keys"]:
+            if only_key is None or key == only_key:
+                result.setdefault(key, []).append(rule)
+    return result
+
+
+def review_tags(candidate, by_key, profile):
+    """Carry untouched CRM tags into the rule result without changing the source.
+
+    The effective candidate already contains the final source-side additions and
+    removals. A replacement discards the previous CRM base. Otherwise only the
+    named removals can subtract from that base. Lists preserve literal commas.
+    """
+    operations = by_key.get(candidate["key"])
+    if not operations or candidate["type"] not in schema.PROFILES:
+        return candidate
+    fields = dict(candidate["fields"])
+    retained = {}
+    for rule in operations:
+        field = rule["field"]
+        previous = retained.setdefault(field, profile.get(field, []))
+        if rule["mode"] == "REPLACE":
+            retained[field] = []
+        elif rule["mode"] == "REMOVE":
+            retained[field] = [name for name in previous if name not in rule["value"]]
+    for field, names in retained.items():
+        seen = {name.casefold() for name in names}
+        fields[field] = names + [name for name in fields[field] if name.casefold() not in seen]
+    return candidate | {"fields": fields, "tag_rule_fields": sorted(retained)}
+
+
 def profile_phones(candidate):
  fields=candidate['fields']
  if candidate['type']=='actor':return [(str(fields.get('phone','')),str(fields.get('phone_country','')))]
@@ -90,13 +130,26 @@ def select(payload,selection):
    fields=c['fields'];slug=category_slug(fields.get('category',''))
    if filter=='MISSING_CATEGORY':match=not fields.get('category') and 'category' not in c['conflicts']
    if filter=='MISSING_SUBCATEGORY':match=bool(slug and schema.SUBCATEGORIES[slug] and not fields.get('subcategory') and 'subcategory' not in c['conflicts'])
-   if filter=='PHONE_COUNTRY':match=any(number and not number.startswith('+') and not country for number,country in profile_phones(c))
+   if filter=='PHONE_COUNTRY':match=any(number and not number.lstrip().startswith('+') and not country for number,country in profile_phones(c))
   if match:targets.append(c['key'])
  canonical={'scope':scope,'type':kind if scope in ('TYPE','FILTERED') else None,'filter':filter if scope=='FILTERED' else None,'keys':sorted(keys) if scope=='MANUAL' else []}
  key=hashlib.sha256(json.dumps(canonical|{'target_keys':sorted(targets)},sort_keys=True).encode()).hexdigest()
  return canonical|{'selection_key':key,'target_keys':targets}
 
-def set_rule(payload,*,field,mode,value):
+def missing_place_scope(payload):
+ selected=set(payload['selection']['target_keys'])
+ profiles={c['key'] for c in payload['candidates'] if c['type'] in schema.PROFILES and c['key'] in selected}
+ excluded=profiles & set(payload.get('excluded_candidate_keys',[]))
+ sourced={str(c['fields'].get('entity_type'))+':'+str(c['fields'].get('entity_source_id'))
+          for c in payload['candidates'] if c['type']=='place'} & (profiles-excluded)
+ prior={k for r in payload['rules'] if r['field']=='missing_place' and
+        r['selection_key']!=payload['selection']['selection_key'] for k in r['target_keys']}
+ eligible=profiles-excluded-sourced
+ return dict(total=len(profiles),missing=len(eligible-prior),sourced=len(sourced),
+             excluded=len(excluded),already_set=len(eligible & prior)), sorted(eligible-prior)
+
+
+def set_rule(payload,*,field,mode,value,ctx=None,agreement_id=None):
  if field not in schema.RULE_FIELDS or mode not in ('ADD','REPLACE','REMOVE','KEEP'):raise SourceError('INVALID_RULE_FIELD_OR_MODE')
  if mode=='KEEP':
   selection=payload['selection']
@@ -119,7 +172,13 @@ def set_rule(payload,*,field,mode,value):
   if field=='place_mode' and value not in ('INDIVIDUAL','GROUP_EQUAL'):raise SourceError('INVALID_PLACE_MODE')
  selection=payload['selection']
  rules=[r for r in payload['rules'] if not (r['selection_key']==selection['selection_key'] and r['field']==field)]
- if mode!='KEEP':rules.append(dict(selection_key=selection['selection_key'],target_keys=selection['target_keys'],field=field,mode=mode,value=value))
+ targets=selection['target_keys']
+ if field=='missing_place':
+  from . import profile_places
+  _,targets=missing_place_scope(payload)
+  if not targets:raise SourceError('NO_MISSING_PLACES')
+  value=profile_places.bulk_choice(value,ctx,agreement_id)
+ rules.append(dict(selection_key=selection['selection_key'],target_keys=targets,field=field,mode=mode,value=value))
  payload['rules']=rules
  return payload
 
@@ -137,8 +196,10 @@ def summary(payload):
      places.update(" ".join(v.split()).casefold() for v in values if v.strip())
      fields=c['fields']
      profiles.add((fields.get('entity_type'),fields.get('entity_source_id')) if c['type']=='place' else (c['type'],c['source_id']))
+   elif rule['field']=='missing_place':
+    if not c.get('excluded') and c.get('missing_place')==rule['value']:affected.append(c['key'])
    elif c['type'] in schema.PROFILES:
-    if rule['field']!='phone_country' or any(n and not n.startswith('+') for n,country in profile_phones(c)):affected.append(c['key'])
+    if rule['field']!='phone_country' or any(n and not n.lstrip().startswith('+') for n,country in profile_phones(c)):affected.append(c['key'])
   effect=dict(field=rule['field'],selection_key=rule['selection_key'],count=len(affected),place_values=len(places))
   if rule['field']=='place_mode':
    effect['profiles']=len(profiles & {(c['type'],c['source_id']) for c in candidates if c['type'] in schema.PROFILES})
@@ -148,4 +209,4 @@ def summary(payload):
   if candidate['type'] in schema.PROFILES and not candidate.get('excluded'):
    level=candidate['fields']['enrichment']
    if level in levels:levels[level]+=1
- return {'counts':counts,'enrichment_counts':levels,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}
+ return {'missing_place_scope':missing_place_scope(payload)[0],'counts':counts,'enrichment_counts':levels,'selection_count':len(payload['selection']['target_keys']),'effects':effects,'applied_effects':[e for e in effects if e['count']],'candidate_problems':sum(len(c['problems']) for c in candidates),'analysis_available':False}

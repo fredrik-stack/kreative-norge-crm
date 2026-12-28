@@ -136,9 +136,91 @@ def source_details(*,job_id,user_id,tenant_id):
  with storage.storage_lock(shared=True):
   with boundary():
    authorize(user_id=user_id,tenant_id=tenant_id);state,last=_state(job_id,user_id,tenant_id)
-   if state.source.availability!='READY' or storage.verify(state.source)!='READY':raise DraftError('IMPORT_FILE_UNAVAILABLE')
-   data=storage.file_path(state.source.storage_key).read_bytes();source=sources.inspect(data,state.source.source['format'])
-   return {'contract':schema.contract(),'suggestions':candidates.mapping_suggestions(source),'sheets':{k:{'headers':v['headers'],'rows_count':len(v['rows'])} for k,v in source['sheets'].items()}}
+   source=_mapping_source(state)
+   return {'contract':schema.contract(),'suggestions':candidates.mapping_suggestions(source),'sheets':{k:{'headers':v['headers'],'rows_count':len(v['rows']),'suggested_profile':candidates.suggested_profile(v)} for k,v in source['sheets'].items()}}
+
+def _mapping_source(state):
+    if state.source.availability != "READY" or storage.verify(state.source) != "READY":
+        raise DraftError("IMPORT_FILE_UNAVAILABLE")
+    return sources.inspect(storage.file_path(state.source.storage_key).read_bytes(), state.source.source["format"])
+
+
+def _mapping_change(state, last, mapping, user_id):
+    """Same job, same frozen file. Reuse only checks tied to an identical source basis."""
+    from django.utils.crypto import salted_hmac
+    from .review_basis import references
+    old = last.payload
+    if old["branch"] == "PACKAGE":
+        raise DraftError("PACKAGE_MAPPING_NOT_REQUIRED")
+    base = candidates.build(_mapping_source(state), old["branch"], mapping)
+    if not base["candidates"]:
+        raise DraftError("ANALYSIS_NO_CANDIDATES")
+    by_key = {row["key"]: row for row in old["candidates"]}
+    stable = {row["key"] for row in base["candidates"] if by_key.get(row["key"]) == row}
+    stable = {key for key in stable if stable.issuperset(references(by_key[key]))}
+    same_set = len(stable) == len(by_key) == len(base["candidates"])
+    retained, removed = [], []
+    for rule in old["rules"]:
+        if stable.issuperset(rule["target_keys"]) and (same_set or rule["field"] not in ("place_mode", "missing_place")):
+            retained.append(rule)
+        else:
+            removed.append(rule["field"])
+    excluded = old.get("excluded_candidate_keys", [])
+    payload = {**old, **base, "mapping": mapping, "rules": retained}
+    if excluded:
+        payload["excluded_candidate_keys"] = [key for key in excluded if key in stable]
+    selection = old["selection"]
+    keep_selection = same_set or (selection["scope"] == "MANUAL" and stable.issuperset(selection["target_keys"]))
+    if not keep_selection:
+        payload["selection"] = rules.select(payload, {"scope":"ALL"})
+    run = ImportAnalysisRun.objects.filter(draft=last).first()
+    reviews = state.job.review_revisions.filter(candidate__task__run__draft=last)
+    # A second tab can add a decision or an image without changing the draft revision.
+    latest = reviews.order_by("-pk").values_list("pk", flat=True).first()
+    latest_image = run.image_approvals.order_by("-pk").values_list("pk", flat=True).first() if run else None
+    def counts(rows):
+        return {kind: sum(row["type"] == kind for row in rows) for kind in schema.TYPES.values()}
+    preview = {
+        "correction": old["mapping_complete"], "unchanged": old["mapping"] == mapping,
+        "before": counts(old["candidates"]), "counts": counts(base["candidates"]),
+        "contacts": sum(len(row["contacts"]) for row in base["candidates"]),
+        "retained_rules": len(retained), "removed_rules": sorted(set(removed)),
+        "removed_exclusions": len(excluded) - len(payload.get("excluded_candidate_keys", [])),
+        "new_selection": not keep_selection and selection["scope"] != "ALL",
+        "reviewed": reviews.values("candidate_id").distinct().count(),
+        "images": run.image_approvals.values("ordinal").distinct().count() if run else 0,
+        "analyzed": run is not None,
+    }
+    basis = digest([state.job_id, state.revision, state.source.sha256, user_id, mapping, preview, latest, latest_image])
+    preview["basis"] = salted_hmac("crm.import.mapping", basis, algorithm="sha256").hexdigest()
+    return payload, preview
+
+
+def preview_mapping(*, job_id, user_id, tenant_id, expected_revision, mapping):
+    with storage.storage_lock(shared=True):
+        with boundary():
+            authorize(user_id=user_id, tenant_id=tenant_id)
+            state, last = _state(job_id, user_id, tenant_id)
+            if state.job.status != "DRAFT":
+                raise DraftError("JOB_CLOSED")
+            if type(expected_revision) is not int or state.revision != expected_revision:
+                raise DraftError("STALE_REVISION")
+            return _mapping_change(state, last, mapping, user_id)[1]
+
+
+def mapping_column(*, job_id, user_id, tenant_id, sheet, column):
+    """Load only the requested column when resolving ownership by row."""
+    with storage.storage_lock(shared=True):
+        with boundary():
+            authorize(user_id=user_id, tenant_id=tenant_id)
+            state, last = _state(job_id, user_id, tenant_id)
+            if state.job.status != "DRAFT" or last.payload["branch"] == "PACKAGE":
+                raise DraftError("INVALID_MAPPING_COLUMN")
+            tables = _mapping_source(state)["sheets"]
+            if not isinstance(sheet, str) or sheet not in tables or column not in tables[sheet]["headers"]:
+                raise DraftError("INVALID_MAPPING_COLUMN")
+            return {"values": candidates.column_values(tables[sheet], column)}
+
 
 def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
  op=operation(operation_id)
@@ -162,14 +244,17 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
    if kind=='SETTINGS' and (set(action)=={'kind','settings'} or new_analysis):
     payload['settings']=validate_settings(action['settings'],tenant_id=tenant_id,domain=domain)
    elif kind=='MAPPING' and set(action)=={'kind','mapping'}:
-    if payload['branch']=='PACKAGE':raise DraftError('PACKAGE_MAPPING_NOT_REQUIRED')
-    source=sources.inspect(storage.file_path(state.source.storage_key).read_bytes(),state.source.source['format'])
-    base=candidates.build(source,payload['branch'],action['mapping'])
-    payload.update(base,mapping=action['mapping'],rules=[])
-    payload.pop('excluded_candidate_keys',None)
-    payload['selection']=rules.select(payload,{'scope':'ALL'})
+    payload,preview=_mapping_change(state,last,action['mapping'],user_id)
+    if preview['correction']:raise DraftError('MAPPING_PREVIEW_REQUIRED')
+   elif kind=='REMAP' and set(action)=={'kind','mapping','basis'}:
+    payload,preview=_mapping_change(state,last,action['mapping'],user_id)
+    if not preview['correction'] or preview['unchanged'] or any(not item.get('profile_type') for item in action['mapping'].values()):
+     raise DraftError('MAPPING_PREVIEW_REQUIRED')
+    if action['basis']!=preview['basis']:raise DraftError('MAPPING_PREVIEW_CHANGED')
    elif kind=='SELECT' and set(action)=={'kind','selection'}:payload['selection']=rules.select(payload,action['selection'])
-   elif kind=='RULE' and set(action)=={'kind','field','mode','value'}:rules.set_rule(payload,**{k:action[k] for k in ('field','mode','value')})
+   elif kind=='RULE' and set(action)=={'kind','field','mode','value'}:rules.set_rule(
+    payload,ctx=dict(user_id=user_id,tenant_id=tenant_id,sharing_domain_id=domain.pk),
+    agreement_id=decision.agreement_id,**{k:action[k] for k in ('field','mode','value')})
    elif kind=='SET_EXCLUSIONS' and set(action)=={'kind','keys'} and settings.IMPORT_V2_DASHBOARD_ENABLED is True:
     keys=action['keys'];known={c['key'] for c in payload['candidates']}
     if not isinstance(keys,list) or any(not isinstance(key,str) for key in keys) or len(keys)!=len(set(keys)) or not set(keys)<=known:

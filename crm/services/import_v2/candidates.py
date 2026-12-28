@@ -43,6 +43,151 @@ def phone_mapping(selection, table, mapped_columns):
     return column, owners
 
 
+def _channels(selection, table, mapped, profile):
+    """Resolve every nonempty typed cell to one explicit owner per row."""
+    columns = selection.get("contacts", [])
+    if not isinstance(columns, list) or len(columns) > len(table["headers"]):
+        raise SourceError("INVALID_CONTACT_MAPPING")
+    if columns and not profile:
+        raise SourceError("PROFILE_TYPE_REQUIRED")
+    rows = {}
+    legacy, owners = phone_mapping(selection, table, mapped)
+    if legacy:
+        mapped.remove(legacy)
+        columns = [*columns, {"kind": "PHONE", "column": legacy, "owners": owners}]
+    for spec in columns:
+        if not isinstance(spec, dict) or set(spec) != {"kind", "column", "owners"}:
+            raise SourceError("INVALID_CONTACT_MAPPING")
+        kind, column, owners = spec["kind"], spec["column"], spec["owners"]
+        if (kind not in ("EMAIL", "PHONE") or not isinstance(column, str)
+                or column not in table["headers"] or column in mapped):
+            raise SourceError("INVALID_CONTACT_MAPPING")
+        mapped.add(column)
+        filled = {str(row["row"]) for row in table["rows"] if row["values"][column].strip()}
+        if owners in ("person", "actor"):
+            owners = {key: owners for key in filled}
+        if not isinstance(owners, dict) or set(owners) != filled:
+            raise SourceError("CONTACT_OWNER_REQUIRED")
+        for key, owner in owners.items():
+            if owner not in ("actor", "person", "omit") or profile in schema.PROFILES and owner not in ("omit", profile):
+                raise SourceError("CONTACT_OWNER_REQUIRED")
+            if owner != "omit":
+                rows.setdefault(int(key), []).append((owner, kind, column))
+    return rows
+
+
+def _custom_entries(source, mapping, issues):
+    if not isinstance(mapping, dict) or not mapping:
+        raise SourceError("MAPPING_REQUIRED")
+    for sheet, selection in mapping.items():
+        if (sheet not in source["sheets"] or not isinstance(selection, dict)
+                or set(selection) - {"entities", "ignored", "deferred", "phone", "place_owner", "contacts", "profile_type"}):
+            raise SourceError("INVALID_MAPPING_SHEET")
+        table = source["sheets"][sheet]
+        mapped = set()
+        entities = selection.get("entities", {})
+        ignored, deferred = selection.get("ignored", []), selection.get("deferred", [])
+        profile = selection.get("profile_type")
+        if "profile_type" in selection and profile not in ("actor", "person", "mixed"):
+            raise SourceError("PROFILE_TYPE_REQUIRED")
+        if (not isinstance(entities, dict) or set(entities) - set(schema.SHEETS)
+                or not isinstance(ignored, list) or not isinstance(deferred, list)):
+            raise SourceError("INVALID_MAPPING")
+        if profile:
+            if profile == "person" and ("AKTØRER" in entities or "KOBLINGER" in entities):
+                raise SourceError("PROFILE_TYPE_CONFLICT")
+            if profile == "actor" and ("PERSONER" in entities or "KOBLINGER" in entities):
+                raise SourceError("PROFILE_TYPE_CONFLICT")
+        for target, fields in entities.items():
+            if not isinstance(fields, dict) or set(fields) - set(schema.SHEETS[target]):
+                raise SourceError("INVALID_MAPPING_FIELD")
+            for field, column in fields.items():
+                if not isinstance(column, str) or column not in table["headers"] or profile and column in mapped:
+                    raise SourceError("INVALID_MAPPING_COLUMN")
+                mapped.add(column)
+        if not all(isinstance(c, str) for c in ignored+deferred) or set(ignored) & set(deferred):
+            raise SourceError("INVALID_MAPPING")
+        if profile and selection.get("contacts") and any(
+                key.startswith("contact_") for key in entities.get("PERSONER", {})):
+            raise SourceError("INVALID_CONTACT_MAPPING")
+        row_contacts = _channels(selection, table, mapped, profile)
+        if any(re.fullmatch(r"hvor vil du delta\??", column.strip(), re.IGNORECASE) for column in mapped):
+            raise SourceError("ATTENDANCE_NOT_PROFILE")
+        place_owner = selection.get("place_owner")
+        if (place_owner not in (None, "actor", "person") or place_owner and
+                ({"entity_type", "entity_source_id"} & set(entities.get("STEDER", {})) or
+                 profile in schema.PROFILES and profile != place_owner)):
+            raise SourceError("INVALID_PLACE_OWNER")
+        if mapped | set(ignored) | set(deferred) != set(table["headers"]) or set(ignored+deferred) & mapped:
+            raise SourceError("MAPPING_REQUIRES_EXPLICIT_COLUMN_CHOICE")
+        for row in table["rows"]:
+            at = dict(sheet=sheet, row=row["row"])
+            for column in deferred:
+                issues.append(dict(code="DEFERRED_COLUMN_REQUIRES_REVIEW", field=column, refs=[dict(at, column=column)]))
+            actor_id = person_id = None
+            typed = row_contacts.get(row["row"], [])
+            for target in ("AKTØRER", "PERSONER", "KOBLINGER", "STEDER"):
+                fields = dict(entities.get(target, {}))
+                person_cells = []
+                for owner, channel, column in typed:
+                    if owner == "actor" and target == "AKTØRER":
+                        if channel.lower() in fields:
+                            raise SourceError("DUPLICATE_ACTOR_CONTACT", **at)
+                        fields[channel.lower()] = column
+                    if owner == "person" and target == "PERSONER":
+                        person_cells.append((channel, column))
+                if not fields and not person_cells:
+                    continue
+                values = {field: _value(field, row["values"][column], issues, dict(at, column=column))
+                          for field, column in fields.items()}
+                if not profile and person_cells:  # Legacy combined "Mobil / kontor" column
+                    if values.get("contact_type") not in (None, "", "PHONE"):
+                        raise SourceError("DUPLICATE_PHONE_MAPPING")
+                    fields["contact_value"] = person_cells[0][1]
+                    values.update(contact_type="PHONE", contact_value=row["values"][fields["contact_value"]].strip())
+                    person_cells = []
+                identity = schema.IDENTITIES[target]
+                data = {key for key, value in values.items() if value != ""}
+                if not data and not person_cells:
+                    continue
+                # The same safeguard applies to old clients without a sheet type.
+                if target == "AKTØRER" and not data & {"name", "org_number", "website"}:
+                    if data - {identity}:
+                        raise SourceError("ACTOR_OWNER_MISSING", **at)
+                    continue
+                if profile and target == "PERSONER" and not person_cells and not data - {identity}:
+                    continue
+                if identity not in values or profile and not values[identity]:
+                    values[identity] = f'{sheet}:{row["row"]}:{schema.TYPES[target]}'
+                if target == "AKTØRER":
+                    actor_id = values[identity]
+                if target == "PERSONER":
+                    person_id = values[identity]
+                if target == "KOBLINGER":
+                    if actor_id:
+                        values.setdefault("actor_source_id", actor_id)
+                    if person_id:
+                        values.setdefault("person_source_id", person_id)
+                if target == "STEDER" and place_owner:
+                    owner_id = actor_id if place_owner == "actor" else person_id
+                    if not owner_id:
+                        raise SourceError("PLACE_OWNER_REQUIRED", **at)
+                    values.update(entity_type=place_owner, entity_source_id=owner_id)
+                elif target == "STEDER" and actor_id and person_id and not {"entity_type", "entity_source_id"} & set(fields):
+                    raise SourceError("PLACE_OWNER_REQUIRED", **at)
+                elif target == "STEDER" and bool(actor_id) != bool(person_id):
+                    values.setdefault("entity_type", "actor" if actor_id else "person")
+                    values.setdefault("entity_source_id", actor_id or person_id)
+                yield target, values, dict(at, mapping=fields)
+                for channel, column in person_cells:
+                    # Physical coordinates remain stable across reordering of choices and reanalysis.
+                    number = table["headers"].index(column) + 1
+                    contact = dict(person_source_id=person_id, contact_type=channel,
+                                   contact_source_id=f'{sheet}:{row["row"]}:{number}:{channel}',
+                                   contact_value=row["values"][column])
+                    yield target, contact, dict(at, mapping={"contact_value": column}, column=column)
+
+
 def build(source,branch,mapping):
  issues=[];entries=[]
  if branch=='PACKAGE':
@@ -54,57 +199,7 @@ def build(source,branch,mapping):
     values={k:_value(k,v,issues,dict(sheet=sheet,row=row['row'],column=k)) for k,v in row['values'].items()}
     entries.append((sheet,values,dict(sheet=sheet,row=row['row'])))
  elif branch in ('CUSTOM','CHECKIN'):
-  if not isinstance(mapping,dict) or not mapping:raise SourceError('MAPPING_REQUIRED')
-  for sheet,selection in mapping.items():
-   if sheet not in source['sheets'] or not isinstance(selection,dict) or set(selection)-{'entities','ignored','deferred','phone','place_owner'}:raise SourceError('INVALID_MAPPING_SHEET')
-   table=source['sheets'][sheet]
-   mapped_columns=set()
-   entities=selection.get('entities',{})
-   ignored=selection.get('ignored',[])
-   deferred=selection.get('deferred',[])
-   if not isinstance(entities,dict) or set(entities)-set(schema.SHEETS) or not isinstance(ignored,list) or not isinstance(deferred,list):raise SourceError('INVALID_MAPPING')
-   for target,fields in entities.items():
-    if not isinstance(fields,dict) or set(fields)-set(schema.SHEETS[target]):raise SourceError('INVALID_MAPPING_FIELD')
-    for field,column in fields.items():
-     if not isinstance(column,str) or column not in table['headers']:raise SourceError('INVALID_MAPPING_COLUMN')
-     mapped_columns.add(column)
-   if not all(isinstance(column,str) for column in ignored+deferred) or set(ignored)&set(deferred):
-    raise SourceError('INVALID_MAPPING')
-   phone_column,phone_owners=phone_mapping(selection,table,mapped_columns)
-   place_owner=selection.get('place_owner')
-   if place_owner not in (None,'actor','person') or (place_owner and {'entity_type','entity_source_id'} & set(entities.get('STEDER',{}))):
-    raise SourceError('INVALID_PLACE_OWNER')
-   if mapped_columns|set(ignored)|set(deferred)!=set(table['headers']) or set(ignored)&mapped_columns or set(deferred)&mapped_columns:raise SourceError('MAPPING_REQUIRES_EXPLICIT_COLUMN_CHOICE')
-   for row in table['rows']:
-    for column in deferred:issues.append(dict(code='DEFERRED_COLUMN_REQUIRES_REVIEW',field=column,refs=[dict(sheet=sheet,row=row['row'],column=column)]))
-    actor_id=person_id=None
-    for target in ('AKTØRER','PERSONER','KOBLINGER','STEDER'):
-     fields=dict(entities.get(target,{}))
-     phone_owner=phone_owners.get(str(row["row"]))
-     if target=='AKTØRER' and phone_owner=='actor':fields['phone']=phone_column
-     if target=='PERSONER' and phone_owner=='person':fields['contact_value']=phone_column
-     if not fields:continue
-     values={field:_value(field,row['values'].get(column,''),issues,dict(sheet=sheet,row=row['row'],column=column)) for field,column in fields.items()}
-     if target=='PERSONER' and phone_owner=='person':
-      if values.get('contact_type') not in (None,'','PHONE'):raise SourceError('DUPLICATE_PHONE_MAPPING')
-      values['contact_type']='PHONE'
-     if not any(v!='' for v in values.values()):continue
-     identity=schema.IDENTITIES[target]
-     values.setdefault(identity,f'{sheet}:{row["row"]}:{schema.TYPES[target]}')
-     if target=='AKTØRER':actor_id=values[identity]
-     if target=='PERSONER':person_id=values[identity]
-     if target=='KOBLINGER':
-      if actor_id:values.setdefault('actor_source_id',actor_id)
-      if person_id:values.setdefault('person_source_id',person_id)
-     if target=='STEDER' and place_owner:
-      owner_id=actor_id if place_owner=='actor' else person_id
-      if not owner_id:raise SourceError('PLACE_OWNER_REQUIRED')
-      values.update(entity_type=place_owner,entity_source_id=owner_id)
-     elif target=='STEDER' and actor_id and person_id and not {'entity_type','entity_source_id'} & set(fields):
-      raise SourceError('PLACE_OWNER_REQUIRED')
-     elif target=='STEDER' and bool(actor_id)!=bool(person_id):
-      values.setdefault('entity_type','actor' if actor_id else 'person');values.setdefault('entity_source_id',actor_id or person_id)
-     entries.append((target,values,dict(sheet=sheet,row=row['row'],mapping=fields)))
+  entries=_custom_entries(source,mapping,issues)
  else:raise SourceError('INVALID_SOURCE_BRANCH')
  candidates={};contact_owners={};contact_values={};link_pairs={}
  for sheet,values,ref in entries:
@@ -114,7 +209,7 @@ def build(source,branch,mapping):
   if not isinstance(identity,str) or len(identity)>160:raise SourceError('INVALID_SOURCE_ID')
   key=kind+':'+identity
   candidate=candidates.setdefault(key,dict(key=key,type=kind,source_id=identity,fields={},conflicts={},contacts=[],contact_choices=[],refs=[],problems=[]))
-  candidate['refs'].append(ref)
+  if 'column' not in ref:candidate['refs'].append(ref)
   if kind=='link':
    pair=(values.get('actor_source_id',''),values.get('person_source_id',''))
    if identity in link_pairs and link_pairs[identity]!=pair:candidate['problems'].append(dict(code='LINK_ID_PAIR_CONFLICT',refs=[ref]))
@@ -183,20 +278,53 @@ def build(source,branch,mapping):
  return {'candidates':list(candidates.values()),'source_problems':issues,'mapping_complete':branch=='PACKAGE' or bool(mapping)}
 
 
+ACTOR_NAMES = ("aktørnavn", "virksomhetsnavn", "virksomhet", "bedrift / arrangør", "organisasjon", "aktør", "organisasjonsnavn")
+PERSON_NAMES = ("full_name", "personnavn", "kontaktperson", "navn på person", "deltakernavn")
+CHANNELS = {"epostadresse": "EMAIL", "epost": "EMAIL", "email": "EMAIL",
+            "telefonnummer": "PHONE", "telefon": "PHONE", "mobil": "PHONE", "phone": "PHONE"}
+
+
+def suggested_profile(table):
+    headers = {column.casefold() for column in table["headers"]}
+    actor = any(name in headers for name in ACTOR_NAMES)
+    person = any(name in headers for name in PERSON_NAMES)
+    if actor and person:
+        return "mixed"
+    if actor:
+        return "actor"
+    if person:
+        return "person"
+    return None
+
+
 def mapping_suggestions(source):
- """Only exact known names are safe. Ambiguous source columns remain unresolved."""
- result={}
- aliases={'org.nr':('AKTØRER','org_number'),'nettside':('AKTØRER','website'),
-          'virksomhetsnavn':('AKTØRER','name'),'bedrift / arrangør':('AKTØRER','name'),'kontaktperson':('PERSONER','full_name'),
-          'navn':('AKTØRER','name'),'aktørnavn':('AKTØRER','name'),'personnavn':('PERSONER','full_name'),'organisasjonsnummer':('AKTØRER','org_number'),'e-post':('AKTØRER','email')}
- for sheet,table in source['sheets'].items():
-  rows=[]
-  for column in table['headers']:
-   targets=[(name,column) for name,fields in schema.SHEETS.items() if column in fields]
-   if column.casefold() in aliases:targets=[aliases[column.casefold()]]
-   target=targets[0] if len(targets)==1 else None
-   rows.append(dict(column=column,target=list(target) if target else None,status='SUGGESTED' if target else 'REQUIRES_CHOICE',samples=[r['values'][column] for r in table['rows'][:2]]))
-   if mixed_phone(column):
-    rows[-1]['phones']=[{'row':r['row'],'value':r['values'][column]} for r in table['rows'] if r['values'][column].strip()]
-  result[sheet]=rows
- return result
+    """Generic names and contact columns need the editor's choice of profile."""
+    result = {}
+    aliases = {"org.nr": ("AKTØRER","org_number"), "nettside": ("AKTØRER","website"),
+               "organisasjonsnummer": ("AKTØRER","org_number"),
+               "sted": ("STEDER","original_place_value"), "fylke": ("STEDER","region"),
+               **{name: ("AKTØRER","name") for name in ACTOR_NAMES},
+               **{name: ("PERSONER","full_name") for name in PERSON_NAMES}}
+    for sheet, table in source["sheets"].items():
+        rows = []
+        for column in table["headers"]:
+            label = column.casefold()
+            targets = [(name, column) for name, fields in schema.SHEETS.items() if column in fields]
+            target = aliases.get(label, targets[0] if len(targets) == 1 else None)
+            channel = CHANNELS.get(re.sub(r"[-\s]+|[0-9]+$", "", label))
+            if label in ("navn", "name") or channel or mixed_phone(column):
+                target = None
+            offer = dict(column=column, target=list(target) if target else None,
+                         status="SUGGESTED" if target else "REQUIRES_CHOICE",
+                         samples=[r["values"][column] for r in table["rows"][:2]])
+            if channel:
+                offer["channel"] = channel
+            if mixed_phone(column):
+                offer["phones"] = column_values(table, column)
+            rows.append(offer)
+        result[sheet] = rows
+    return result
+
+
+def column_values(table, column):
+    return [{"row": r["row"], "value": r["values"][column]} for r in table["rows"] if r["values"][column].strip()]

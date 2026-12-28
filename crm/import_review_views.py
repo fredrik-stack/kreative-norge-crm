@@ -1,4 +1,5 @@
 from rest_framework.response import Response
+from rest_framework.exceptions import NotAuthenticated
 
 from crm.import_v2_views import DraftView
 from crm.services.import_v2 import review, review_queue
@@ -34,6 +35,8 @@ class ReviewCandidateView(DraftView):
         return Response(review.save(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
 
     def handle_exception(self, error):
+        if isinstance(error, NotAuthenticated):
+            return Response({"code":"EDITOR_SESSION_REQUIRED"}, status=403)
         if isinstance(error, review.ReviewBlocked):
             return Response({"code": str(error), "problems": error.problems}, status=409)
         if isinstance(error, review.ReviewError) and str(error) in ("REVIEW_ANALYSIS_REQUIRED", "REVIEW_CANDIDATE_EXCLUDED"):
@@ -56,3 +59,12 @@ class ReviewSiteSearchView(ReviewCandidateView):
         from crm.services.import_v2 import site_search
         command = self.data(request, ("revision", "public_name", "expected_revision"))
         return Response(site_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+
+
+class ReviewRegistrySearchView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import registry_search
+        command = self.data(request, ("revision", "public_name", "expected_revision"))
+        return Response(registry_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))

@@ -1,3 +1,4 @@
+import {PublicSwitch} from "./PublicSwitch";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {getManagedProfiles,getActorContacts,getContactProfile,
@@ -116,14 +117,14 @@ export function ManagedActorContacts({tenantId,actorId,disabled=false,register,c
           </Field>)}</div>
         <label className="inline-check"><input type="checkbox" checked={d.value.status==="ACTIVE"}
           disabled={d.value.publish_person&&!canPublish} onChange={e=>edit(d,{status:e.target.checked?"ACTIVE":"INACTIVE"})}/>Aktiv kobling</label>
-        <label className="inline-check"><input type="checkbox" checked={d.value.publish_person} disabled={!canPublish}
-          onChange={e=>edit(d,{publish_person:e.target.checked})}/>Vis personen</label>
+        <PublicSwitch label="Vis personen" checked={d.value.publish_person} disabled={!canPublish}
+          onChange={publish_person=>edit(d,{publish_person})} hint="Gjelder ved aktiv kobling hos en offentlig aktør."/>
         <div className="person-contact-group" role="group" aria-label="Offentlige kontaktkanaler">
           <strong>Offentlige kontaktkanaler</strong>
           {[...d.profile.contacts].sort((a,b)=>a.type.localeCompare(b.type)).map(c=>{
             const k=String(c.id),keys=d.value.public_contact_keys;
-            return <label className="inline-check" key={k}><input type="checkbox" checked={keys.includes(k)}
-              disabled={!canPublish} onChange={e=>edit(d,{public_contact_keys:e.target.checked?[...keys,k]:keys.filter(v=>v!==k)})}/>{c.value}</label>;
+            return <PublicSwitch key={k} label={c.value} checked={keys.includes(k)}
+              disabled={!canPublish} onChange={show=>edit(d,{public_contact_keys:show?[...keys,k]:keys.filter(v=>v!==k)})}/>;
           })}
         </div>
         <button type="button" className="table-link" onClick={()=>void preview(d)}>Forhåndsvis denne kontaktpersonen</button>

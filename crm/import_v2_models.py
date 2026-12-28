@@ -376,3 +376,22 @@ class ImportSiteSearch(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(id__gte=1, id__lte=20), name="import_site_trial_twenty")
         ]
+
+
+class ImportRegistrySearch(models.Model):
+    """One name lookup per analysis and business. No query or response text."""
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT)
+    ordinal = models.PositiveIntegerField()
+    name_key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    lease_until = models.DateTimeField()
+    outcome = models.CharField(max_length=16, default="LEASED")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "ordinal"], name="import_registry_ordinal"),
+            models.UniqueConstraint(fields=["run", "name_key"], name="import_registry_name"),
+        ]
+        indexes = [
+            models.Index(fields=["lease_until"], condition=models.Q(outcome="LEASED"), name="import_registry_lease"),
+        ]

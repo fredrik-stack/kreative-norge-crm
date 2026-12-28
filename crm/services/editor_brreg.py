@@ -3,7 +3,7 @@ import json
 from urllib.parse import urlencode
 
 from crm.services.images.fetch import SecureImageFetchError, fetch_external_resource
-from crm.services.import_v2.enrichment import BRREG_ROOT, official_root
+from crm.services.import_v2.enrichment import BRREG_ROOT, official_root, registry_website
 from crm.services.import_v2.matching import organization_number
 
 
@@ -29,11 +29,11 @@ def _read(url, *, exact):
     return data
 
 
-def _candidate(item, collection, expected_number):
+def _candidate(item, collection, expected_number, *, preserve_path=False):
     if not isinstance(item, dict):
         raise ValueError
     number = item.get("organisasjonsnummer")
-    if (not isinstance(number, str) or organization_number(number) != number
+    if (not isinstance(number, str) or number == "000000000" or organization_number(number) != number
             or (expected_number and number != expected_number)):
         raise ValueError
     if item.get("slettedato") or item.get("nedleggelsesdato"):
@@ -49,13 +49,13 @@ def _candidate(item, collection, expected_number):
     municipality = address.get("kommune") if isinstance(address, dict) else None
     if isinstance(municipality, str) and municipality.strip() and len(municipality) <= 255:
         candidate["municipalities"] = municipality.strip()
-    site = official_root(item.get("hjemmeside"))
+    site = (registry_website if preserve_path else official_root)(item.get("hjemmeside"))
     if site and len(site) <= 200:
         candidate["website_url"] = site
     return candidate
 
 
-def lookup(data):
+def lookup(data, *, before_request=None, preserve_path=False):
     if not isinstance(data, dict) or set(data) not in ({"org_number"}, {"name"}):
         raise RegistryError("invalid_request", "Oppgi enten organisasjonsnummer eller aktørnavn.")
     number = None
@@ -72,6 +72,8 @@ def lookup(data):
     candidates = []
     try:
         for collection in ("enheter", "underenheter"):
+            if before_request:
+                before_request()
             root = f"{BRREG_ROOT}/{collection}"
             if number:
                 item = _read(f"{root}/{number}", exact=True)
@@ -86,9 +88,13 @@ def lookup(data):
             if not isinstance(hits, list):
                 raise ValueError
             for item in hits[:5]:
-                row = _candidate(item, collection, None)
+                row = _candidate(item, collection, None, preserve_path=preserve_path)
                 if row:
                     candidates.append(row)
+    except SecureImageFetchError as exc:
+        if exc.http_status == 429 and before_request is not None:
+            raise RegistryError("rate_limited", "BRREG har begrenset antall oppslag.", 429) from exc
+        raise RegistryError("unavailable", "Kunne ikke hente opplysninger fra BRREG. Prøv igjen senere.", 502) from exc
     except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise RegistryError("unavailable", "Kunne ikke hente opplysninger fra BRREG. Prøv igjen senere.", 502) from exc
     return candidates

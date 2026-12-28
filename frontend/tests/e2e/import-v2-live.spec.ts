@@ -10,6 +10,7 @@ test.describe('Import7A actual API / isolatedPG16',()=>{
   const csv='name;phone;Region\n'+Array.from({length:count},(_,i)=>`Synthetic long actor ${i} readable name;12345678;Bodø`).join('\n');await page.getByLabel(/^Importfil/).setInputFiles({name:'synthetic.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
   let writes=0;if(width===1366)await page.route('**/import-v2/jobs/',async route=>{if(route.request().method()!=='POST'){await route.continue();return;}writes++;const response=await route.fetch();expect(response.status()).toBe(201);await route.abort('failed');});
   await page.getByRole('button',{name:'Lagre og gå til mapping'}).click();await expect(page.getByRole('heading',{name:'Kontroller mapping',exact:true})).toBeVisible();if(width===1366){expect(writes).toBe(1);await page.unroute('**/import-v2/jobs/');}
+  await page.getByLabel(/Hva inneholder fanen/).selectOption('actor');
   const region=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});if(!await region.evaluate(e=>(e as HTMLDetailsElement).open))await region.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('STEDER.original_place_value');await page.getByRole('button',{name:'Bekreft mapping og fortsett'}).click();await expect(page.getByRole('heading',{name:'Hvem skal reglene gjelde'})).toBeVisible();await saved(page);
   await page.getByRole('radio',{name:'Filtrerte kandidater',exact:true}).click();await expect(page.getByRole('radio',{name:'Filtrerte kandidater',exact:true})).toBeChecked();await saved(page);await expect(page.getByText(`${count} kandidater i valgt omfang.`,{exact:true})).toBeVisible();
   for(const [heading,field,value]of [['Kategorier og tags','Hovedkategori','musikk'],['Telefon','Telefonland','NO'],['Berikelsesnivå','Berikelsesnivå','TARGETED'],['Stedsavklaring','Stedsavklaring','GROUP_EQUAL']]){const section=await group(page,heading);if(field==='Berikelsesnivå'){const option=section.getByRole('radio',{name:'Målrettet ekstern berikelse'});await option.click();await expect(option).toBeChecked();}else await section.getByRole('combobox',{name:field,exact:true}).selectOption(value);await saved(page);}
@@ -23,20 +24,38 @@ test.describe('Import7A actual API / isolatedPG16',()=>{
  });
 });
 
-test('tag autosave, fixed manual scope, mapping nav-save and failed job switch',async({page})=>{
+test('tag autosave, fixed manual scope, explicit mapping revision and failed job switch',async({page})=>{
  test.skip(!live,'Explicit synthetic backend only');await login(page);
  await page.getByRole('textbox',{name:/^Jobbnavn/}).fill(`Synthetic tag autosave ${crypto.randomUUID()}`);await page.locator('.import-v2').getByRole('combobox',{name:/^Musikkontor/}).selectOption('1');await page.getByRole('combobox',{name:/^Ansvarlig reviewer/}).selectOption('1');await page.getByRole('radio',{name:'Egen CSV eller XLSX',exact:true}).check();
  await page.getByLabel(/^Importfil/).setInputFiles({name:'synthetic-tags.csv',mimeType:'text/csv',buffer:Buffer.from('name;phone;Region\nSynthetic tag actor one;12345678;Bodø\nSynthetic tag actor two;12345678;Bodø\n')});await page.getByRole('button',{name:'Lagre og gå til mapping'}).click();
- await expect(page.getByRole('heading',{name:'Kontroller mapping',exact:true})).toBeVisible();const mappingRegion=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});if(!await mappingRegion.evaluate(e=>(e as HTMLDetailsElement).open))await mappingRegion.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('STEDER.original_place_value');await page.getByRole('button',{name:'Bekreft mapping og fortsett'}).click();const id=Number(new URL(page.url()).searchParams.get('job'));
+ await expect(page.getByRole('heading',{name:'Kontroller mapping',exact:true})).toBeVisible();await page.getByLabel(/Hva inneholder fanen/).selectOption('actor');const mappingRegion=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});if(!await mappingRegion.evaluate(e=>(e as HTMLDetailsElement).open))await mappingRegion.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('STEDER.original_place_value');await page.getByRole('button',{name:'Bekreft mapping og fortsett'}).click();const id=Number(new URL(page.url()).searchParams.get('job'));
  await page.getByRole('radio',{name:'Manuelt utvalg',exact:true}).click();await expect(page.getByRole('radio',{name:'Manuelt utvalg',exact:true})).toBeChecked();await saved(page);
  const boxes=page.locator('.import-candidate-scroll input[type=checkbox]');await boxes.nth(0).check();await saved(page);
- const cat=await group(page,'Kategorier og tags');await cat.getByRole('textbox',{name:'Redaksjonelle tags',exact:true}).fill('Synthetic Jazz');
+ const cat=await group(page,'Kategorier og tags');
+ const mode=cat.getByRole('combobox',{name:'Handling for Redaksjonelle tags'});
+ await mode.selectOption('ADD');
+ await page.waitForTimeout(600); // Cross the autosave debounce with an empty field.
+ await expect(mode).toHaveValue('ADD');
+ await cat.getByRole('textbox',{name:'Redaksjonelle tags',exact:true}).fill('Synthetic Jazz');
  await expect(page.locator('.import-v2 .save-status')).not.toHaveText('Lagret');await expect(boxes.nth(1)).toBeDisabled();
  // Another rule before the debounce must not strand the tag or report a false saved result.
  await cat.getByRole('combobox',{name:'Hovedkategori',exact:true}).selectOption('musikk');await saved(page);
  await expect.poll(async()=>{const value=await(await page.request.get(api+`jobs/${id}/`)).json();return value.payload.rules.some((r:{field:string;value:unknown})=>r.field==='editorial_tags'&&JSON.stringify(r.value).includes('Synthetic Jazz'));}).toBe(true);
  await page.getByRole('button',{name:/^Mapping(?: · gjennomført)?$/}).click();const region=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});if(!await region.evaluate(e=>(e as HTMLDetailsElement).open))await region.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('IGNORE');
- await page.getByRole('link',{name:'Personer',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Lagre og fortsett',exact:true}).click();await expect(page).toHaveURL(/\/people$/);const after=await(await page.request.get(api+`jobs/${id}/`)).json();expect(after.payload.mapping.CSV.ignored).toContain('Region');
+ const before=await(await page.request.get(api+`jobs/${id}/`)).json();
+ await expect(page.getByText('Ny revisjon i samme jobb')).toBeVisible();
+ await page.getByRole('link',{name:'Personer',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();
+ await page.getByRole('button',{name:'Lagre og fortsett',exact:true}).click();
+ await page.getByRole('button',{name:'Bli her',exact:true}).click();
+ await expect(page.getByText(/Kontroller konsekvensene og bekreft/)).toBeVisible();
+ expect((await(await page.request.get(api+`jobs/${id}/`)).json()).revision).toBe(before.revision);
+ await page.getByRole('button',{name:'Bekreft ny revisjon og fortsett'}).click();
+ await expect(page.getByRole('heading',{name:'Hvem skal reglene gjelde'})).toBeVisible();
+ const after=await(await page.request.get(api+`jobs/${id}/`)).json();
+ expect(after.payload.mapping.CSV.ignored).toContain('Region');
+ expect(after.payload.selection).toEqual(before.payload.selection);
+ expect(after.payload.rules).toEqual(before.payload.rules);
+ await page.getByRole('link',{name:'Personer',exact:true}).click();await expect(page).toHaveURL(/\/people$/);
  // Failed B load must never leave A writable under B's URL.
  await page.goto(`/import-v2?job=${id}`);await expect(page.getByRole('heading',{name:'Kontroller mapping',exact:true})).toBeVisible();await page.goto('/import-v2?job=999999');await expect(page.getByRole('alert')).toContainText('Kunne ikke åpne');await expect(page.getByRole('button',{name:'Jobbregler',exact:true})).toHaveCount(0);
  await page.goto('/import-v2');await expect(page.getByRole('textbox',{name:/^Jobbnavn/})).toBeEnabled();

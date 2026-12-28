@@ -149,7 +149,7 @@ class ImportReviewTests(TransactionTestCase):
         self.assertEqual(before["review"]["group"], "NEEDS_CHOICE")
         with self.assertRaises(review.ReviewBlocked) as denied:
             review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **scope)
-        self.assertEqual(denied.exception.problems[0]["section"], "sources")
+        self.assertEqual(denied.exception.problems[0]["section"], "core")
         with self.assertRaises(review.ReviewError):
             review.save(expected_revision=0, operation_id=uuid4(), command={"type": "FIELD", "field": "email", "mode": "IMPORT", "index": None}, **scope)
         saved = review.save(expected_revision=0, operation_id=uuid4(), command={"type": "FIELD", "field": "website", "mode": "SOURCE_OPTION", "index": 1}, **scope)

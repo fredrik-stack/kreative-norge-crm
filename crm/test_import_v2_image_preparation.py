@@ -76,6 +76,12 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 scope = self.ctx | dict(job_id=state["id"], revision=state["revision"], ordinal=0, organization_id=None)
                 flags = images.current(**scope)["suggestions"]
                 self.assertFalse(any(flags[k] for k in ("can_search","can_renew","can_fallback")))
+                from crm.models import ImportAnalysisRun
+                run = ImportAnalysisRun.objects.get(draft__job_id=state["id"])
+                with patch.object(image_renewal, "latest") as previous_hits:
+                    self.assertEqual(images._discovery_cache(run, 0, reviewer_id=self.user.pk, scope_digest="synthetic"),
+                                     (None, None))
+                    previous_hits.assert_not_called()
             draft = state["payload"]
             item = draft["candidates"][0]
             self.assertFalse(site_search.actor_search_basis(draft, item))

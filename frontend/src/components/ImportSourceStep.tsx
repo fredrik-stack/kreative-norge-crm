@@ -46,7 +46,7 @@ export function ImportSourceStep({
   onEnrichment: (level: string) => void;
   onBranch: (branch: ImportSourceBranch) => void;
   onFormat: (format: ImportFileFormat) => void;
-  onFile: (file: File) => void;
+  onFile: (files: FileList) => void;
   onSubmit: () => void;
 }) {
   const guide=useRef<HTMLDialogElement>(null);
@@ -75,11 +75,6 @@ export function ImportSourceStep({
           </label>)}
         </div>
       </fieldset>
-      {selected === "CUSTOM" && <label className="import-checkin-choice">
-        <input type="checkbox" checked={branch === "CHECKIN"} disabled={disabled}
-          onChange={event=>onBranch(event.target.checked?"CHECKIN":"CUSTOM")}/>
-        Checkin-Excel <span className="meta">XLSX-eksport fra Checkin</span>
-      </label>}
       {selected === "PACKAGE" && <div className="actions import-source-downloads">
         <a href={importV2Download(tenantId,"prompt")}>↓ Last ned KI-prompt</a>
         <button className="ghost-button" type="button" ref={opener} onClick={()=>guide.current?.showModal()}>Slik bruker du importpakken</button>
@@ -136,18 +131,25 @@ export function ImportSourceStep({
       </div>
 
       {state ? <p className="meta">Lagret kilde · {state.source_format==="GOOGLE_SHEET"?"Kopi fra Google Sheets":state.source_format} · versjon {state.source_version}</p> :
-        !sheets&&<div className="import-file-area">
+        !sheets&&<div className="import-file-area"
+          onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect=disabled?"none":"copy";}}
+          onDrop={event=>{
+            event.preventDefault();
+            if(disabled)return;
+            const input=document.getElementById("import-job-file") as HTMLInputElement|null;
+            if(input)input.value="";
+            onFile(event.dataTransfer.files);
+          }}>
           <div className="import-file-picker">
             <Field label="Importfil" required error={errors.file}>
               <div className="import-file-trigger">
                 <span aria-hidden="true">{file ? "Bytt fil" : "Velg fil"}</span>
                 <input id="import-job-file" type="file" accept={branch === "CUSTOM" ? ".csv,.xlsx" : ".xlsx"}
                 aria-describedby="import-file-hint" disabled={disabled} onChange={event => {
-                  const picked = event.target.files?.[0];
-                  if (picked) onFile(picked);
+                  if(event.target.files?.length)onFile(event.target.files);
                 }}/>
               </div>
-              <span id="import-file-hint" className="meta">{branch === "CUSTOM" ? "CSV eller XLSX" : "XLSX"} · opptil 20 MB.  </span>
+              <span id="import-file-hint" className="meta">Dra og slipp her eller velg fil · {branch === "CUSTOM" ? "CSV eller XLSX" : "XLSX"} · opptil 20 MB.</span>
             </Field>
             {file && <p className="import-file-name" aria-live="polite">{file.name}</p>}
           </div>
