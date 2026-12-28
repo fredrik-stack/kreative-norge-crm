@@ -116,10 +116,12 @@ def _offices(run, candidates, planned, latest, views, **ctx):
             record = latest.get(planned[ordinal].pk)
             value = record.decisions.get("place", {}) if record and views[ordinal]["status"] not in ("STALE", "SKIPPED") else {}
             owner = review_basis.references(candidate)[0]
+            if views[ordinal]["status"] == "SKIPPED" or value.get("mode") == "OMIT":
+                continue
             choices[owner].append(value)
             if value.get("mode") == "SELECT":
                 revisions[value["place_id"]] = max(revisions.get(value["place_id"], 0), value["revision"])
-    if not choices:
+    if not owners:
         return {}
     try:
         result = geography.review_advice(revisions=revisions, agreement_id=run.agreement_id, **ctx)

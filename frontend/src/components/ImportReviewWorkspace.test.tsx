@@ -11,7 +11,7 @@ vi.mock("../api", async importOriginal => ({...await importOriginal<typeof impor
 }));
 vi.mock("./ImportPrivateImagePanel", () => ({ImportPrivateImagePanel:()=>null}));
 vi.mock("./ImportReviewChoices", () => ({
-  ReviewPlaceChoice:()=>null,
+  ReviewPlaceChoice:({change}:{change:(value:unknown)=>void})=><button onClick={()=>change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})}>Utelat teststed</button>,
   ReviewContactChoices:()=> <><div data-contact-source="first"><input data-review-field="phone_country" aria-label="Første telefonland"/></div>
     <div data-contact-source="second"><input data-review-field="phone_country" aria-label="Andre telefonland"/></div></>,
 }));
@@ -53,6 +53,19 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe("Import review workspace",()=>{
+  it("refreshes office filters even when changing place keeps the row status",async()=>{
+    const row=detail(0);
+    row.candidate.type="place";
+    row.review.kind="place";
+    row.candidate.fields={original_place_value:"Harstad",entity_type:"actor"};
+    mount([row]);
+    vi.mocked(saveImportReview).mockResolvedValue({...row,committed_revision:2,review:{...row.review,revision:2}});
+    await userEvent.click(await screen.findByRole("button",{name:"Sted"}));
+    const button=await screen.findByText("Utelat teststed");
+    const calls=vi.mocked(getImportReviewQueue).mock.calls.length;
+    fireEvent.click(button);
+    await waitFor(()=>expect(vi.mocked(getImportReviewQueue).mock.calls.length).toBeGreaterThan(calls));
+  });
   it("filters by office without saving or changing the job context",async()=>{
     mount([detail(0)],emptyReviewPosition(),{version:2,groups:[
       {filter:"GEO_3",name:"Nord",count:1,reasons:["Nordland","Troms"]},

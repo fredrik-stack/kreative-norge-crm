@@ -377,7 +377,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       return false;
     }
     setSkipReason(null);
-    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || operation.request.command.type === "IDENTITY") {
+    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || ["PLACE","IDENTITY"].includes(operation.request.command.type)) {
       const advance = operation.advance && dependencyOrigin === null;
       const page = await loadQueue({anchor:operation.advance && dependencyOrigin ? dependencyOrigin.ordinal : operation.ordinal, direction:advance?"next":undefined});
       if (operation.advance && dependencyOrigin && page) {

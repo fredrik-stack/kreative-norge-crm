@@ -76,6 +76,23 @@ class ImportReviewTests(TransactionTestCase):
             self.assertEqual(blocked["rows"], [])
             self.assertEqual(blocked["office_advice"], {"unavailable": True})
         self.assertEqual(ImportReviewRevision.objects.count(), 4)
+        vik = next(row["ordinal"] for row in initial["rows"] if row["label"] == "Vik")
+        for revision, command in enumerate([{"type":"PLACE","mode":"OMIT","place_id":None,"place_revision":None},
+                                             {"type":"SKIP","reason":"Avklart"}]):
+            review.save(expected_revision=revision, operation_id=uuid4(), ordinal=vik, command=command, **scope)
+            self.assertEqual([row["label"] for row in review_queue.page(filter_name="GEO_UNKNOWN", **scope)["rows"]], ["Eksempel"])
+        rules = geography.default_rules(self.domain.pk)
+        for rule in rules:
+            rule["tenant_id"] = self.tenant.pk
+        geography.install(**ctx, rules=rules, operation_id=str(uuid4()),
+                          expected_revision=geography.read_rules(**ctx)["revision"])
+        self.assertEqual(review_queue.page(filter_name="GEO_OTHER", **scope)["total"], 0)
+        self.assertEqual(review_queue.page(filter_name="GEO_MULTIPLE", **scope)["total"], 0)
+        _, plain = self.ready()
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type":"APPROVE"}, **plain)
+        plain.pop("ordinal")
+        self.assertEqual(review_queue.page(filter_name="GEO_UNKNOWN", **plain)["total"], 1)
+        self.assertEqual(review_queue.page(**plain)["approved"], 1)
         self.assertFalse(OrganizationTenantAssignment.objects.exists() or PersonTenantAssignment.objects.exists())
 
     def test_review_only_persists_and_replays_the_candidate_revision(self):
