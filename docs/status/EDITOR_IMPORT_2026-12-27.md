@@ -51,3 +51,25 @@ leseoperasjoner. Ingen gjenåpning av eldre skrivemuligheter.
 
 Lokale kandidatbilder med syntetiske data dekker 1920, 1366, 901,
 900, 390 og 320. Ingen visuell eiergodkjenning er registrert.
+
+## Kategorier og merker i kandidatbygget
+
+Bestillingen §5 erstatter de nøytrale ledetekstene i #202 med «Velg
+hovedkategori» og «Velg underkategori». «Ingen hovedkategori» finner
+profiler uten kategori. Skifte av hovedkategori fjerner underfilteret.
+Aktører og Personer bruker den godkjente listen fra Editor. En
+kontrakttest sammenligner hele rekkefølgen og foreldrene mot KN_IMPORT/1
+som også brukes til jobbregler og gjennomgang. Historiske koblinger
+får ikke utvide velgerne. Staging før tiltak har 6 hovedkategorier og
+61 underkategorier, hvorav 14 hører til listen. Ingen av de 307 profilene
+hadde en underkategori utenfor listen eller med feil forelder.
+Den eksisterende nøkkelen for Konsertarrangører avviker i translitterering.
+Velgeren kontrollerer navn og forelder og beholder databasens ID.
+
+Vanlige og interne merker i delte aktørkort deler tilgjengelig linje
+med 4 px mellomrom. Første av hver type og separate tellere prioriteres
+ved plassmangel. Lengder måles i nettleseren etter fontlasting og ved
+endring av størrelse. Kort og bilde beholder 148 og 90 × 90 px.
+Avtalt hvit tekst på lyseblå bakgrunn har fortsatt lav kontrast.
+Interne merker beholder svart tekst. Lokale før- og etterbilder er
+kandidater. Eierprøve og kontroll av aktiv staging gjenstår.

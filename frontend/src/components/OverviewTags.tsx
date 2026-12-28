@@ -72,3 +72,94 @@ export function OverviewTags({ tags, name, onOpen, kind = "tag" }: {
     </div>
   </div>;
 }
+
+type Pill = {id:number;name:string};
+type Fit = {x:number;y:number;width:number;index:number;group:number;count?:number};
+
+/** Both tag kinds share the same lines. Reserve their first chips and real counters
+ * before adding extras. Only shorten a first chip if full labels cannot fit. */
+export function MixedTags({tags,internal,onOpen,name}: {tags:Pill[];internal:Pill[];onOpen?:()=>void;name?:string}) {
+  const area=useRef<HTMLDivElement>(null);
+  const [positions,setPositions]=useState<Fit[]>([]);
+  useLayoutEffect(()=>{
+    const box=area.current;
+    if(!box)return;
+    let alive=true;
+    function measure(){
+      if(!alive||!box)return;
+      const {width,height}=box.getBoundingClientRect();
+      if(!width||!height)return;
+      const groups=[tags,internal];
+      const metrics=Array.from(box.querySelectorAll<HTMLElement>(".card-tags-probe")).map(probe=>{
+        const widths=(selector:string)=>Array.from(probe.querySelectorAll(selector),el=>el.getBoundingClientRect().width);
+        return {labels:widths(".mini-pill"),counts:widths(".tag-count-probe")};
+      });
+      const step=26;
+      function pack(amounts:number[],cap=Infinity){
+        const next:Fit[]=[];
+        let x=0,y=0;
+        for(const [group,n] of amounts.entries()){
+          const {labels,counts}=metrics[group];
+          for(let i=0;i<n+(n<labels.length?1:0);i++){
+            const remaining=i===n?labels.length-n:0;
+            const w=remaining?counts[remaining-1]:Math.min(labels[i],width,cap);
+            if(x&&x+w>width){x=0;y+=step;}
+            if(y+22>height||w>width)return null;
+            next.push({group,index:i,x,y,width:w,count:remaining});
+            x+=w+4;
+          }
+        }
+        return next;
+      }
+      const amounts=groups.map(items=>Number(items.length>0));
+      let best=pack(amounts);
+      if(!best){
+        // Find the largest common limit. A short label keeps its actual width.
+        let low=0,high=width;
+        for(let i=0;i<14;i++){
+          const mid=(low+high)/2;
+          const attempt=pack(amounts,mid);
+          if(attempt){low=mid;best=attempt;}else high=mid;
+        }
+      }else{
+        // Include the last chip if it can replace a wider +N.
+        const limit=Math.floor((height+4)/step)*Math.ceil(width/14);
+        let score=amounts[0]+amounts[1];
+        for(let a=amounts[0];a<=Math.min(limit,tags.length);a++){
+          for(let b=amounts[1];b<=Math.min(limit-a,internal.length);b++){
+            if(a+b<=score)continue;
+            const attempt=pack([a,b]);
+            if(attempt){best=attempt;score=a+b;}
+          }
+        }
+      }
+      setPositions(best??[]);
+    }
+    measure();
+    const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(measure);
+    observer?.observe(box);
+    void document.fonts?.ready.then(measure);
+    document.fonts?.addEventListener?.("loadingdone",measure);
+    return ()=>{alive=false;observer?.disconnect();document.fonts?.removeEventListener?.("loadingdone",measure);};
+  },[tags,internal]);
+  if(!tags.length&&!internal.length)return null;
+  return <div className="actor-tag-types mixed-tags" ref={area}>
+    {[tags,internal].map((items,group)=>{
+      const kind=group?"internal-tag":"tag";
+      return <div key={kind} className={items.length?"card-tags card-fit card-fit-"+kind:"empty-fit"}>
+        {positions.filter(p=>p.group===group).map(p=>{
+          const style={left:p.x,top:p.y,width:p.width};
+          const item=items[p.index];
+          return p.count && onOpen ? <button key="count" type="button" className="tag-count" style={style}
+            aria-label={p.count+" flere "+names[kind]+" for "+name} onClick={event=>{event.stopPropagation();onOpen();}}>+{p.count}</button>
+            : p.count ? <span key="count" className="tag-count" style={style} aria-label={p.count+" flere "+names[kind]}>+{p.count}</span>
+            :item&&<span className={"mini-pill "+kind} key={item.id} style={style} title={item.name}>{item.name}</span>;
+        })}
+        <div className="card-tags-probe" aria-hidden="true">
+          {items.map((t,i)=><span className={"mini-pill "+kind} key={i}>{t.name}</span>)}
+          {items.map((_,i)=>onOpen?<button key={"n"+i} type="button" tabIndex={-1} disabled className="tag-count-probe">+{i+1}</button>:<span className="tag-count-probe" key={"n"+i}>+{i+1}</span>)}
+        </div>
+      </div>;
+    })}
+  </div>;
+}

@@ -564,7 +564,7 @@ function CategorySelectFields(props: {
           <select
             value={selectedSubcategoryId ?? ""}
             onChange={(e) => onSelect(selectedCategoryId, e.target.value ? Number(e.target.value) : null)}
-            disabled={selectedCategoryId === null}
+            disabled={!availableSubcategories.length}
           >
             <option value="">
               {selectedCategoryId === null
@@ -673,7 +673,7 @@ function matchesPersonFilters(input: {
 }) {
   const { person, query, categorySlug, subcategorySlug, tagSlug } = input;
   const normalizedQuery = query.trim().toLowerCase();
-  if (categorySlug && !person.categories.some((category) => category.slug === categorySlug)) {
+  if (categorySlug==="none" ? person.categories.length : categorySlug && !person.categories.some((category) => category.slug === categorySlug)) {
     return false;
   }
   if (subcategorySlug && !person.subcategories.some((subcategory) => subcategory.slug === subcategorySlug)) {

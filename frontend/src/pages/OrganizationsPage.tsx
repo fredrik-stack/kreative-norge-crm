@@ -12,7 +12,7 @@ import { useCompactImagePreviews } from "../components/useCompactImagePreviews";
 import { LiveCropPreviewGrid, LogoPreview } from "../components/ImageCrop";
 export { calculateCoverCrop } from "../components/ImageCrop";
 import { ImagePickerTrigger, ProfileThumbnail } from "../components/ProfileThumbnail";
-import { OverviewTags } from "../components/OverviewTags";
+import { MixedTags, OverviewTags } from "../components/OverviewTags";
 import { PersonOverviewModal } from "./PeoplePage";
 import { ProfileFormActions } from "../components/ProfileFormActions";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -182,10 +182,12 @@ function OrganizationOverviewPanel(props: {
                 <OverviewTags kind="category" tags={organization.categories} name={organization.name} onOpen={open} />
                 <OverviewTags kind="subcategory" tags={organization.subcategories} name={organization.name} onOpen={open} />
               </div>
-              <div className="actor-tag-types">
-                <OverviewTags tags={organization.tags} name={organization.name} onOpen={open} />
-                <OverviewTags kind="internal-tag" tags={organization.internal_tags ?? []} name={organization.name} onOpen={open} />
-              </div>
+              {organization.tags.length && organization.internal_tags?.length
+                ? <MixedTags tags={organization.tags} internal={organization.internal_tags} name={organization.name} onOpen={open}/>
+                : <div className="actor-tag-types">
+                  <OverviewTags tags={organization.tags} name={organization.name} onOpen={open} />
+                  <OverviewTags kind="internal-tag" tags={organization.internal_tags ?? []} name={organization.name} onOpen={open} />
+                </div>}
             </div>
           </article>
         )})}
@@ -2529,7 +2531,7 @@ function CategorySelectFields(props: {
           <select
             value={selectedSubcategoryId ?? ""}
             onChange={(e) => onSelect(selectedCategoryId, e.target.value ? Number(e.target.value) : null)}
-            disabled={selectedCategoryId === null}
+            disabled={!availableSubcategories.length}
           >
             <option value="">
               {selectedCategoryId === null
@@ -2650,7 +2652,7 @@ function matchesOrganizationFilters(input: {
 }) {
   const { organization, query, categorySlug, subcategorySlug, tagSlug, personNames } = input;
   const normalizedQuery = query.trim().toLowerCase();
-  if (categorySlug && !organization.categories.some((category) => category.slug === categorySlug)) {
+  if (categorySlug==="none" ? organization.categories.length : categorySlug && !organization.categories.some((category) => category.slug === categorySlug)) {
     return false;
   }
   if (subcategorySlug && !organization.subcategories.some((subcategory) => subcategory.slug === subcategorySlug)) {
