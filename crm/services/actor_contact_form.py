@@ -12,7 +12,7 @@ def publication_basis(ctx, actor):
     from copy import copy
     from django.conf import settings
     from crm.models import ContactDomainAuthority
-    from . import contact_public
+    from . import contact_public, place_public
     from .domain_backfill import _hash
     if (not settings.CONTACT_PUBLIC_PROJECTION_ENABLED or not settings.CONTACT_WRITER_ENABLED
             or not ContactDomainAuthority.objects.filter(sharing_domain_id=ctx["sharing_domain_id"]).exists()
@@ -24,10 +24,21 @@ def publication_basis(ctx, actor):
         return None
     proposed = copy(actor)
     proposed.is_published = True
-    proposed._contact_target_edges = list(selected)
-    people = contact_public.target_people(proposed, html=True)
-    result = [dict(person_id=edge.person_id, **person)
-              for edge, person in zip(proposed._contact_target_edges, people, strict=True)]
+    result = []
+    for edge in selected:
+        channels = sorted(edge._contact_target_publications, key=lambda p: contact_public.html_order_key(
+            p.contact.type, p.contact.is_primary, p.contact_id))
+        row = dict(full_name=edge.person.full_name, status=edge.status, publish_person=edge.publish_person,
+                   title=edge.title, role=edge.role, selected_contacts=[
+                       dict(type=p.contact.type, value=p.contact.value, comparison_key=p.contact.comparison_key,
+                            normalized_value=p.contact.normalized_value)
+                       for p in channels if p.contact.person_id == edge.person_id])
+        try:
+            row.update(place_public.preview_person(edge.person, proposed, row))
+        except contacts.ContactWriteError:
+            return None
+        person, = contact_public.project_people(actor_published=True, rows=[row], ordered=True)
+        result.append(dict(person_id=edge.person_id, **person))
     return {"revision": _hash(result), "people":result}
 
 

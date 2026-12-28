@@ -138,14 +138,21 @@ class ContactWriteTests(TransactionTestCase):
         self.assertEqual(self.read(**ctx)["contacts"],[])
         self.assertEqual(profiles.read_profile(**ctx)["core"]["website_url"],"https://scene.example")
 
-    @override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=True)
+    @override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=True, CANONICAL_PUBLIC_PROJECTION_ENABLED=True,
+                       STRUCTURED_PLACE_PUBLIC_ENABLED=True, PLACE_READ_ENABLED=True)
     def test_actor_publication_binds_unchanged_visible_contacts(self):
+        from crm.models import PlaceDomainAuthority
+        PlaceDomainAuthority.objects.create(sharing_domain=self.domain,source_digest='a'*64,
+                                            approval_reference='SYNTHETIC',actor_id=self.user.pk)
         api = APIClient()
         api.force_authenticate(self.user)
         actor = self.actors[0]
         url = f"/api/tenants/{self.tenant.id}/managed-profiles/organization/{actor.id}/"
         old = api.get(url).data
         self.assertEqual(len(old["publication"]["people"]),1)
+        self.assertEqual(old["publication"]["people"][0]["structured_places"],[])
+        with override_settings(STRUCTURED_PLACE_PUBLIC_ENABLED=False):
+            self.assertIsNone(api.get(url).data["publication"])
         body = dict(revision=old["revision"],operation_id=str(uuid.uuid4()),confirmed_public=True,
                     values={"is_published":False},note_patch=None,tag_patch=None)
         self.assertEqual(api.put(url,body,format="json").status_code,409)
