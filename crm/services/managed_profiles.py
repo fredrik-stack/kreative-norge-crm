@@ -70,6 +70,22 @@ def _classify(values, state, ctx, confirmed):
     return target, {"before": baseline, "after": target, "confirmed": confirmed is True}
 
 
+def validate_person_links(patch):
+    from django.core.validators import URLValidator
+    from django.core.exceptions import ValidationError
+    from urllib.parse import urlsplit
+    for field, value in patch.items():
+        if not field.endswith("_url") or value in (None, ""):
+            continue
+        try:
+            if not isinstance(value, str) or urlsplit(value).username is not None:
+                raise ValueError()
+            URLValidator(schemes=["https", "http"])(value)
+            Person._meta.get_field(field).clean(value, None)
+        except (ValueError, ValidationError):
+            raise ManagedProfileError("INVALID_"+field.upper()) from None
+
+
 def validate_actor_field(key, value):
     from django.core.exceptions import ValidationError
     try:
@@ -167,7 +183,7 @@ def write_profile(*, expected_revision, operation_id, values, note_patch=None, t
         return _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx)
 
 
-def _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx, *, import_fields=False):
+def _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx, *, import_fields=False, completing_contact=False):
     entity,decision=tags.lock_context(ctx,access.Capability.READ_PRIVATE_OVERLAY)
     if ManagedProfileCommit.objects.filter(operation_id=operation_id).exists():raise ManagedProfileError('OPERATION_ALREADY_COMMITTED')
     state=_snapshot(entity,ctx);before=_token(state)
@@ -192,19 +208,7 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
         raise ManagedProfileError('INVALID_FIELDS')
     patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
     if ctx["entity_type"] == "person":
-        from django.core.validators import URLValidator
-        from django.core.exceptions import ValidationError
-        from urllib.parse import urlsplit
-        for field, value in patch.items():
-            if not field.endswith("_url") or value in (None, ""):
-                continue
-            try:
-                if not isinstance(value, str) or urlsplit(value).username is not None:
-                    raise ValueError()
-                URLValidator(schemes=["https", "http"])(value)
-                Person._meta.get_field(field).clean(value, None)
-            except (ValueError, ValidationError):
-                raise ManagedProfileError("INVALID_"+field.upper()) from None
+        validate_person_links(patch)
     if ctx["entity_type"] == "organization" and not import_fields:
         for key, value in patch.items():
             validate_actor_field(key, value)
@@ -236,6 +240,10 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
             changed=True
         except tags.SharedTagError as error:
             if str(error)!='NO_CHANGES':raise
+    if not changed and completing_contact:
+        # A validated empty profile delta needs no second receipt. The outer
+        # contact writer still rejects a completely unchanged aggregate.
+        return
     if not changed:raise ManagedProfileError('NO_CHANGES')
     enabled(ctx['sharing_domain_id'])
     final = _snapshot(entity,ctx)
@@ -248,7 +256,9 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
             getattr(entity, name).set(classification[key])
         if _token(_snapshot(entity, ctx)) != after:
             raise ManagedProfileError("STALE_REVISION")
-    with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    # A combined person write checks all deferred constraints once both receipts exist.
+    if not completing_contact:
+        with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
     return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 
 

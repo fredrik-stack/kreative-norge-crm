@@ -175,17 +175,19 @@ def _parse_channels(patch, state):
     return result
 
 
-def write_contact_profile(*, expected_revision, operation_id, full_name, contact_patch, relation_patch, confirmed_public, **ctx):
+def write_contact_profile(*, expected_revision, operation_id, full_name, contact_patch, relation_patch,
+                          confirmed_public, profile_patch=None, expected_public=None, **ctx):
     operation_id=_operation_id(operation_id)
     if not isinstance(expected_revision,str) or type(confirmed_public) is not bool:
         raise ContactWriteError('INVALID_REVISION_OR_CONFIRMATION')
     if not isinstance(relation_patch,list) or len(relation_patch)>100:
         raise ContactWriteError('INVALID_RELATION_PATCH')
     with boundary(ctx['sharing_domain_id']):
-        return _write_locked(expected_revision=expected_revision,operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,**ctx)
+        return _write_locked(expected_revision=expected_revision,operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,profile_patch=profile_patch,expected_public=expected_public,**ctx)
 
 
-def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, relation_patch, confirmed_public, created_person=False, **ctx):
+def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, relation_patch, confirmed_public, created_person=False,
+                  profile_patch=None, expected_public=None, **ctx):
     person,decision=_person_context(ctx,access.Capability.EDIT_SHARED_CORE)
     if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():
         raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
@@ -259,6 +261,16 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
         if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
             _authorize_actor(patch['organization_id'],ctx,publication=True)
+    if profile_patch is not None and public_effect and expected_public is None:
+        raise ContactWriteError("STALE_REVISION")
+    if expected_public is not None:
+        if not isinstance(expected_public, list) or not all(
+            isinstance(item, dict) and type(item.get("id")) is int for item in expected_public
+        ):
+            raise ContactWriteError("INVALID_PUBLIC_CONTEXT")
+        current = [{"id": pk, "name": actors[pk].name} for pk in sorted(actors) if actors[pk].is_published]
+        if current != expected_public:
+            raise ContactWriteError("STALE_REVISION")
     if public_effect and not confirmed_public: raise ContactWriteError('GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED')
     # Release explicit choices first; deletion cannot silently unpublish an
     # unmentioned relation because PROTECT/CONTACT_IN_USE rejects it below.
@@ -298,7 +310,9 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         else:
             edge=OrganizationPerson.objects.create(person=person,organization_id=patch['organization_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],**fields);edge_id=edge.pk
         Publication.objects.bulk_create([Publication(organization_person_id=edge_id,contact_id=by_key[k]) for k in patch['public_contact_keys']])
-    if full_name!=before_state['person']['full_name']:
+    if profile_patch is not None:
+        _write_editor_fields(person, ctx, full_name, operation_id, profile_patch, created_person)
+    elif full_name!=before_state['person']['full_name']:
         core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=access.Capability.EDIT_SHARED_CORE,expected_revision=core._revision('person',person.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':person.canonical_write_stamp}),values={'full_name':full_name},context=ctx,operation_id=operation_id)
         person.refresh_from_db(fields=['canonical_write_stamp'])
     enabled(ctx['sharing_domain_id'])
@@ -365,7 +379,42 @@ def preview_contact(*, full_name, contact_patch, relation, **ctx):
         return {'actor_published':actor.is_published,'people':project_people(actor_published=actor.is_published,rows=[row]),'draft':True}
 
 
-def create_contact_person(*, organization_id, operation_id, full_name, contact_patch, relation_patch, confirmed_public, **ctx):
+def _check_editor_patch(patch):
+    from . import managed_profiles as profiles
+    if (not isinstance(patch, dict) or set(patch) != {"revision", "values", "note_patch", "tag_patch"}
+            or not isinstance(patch["values"], dict)
+            or set(patch["values"]) - (profiles.CORE_FIELDS["person"] - {"full_name"}) - set(profiles.CLASSIFICATION)):
+        raise ContactWriteError("INVALID_PROFILE_PATCH")
+
+
+def _write_editor_fields(person, ctx, full_name, operation_id, patch, creating):
+    """Complete the existing contact transaction. Use the profile writer under the same domain lock."""
+    from . import managed_profiles as profiles
+
+    _check_editor_patch(patch)
+    profiles.enabled(ctx["sharing_domain_id"])
+    revision = patch["revision"]
+    if creating:
+        if revision is not None:
+            raise ContactWriteError("INVALID_REVISION")
+        # Links were part of INSERT. Creation and a second canonical core audit
+        # for this person in the same transaction are mutually exclusive (0051).
+        for key in profiles.CLASSIFICATION:
+            if key in patch["values"] and not isinstance(patch["values"][key], list):
+                raise ContactWriteError("INVALID_CLASSIFICATION")
+        if (not any(patch["values"].get(key) for key in profiles.CLASSIFICATION)
+                and patch["tag_patch"] is None and patch["note_patch"] is None):
+            return
+        revision = profiles._token(profiles._snapshot(person, ctx))
+    # The only name input was validated along with the affected public edges.
+    profiles._write_profile_locked(
+        revision, operation_id, {**patch["values"], "full_name": full_name},
+        patch["note_patch"], patch["tag_patch"], False, ctx, completing_contact=True,
+    )
+
+
+def create_contact_person(*, organization_id, operation_id, full_name, contact_patch, relation_patch,
+                          confirmed_public, profile_patch=None, expected_public=None, place=None, **ctx):
     """Explicit new person + own assignment + contacts + optional explicit actor edge, one commit."""
     from django.db import models
     from crm.models import PersonTenantAssignment
@@ -374,6 +423,8 @@ def create_contact_person(*, organization_id, operation_id, full_name, contact_p
         raise ContactWriteError('INVALID_NAME')
     if (organization_id is not None and type(organization_id) is not int) or type(confirmed_public) is not bool:
         raise ContactWriteError('INVALID_CONTEXT')
+    if organization_id is not None and place is not None and expected_public is None:
+        raise ContactWriteError("STALE_REVISION")
     if organization_id is None:
         if relation_patch != [] or confirmed_public:
             raise ContactWriteError('INVALID_CONTEXT')
@@ -384,12 +435,26 @@ def create_contact_person(*, organization_id, operation_id, full_name, contact_p
         if organization_id is not None:
             _authorize_actor(organization_id,ctx)
         if ContactWriteCommit.objects.filter(operation_id=operation_id).exists():raise ContactWriteError('OPERATION_ALREADY_COMMITTED')
-        person=Person(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],full_name=full_name)
+        initial = {}
+        if profile_patch is not None:
+            from . import managed_profiles as profiles
+            _check_editor_patch(profile_patch)
+            profiles.enabled(ctx["sharing_domain_id"])
+            initial = {k: v for k, v in profile_patch["values"].items() if k.endswith("_url")}
+            profiles.validate_person_links(initial)
+        person=Person(tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],full_name=full_name, **initial)
         models.QuerySet(model=Person).bulk_create([person])
         assignment=PersonTenantAssignment(tenant_id=ctx['tenant_id'],person=person)
         models.QuerySet(model=PersonTenantAssignment).bulk_create([assignment])
         person_ctx={**ctx,'entity_type':'person','entity_id':person.pk,'assignment_id':assignment.pk}
-        result=_write_locked(expected_revision=_token(_snapshot(person,person_ctx)),operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,created_person=True,**person_ctx)
+        result=_write_locked(expected_revision=_token(_snapshot(person,person_ctx)),operation_id=operation_id,full_name=full_name,contact_patch=contact_patch,relation_patch=relation_patch,confirmed_public=confirmed_public,created_person=True,profile_patch=profile_patch,expected_public=expected_public,**person_ctx)
+        if place is not None:
+            from . import managed_actor_creation, places, place_relations
+            managed_actor_creation._defer()
+            try:
+                managed_actor_creation._place(person, person_ctx, place)
+            except (places.PlaceError, place_relations.RelationError) as error:
+                raise ContactWriteError(str(error)) from None
         return {**result,'person_id':person.pk}
 
 
