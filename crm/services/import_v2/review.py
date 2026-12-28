@@ -665,6 +665,7 @@ def _recoverable_fields(state, run, candidate, user_id):
 
 
 def _detail(state, run, ordinal, user_id):
+    from . import site_search
     result, match = _results(run, ordinal)
     candidate = _candidate(run, ordinal)
     targets, changed = _targets(match, state)
@@ -698,6 +699,7 @@ def _detail(state, run, ordinal, user_id):
         "proposed_identity": "CREATE" if _proposes_create(match) else None,
         "matches": visible_matches,
         "existing_contacts": _known_contacts(candidate, decisions, state, user_id),
+        "site_search": site_search.option(run, ordinal, candidate, user_id),
         "sources": _source_offers(run, state, ordinal) if candidate["type"] == "actor" else [],
         "related_places": [{"ordinal": item["ordinal"], "label": item["label"]} for item in dependencies if item.get("kind") == "place" and item["problem"] != "PLACE_PRIMARY_CONFLICT"],
         "can_reuse_fields": sorted(recoverable[1]) if recoverable else [],

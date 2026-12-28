@@ -566,3 +566,6 @@ EDITOR_DEFAULT_OFFICES = {
     for entry in os.getenv("EDITOR_DEFAULT_OFFICES", "").split(",")
     if entry.count(":") == 1 and entry.partition(":")[0].strip().isdecimal()
 }
+
+# ADR-013. Restricted to the owner and the staging origin in site_search.
+IMPORT_V2_SITE_SEARCH_ENABLED = _read_fail_closed_bool("IMPORT_V2_SITE_SEARCH_ENABLED")

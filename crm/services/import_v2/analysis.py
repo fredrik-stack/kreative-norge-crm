@@ -581,9 +581,10 @@ def _reserved_providers(now):
     reserved = Attempt.objects.exclude(provider="").filter(lease_until__gt=now).filter(
         Q(outcome=Attempt.Outcome.LEASED) | Q(outcome=Attempt.Outcome.STOPPED, transport_started_at__isnull=False),
     )
-    from crm.models import ImportImageRenewal
+    from crm.models import ImportImageRenewal, ImportSiteSearch
+    web = [enrichment.BRAVE] if ImportSiteSearch.objects.filter(outcome="LEASED", lease_until__gt=now).exists() else []
     manual = ImportImageRenewal.objects.filter(outcome="LEASED", lease_until__gt=now)
-    return list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
+    return web + list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
 
 
 def _provider_seat(provider):

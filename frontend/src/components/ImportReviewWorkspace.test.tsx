@@ -1,13 +1,13 @@
 import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
+import {searchImportSite, getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
   type ImportReviewDetail, type ImportReviewProblem, type ImportReviewQueue, type ImportReviewReceipt} from "../api";
 import {emptyReviewPosition, ImportReviewWorkspace, type ImportReviewPosition} from "./ImportReviewWorkspace";
 
 vi.mock("../api", async importOriginal => ({...await importOriginal<typeof import("../api")>(),
   getImportReviewDetail:vi.fn(), getImportReviewQueue:vi.fn(), saveImportReview:vi.fn(),
-  getImportImageState:vi.fn(), readBackImportReview:vi.fn(),
+  searchImportSite:vi.fn(), getImportImageState:vi.fn(), readBackImportReview:vi.fn(),
 }));
 vi.mock("./ImportPrivateImagePanel", () => ({ImportPrivateImagePanel:()=>null}));
 vi.mock("./ImportReviewChoices", () => ({
@@ -159,4 +159,20 @@ describe("Import review workspace",()=>{
     expect(position.candidates[0]).toMatchObject({scroll:120,field:"full_name"});
     expect(saveImportReview).not.toHaveBeenCalled();
   });
+});
+
+it("shows transient site suggestions only on an explicit request and never saves them", async()=>{
+  vi.mocked(searchImportSite).mockResolvedValue({status:"FOUND",domains:[{domain:"scene.example",name_in_title:false}]});
+  mount([detail(1,{site_search:{name:"Tilknyttet aktør",status:"AVAILABLE"}})]);
+  const toggle=await screen.findByRole("button",{name:"Nettside"});
+  if(toggle.getAttribute("aria-expanded")!=="true") fireEvent.click(toggle);
+  const button=screen.getByRole("button",{name:"Finn mulig nettside"});
+  expect(button).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox",{name:/offentlige virksomhetsnavnet/}));
+  expect(searchImportSite).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(await screen.findByText(/scene.example · Usikkert treff/)).toBeVisible();
+  expect(searchImportSite).toHaveBeenCalledWith(2,13,4,1,"Tilknyttet aktør",1);
+  expect(saveImportReview).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link",{name:/scene.example/})).toBeNull();
 });
