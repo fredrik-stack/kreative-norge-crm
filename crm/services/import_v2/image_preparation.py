@@ -145,6 +145,11 @@ def selection_evidence(kind, origin):
 
 
 def _current_provenance(binding, run, ordinal):
+    if binding and "register_result" in binding and not ImportAnalysisResult.objects.filter(
+            pk=binding["register_result"], task__run=run, task__kind="PROVIDER", task__operation__in=(1, 2),
+            task__status="SUCCEEDED", ordinal=ordinal, outcome="FOUND", data__provider="BRREG",
+            data__values__official_website=binding["official_root"]).exists():
+        raise ImagePreparationError("STALE_REVISION")
     if binding and analysis._stale_known_sites(
         {ordinal: binding}, run.draft.job.v2_draft.sharing_domain_id, tenant_id=run.draft.job.tenant_id,
     ):
@@ -173,7 +178,9 @@ def _discovery_cache(run, ordinal, *, reviewer_id, scope_digest):
         plan = ImportAnalysisResult.objects.values_list("data", flat=True).get(
             task__kind="IMAGE_PLAN", task__run=run, ordinal=ordinal,
         )
-        binding = {key:plan[key] for key in ("known_site", "official_root")}
+        binding = {key:plan[key] for key in ("known_site", "official_root", "register_result") if key in plan}
+        if not binding.get("official_root") or not (binding.get("known_site") or binding.get("register_result")):
+            raise ImagePreparationError("STALE_REVISION")
         _current_provenance(binding, run, ordinal)
     return result["data__cache_id"], binding
 

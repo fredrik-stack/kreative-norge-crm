@@ -14,12 +14,14 @@ from crm.services import places, sharing_access
 from crm.services.contact_identity import contact_identity
 from crm.services.phone_normalization import PhoneNormalizationStatus, normalize_phone
 from crm.services.phone_writes import PhoneWriteValidationError
-from . import jobs, matching, rules, schema
+from . import enrichment, jobs, matching, rules, schema
 
+
+SOCIAL_FIELDS = tuple(enrichment.SOCIAL_FIELDS.values())
 EDITABLE = {
     "actor": frozenset({
         "name", "org_number", "email", "phone", "phone_country", "category", "subcategory", "editorial_tags",
-        "internal_tags", "tenant_note", "description", "website", "is_published", "publish_phone",
+        "internal_tags", "tenant_note", "description", "website", *SOCIAL_FIELDS, "is_published", "publish_phone",
     }),
     "person": frozenset({"full_name", "category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"}),
     "link": frozenset({"role", "title", "status", "publish_person"}),
@@ -28,7 +30,7 @@ EDITABLE = {
 TAG_FIELDS = frozenset({"editorial_tags", "internal_tags"})
 PROFILE_MODELS = {
     "actor": (Organization, OrganizationTenantAssignment, SharedOrganizationTag, "organization_id",
-              ("name", "org_number", "email", "phone", "description", "website_url", "is_published", "publish_phone")),
+              ("name", "org_number", "email", "phone", "description", "website_url", *SOCIAL_FIELDS, "is_published", "publish_phone")),
     "person": (Person, PersonTenantAssignment, SharedPersonTag, "person_id", ("full_name",)),
 }
 
@@ -68,7 +70,13 @@ def validated_value(field, value):
     if field == "subcategory" and value not in {name for names in schema.SUBCATEGORIES.values() for name in names}:
         raise invalid()
     try:
-        if field == "website":
+        if field in SOCIAL_FIELDS:
+            if len(value) > 200:
+                raise invalid()
+            URLValidator(schemes=["https"])(value)
+            if enrichment.supported_links({"social_links": [value]})[0].get(field) != value:
+                raise invalid()
+        elif field == "website":
             URLValidator(schemes=["http", "https"])(value)
         elif field == "email":
             validate_email(value)

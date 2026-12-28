@@ -80,6 +80,9 @@ def _basis(run, ordinal, candidate, user_id):
         target = targets[0]
         if decisions.get("identity", {}).get("target_id", target["id"]) != target["id"]:
             return None
+        from crm.services.organization_archive import unavailable_ids
+        if unavailable_ids(run.draft.job.tenant_id).filter(organization_id=target["id"]).exists():
+            return None
         existing = Organization.objects.filter(
             pk=target["id"], is_published=True, sharing_domain_id=run.draft.job.v2_draft.sharing_domain_id,
             canonical_write_stamp=target["stamp"],

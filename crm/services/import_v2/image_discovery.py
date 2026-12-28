@@ -67,7 +67,7 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
 
 
-def plan(candidate, match, discovery):
+def plan(candidate, match, discovery, registration=None):
     identity = _actor_identity(match)
     keep = discovery.keep.get(identity)
     if discovery.network_status != "AVAILABLE":
@@ -87,6 +87,16 @@ def plan(candidate, match, discovery):
             root = known_root
             data["official_root"] = root
             data["known_site"] = {"id": identity, "stamp": current_stamp, "requires_visibility": True}
+    if (not root and registration and not candidate["problems"]
+            and match["outcome"] in {"NO_MATCH", "IDENTITY_CONTEXT", "PROBABLE"}
+            and not match["data"].get("targets_truncated")):
+        from .matching import normalized_name, organization_number
+        source = registration.data.get("values", {})
+        site = enrichment.official_root(source.get("official_website"))
+        if (site and source.get("organization_number") and source["organization_number"] == organization_number(fields.get("org_number"))
+                and source.get("official_name") and normalized_name(source["official_name"]) == normalized_name(fields.get("name"))
+                and not any(hit.get("conflicts") for hit in match["data"]["targets"])):
+            data.update(official_root=site, register_result=registration.pk)
     if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
         data["brave_available"] = True
     if keep:
@@ -117,7 +127,8 @@ def verify_keep(data, tenant_id):
 
 
 def official_image_lookup(url, name=""):
-    page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES, max_redirects=0)
+    page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES,
+                                         max_redirects=1, canonical_site_only=True)
     ranked, has_svg = website_candidates(page.final_url, page.body, name)
     if has_svg and not ranked:
         raise SvgOnly

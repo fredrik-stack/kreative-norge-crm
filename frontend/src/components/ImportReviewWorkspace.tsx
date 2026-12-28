@@ -20,7 +20,11 @@ const filters: [ImportReviewFilter, string][] = [
 ];
 const states = {OPEN: "Ikke gjennomgått", APPROVED: "Godkjent", UNRESOLVED: "Uavklart", SKIPPED: "Hoppet over", STALE: "Må vurderes på nytt"};
 const kinds: Record<string, string> = {actor: "Aktør", person: "Person", link: "Kobling", place: "Sted"};
+const socialLabels = {facebook_url:"Facebook", instagram_url:"Instagram", youtube_url:"YouTube",
+  linkedin_url:"LinkedIn", tiktok_url:"TikTok"};
+const socialFields=Object.keys(socialLabels);
 const fields: Record<string, string> = {
+  ...socialLabels,
   name: "Navn", full_name: "Navn", org_number: "Organisasjonsnummer", email: "Offisiell e-post",
   phone: "Telefon", phone_country: "Telefonland", website: "Nettside", description: "Beskrivelse",
   category: "Hovedkategori", subcategory: "Underkategori", editorial_tags: "Redaksjonelle tags",
@@ -38,10 +42,10 @@ const sectionFields: Record<string, string[]> = {
   identity: ["name", "full_name", "org_number"], core: ["email", "phone", "phone_country", "description"],
   relationships: ["role", "title", "status"], places: ["original_place_value", "country_code", "region", "municipality", "locality", "is_primary"],
   classification: ["category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"],
-  visibility: ["is_published", "publish_phone", "publish_person", "is_public"], sources: ["website"],
+  visibility: ["is_published", "publish_phone", "publish_person", "is_public"], sources: ["website", ...socialFields],
 };
 const editableFields: Record<string, string[]> = {
-  actor: ["name","org_number","email","phone","phone_country","description","category","subcategory","editorial_tags","internal_tags","tenant_note","is_published","publish_phone","website"],
+  actor: ["name","org_number","email","phone","phone_country","description","category","subcategory","editorial_tags","internal_tags","tenant_note","is_published","publish_phone","website",...socialFields],
   person: ["full_name","category","subcategory","editorial_tags","internal_tags","tenant_note"],
   link: ["role","title","status","publish_person"],
   place: ["is_primary","is_public"],
@@ -633,6 +637,8 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                   || ({core:"Kontakt og beskrivelse",classification:"Kategorier, tags og internt notat",visibility:"Hva kan vises offentlig?",places:"Ingen stedsopplysninger",sources:"Nettside fra kilden",relationships:"Kobling og rolle"} as Record<string,string>)[section];
               const tableFields = (sectionFields[section] ?? []).filter(field =>
                 editableFields[active.candidate.type].includes(field)
+                && (!socialFields.includes(field) || active.sources.some(source=>source.fields[field])
+                    || Boolean(active.review.decisions.fields?.[field]))
                 && (field !== "is_public" || active.candidate.fields.entity_type === "actor"));
               return <div className="import-review-section" key={section} data-section={section} tabIndex={-1}>
                 <div className="import-review-section-heading">
@@ -706,7 +712,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                     tenant={tenantId} job={jobId} detail={active}/>}
                   {(section==="identity"||section==="sources")&&active.sources.filter(source=>source.provider==="BRREG").map(source=>
                     <div key={source.id}><strong>Brønnøysundregistrene</strong>
-                      {Object.entries(source.fields).filter(([field])=>section==="sources"?field==="website":field!=="website").map(([field,value])=>
+                      {Object.entries(source.fields).filter(([field])=>section==="sources"?field==="website":field==="name"||field==="org_number").map(([field,value])=>
                         <button key={field} type="button" className="ghost-button" disabled={navigationDisabled}
                           onClick={()=>change({type:"SOURCE",source_id:source.id,field,expected_stamp:active.crm_field_stamps[field]})}>
                           Bruk BRREG-data · {fields[field]} · {value}
@@ -771,6 +777,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
               <strong>{source.provider==="BRREG"?"Brønnøysundregistrene":source.provider==="OFFICIAL"?"Offisiell nettside":"Modelltolkning"}</strong>
               {source.outcome&&<p className="meta">{sourceOutcomes[source.outcome]??"Oppslaget kan ikke brukes"}</p>}
               {/^[hH][tT][tT][pP][sS]?:\/\//.test(source.url) && <a href={source.url} target="_blank" rel="noreferrer">Åpne kilde</a>}
+              {source.industry && <p className="meta">Registrert næring · {source.industry}</p>}
+              {source.music?.map(url=><p key={url}>Musikk · {url}</p>)}
+              {Boolean(source.music?.length) && <p className="meta">Aktørkortet har ikke eget felt for slike musikklenker.</p>}
               {Object.entries(source.fields).map(([field,value]) => {
                 const chosen = active.review.decisions.fields?.[field]?.source_id === source.id;
                 return <div key={field} className="import-review-source-value">
@@ -835,7 +844,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
         {selected&&!options.some(([key])=>key===selected)&&<option value={selected} disabled>Bevart verdi · {selected}</option>}
         {options.map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select>
-      : <input data-review-field={field} value={draft?.text ?? text} readOnly={disabled} maxLength={field==="tenant_note"||field==="description"?4000:field==="website"?2048:255}
+      : <input data-review-field={field} value={draft?.text ?? text} readOnly={disabled} maxLength={field==="tenant_note"||field==="description"?4000:field==="website"?2048:socialFields.includes(field)?200:255}
         onChange={event=>{
           const next=event.target.value;
           stage(field,next === text ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,

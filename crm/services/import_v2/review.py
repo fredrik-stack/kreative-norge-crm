@@ -10,7 +10,7 @@ from django.db import connection
 from crm.models import (ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportReviewRevision,
                         Organization, OrganizationTenantAssignment, Person, PersonContact, PersonTenantAssignment)
 from crm.services import sharing_access
-from . import analysis, jobs, matching, review_basis, review_choices, rules, schema, storage
+from . import analysis, enrichment, jobs, matching, review_basis, review_choices, rules, schema, storage
 from crm.services.phone_normalization import PhoneNormalizationStatus
 
 
@@ -295,7 +295,7 @@ def _place_context(candidate, run, ordinal):
 def _section(kind, code, field=None):
     if code in IDENTITY_PROBLEMS or field in ("name", "full_name", "org_number"):
         return "identity"
-    if field == "website" or code in ADVISORY:
+    if field == "website" or field in review_choices.SOCIAL_FIELDS or code in ADVISORY:
         return "sources"
     if field in ("category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"):
         return "classification"
@@ -614,15 +614,23 @@ def _source_offers(run, state, ordinal):
         source = row.data.get("source", {})
         values = row.data.get("values", {})
         proposal = {}
+        extra = {}
         if provider == "BRREG":
             proposal = {field: values[key] for field, key in (
                 ("name", "official_name"), ("org_number", "organization_number"), ("website", "official_website"),
             ) if values.get(key)}
+            if category := enrichment.supported_category(values):
+                proposal["category"] = category
+                extra["industry"] = values["industry"]["label"]
         elif provider in ("OFFICIAL", "MODEL"):
             description = values.get("description") or row.data.get("model_proposal", {}).get("description")
             if description:
                 proposal = {"description": description}
-        offers.append({"id": row.pk, "provider": provider, "url": source.get("url", ""), "fields": proposal})
+            links, music = enrichment.supported_links(values)
+            proposal.update(links)
+            if music:
+                extra["music"] = music
+        offers.append({"id": row.pk, "provider": provider, "url": source.get("url", ""), "fields": proposal, **extra})
     return offers
 
 

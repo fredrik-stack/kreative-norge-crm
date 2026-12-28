@@ -16,6 +16,71 @@ from crm.services.import_v2 import analysis, enrichment
 
 
 class EnrichmentAdaptersTests(SimpleTestCase):
+    def test_canonical_hop_keeps_https_host_identity_and_path(self):
+        for redirect, allowed in (("https://www.site.example.org/", True),
+                                  ("https://another.example.org/", False),
+                                  ("https://www.site.example.org:444/", False),
+                                  ("https://site.example.org/unknown", False),
+                                  ("https://site.example.org/?value=other", False)):
+            factory = image_fixtures.FakeConnectionFactory([
+                image_fixtures.FakeResponse(302, {"Location":redirect}),
+                image_fixtures.FakeResponse(200, {"Content-Type":"text/html"}, b"<html>ok</html>"),
+            ])
+            def fetch(url, **kwargs):
+                return fetch_external_resource(url, **kwargs, resolver=lambda *_:("93.184.216.34",),
+                                               connection_factory=factory)
+            if not allowed:
+                with self.assertRaises(enrichment.SecureImageFetchError):
+                    enrichment.official_lookup("https://site.example.org/", fetch=fetch)
+                self.assertEqual(len(factory.calls), 1)
+            else:
+                _, data = enrichment.official_lookup("https://site.example.org/", fetch=fetch)
+                self.assertEqual(data["source"]["url"], redirect)
+                self.assertEqual(len(factory.calls), 2)
+
+    def test_register_cannot_resolve_an_ambiguous_or_truncated_match_for_images(self):
+        from types import SimpleNamespace
+        from crm.services.import_v2 import image_discovery
+        fields = dict(name="Test Scene",org_number="123456785")
+        candidate = dict(type="actor", problems=[], fields=fields)
+        registration = SimpleNamespace(pk=1, data={"values":{"official_name":fields["name"],
+            "organization_number":fields["org_number"],"official_website":"https://scene.example.org/"}})
+        discovery = image_discovery.DiscoveryContext({}, {}, "AVAILABLE", True)
+        for decision, truncated in (("CONFLICT",False),("AMBIGUOUS",False),("PROBABLE",True)):
+            match = {"outcome":decision,"data":{"targets":[{"signals":["WEBSITE_DOMAIN"],"conflicts":[]}],
+                                                "targets_truncated":truncated}}
+            _, plan = image_discovery.plan(candidate,match,discovery,registration)
+            self.assertFalse(plan["official_root"])
+            self.assertNotIn("register_result",plan)
+            self.assertEqual(image_discovery.lookup_operation(plan), image_discovery.BRAVE_OPERATION)
+
+    def test_missing_contact_and_unconfirmed_identity_are_real_gaps(self):
+        fields = dict(website="https://site.example.org", category="musikk", description="Text",
+                      org_number="123456785", enrichment="TARGETED")
+        candidate = dict(type="actor", problems=[], fields=fields)
+        match = dict(outcome="PROBABLE", data=dict(targets=[dict(
+            id=1, stamp="one", signals=["NAME", "WEBSITE_DOMAIN"])]))
+        self.assertEqual(enrichment.plan(candidate, match)[0], "PLANNED")
+        fields.update(phone="+4790000000", email="info@example.org")
+        self.assertEqual(enrichment.plan(candidate, match)[0], "NO_GAP")
+        match["data"]["targets"] = []
+        self.assertEqual(enrichment.plan(candidate, match)[0], "PLANNED")
+        fields.pop("org_number")
+        self.assertEqual(enrichment.plan(candidate, match)[0], "NO_BASIS")
+
+    def test_social_hints_exclude_sharing_links_ambiguous_profiles_and_music(self):
+        page = enrichment.OfficialPage("https://scene.example.org")
+        page.feed('<a href="https://www.facebook.com/sharer.php?u=abc">Share</a>'
+                  '<a href="https://instagram.com/a">A</a><a href="https://instagram.com/b">B</a>'
+                  '<a href="https://open.spotify.com/artist/example">Song</a>'
+                  '<a href="https://www.youtube.com/@demo">YouTube</a>')
+        self.assertEqual(enrichment.supported_links({"social_links":page.social}),
+                         ({"youtube_url":"https://www.youtube.com/@demo"}, ["https://open.spotify.com/artist/example"]))
+        for path in ("share/", "sharer.php", "LOGIN", "watch", "posts/test"):
+            self.assertEqual(enrichment.supported_links({"social_links":["https://facebook.com/" + path]}), ({}, []))
+        self.assertEqual(enrichment.supported_category({"industry":{"label":"Filmproduksjon"}}), "film")
+        self.assertIsNone(enrichment.supported_category({"industry":{"label":"Film og musikk"}}))
+
     @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True)
     def test_wall_clock_deadline_interrupts_synthetic_html_transport(self):
         with patch.dict(enrichment.TIMEOUT, {enrichment.OFFICIAL: 0.01}):
@@ -57,7 +122,8 @@ class EnrichmentAdaptersTests(SimpleTestCase):
 
     def test_html_link_projection_and_model_indexes(self):
         def raw_fixture(url, **kwargs):
-            self.assertEqual(kwargs['max_redirects'], 0)
+            self.assertEqual(kwargs['max_redirects'], 1)
+            self.assertTrue(kwargs['canonical_site_only'])
             html = b'<html><meta name="description" content="Approved source excerpt">\n' b'''
                 <a href="/om?unknown=value">valid</a><a href="https://wrong.example.org/kontakt">ignore</a>
                 <a href="https://www.youtube.com/@example">linked public service</a>

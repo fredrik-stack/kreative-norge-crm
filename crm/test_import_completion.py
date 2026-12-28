@@ -42,6 +42,35 @@ class CompletionTests(TransactionTestCase):
         return plan, dict(scope, operation_id=uuid4(), version=plan["version"],
                           public_confirmation=plan["version"] if plan["public_changes"] else None)
 
+    @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True)
+    def test_explicit_social_suggestion_reaches_public_check_and_one_saved_profile(self):
+        from crm.services.import_v2 import enrichment
+        self.choices["enrichment"] = "EXTENDED"
+        url = "https://www.instagram.com/scenefixture/"
+        def runner(provider, **kwargs):
+            if provider == "BRREG":
+                return "FOUND", {"values":{"official_website":"https://official.example.org/"}}
+            return "FOUND", {"values":{"social_links":[url, "https://soundcloud.com/scenefixture"]},
+                             "source":{"url":"https://official.example.org/"}}
+        with patch.object(enrichment,"invoke",side_effect=runner):
+            _, scope = self.ready({"AKTØRER":[{"actor_source_id":"a","name":"Synthetic stage",
+                                               "org_number":"123456785","is_published":"true"}]})
+        detail = review.detail(**scope)
+        source = next(row for row in detail["sources"] if row["provider"] == "OFFICIAL")
+        self.assertEqual(source["fields"], {"instagram_url":url})
+        self.assertEqual(source["music"], ["https://soundcloud.com/scenefixture"])
+        self.assertFalse(Organization.objects.filter(instagram_url=url).exists())
+        for revision, command in enumerate((
+            {"type":"SOURCE","source_id":source["id"],"field":"instagram_url"},
+            {"type":"APPROVE"},
+        )):
+            review.save(**scope, command=command, expected_revision=revision, operation_id=uuid4())
+        scope.pop("ordinal")
+        plan = completion.plan(**scope)
+        self.assertEqual(plan["public_changes"][0]["after"]["instagram_url"], url)
+        completion.finish(**scope, operation_id=uuid4(), version=plan["version"], public_confirmation=plan["version"])
+        self.assertEqual(Organization.objects.get(name="Synthetic stage").instagram_url, url)
+
     def test_receipt_and_resumable_report(self):
         plan, command = self.approved({"AKTØRER": [{"actor_source_id": "a", "name": "New stage",
                                                    "website": "https://example.org", "description": "First"}]})

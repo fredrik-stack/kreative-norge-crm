@@ -252,6 +252,7 @@ def fetch_external_resource(
     max_bytes: int = MAX_SOURCE_BYTES,
     resolver: Resolver = _default_resolver,
     max_redirects: int = MAX_REDIRECTS,
+    canonical_site_only: bool = False,
     connection_factory: ConnectionFactory = _default_connection_factory,
 ) -> SecureFetchResult:
     if expected not in RESPONSE_TYPES or not 0 <= max_redirects <= MAX_REDIRECTS:
@@ -297,6 +298,14 @@ def fetch_external_resource(
                 target_url = normalize_external_url(urljoin(current_url, location))
                 if scheme == "https" and urlsplit(target_url).scheme == "http":
                     raise SecureImageFetchError("https_downgrade", "HTTPS redirects cannot downgrade to HTTP.")
+                if canonical_site_only:
+                    # Only a canonical HTTPS www/apex hop, optionally normalizing a trailing slash.
+                    # The next iteration independently validates DNS, port and connected peer.
+                    target = urlsplit(target_url)
+                    if (scheme != "https" or target.scheme != "https" or target.port is not None
+                            or target.query or target.path.rstrip("/") != parsed.path.rstrip("/")
+                            or target.hostname.removeprefix("www.") != hostname.removeprefix("www.")):
+                        raise SecureImageFetchError("invalid_redirect", "Redirect is outside the confirmed website.")
                 current_url = target_url
                 continue
             if status < 200 or status >= 300:

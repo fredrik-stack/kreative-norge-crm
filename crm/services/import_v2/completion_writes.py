@@ -12,6 +12,7 @@ from crm.services.domain_backfill import _hash
 from crm.services.images import home_access, selections
 from crm.services.phone_writes import prepare_phone_write
 from . import image_preparation, jobs
+from .review_choices import SOCIAL_FIELDS
 
 
 def _defer():
@@ -111,7 +112,7 @@ def _profile(profile):
     values = profile.values
     patch = {}
     if profile.ctx["entity_type"] == "organization":
-        for name in ("name", "email", "description", "is_published", "website", "org_number", "publish_phone"):
+        for name in ("name", "email", "description", "is_published", "website", "org_number", "publish_phone", *SOCIAL_FIELDS):
             if name in values:
                 patch["website_url" if name == "website" else name] = values[name]
         if "phone" in values:

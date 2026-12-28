@@ -721,6 +721,13 @@ def _check(reservation, outcome=None, records=None, next_tasks=()):
 
 
 def _maybe_review(run, now):
+    # The run row is locked. Wait for the last register step before scheduling
+    # the image batch so an independently confirmed website is available.
+    if (run.analysis_version >= 4 and not run.stop_code and not run.tasks.filter(kind=Task.Kind.IMAGE_PLAN).exists()
+            and run.tasks.filter(kind=Task.Kind.ENRICH_PLAN, status__in=[Task.Status.SUCCEEDED, Task.Status.FAILED]).exists()
+            and not run.tasks.filter(kind=Task.Kind.PROVIDER, operation__in=(1, 2),
+                                     status__in=[Task.Status.WAITING, Task.Status.LEASED]).exists()):
+        Task.objects.create(run=run, due_at=now, **_batch_task(Task.Kind.IMAGE_PLAN))
     if run.analysis_version < 5 or run.stop_code:
         return
     if run.tasks.filter(Q(kind=Task.Kind.REVIEW_PREP) | Q(status__in=[Task.Status.LEASED, Task.Status.WAITING])).exists():
@@ -769,14 +776,16 @@ def _run_basis(reservation, work):
     if work.kind == Task.Kind.MATCH:
         records = matching.evaluate(basis, tenant_id=work.tenant_id, domain_id=work.domain_id)
         next_tasks = [_batch_task(Task.Kind.ENRICH_PLAN)] if work.analysis_version >= 3 else []
-        if work.analysis_version >= 4:
-            next_tasks.append(_batch_task(Task.Kind.IMAGE_PLAN))
     else:
         records, next_tasks = [], []
         matches = {row["ordinal"]: row for row in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.MATCH)
                    .values("ordinal", "outcome", "data")}
         if work.kind == Task.Kind.IMAGE_PLAN:
             from . import image_discovery
+            registrations = {row.ordinal: row for row in Result.objects.filter(
+                task__run_id=work.run_id, task__kind=Task.Kind.PROVIDER, task__operation__in=(1, 2),
+                task__status=Task.Status.SUCCEEDED, outcome="FOUND", data__provider=enrichment.BRREG,
+            )}
             discovery = image_discovery.context(matches, tenant_id=work.tenant_id, domain_id=work.domain_id, actor_id=work.actor_id)
         if work.kind == Task.Kind.REVIEW_PREP:
             records = _review_results(work, basis, matches, payload["source_problems"])
@@ -788,7 +797,7 @@ def _run_basis(reservation, work):
             if work.kind == Task.Kind.IMAGE_PLAN:
                 if candidate["type"] != "actor":
                     continue
-                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery)
+                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal))
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":

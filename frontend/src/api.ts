@@ -1024,7 +1024,7 @@ export type ImportReviewDetail = {
   matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
   existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
-  sources: {id:number;provider:string;outcome?:string;url:string;fields:Record<string,string>}[];
+  sources: {id:number;provider:string;outcome?:string;url:string;industry?:string;music?:string[];fields:Record<string,string>}[];
   related_places: {ordinal:number;label:string}[];
   can_reuse_fields: string[];
 };
