@@ -71,6 +71,26 @@ var gyldige etterpå. B1 gjelder innlesing og feltvalg. Se
 `crm/test_import_profile_places.py`, `crm/test_import_registry_search.py`
 og `ImportReviewWorkspace.test.tsx`. Syntetiske skjermbevis beholdes lokalt.
 
+## Etter uavhengig kontroll
+
+Rettelser omfatter eksplisitt bekreftelse før tømming av eksisterende
+tags, bevaring av ubeslektede merker ved «Fjern», og tegnvis inntasting
+av flere ukjente merker og navn med sitert komma. Kildens kanalnøkler
+bindes til den ferdig redigerte kontaktlisten per person. Like
+normaliserte verdier på én person peker til samme kanal. Et enkelt
+delt telefonnummer eller en delt e-postadresse mellom personer med
+ulike navn krever aktivt identitetsvalg for hver av dem. Begge tilfeller
+er prøvd til ferdig lagring. Sterkere signaler og ufullstendige
+trefflister forblir sperret. Primærkonflikter peker til kontaktfeltet.
+
+Ved sideoppdatering husker fanen aktivt filter og kønummer, avgrenset
+til innlogget bruker, kontor, jobb og revisjon. Bare filterkode og
+plassnummer lagres i fanens øktlager. Søketekst og feltverdier holdes
+utenfor. Ved sperret øktlager gjelder minnet bare frem til siden
+lastes på nytt. Chromium beholdt kandidat nummer to og filteret
+«Ikke gjennomgått» etter ny innlasting. Ugyldig nettadresse og
+felthjelp var samtidig synlige ved 1366 × 768.
+
 Google-kopiering, nettleserinnlogging og midlertidige søkeresultater
 har ulike levetider. Den lagrede filkopien brukes etter Google-samtykke.
 Google-dialogen må gjennomføres på to minutter. En utløpt liste med

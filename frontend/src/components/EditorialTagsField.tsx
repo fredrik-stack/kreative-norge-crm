@@ -1,4 +1,4 @@
-import {formatTagInput,parseTagInput} from "../tagInput";
+import {formatTagInput,parseTagInput,tagEntry} from "../tagInput";
 import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 import { ApiError,getManagedProfiles,createSharedEditorialTag,getEditorialTagContext,getProfileEditorialTags,readBackEditorialTags,saveProfileEditorialTags,type EditorialTag,type EditorialTagContext,type ProfileEditorialTags } from "../api";
 import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
@@ -145,10 +145,10 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       else if(item)setSelected(prev=>[...new Set([...prev,item.id])]);
       update(rest);
     }
-    function type(next:string) {
-      // A catalog click always adds the full name, including any embedded comma.
-      if(!next.includes(",")||next.startsWith('"')&&!next.endsWith(",")){update(next);return;}
-      const parts=parseTagInput(next);
+    function type(next:string, pasted:boolean) {
+      // Keep the unfinished token, including quotes and spaces, exactly as typed.
+      const {parts,remainder}=tagEntry(next,pasted);
+      if(!parts.length){update(remainder);return;}
       const unresolved:string[]=[];
       const known=new Set(chosen.map(normalize));
       for(const part of parts) {
@@ -160,13 +160,13 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
         else if(!privateTag&&hit)setSelected(prev=>[...new Set([...prev,hit.id])]);
         else unresolved.push(part);
       }
-      update(formatTagInput(unresolved));
+      update((unresolved.length?formatTagInput(unresolved)+",":"")+remainder);
     }
     const canAdd=term&&term.length<=100&&!match&&!chosen.some(n=>normalize(n)===normalize(term))&&(privateTag||context?.can_create_shared);
     return <div className="profile-tag-picker">
       <Field label={label} labelAction={<small className="meta">{chosen.length} valgt</small>}>
         <input value={text} disabled={locked} maxLength={4096} placeholder={privateTag?"Søk i interne tags":"Søk i tags"}
-          onChange={e=>type(e.target.value)} onKeyDown={e=>{
+          onChange={e=>type(e.target.value,(e.nativeEvent as InputEvent).inputType==="insertFromPaste")} onKeyDown={e=>{
             if(e.key!=="Enter")return;
             e.preventDefault();
             if(match)add(match);

@@ -36,6 +36,7 @@ def _reviewed(row):
 def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
     payload = run.draft.payload
     candidates = rules.effective(payload)
+    tag_rules = rules.tag_rules(payload["rules"])
     issues_by_row = defaultdict(list)
     for index, issue in enumerate(payload.get("source_problems", [])):
         for ref in issue["refs"]:
@@ -92,6 +93,9 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
             candidate, related_places[owner], latest, facts["places"], current_ordinal=ordinal,
             owner_decisions=latest[result.pk].decisions if result.pk in latest else {},
         )
+        selected = latest[result.pk].decisions if result.pk in latest else {}
+        _, profile = review._crm_context(candidate["type"], selected, dependencies, facts)
+        candidate = rules.review_tags(candidate, tag_rules, profile)
         current = review._candidate_state(
             candidate, result, match, active_targets, len(active_targets) != len(match.data["targets"]),
             latest.get(result.pk), dependencies, facts,

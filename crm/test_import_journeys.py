@@ -150,6 +150,60 @@ class JourneyTests(TransactionTestCase):
         self.assertTrue(parsed["77"]["is_primary"])
         self.assertFalse(parsed[source["c1"]]["is_primary"])
 
+    def test_duplicate_source_channels_follow_the_final_value_and_only_their_own_person(self):
+        previous = dict(id=77, type="EMAIL", value="first@example.org", comparison_key="first@example.org",
+                        normalization_region=None, is_primary=True)
+        candidate = dict(fields={}, contacts=[
+            dict(contact_source_id="a", contact_type="EMAIL", contact_value="first@example.org"),
+            dict(contact_source_id="b", contact_type="EMAIL", contact_value="FIRST@example.org"),
+            dict(contact_source_id="c", contact_type="EMAIL", contact_value="second@example.org"),
+            dict(contact_source_id="d", contact_type="PHONE", contact_value="+12025550103"),
+            dict(contact_source_id="e", contact_type="PHONE", contact_value="+1 202 555 0103", contact_primary=True),
+        ])
+        edit = dict(source_id=None, contact_id=77, mode="USE", kind="EMAIL", raw="second@example.org", primary=True)
+        _, source, parsed = completion_contacts.channels(candidate, {"contacts":{"existing:77":edit}},
+                                                        {"contacts":[previous]})
+        self.assertEqual(len(parsed), 3)
+        self.assertEqual(source["a"], source["b"])
+        self.assertEqual(parsed[source["a"]]["value"], "first@example.org")
+        self.assertEqual(source["c"], "77")
+        self.assertTrue(parsed["77"]["is_primary"])
+        self.assertEqual(source["d"], source["e"])
+        self.assertTrue(parsed[source["d"]]["is_primary"])
+        _, other, new = completion_contacts.channels(candidate, {}, {"contacts":[]})
+        self.assertNotIn("77", other.values())
+        self.assertEqual(len(new), 3)
+
+    def test_shared_single_channel_requires_both_identities_and_does_not_merge_people(self):
+        for kind, value in [("EMAIL","team@example.org"), ("PHONE","+12025550188")]:
+            _, scope = self.ready({"PERSONER": [
+                dict(person_source_id=f"p{i}", full_name=f"{name} Eksempel {kind}",
+                     contact_source_id=f"c{i}", contact_type=kind, contact_value=value)
+                for i,name in enumerate(("Alma", "Ingrid"))]})
+            scope.pop("ordinal")
+            for ordinal in range(2):
+                row = dict(scope, ordinal=ordinal)
+                self.assertIn("SHARED_SOURCE_CHANNEL", [p["code"] for p in review.detail(**row)["review"]["problems"]])
+                with self.assertRaises(review.ReviewBlocked):
+                    review.save(expected_revision=0, operation_id=uuid4(), command={"type":"APPROVE"}, **row)
+                review.save(expected_revision=0, operation_id=uuid4(), command={
+                    "type":"IDENTITY","mode":"CREATE","target_id":None,"target_stamp":None}, **row)
+                review.save(expected_revision=1, operation_id=uuid4(), command={"type":"APPROVE"}, **row)
+            plan = completion.plan(**scope)
+            receipt = completion.finish(**scope, version=plan["version"], public_confirmation=None, operation_id=uuid4())
+            ids = {item["id"] for item in receipt["profiles"] if item["created"]}
+            self.assertEqual(len(ids), 2)
+            self.assertEqual(set(PersonContact.objects.filter(type=kind, value=value).values_list(
+                "person_id", flat=True)), ids)
+
+    def test_primary_conflict_is_on_person_contacts(self):
+        _, scope = self.ready({"PERSONER": [
+            dict(person_source_id="p", full_name="Alma Eksempel", contact_source_id=f"c{i}",
+                 contact_type="EMAIL", contact_value=f"test{i}@example.org", contact_primary="true") for i in range(2)]})
+        issue, = [p for p in review.detail(**scope)["review"]["problems"] if p["code"]=="CONTACT_PRIMARY_CONFLICT"]
+        self.assertEqual(issue["section"], "contacts")
+        self.assertEqual(issue["field"], "contact_primary")
+
     def test_missing_label_uses_physical_row(self):
         self.assertEqual(review_queue._label(dict(type="actor",fields={},refs=[{"row":7}],
                                                  source_id="Sheet1:7:actor"),{}), "Navn mangler · rad 7")

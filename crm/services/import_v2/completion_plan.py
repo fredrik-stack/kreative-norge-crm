@@ -10,7 +10,7 @@ from crm.services import contact_writes, managed_profiles, place_public, place_r
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
 from . import completion_taxonomy, image_preparation, jobs, matching, review_basis, review_queue, rules
-from .review_choices import SOCIAL_FIELDS
+from .review_choices import SOCIAL_FIELDS, TAG_FIELDS, comparison_value, current_profiles
 from .completion_contacts import aggregate, fields_for, projection
 
 
@@ -63,6 +63,10 @@ def _profiles(state, run, user_id, rows):
     latest = {item.candidate.ordinal: item for item in ImportReviewRevision.objects.filter(
         candidate__task__run=run).select_related("candidate").order_by("candidate_id", "-revision").distinct("candidate_id")}
     approved = {row["ordinal"] for row in rows if row["status"] == "APPROVED"}
+    tag_rules = rules.tag_rules(run.draft.payload["rules"])
+    current = current_profiles(((candidates[i]["type"], latest[i].decisions) for i in approved
+                               if candidates[i]["key"] in tag_rules), tenant_id=ctx["tenant_id"],
+                               domain_id=ctx["sharing_domain_id"])
     profiles, seen = {}, set()
     pending_places = []
     for ordinal in sorted(approved):
@@ -85,7 +89,12 @@ def _profiles(state, run, user_id, rows):
             assigned = assignment.objects.select_for_update().filter(
                 tenant_id=ctx["tenant_id"], **{name: entity}).values_list("id", flat=True).first()
         profile_ctx = dict(ctx, entity_type=name, entity_id=key, assignment_id=assigned)
+        existing = current.get((kind, key), {})
+        candidate = rules.review_tags(candidate, tag_rules, existing)
         values = fields_for(candidate, decisions)
+        for field in candidate.get("tag_rule_fields", ()):
+            if field in values and comparison_value(field, values[field]) == comparison_value(field, existing.get(field)):
+                values.pop(field)
         if actor:
             from crm.services.organization_archive import archived_match, unavailable_ids
             if entity and unavailable_ids(ctx["tenant_id"]).filter(organization_id=key).exists():
@@ -95,7 +104,7 @@ def _profiles(state, run, user_id, rows):
         if entity:
             if not assigned:
                 # A match across offices grants an assignment, never an implicit core edit.
-                values = {k: v for k, v in values.items() if k in decisions.get("fields", {})}
+                values = {k: v for k, v in values.items() if k in decisions.get("fields", {}) and k not in TAG_FIELDS}
             else:
                 _, access = managed_profiles.tags.lock_context(profile_ctx, sharing_access.Capability.READ_PRIVATE_OVERLAY)
                 if access.agreement_id != run.agreement_id:

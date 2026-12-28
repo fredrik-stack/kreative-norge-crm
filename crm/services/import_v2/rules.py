@@ -70,6 +70,43 @@ def effective(payload):
  return result
 
 
+def tag_rules(rules, *, only_key=None):
+    """Index the original operations separately from the frozen analysis basis."""
+    result = {}
+    for rule in rules:
+        if rule["field"] not in ("editorial_tags", "internal_tags"):
+            continue
+        for key in rule["target_keys"]:
+            if only_key is None or key == only_key:
+                result.setdefault(key, []).append(rule)
+    return result
+
+
+def review_tags(candidate, by_key, profile):
+    """Carry untouched CRM tags into the rule result without changing the source.
+
+    The effective candidate already contains the final source-side additions and
+    removals. A replacement discards the previous CRM base. Otherwise only the
+    named removals can subtract from that base. Lists preserve literal commas.
+    """
+    operations = by_key.get(candidate["key"])
+    if not operations or candidate["type"] not in schema.PROFILES:
+        return candidate
+    fields = dict(candidate["fields"])
+    retained = {}
+    for rule in operations:
+        field = rule["field"]
+        previous = retained.setdefault(field, profile.get(field, []))
+        if rule["mode"] == "REPLACE":
+            retained[field] = []
+        elif rule["mode"] == "REMOVE":
+            retained[field] = [name for name in previous if name not in rule["value"]]
+    for field, names in retained.items():
+        seen = {name.casefold() for name in names}
+        fields[field] = names + [name for name in fields[field] if name.casefold() not in seen]
+    return candidate | {"fields": fields, "tag_rule_fields": sorted(retained)}
+
+
 def profile_phones(candidate):
  fields=candidate['fields']
  if candidate['type']=='actor':return [(str(fields.get('phone','')),str(fields.get('phone_country','')))]

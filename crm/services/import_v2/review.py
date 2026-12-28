@@ -86,6 +86,10 @@ def _current(**scope):
 
 
 def _candidate(run, ordinal):
+    return _candidate_and_tag_rules(run, ordinal)[0]
+
+
+def _candidate_and_tag_rules(run, ordinal):
     if type(ordinal) is not int or not 0 <= ordinal < run.candidate_count:
         raise ReviewError("JOB_NOT_FOUND")
 
@@ -122,10 +126,11 @@ def _candidate(run, ordinal):
         raise ReviewError("REVIEW_ANALYSIS_REQUIRED")
     candidate = json.loads(raw)
     candidate["source_problems"] = json.loads(source_problems or "[]")
+    active_rules = json.loads(rule_data)
     return rules.effective_candidate(
         candidate, settings=json.loads(settings_value), excluded=json.loads(excluded or "[]"),
-        rules=json.loads(rule_data), has_place=has_place,
-    )
+        rules=active_rules, has_place=has_place,
+    ), rules.tag_rules(active_rules, only_key=candidate["key"])
 
 
 def _results(run, ordinal):
@@ -312,12 +317,14 @@ def _place_context(candidate, run, ordinal, owner_decisions=None):
 def _section(kind, code, field=None):
     if kind=="actor" and field in ("name","website") and code not in IDENTITY_PROBLEMS:
         return "core"
-    if code in IDENTITY_PROBLEMS or code in ("SAME_SOURCE_NAME", "POSSIBLE_SOURCE_DUPLICATE") or field in ("name", "full_name", "org_number"):
+    if code in IDENTITY_PROBLEMS or code in ("SAME_SOURCE_NAME", "POSSIBLE_SOURCE_DUPLICATE", "SHARED_SOURCE_CHANNEL") or field in ("name", "full_name", "org_number"):
         return "identity"
     if field in review_choices.SOCIAL_FIELDS or code in ADVISORY:
         return "sources"
     if field in ("category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"):
         return "classification"
+    if kind == "person" and (field == "contact_primary" or code == "CONTACT_PRIMARY_CONFLICT"):
+        return "contacts"
     if field in schema.BOOLS or field == "publish_phone":
         return "visibility"
     if code in CONTACT_PROBLEMS or code in ("PHONE_COUNTRY_REQUIRED", "INVALID_PHONE", "CONTACT_CONTEXT_CHANGED",
@@ -474,6 +481,15 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
             issues.discard("IDENTITY_REQUIRES_CHOICE")
         else:
             issues.add("IDENTITY_REQUIRES_CHOICE")
+        # A single shared phone or email can belong to different people. Require an
+        # explicit identity on both rows. Retain stronger and incomplete conflicts.
+        if (kind == "person" and "POSSIBLE_SOURCE_DUPLICATE" in issues
+                and match.data.get("source_duplicates_truncated") is False and match.data.get("source_duplicates")
+                and all(other.get("signals") in (["EMAIL"], ["PHONE"]) for other in match.data["source_duplicates"])):
+            issues.discard("POSSIBLE_SOURCE_DUPLICATE")
+            if identity.get("mode") not in ("CREATE", "EXISTING"):
+                issues.discard("IDENTITY_REQUIRES_CHOICE")
+                issues.add("SHARED_SOURCE_CHANNEL")
         if "POSSIBLE_SOURCE_DUPLICATE" in issues and _namesakes_only(match):
             issues.discard("POSSIBLE_SOURCE_DUPLICATE")
             if identity.get("mode") not in ("CREATE", "EXISTING"):
@@ -527,6 +543,11 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
         stamp = choice.get("crm_stamp")
         if stamp and stamp != review_choices.profile_stamp(target_id, {field: raw_existing}):
             structured.append(_problem(kind, "CRM_FIELD_CONTEXT_CHANGED", field=field))
+        elif (field in review_choices.TAG_FIELDS and existing and choice.get("mode") != "KEEP"
+              and (choice or field in candidate.get("tag_rule_fields", ()))
+              and not review_choices.comparison_value(field, review_choices.effective_value(candidate, decisions, field))
+              and not (choice.get("confirm_clear") is True and stamp)):
+            structured.append(_problem(kind, "TAG_CLEAR_REQUIRES_CONFIRMATION", field=field))
         elif choice and not stamp and choice["mode"] != "KEEP":
             selected = review_choices.comparison_value(field, review_choices.effective_value(candidate, decisions, field))
             if selected != existing:
@@ -537,6 +558,10 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
     for field, choice in used.items():
         if field not in profile and "crm_stamp" in choice:
             structured.append(_problem(kind, "CRM_FIELD_CONTEXT_CHANGED", field=field))
+        elif (target_id is not None and field in review_choices.TAG_FIELDS
+              and field not in profile and choice["mode"] != "KEEP"):
+            # Attaching a profile from another office gives no prior tag basis to replace.
+            structured.append(_problem(kind, "CRM_FIELD_CONFLICT", field=field))
     structured.extend(
         _problem(kind, "REVIEW_SOURCE_STALE", field=field) for field, choice in used.items()
         if "source_id" in choice and choice["source_id"] not in facts["sources"]
@@ -731,7 +756,7 @@ def _recoverable_fields(state, run, candidate, user_id):
 def _detail(state, run, ordinal, user_id):
     from . import registry_search, site_search
     result, match = _results(run, ordinal)
-    candidate = _candidate(run, ordinal)
+    candidate, tag_rules = _candidate_and_tag_rules(run, ordinal)
     targets, changed = _targets(match, state)
     latest = _latest(result)
     dependencies = _dependencies(candidate, run, state)
@@ -740,7 +765,6 @@ def _detail(state, run, ordinal, user_id):
     pair = link_pair(dependencies) if candidate["type"] == "link" else None
     facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id,
                            domain_id=state.sharing_domain_id, pairs=(pair,))
-    review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
     target_id, current = _crm_context(candidate["type"], decisions, dependencies, facts)
     field_stamps = {field: review_choices.profile_stamp(target_id, {field: value})
                     for field, value in current.items()}
@@ -751,6 +775,9 @@ def _detail(state, run, ordinal, user_id):
             "label": label, "profile": profile, "conflicts": target.get("conflicts", []),
         })
     recoverable = _recoverable_fields(state, run, candidate, user_id) if latest is None else None
+    visible = next((m["profile"] for m in visible_matches if m["id"] == target_id), None)
+    candidate = rules.review_tags(candidate, tag_rules, visible or {})
+    review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
     return {
         "analysis_id": run.pk,
         "analysis_revision": state.revision,
@@ -806,6 +833,11 @@ def _identity(command, candidate, state, run, reviewer, targets):
 
 def _field_decision(command, candidate):
     field = command.get("field")
+    if ("confirm_clear" in command and isinstance(field, str) and field in review_choices.TAG_FIELDS
+            and field in review_choices.EDITABLE[candidate["type"]] and command["confirm_clear"] is True
+            and command.get("mode") == "VALUE" and command.get("value") == []
+            and set(command) == {"type", "field", "mode", "value", "confirm_clear"}):
+        return field, {"mode": "VALUE", "value": [], "confirm_clear": True}
     if command.get("mode") == "VALUE" and isinstance(field, str) and field in review_choices.EDITABLE[candidate["type"]] and set(command) == {"type", "field", "mode", "value"}:
         return field, {"mode": "VALUE", "value": review_choices.validated_value(field, command["value"])}
     if (not isinstance(field, str) or field not in FIELDS[candidate["type"]] | review_choices.EDITABLE[candidate["type"]]
@@ -835,6 +867,8 @@ def _bind_field(state, run, candidate, decisions, field, choice, expected_stamp)
         ).get((candidate["type"], target_id), {})
     else:
         profile = {}
+    if choice.get("confirm_clear") and not profile.get(field):
+        raise ReviewError("INVALID_REVIEW_COMMAND")
     if field in profile:
         current = review_choices.profile_stamp(target_id, {field: profile[field]})
         if expected_stamp != current:
@@ -863,7 +897,7 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
         if result.outcome == "SKIPPED":
             raise ReviewError("REVIEW_CANDIDATE_EXCLUDED")
 
-        candidate = _candidate(run, ordinal)
+        candidate, tag_rules = _candidate_and_tag_rules(run, ordinal)
         targets, changed = _targets(match, state)
         decisions = deepcopy(latest.decisions) if latest is not None else {}
         status = ImportReviewRevision.Status.OPEN
@@ -944,6 +978,8 @@ def save(*, ordinal, expected_revision, operation_id, command, **scope):
             pair = link_pair(dependencies) if candidate["type"] == "link" else None
             facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id,
                                    domain_id=state.sharing_domain_id, pairs=(pair,))
+            _, current = _crm_context(candidate["type"], decisions, dependencies, facts)
+            candidate = rules.review_tags(candidate, tag_rules, current)
             problems = _problems(candidate, result, match, targets, changed, decisions, dependencies, facts)
             if any(item["severity"] != "ADVISORY" for item in problems):
                 raise ReviewBlocked(problems)

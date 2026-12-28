@@ -5,7 +5,7 @@ import {ImportJobList,ImportExpiryNotice} from "../components/ImportJobList";
 import {LegacyHistory} from "../components/LegacyHistory";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
-import {ImportReviewWorkspace,emptyReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
+import {ImportReviewWorkspace,emptyReviewPosition,resumeReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
 import {
   ImportSourceStep, importEnrichment as enrichment,
   type ImportFileFormat, type ImportInputErrors, type ImportInputName, type ImportSourceBranch,
@@ -485,7 +485,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    editPosition.current={job:state.id,ordinal,position:{...emptyReviewPosition(),ordinal}};
   }
   const position=ordinal!==null&&editPosition.current?editPosition.current.position:
-   positions.current[state.id]??(positions.current[state.id]=emptyReviewPosition());
+   positions.current[state.id]??(positions.current[state.id]=resumeReviewPosition(tenantId,userId,state.id,state.revision));
   return <ImportReviewWorkspace key={state.id+":"+state.revision+":"+ordinal} tenantId={tenantId} jobId={state.id}
     revision={state.revision} office={tenantName} jobName={state.payload.settings.name} position={position} context={context} register={setReviewForm}
     editingPlan={ordinal!==null} onFinal={finalCheck}
@@ -531,7 +531,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     onOpenReview={context.review_available&&state.payload.settings.reviewer_id===userId&&!dirty&&!disabled
       ?continuePending=>{
         if(continuePending&&!positions.current[state.id]){
-          positions.current[state.id]={...emptyReviewPosition(),filter:"NOT_REVIEWED"};
+          positions.current[state.id]=resumeReviewPosition(tenantId,userId,state.id,state.revision,true);
         }
         setStep(4);
         setParams({job:String(state.id),step:"review"});
@@ -653,7 +653,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   <div className="import-candidate-scroll" role="region" aria-label="Importkandidater" tabIndex={0}><table><thead><tr>{scope==="MANUAL"?<th>Velg</th>:null}<th>Datatype</th><th>Navn</th><th>Avklaringer</th></tr></thead><tbody>{visible.map(c=><tr key={c.key} className={selectedKeys.includes(c.key)?"is-selected":""}>{scope==="MANUAL"?<td><input type="checkbox" aria-label={`Velg ${c.source_id}`} checked={manual.includes(c.key)} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>{const keys=e.target.checked?[...manual,c.key]:manual.filter(k=>k!==c.key);void selection({scope:"MANUAL",keys});}}/></td>:null}<td>{types[c.type]}</td><td>{String(c.fields.name||c.fields.full_name||c.fields.original_place_value||((c.type==="link"?"Kobling":"Navn mangler")+" · rad "+((c.refs[0] as {row?:number})?.row??"–")))}</td><td>{c.problems.length}</td></tr>)}</tbody></table></div><div className="actions"><button className="ghost-button" disabled={page===0||disabled} onClick={()=>setPage(page-1)}>Forrige 50</button><span>{listedCandidates.length?page*50+1:0}–{Math.min((page+1)*50,listedCandidates.length)} av {listedCandidates.length}</span><button className="ghost-button" disabled={(page+1)*50>=listedCandidates.length||disabled} onClick={()=>setPage(page+1)}>Neste 50</button></div></details></div>
   <div className="import-rule-list">{[["Kategorier og tags",["category","subcategory","editorial_tags","internal_tags"]],["Telefon",["phone_country"]],["Berikelsesnivå",["enrichment"]],["Stedsavklaring",["place_mode"]]].map(([heading,fields])=>{const names=fields as string[];const relevant=scope==="FILTERED"||activeCandidates.some(c=>selectedKeys.includes(c.key)&&(names[0]==="place_mode"?c.type!=="link":["actor","person"].includes(c.type)));return <details key={heading as string} className="panel import-rule-group"><summary><div><strong>{heading as string}</strong><p className="meta">{ruleDescriptions[names[0]][0]}</p></div><span className="meta">{names.map(field=>{const rule=currentRule(field);const effect=state.summary.effects.find(e=>e.field===field&&e.selection_key===state.payload.selection.selection_key);return rule?`${fieldNames[field]}: ${ruleValueLabel(field,rule.value,context)} (${effect?.profiles??effect?.count??0} berørt)`:"";}).filter(Boolean).join(" · ")||ruleDescriptions[names[0]][1]}</span></summary>{!relevant?<p>Gjelder ikke valgt datatype</p>:null}<fieldset disabled={!relevant||status==="stale"||status==="unknown"||(busy&&names[0]!=="category")}>
   {names[0]==="enrichment"?<EnrichmentCards rule={currentRule("enrichment")} defaultLevel={state.payload.settings.enrichment}
-    onChange={value=>void chooseRule("enrichment",value)}/>:<div className="import-v2-fields">{names.map(field=><RuleField key={state.payload.selection.selection_key+field} saving={busy} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div>}
+    onChange={value=>void chooseRule("enrichment",value)}/>:<div className="import-v2-fields">{names.map(field=><RuleField key={state.id+":"+state.payload.selection.selection_key+field} saving={busy} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div>}
   {names[0]==="enrichment"&&<>
     <ImportTip>Automatisk bildesøk krever et tydelig aktørgrunnlag. Bildevalg er uavhengig av berikelsesnivå.</ImportTip>
   </>}
@@ -688,12 +688,12 @@ function RuleField({saving,field,context,parent,rule,draft,onDraft,onChange}:{sa
  const [editing,setEditing]=useState<string|null>(null);
  const tagText=editing??draft?.text??(Array.isArray(rule?.value)?formatTagInput(rule.value):"");
  const [mode,setMode]=useState(rule?.mode??"REPLACE");
- useEffect(()=>{if(!draft)setMode(rule?.mode??"REPLACE");},[rule?.mode,draft]);
+ useEffect(()=>{if(!draft&&rule?.mode)setMode(rule.mode);},[rule?.mode,draft]);
  const value=typeof rule?.value==="string"?rule.value:"";
  if(field==="phone_country")return <ImportCountry label={fieldNames[field]} context={context} value={value} onChange={value=>onChange(value,mode)}/>;
  const options=field==="category"?Object.entries(context.contract?.categories??{}):field==="subcategory"?(context.contract?.subcategories[parent??""]??[]).map(v=>[v,v]):field==="enrichment"?Object.entries(enrichment):[["INDIVIDUAL","Avklar hver stedsopplysning"],["GROUP_EQUAL","Samle like stedsverdier til avklaring"]];
  const pill=({category:"category",subcategory:"subcategory",editorial_tags:"tag",internal_tags:"internal-tag"} as Record<string,string>)[field];
- return <div>{pill&&<span aria-hidden="true" className={"mini-pill "+pill}>{fieldNames[field]}</span>}{pill?<Field label={`Handling for ${fieldNames[field]}`}><select disabled={saving} value={draft?.mode??mode} onChange={e=>{setMode(e.target.value);if(field.endsWith("tags")){onDraft(tagText,e.target.value);}else if(rule)void onChange(rule.value,e.target.value);}}><option value="ADD">Legg til</option><option value="REPLACE">Erstatt</option><option value="REMOVE">Fjern</option></select></Field>:null}
+ return <div>{pill&&<span aria-hidden="true" className={"mini-pill "+pill}>{fieldNames[field]}</span>}{pill?<Field label={`Handling for ${fieldNames[field]}`}><select disabled={saving} value={draft?.mode??mode} onChange={e=>{setMode(e.target.value);if(field.endsWith("tags")){if(tagText.trim()||draft||rule)onDraft(tagText,e.target.value);}else if(rule)void onChange(rule.value,e.target.value);}}><option value="ADD">Legg til</option><option value="REPLACE">Erstatt</option><option value="REMOVE">Fjern</option></select></Field>:null}
  {field.endsWith("tags")?<><Field label={fieldNames[field]}><input value={tagText} onBlur={()=>setEditing(null)}
    onChange={e=>{setEditing(e.target.value);onDraft(e.target.value,draft?.mode??mode);}}/></Field>
    <small className="meta">{field==="internal_tags"?"Skill interne tags med komma":"Skill tags med komma"}</small>

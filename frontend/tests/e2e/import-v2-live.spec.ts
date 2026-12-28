@@ -31,7 +31,12 @@ test('tag autosave, fixed manual scope, explicit mapping revision and failed job
  await expect(page.getByRole('heading',{name:'Kontroller mapping',exact:true})).toBeVisible();await page.getByLabel(/Hva inneholder fanen/).selectOption('actor');const mappingRegion=page.locator('.import-mapping-row').filter({has:page.locator('summary').filter({hasText:/^Region/})});if(!await mappingRegion.evaluate(e=>(e as HTMLDetailsElement).open))await mappingRegion.locator('summary').click();await page.getByRole('combobox',{name:'Tolk Region'}).selectOption('STEDER.original_place_value');await page.getByRole('button',{name:'Bekreft mapping og fortsett'}).click();const id=Number(new URL(page.url()).searchParams.get('job'));
  await page.getByRole('radio',{name:'Manuelt utvalg',exact:true}).click();await expect(page.getByRole('radio',{name:'Manuelt utvalg',exact:true})).toBeChecked();await saved(page);
  const boxes=page.locator('.import-candidate-scroll input[type=checkbox]');await boxes.nth(0).check();await saved(page);
- const cat=await group(page,'Kategorier og tags');await cat.getByRole('textbox',{name:'Redaksjonelle tags',exact:true}).fill('Synthetic Jazz');
+ const cat=await group(page,'Kategorier og tags');
+ const mode=cat.getByRole('combobox',{name:'Handling for Redaksjonelle tags'});
+ await mode.selectOption('ADD');
+ await page.waitForTimeout(600); // Cross the autosave debounce with an empty field.
+ await expect(mode).toHaveValue('ADD');
+ await cat.getByRole('textbox',{name:'Redaksjonelle tags',exact:true}).fill('Synthetic Jazz');
  await expect(page.locator('.import-v2 .save-status')).not.toHaveText('Lagret');await expect(boxes.nth(1)).toBeDisabled();
  // Another rule before the debounce must not strand the tag or report a false saved result.
  await cat.getByRole('combobox',{name:'Hovedkategori',exact:true}).selectOption('musikk');await saved(page);

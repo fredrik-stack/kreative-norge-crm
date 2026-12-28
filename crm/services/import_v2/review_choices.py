@@ -267,10 +267,15 @@ def _profile_rows(kind, ids, *, tenant_id, domain_id):
         from crm.services.organization_archive import archived_ids
         assignments = assignments.exclude(organization_id__in=archived_ids(tenant_id))
     assigned = dict(assignments.filter(**{f"{target}__in": ids}).values_list(target, "pk"))
+    legacy_tags = Tag.objects.filter(tenant_id=tenant_id)
+    if settings.SHARED_EDITORIAL_TAGS_ENABLED is True:
+        # Mapped links are an immutable migration record. A shared tag removed
+        # in Editor must not reappear when an unrelated rule appends another.
+        legacy_tags = legacy_tags.filter(legacyeditorialtagmapping__isnull=True)
     records = model.objects.filter(pk__in=assigned, sharing_domain_id=domain_id).only(*fields).prefetch_related(
         Prefetch("categories", queryset=Category.objects.only("name", "slug")),
         Prefetch("subcategories", queryset=Subcategory.objects.only("name")),
-        Prefetch("tags", queryset=Tag.objects.filter(tenant_id=tenant_id).only("name")),
+        Prefetch("tags", queryset=legacy_tags.only("name")),
         Prefetch("internal_tags", queryset=InternalTag.objects.filter(tenant_id=tenant_id).only("name")),
     )
     shared_tags, notes = {}, {}

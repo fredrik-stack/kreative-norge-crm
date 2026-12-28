@@ -868,7 +868,7 @@ export const savePlaceProfile=(tenant:number,kind:string,id:number,payload:{revi
 export const readBackPlaceProfile=(tenant:number,kind:string,id:number,before_revision:string,operation_id:string)=>request<{committed:boolean;current:boolean}>(placeProfilePath(tenant,kind,id)+"read-back/",{method:"POST",body:JSON.stringify({before_revision,operation_id})},{forbiddenIsLocal:true});
 export const getPlaceAdvice=(tenant:number,place_ids:number[],chosen_tenant_id?:number)=>request<PlaceAdvice>(placesPath(tenant)+"geography/suggestions/",{method:"POST",body:JSON.stringify({place_ids,...(chosen_tenant_id?{chosen_tenant_id}:{})})},{forbiddenIsLocal:true});
 
-export type ImportV2Candidate = {original_fields?: Record<string,string>;key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
+export type ImportV2Candidate = {tag_rule_fields?:string[];original_fields?: Record<string,string>;key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
 export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:string;enrichment:string};
 export type ImportPhoneOwner = "actor"|"person"|"omit";
 export type ImportProfileType = "actor" | "person" | "mixed";

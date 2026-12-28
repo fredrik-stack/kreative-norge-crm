@@ -82,6 +82,9 @@ test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagring
   await page.getByLabel("Filter",{exact:true}).selectOption("NOT_REVIEWED");
   await page.locator('[data-ordinal="49"]').click();
   await expect(page.getByRole("heading",{name:"Syntetisk aktør 047", exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Filter",{exact:true})).toHaveValue("NOT_REVIEWED");
+  await expect(page.locator('[data-ordinal="49"]')).toHaveAttribute("aria-current","true");
   let lostResponse=false;
   await page.route("**/review/49/",async route=>{
     if(route.request().method()!=="PUT") return route.continue();

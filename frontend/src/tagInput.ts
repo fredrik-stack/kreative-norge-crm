@@ -4,8 +4,12 @@ export function formatTagInput(tags:readonly string[]) {
 }
 
 export function parseTagInput(text:string) {
+  return tagEntry(text,true,true).parts;
+}
+
+export function tagEntry(text:string, finish=false, acceptOpenQuote=false) {
   const result=new Map<string,string>();
-  let value="", quoted=false;
+  let value="", quoted=false, start=0;
   function add() {
     const name=value.trim();
     const key=name.normalize("NFC").toLocaleLowerCase("nb");
@@ -17,9 +21,9 @@ export function parseTagInput(text:string) {
     if(c==='"'&&(quoted||!value.trim())) {
       if(quoted&&text[i+1]==='"'){value+='"';i++;}
       else quoted=!quoted;
-    } else if(c===","&&!quoted) add();
+    } else if(c===","&&!quoted) {add();start=i+1;}
     else value+=c;
   }
-  add();
-  return [...result.values()];
+  if(finish&&(!quoted||acceptOpenQuote)) {add();start=text.length;}
+  return {parts:[...result.values()],remainder:text.slice(start)};
 }

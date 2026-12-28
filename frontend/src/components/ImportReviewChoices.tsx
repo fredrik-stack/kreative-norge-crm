@@ -245,7 +245,7 @@ function ReviewContact({source,existing,context,disabled,decision,change,onEditi
           onChange={region=>{setCountry(region);setConfirmed(false);}}/>
         <label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/> Bekreft at nummeret tilhører denne personen</label>
       </>}
-      <label><input type="checkbox" checked={primary} disabled={disabled} onChange={e=>setPrimary(e.target.checked)}/> Primær intern kontakt</label>
+      <label><input type="checkbox" data-review-field="contact_primary" checked={primary} disabled={disabled} onChange={e=>setPrimary(e.target.checked)}/> Primær intern kontakt</label>
       <button type="button" className="ghost-button" disabled={disabled||!value.trim()||kind==="PHONE"&&!confirmed} onClick={()=>decide("USE")}>
         {existing?"Erstatt kontakt":"Bruk kontakt"}
       </button>

@@ -71,6 +71,7 @@ const problemNames: Record<string, string> = {
   INVALID_CATEGORY:"Avklar kategori",LINK_FIELD_REQUIRED_ROLE:"Velg rolle",LINK_FIELD_REQUIRED_STATUS:"Velg status",
   CRM_FIELD_CONFLICT:"Avklar forskjell",CONTACT_VALUE_CONFLICT:"Avklar kontakt", PLACE_PRIMARY_CONFLICT:"Velg primærsted",
   SAME_SOURCE_NAME: "Samme navn i filen · velg profil",
+  SHARED_SOURCE_CHANNEL:"Delt kontakt i filen · avklar hvem personen er",
   POSSIBLE_SOURCE_DUPLICATE: "Mulig dublett · rett filen eller utelat raden",
   IDENTITY_REQUIRES_CHOICE: "Kontroller treff", STALE_MATCH_CONTEXT: "Kontroller endret treff",
   ORGANIZATION_NUMBER_MISMATCH: "Avklar organisasjonsnummer", INVALID_ORGANIZATION_NUMBER: "Kontroller organisasjonsnummer",
@@ -84,6 +85,7 @@ const problemNames: Record<string, string> = {
   CONTACT_CHANNEL_CHANGED: "Kontroller endret offentlig kontaktkanal",
   CONTACT_PRIMARY_CONFLICT: "Velg én primærkontakt per kontakttype",
   CRM_FIELD_CONTEXT_CHANGED: "Feltet er endret i CRM", CRM_PROFILE_CONTEXT_CHANGED: "Kontroller endret CRM-profil",
+  TAG_CLEAR_REQUIRES_CONFIRMATION:"Bekreft fjerning av alle merkene eller behold eksisterende",
   INVALID_FIELD_VALUE: "Kontroller feltverdien", INVALID_CONTACT_VALUE: "Kontroller kontaktopplysningen",
   PERSON_PLACE_PUBLIC_REQUIRES_RELATION: "Bekreft at personstedet forblir privat",
 };
@@ -143,11 +145,30 @@ type Pending = {ordinal: number; request: ImportReviewWrite; advance: boolean; d
 type FieldDraft = {ordinal: number; text: string; command: ImportReviewCommand};
 export type ImportReviewPosition = {
   query: string; filter: ImportReviewFilter; offset: number; ordinal: number | null;
-  queueScroll: number; candidates: Record<number, {sections: string[]; scroll: number; field?: string}>;
+  bookmark?:string; queueScroll: number; candidates: Record<number, {sections: string[]; scroll: number; field?: string}>;
 };
 export const emptyReviewPosition = (): ImportReviewPosition => ({
   query: "", filter: "ALL", offset: 0, ordinal: null, queueScroll: 0, candidates: {},
 });
+
+// The tab remembers only a validated filter and queue index. Never persist names,
+// search terms, field values, choices or provider responses in browser storage.
+export function resumeReviewPosition(tenant:number,user:number|null,job:number,revision:number,pending=false) {
+  const result=emptyReviewPosition();
+  if(pending)result.filter="NOT_REVIEWED";
+  if(!user)return result;
+  result.bookmark=["import-review",tenant,user,job,revision].join(":");
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(result.bookmark)??"null");
+    if(saved&&Number.isInteger(saved.ordinal)&&saved.ordinal>=0&&saved.ordinal<=20000
+      && typeof saved.filter==="string" && (filters.some(([key])=>key===saved.filter)
+      || /^GEO_(?:[1-9][0-9]{0,18}|MULTIPLE|OTHER|FOREIGN|UNKNOWN)$/.test(saved.filter))) {
+      result.filter=saved.filter;
+      result.ordinal=saved.ordinal;
+    }
+  } catch { /* Browser storage can be disabled. Review still works in memory. */ }
+  return result;
+}
 
 export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, onRemap, editingPlan}: {
   tenantId: number; jobId: number; revision: number; office: string; jobName?: string; position: ImportReviewPosition;
@@ -158,6 +179,12 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
   const [queue, setQueue] = useState<ImportReviewQueue | null>(null);
   const [loadingCandidate,setLoadingCandidate]=useState(false);
   const [active, setActive] = useState<ImportReviewDetail | null>(null);
+  useEffect(()=>{
+    if(!position.bookmark||!queue||!active||!queue.rows.some(row=>row.ordinal===active.review.ordinal))return;
+    try {
+      sessionStorage.setItem(position.bookmark,JSON.stringify({filter,ordinal:active.review.ordinal}));
+    } catch { /* Optional per-tab navigation only. */ }
+  },[active,queue,filter,position]);
   const confirmedPublicName = useState("");
   const [opened, setOpened] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -280,6 +307,10 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
         revision, filter, q: query, offset: options.offset ?? position.offset, anchor: options.anchor, locate: options.locate, direction:options.direction,
       }, options.signal);
       if (options.signal?.aborted||version!==queueRequest.current) return;
+      if(filter.startsWith("GEO_")&&!result.office_advice?.groups?.some(group=>group.filter===filter)){
+        setFilter("ALL");
+        return;
+      }
       position.offset = result.offset;
       setQueue(result);
       if (options.resetActive && !result.anchor_in_filter && !result.rows.length && canLeaveCandidate()) {
@@ -501,7 +532,12 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
           setError((fields[field]??"Feltet")+" er ikke lagret. Rett feltet før du går videre.");
           const section=Object.keys(sectionFields).find(key=>sectionFields[key].includes(field));
           if(section)setOpened(list=>list.includes(section)?list:[...list,section]);
-          requestAnimationFrame(()=>candidateBody.current?.querySelector<HTMLElement>(`[data-review-field="${field}"]`)?.focus());
+          requestAnimationFrame(()=>{
+            if(activeRef.current?.review.ordinal!==operation.ordinal)return;
+            const control=candidateBody.current?.querySelector<HTMLElement>(`[data-review-field="${field}"]`);
+            control?.focus({preventScroll:true});
+            control?.scrollIntoView?.({block:"center",inline:"nearest"});
+          });
         } else if(command.type.includes("PLACE"))setError(problemNames[code]??"Velg riktig sted på nytt. Kontroller kommune og fylke.");
         else if(command.type==="CONTACT")setError("Kontroller e-post eller telefonnummer og telefonland før du prøver igjen.");
         else setError(problemNames[code]??"Valget er ikke lagret. Kontroller opplysningene og prøv igjen.");
@@ -919,6 +955,8 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
   const category = importCategorySlug(selectedValue(detail,"category"));
   const isTag = field==="editorial_tags" || field==="internal_tags";
+  const tagRule = isTag && detail.candidate.tag_rule_fields?.includes(field);
+  const confirmClear = isTag && detail.review.problems.some(p=>p.code==="TAG_CLEAR_REQUIRES_CONFIRMATION" && p.field===field);
   const expected_stamp = detail.crm_field_stamps[field];
   const effective = selectedValue(detail,field);
   const text = isTag ? formatTagInput(Array.isArray(effective)?effective:display(effective).split(";").map(t=>t.trim()).filter(Boolean)) : display(effective);
@@ -976,7 +1014,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     <div className="import-review-values">
       {display(existing)&&<p className="meta"><strong>I CRM</strong> {display(existing)}</p>}
       {display(value)&&(display(existing)||decision||draft||detail.candidate.original_fields?.[field])&&<p className="meta">
-        <strong>Fra kilden</strong> {detail.candidate.original_fields?.[field]??display(value)}</p>}
+        <strong>{tagRule?"Etter jobbregel":"Fra kilden"}</strong> {tagRule?display(value):detail.candidate.original_fields?.[field]??display(value)}</p>}
     </div>
     <div className="actions">
       {draft && draft.command.expected_stamp!==expected_stamp &&
@@ -988,7 +1026,10 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
         disabled={choosingDisabled} aria-pressed={decision?.mode === "SOURCE_OPTION" && decision.index === index}
         onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index,expected_stamp})}>{display(item)}</button>)}
       {display(value) && (display(existing)||decision||draft) && field!=="publish_phone" && field!=="tenant_note" && <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
-        aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null,expected_stamp})}>Bruk kildeverdi</button>}
+        aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null,expected_stamp})}>{tagRule?"Bruk merker etter jobbregel":"Bruk kildeverdi"}</button>}
+      {!draft&&confirmClear&&<button type="button" className="ghost-button" data-review-field={field}
+        disabled={choosingDisabled} onClick={()=>change({type:"FIELD",field,mode:"VALUE",value:[],expected_stamp,confirm_clear:true})}>
+          Fjern alle {field==="internal_tags"?"interne":"redaksjonelle"} tags ved fullføring</button>}
       {(detail.review.decisions.identity?.mode==="EXISTING"||detail.crm_link||decision||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
       <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
         aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null,expected_stamp})}>{display(existing)?"Behold eksisterende":isTag||booleanField?"Ingen endring":"Utelat feltet"}</button>}
