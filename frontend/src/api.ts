@@ -832,10 +832,10 @@ export function transferImageHome(tenant:number,id:number,payload:{expected_revi
 export function readBackImageHome(tenant:number,id:number,operation_id:string){return request<{committed:boolean;current:boolean}>(`/api/tenants/${tenant}/image-home/${id}/read-back/`,{method:"POST",body:JSON.stringify({operation_id})});}
 
 export type ContactChannel = {id:number;type:"EMAIL"|"PHONE";value:string;normalization_region:string|null;is_primary:boolean};
-export type ContactRelation = {id?:number;organization_id:number;organization_name?:string;title:string|null;role:string|null;status:"ACTIVE"|"INACTIVE";publish_person:boolean;public_contact_ids:number[]};
+export type ContactRelation = {id?:number;organization_id:number;organization_name?:string;title:string|null;role:string|null;status:"ACTIVE"|"INACTIVE";publish_person:boolean;preferred_email_ids?:number[];public_contact_ids:number[]};
 export type ContactProfile = {full_name:string;contacts:ContactChannel[];relations:ContactRelation[];revision:string;can_write:boolean;actors:{id:number;name:string;is_published:boolean}[]};
 export type ContactDraftRow = {key:string;id:number|null;type:"EMAIL"|"PHONE";value:string;region:string|null;is_primary:boolean;action:"SET"|"KEEP"|"DELETE"};
-export type ContactRelationPatch = {action:"SET"|"DELETE";organization_id:number;role?:string|null;title?:string|null;status?:"ACTIVE"|"INACTIVE";publish_person?:boolean;public_contact_keys?:string[]};
+export type ContactRelationPatch = {action:"SET"|"DELETE"|"PERSON";preferred_email_keys?:string[];organization_id:number;role?:string|null;title?:string|null;status?:"ACTIVE"|"INACTIVE";publish_person?:boolean;public_contact_keys?:string[]};
 export type ContactPayload = {revision:string;operation_id:string;full_name:string;contact_patch:{action:"EDIT";rows:ContactDraftRow[]};relation_patch:ContactRelationPatch[];confirmed_public:boolean};
 export type ContactPreview = {actor_published:boolean;draft:true;people:{full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri:string|null}[]}[]};
 const contactPath=(tenant:number,person:number)=>`/api/tenants/${tenant}/contact-profiles/${person}/`;

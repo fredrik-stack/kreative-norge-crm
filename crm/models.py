@@ -1916,6 +1916,8 @@ class ContactDomainAuthority(SharingRecord):
 
 
 class ContactWriteCommit(SharingRecord):
+    office_only = models.BooleanField(null=True, editable=False)
+    office_emails = models.JSONField(null=True, editable=False)
     operation_id = models.UUIDField(unique=True)
     transaction_id = models.PositiveBigIntegerField(default=0, editable=False)
     actor_id = models.PositiveBigIntegerField()

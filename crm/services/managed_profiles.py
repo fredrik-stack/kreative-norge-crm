@@ -16,7 +16,8 @@ from crm.services.domain_backfill import _hash
 
 class ManagedProfileError(Exception): pass
 CORE_FIELDS={'organization':frozenset({'name','description','email','is_published','org_number','website_url',
-    'phone','phone_normalization_region','publish_phone','facebook_url','instagram_url','linkedin_url','tiktok_url','youtube_url'}),'person':frozenset({'full_name'})}
+    'phone','phone_normalization_region','publish_phone','facebook_url','instagram_url','linkedin_url','tiktok_url','youtube_url'}),'person':frozenset({'full_name','website_url',
+    'facebook_url','instagram_url','linkedin_url','tiktok_url','youtube_url'})}
 OVERLAYS={'organization':OrganizationNoteOverlay,'person':PersonNoteOverlay}
 
 
@@ -55,7 +56,7 @@ def _classify(values, state, ctx, confirmed):
         baseline[key] = current
     if target == baseline:
         return None, None
-    published = state["core"]["is_published"]
+    published = state["core"].get("is_published", False)
     capability = access.Capability.EDIT_PUBLISHED_CORE if published else access.Capability.EDIT_SHARED_CORE
     check = access.assess_access(**ctx, capability=capability)
     if not check.allowed:
@@ -105,8 +106,7 @@ def _phone(values, current):
 def _snapshot(entity,ctx):
     model=tags.CASES[ctx['entity_type']][0]
     fields = model.objects.filter(pk=entity.pk).values(*sorted(CORE_FIELDS[ctx['entity_type']])).get()
-    if ctx["entity_type"] == "organization":
-        fields.update(_classification(entity))
+    fields.update(_classification(entity))
     return {'core':fields,
         'canonical_revision':core._revision(ctx['entity_type'],entity.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':entity.canonical_write_stamp}),
         'tags':tags.snapshot(entity,ctx),'note':note_state(ctx)}
@@ -162,7 +162,7 @@ def _write_note(ctx,decision,patch,operation_id):
 
 def write_profile(*, expected_revision, operation_id, values, note_patch=None, tag_patch=None, confirmed_public=False, **ctx):
     enabled(ctx['sharing_domain_id']);operation_id=tags.operation_uuid(operation_id)
-    if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset())-(set(CLASSIFICATION) if ctx['entity_type']=='organization' else set()):raise ManagedProfileError('INVALID_FIELDS')
+    if not isinstance(values,dict) or set(values)-CORE_FIELDS.get(ctx['entity_type'],frozenset())-set(CLASSIFICATION):raise ManagedProfileError('INVALID_FIELDS')
     with tags.boundary():
         return _write_profile_locked(expected_revision, operation_id, values, note_patch, tag_patch, confirmed_public, ctx)
 
@@ -185,9 +185,26 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
             classification, delta = _classify(values, state, ctx, confirmed_public)
             changed = bool(delta)
         allowed = allowed | {"phone_normalized"}
+    elif not import_fields:
+        classification, delta = _classify(values, state, ctx, confirmed_public)
+        changed = bool(delta)
     if set(values) - allowed:
         raise ManagedProfileError('INVALID_FIELDS')
     patch={k:v for k,v in values.items() if getattr(entity,k)!=v}
+    if ctx["entity_type"] == "person":
+        from django.core.validators import URLValidator
+        from django.core.exceptions import ValidationError
+        from urllib.parse import urlsplit
+        for field, value in patch.items():
+            if not field.endswith("_url") or value in (None, ""):
+                continue
+            try:
+                if not isinstance(value, str) or urlsplit(value).username is not None:
+                    raise ValueError()
+                URLValidator(schemes=["https", "http"])(value)
+                Person._meta.get_field(field).clean(value, None)
+            except (ValueError, ValidationError):
+                raise ManagedProfileError("INVALID_"+field.upper()) from None
     if ctx["entity_type"] == "organization" and not import_fields:
         for key, value in patch.items():
             validate_actor_field(key, value)
@@ -286,7 +303,8 @@ def list_profiles(*, entity_type, query='', tag_kind=None, tag_id=None, **ctx):
             default_region = Tenant.objects.values_list("default_phone_region", flat=True).get(pk=ctx["tenant_id"])
         result=[]
         for entity in entities:
-            row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]}
+            row={name:getattr(entity,name) for name in CORE_FIELDS[entity_type]
+                 if entity_type != "person" or name == "full_name"}
             note=overlays.get(by_entity[entity.pk]);note_value=None if not note or note['is_deleted'] else note['note']
             row.update(id=entity.pk,note=note_value,note_state='absent' if note is None else 'deleted' if note['is_deleted'] else 'null' if note['note'] is None else 'text',
                 tags=[{'id':l.tag_id,'name':l.tag.name,'slug':l.tag.slug,'kind':'shared_editorial'} for l in entity._managed_shared],

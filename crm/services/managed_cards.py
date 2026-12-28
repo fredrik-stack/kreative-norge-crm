@@ -90,6 +90,8 @@ def _people(ctx, people):
         organization_person_id__in=edges.values("id"),
         contact__person_id=F("organization_person__person_id"),
         contact__tenant_id=F("organization_person__person__tenant_id"))
+    from .contact_writes import office_emails
+    preferences = office_emails(ctx, people)
     chosen = defaultdict(list)
     for edge_id, channel_id in selections.order_by("contact_id").values_list("organization_person_id", "contact_id"):
         chosen[edge_id].append(channel_id)
@@ -98,6 +100,8 @@ def _people(ctx, people):
         organization_name=F("organization__name"), actor_published=F("organization__is_published"))
     for row in rows:
         person = row.pop("person_id")
+        emails = {c["id"] for c in cards[person]["contacts"] if c["type"] == "EMAIL"}
+        row["preferred_email_ids"] = [pk for pk in preferences.get(row["id"], ()) if pk in emails]
         cards[person]["relations"].append({**row, "public_contact_ids": chosen[row["id"]]})
     return cards
 

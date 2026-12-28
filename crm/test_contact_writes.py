@@ -31,6 +31,10 @@ class ContactWriteTests(TransactionTestCase):
         SharingAgreementAcceptance.objects.create(user=self.user,tenant=self.tenant,agreement=self.agreement)
         self.person=fixture_bound(Person,tenant=self.tenant,sharing_domain=self.domain,full_name='Synthetic person',title='LEGACY TITLE',email='legacy@example.invalid')
         self.assignment=fixture_assignment(PersonTenantAssignment,person=self.person,tenant=self.tenant)
+        if self._testMethodName == "test_person_social_fields_and_classification_are_revision_bound":
+            from crm.models import Category, Subcategory
+            self.category=Category.objects.create(name="Film")
+            self.subcategory=Subcategory.objects.create(name="Filmlyd",category=self.category)
         self.actors=[];self.edges=[];self.contacts=[]
         for i in range(2):
             actor=fixture_bound(Organization,tenant=self.tenant,sharing_domain=self.domain,name='Actor '+str(i),is_published=True)
@@ -39,6 +43,12 @@ class ContactWriteTests(TransactionTestCase):
             self.edges.append(OrganizationPerson.objects.create(tenant=self.tenant,sharing_domain=self.domain,organization=actor,person=self.person,title='Title '+str(i),role='Role '+str(i),publish_person=True))
             self.contacts.append(PersonContact.objects.create(tenant=self.tenant,person=self.person,type='EMAIL',is_primary=i==0,is_public=i==0,**contact_identity('EMAIL','channel'+str(i)+'@example.invalid')))
             Publication.objects.create(organization_person=self.edges[i],contact=self.contacts[i])
+        if self._testMethodName == "test_private_choice_does_not_appear_in_another_assigned_office":
+            self.other=fixture_bound(Tenant,name="Other",slug="other",sharing_domain=self.domain)
+            TenantMembership.objects.create(user=self.user,tenant=self.other,role="redigerer",is_active=True)
+            self.other_assignment=fixture_assignment(PersonTenantAssignment,person=self.person,tenant=self.other)
+            for actor in self.actors:
+                fixture_assignment(OrganizationTenantAssignment,organization=actor,tenant=self.other)
         if hasattr(self,'before_contact_mapping'):self.before_contact_mapping()
         prepare_synthetic_cutover(self.domain)
         SharingDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC',code_baseline='a'*40)
@@ -53,6 +63,107 @@ class ContactWriteTests(TransactionTestCase):
     def relation(self,i,**kw):
         edge=self.edges[i]
         return dict(action='SET',organization_id=edge.organization_id,role=edge.role,title=edge.title,status=edge.status,publish_person=edge.publish_person,public_contact_keys=[str(self.contacts[i].pk)])|kw
+
+    def test_office_specific_emails_and_titles_never_rewrite_public_selections(self):
+        before = list(Publication.objects.order_by("id").values())
+        def preference(i, title, choices):
+            return dict(action="PERSON",organization_id=self.actors[i].pk,title=title,
+                        preferred_email_keys=[str(self.contacts[k].pk) for k in choices])
+        self.assertEqual([r["preferred_email_ids"] for r in self.read()["relations"]], [[], []])
+        self.save(relations=[preference(0,"Daglig leder",[0]),preference(1,"Bookingansvarlig",[1])])
+        snap = self.read()
+        self.save(relations=[preference(0,"Daglig leder",[1,0])], confirmed=False)
+        after = self.read()
+        self.assertEqual(after["contacts"],snap["contacts"])
+        self.assertEqual(after["relations"][1],snap["relations"][1])
+        self.assertEqual(after["relations"][0]["preferred_email_ids"], [self.contacts[1].pk,self.contacts[0].pk])
+        self.assertEqual(after["relations"][0]["role"],"Role 0")
+        self.assertTrue(after["contacts"][0]["is_primary"])
+        with self.assertRaisesMessage(writer.ContactWriteError,"STALE_REVISION"):
+            self.save(revision=snap["revision"],relations=[preference(1,"Utdatert",[0])])
+        with self.assertRaisesMessage(writer.ContactWriteError,"GLOBAL_PUBLIC_EFFECT"):
+            self.save(relations=[preference(1,"Ny tittel",[0])], confirmed=False)
+        self.save(relations=[preference(1,"Ny tittel",[1])])
+        self.assertEqual(self.read()["relations"][0],after["relations"][0])
+        self.assertEqual(list(Publication.objects.order_by("id").values()),before)
+        self.assertEqual(writer.office_emails({**self.ctx,"tenant_id":self.tenant.id+1},[self.person.pk]),{})
+        self.assertNotIn("@example", str(list(ContactWriteCommit.objects.values())))
+        self.save(relations=[preference(0,"Daglig leder",[])], confirmed=False)
+        self.assertEqual(self.read()["relations"][0]["preferred_email_ids"],[])
+
+    def test_office_email_must_belong_to_person_and_be_an_email(self):
+        base = dict(action="PERSON", organization_id=self.actors[0].pk, title="Title 0")
+        rows = self.rows()+[dict(key="ny",id=None,type="PHONE",value="+4790010901",region=None,is_primary=False,action="SET")]
+        for keys in (["ny"], ["111111111"], [str(self.contacts[0].pk)]*2):
+            with self.assertRaisesMessage(writer.ContactWriteError,"INVALID_OFFICE_EMAIL"):
+                self.save(contacts={"action":"EDIT","rows":rows}, relations=[dict(base, preferred_email_keys=keys)])
+        self.assertFalse(PersonContact.objects.filter(type="PHONE").exists())
+        self.assertFalse(ContactWriteCommit.objects.exists())
+
+    def test_person_social_fields_and_classification_are_revision_bound(self):
+        from crm.services import managed_profiles
+        current = managed_profiles.read_profile(**self.ctx)
+        names = ("website_url","instagram_url","tiktok_url","linkedin_url","facebook_url","youtube_url")
+        links={name:"https://example.org/"+name for name in names}
+        result=managed_profiles.write_profile(**self.ctx,expected_revision=current["revision"],
+            values=links,operation_id=str(uuid.uuid4()))
+        after=managed_profiles.read_profile(**self.ctx)
+        self.assertEqual(after["revision"],result["revision"])
+        self.assertEqual({name:after["core"][name] for name in names},links)
+        for invalid in ("javascript:alert(1)", "https://private@example.org/"):
+            with self.assertRaisesMessage(managed_profiles.ManagedProfileError,"INVALID_WEBSITE_URL"):
+                managed_profiles.write_profile(**self.ctx,expected_revision=after["revision"],
+                    values={"website_url":invalid},operation_id=str(uuid.uuid4()))
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            Person.objects.filter(pk=self.person.pk).update(website_url="https://wrong.example.org/")
+        with self.assertRaisesMessage(managed_profiles.ManagedProfileError,"STALE_REVISION"):
+            managed_profiles.write_profile(**self.ctx,expected_revision=current["revision"],
+                values={"facebook_url":None},operation_id=str(uuid.uuid4()))
+        self.person.refresh_from_db()
+        self.assertEqual(self.person.full_name,"Synthetic person")
+        self.assertFalse(ContactWriteCommit.objects.exists())
+        self.assertEqual(self.person.title,"LEGACY TITLE")
+        self.assertEqual(self.person.email,"legacy@example.invalid")
+        managed_profiles.write_profile(**self.ctx,expected_revision=after["revision"],
+             values={"category_ids":[self.category.pk],"subcategory_ids":[self.subcategory.pk]},
+             operation_id=str(uuid.uuid4()))
+        reread=managed_profiles.read_profile(**self.ctx)["core"]
+        self.assertEqual(reread["category_ids"],[self.category.pk])
+        self.assertEqual(reread["subcategory_ids"],[self.subcategory.pk])
+        self.assertEqual({name:reread[name] for name in names},links)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            self.person.categories.clear()
+
+    def test_private_choice_does_not_appear_in_another_assigned_office(self):
+        api=APIClient()
+        api.force_authenticate(self.user)
+        url="/api/tenants/{}/managed-profiles/person/"
+        prior=api.get(url.format(self.other.pk)).json()
+        foreign=dict(tenant_id=self.other.pk,assignment_id=self.other_assignment.pk)
+        prior_state=self.read(**foreign)
+        self.save(confirmed=False, relations=[dict(action="PERSON", organization_id=self.actors[0].pk,
+                  title="Title 0", preferred_email_keys=[str(self.contacts[1].pk)])])
+        own=api.get(url.format(self.tenant.pk)).json()
+        self.assertEqual(own[0]["relations"][0]["preferred_email_ids"], [self.contacts[1].pk])
+        self.assertEqual(api.get(url.format(self.other.pk)).json(), prior)
+        other=self.read(tenant_id=self.other.pk,assignment_id=self.other_assignment.pk)
+        self.assertEqual(other, prior_state)
+        self.assertEqual(other["relations"][0]["preferred_email_ids"], [])
+        self.assertEqual(self.read()["contacts"],other["contacts"])
+        op = uuid.uuid4()
+        saved = self.save(revision=prior_state["revision"],op=op,confirmed=False,**foreign,relations=[dict(
+            action="PERSON", organization_id=self.actors[1].pk, title="Title 1", preferred_email_keys=[str(self.contacts[0].pk)])])
+        prior_state=self.read(**foreign)
+        self.save(confirmed=False,relations=[dict(action="PERSON",organization_id=self.actors[0].pk,
+                  title="Title 0",preferred_email_keys=[])])
+        receipt=writer.read_back(operation_id=op,before_revision=other["revision"],**(self.ctx|foreign))
+        self.assertTrue(receipt["committed"] and receipt["current"])
+        self.assertEqual(receipt["revision"],saved["revision"])
+        for title in ("Daglig leder", "Title 0"):
+            self.save(relations=[dict(action="PERSON",organization_id=self.actors[0].pk,
+                      title=title, preferred_email_keys=[str(self.contacts[0].pk)])])
+        self.assertNotEqual(self.read(**foreign)["revision"], prior_state["revision"])
+        self.assertEqual(self.read(**foreign)["relations"],prior_state["relations"])
 
     def test_assignment_scoped_card_contacts_and_archived_actor_filter(self):
         from crm.test_archive_actions import command

@@ -24,7 +24,9 @@ function visible(edge: ManagedCardRelation) {
 
 export function AssignedChannels({ person, edge }: { person: ManagedProfileRow; edge: ManagedCardRelation }) {
   if (!person.contacts) return null;
+  const preferred = edge.preferred_email_ids ?? [];
   return <ContactChannels showVisibility channels={person.contacts.map(channel => ({
+    preference: channel.type === "EMAIL" ? preferred.indexOf(channel.id) : -1,
     ...channel, is_public: visible(edge) && edge.public_contact_ids.includes(channel.id),
   }))}/>;
 }
@@ -54,7 +56,7 @@ function ActorContacts({ id, people, openCard }: { id: number; people: ManagedPr
     return [<div key={person.id} className="editor-contact-card">
       <button className="table-link person-name" type="button" data-card={`openPerson-${person.id}`}
         onClick={() => openCard("openPerson", person.id)}>{person.full_name}</button>
-      <span className="meta">{[role(edge), visible(edge) ? "Vises på aktørsiden" : "Kun intern"].filter(Boolean).join(" · ")}</span>
+      <span className="meta">{[role(edge), visible(edge) ? null : "Kun intern"].filter(Boolean).join(" · ")}</span>
       <AssignedChannels person={person} edge={edge}/>
     </div>];
   });

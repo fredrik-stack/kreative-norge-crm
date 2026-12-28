@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from uuid import UUID
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.db import connection, transaction, DatabaseError, InterfaceError
 from django.utils import timezone
 from crm.models import (Person, PersonContact, Organization, OrganizationPerson,
@@ -49,7 +50,9 @@ def _snapshot(person, ctx):
         'contacts': list(PersonContact.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'type', 'value', 'comparison_key', 'normalized_value', 'normalization_region', 'is_primary', 'is_public')),
         'relations': list(OrganizationPerson.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'organization_id', 'status', 'publish_person', 'role', 'title')),
         'publications': list(Publication.objects.filter(organization_person__person=person).order_by('pk').values_list('id', 'organization_person_id', 'contact_id')),
-        'commit': ContactWriteCommit.objects.filter(person_id=person.pk).order_by('-pk').values_list('pk', flat=True).first() or 0,
+        'commit': ContactWriteCommit.objects.filter(
+            Q(tenant_id=ctx["tenant_id"]) | ~Q(office_only=True), person_id=person.pk
+        ).order_by('-pk').values_list('pk', flat=True).first() or 0,
         'scope': {k: ctx[k] for k in ('tenant_id', 'sharing_domain_id', 'entity_id', 'assignment_id')}}
 
 
@@ -75,6 +78,19 @@ def _authorize_actor(actor_id, ctx, *, publication=False):
     return actor
 
 
+def office_emails(ctx, people):
+    """Latest explicit decision per relationship, never inherited from another office."""
+    choices = {}
+    receipts = ContactWriteCommit.objects.filter(
+        tenant_id=ctx["tenant_id"], sharing_domain_id=ctx["sharing_domain_id"],
+        person_id__in=people, office_emails__isnull=False,
+    ).order_by("-pk").values_list("office_emails", flat=True)
+    for receipt in receipts:
+        for edge, ids in receipt.items():
+            choices.setdefault(int(edge), ids)
+    return choices
+
+
 def _visible_state(person, ctx):
     state = _snapshot(person, ctx)
     from .organization_archive import visible_assignments
@@ -83,7 +99,10 @@ def _visible_state(person, ctx):
     ids = {r['id'] for r in relations}
     # No foreign tenant working data or legacy profile fields are serialized.
     contacts = [{k: r[k] for k in ('id', 'type', 'value', 'normalization_region', 'is_primary')} for r in state['contacts']]
+    choices = office_emails(ctx, [person.pk])
+    emails = {channel["id"] for channel in contacts if channel["type"] == "EMAIL"}
     for r in relations:
+        r["preferred_email_ids"] = [pk for pk in choices.get(r["id"], ()) if pk in emails]
         r.pop('tenant_id'); r.pop('sharing_domain_id')
         r['public_contact_ids'] = [c for _, edge, c in state['publications'] if edge == r['id']]
         r['organization_name'] = Organization.objects.only('name').get(pk=r['organization_id']).name
@@ -178,10 +197,34 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
     channels=_parse_channels(contact_patch,before_state)
     old_edges={r['organization_id']:r for r in before_state['relations']}
     seen=set(); edits=[]
+    preferences = {}
+    old_choices = office_emails(ctx, [person.pk])
     for patch in relation_patch:
-        if not isinstance(patch,dict) or patch.get('action') not in ('KEEP','SET','DELETE') or type(patch.get('organization_id')) is not int or patch['organization_id'] in seen:
+        if not isinstance(patch,dict) or patch.get('action') not in ('KEEP','SET','DELETE','PERSON') or type(patch.get('organization_id')) is not int or patch['organization_id'] in seen:
             raise ContactWriteError('INVALID_RELATION_PATCH')
         actor_id=patch['organization_id'];seen.add(actor_id);old=old_edges.get(actor_id)
+        if patch["action"] == "PERSON":
+            # Person Editor may edit the title and preferred emails only.
+            from .organization_archive import visible_assignments
+            if (not old or set(patch) != {"organization_id", "action", "title", "preferred_email_keys"}
+                    or not visible_assignments().filter(tenant_id=ctx["tenant_id"], organization_id=actor_id).exists()):
+                raise ContactWriteError("INVALID_RELATION_PATCH")
+            _authorize_actor(actor_id, ctx)
+            keys = patch["preferred_email_keys"]
+            if (not isinstance(keys, list) or len(keys) > 100 or not all(isinstance(k,str) for k in keys)
+                    or len(set(keys)) != len(keys)):
+                raise ContactWriteError("INVALID_OFFICE_EMAIL")
+            preferences[old["id"]] = keys
+            if patch["title"] == old["title"]:
+                continue
+            try:
+                if patch["title"] is not None and not isinstance(patch["title"], str):
+                    raise ValidationError("type")
+                OrganizationPerson._meta.get_field("title").clean(patch["title"], None)
+            except ValidationError:
+                raise ContactWriteError("INVALID_ROLE_OR_TITLE") from None
+            edits.append(patch)
+            continue
         if patch['action'] in ('KEEP','DELETE'):
             if set(patch)!={'action','organization_id'} or old is None: raise ContactWriteError('INVALID_RELATION_PATCH')
             if patch['action']=='KEEP':continue
@@ -211,6 +254,8 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
     public_effect=any(a.is_published for a in actors.values())
     for patch in edits:
         old=old_edges.get(patch['organization_id'])
+        if patch["action"] == "PERSON":
+            continue
         old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
         if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
             _authorize_actor(patch['organization_id'],ctx,publication=True)
@@ -219,6 +264,8 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
     # unmentioned relation because PROTECT/CONTACT_IN_USE rejects it below.
     for patch in edits:
         old=old_edges.get(patch['organization_id'])
+        if patch["action"] == "PERSON":
+            continue
         if old: Publication.objects.filter(organization_person_id=old['id']).delete()
     by_key={str(r['id']):r['id'] for r in before_state['contacts']}
     if channels is not None:
@@ -239,6 +286,9 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
             by_key[row['key']]=channel.pk
     for patch in edits:
         old=old_edges.get(patch['organization_id'])
+        if patch["action"] == "PERSON":
+            OrganizationPerson.objects.filter(pk=old["id"]).update(title=patch["title"])
+            continue
         if patch['action']=='DELETE':
             OrganizationPerson.objects.filter(pk=old['id']).delete();continue
         if any(key not in by_key for key in patch['public_contact_keys']):raise ContactWriteError('INVALID_PUBLIC_CHANNELS')
@@ -252,7 +302,18 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         core._patch_locked(model=Person,fields=frozenset({'full_name'}),entity={'canonical_write_stamp':person.canonical_write_stamp},decision=decision,capability=access.Capability.EDIT_SHARED_CORE,expected_revision=core._revision('person',person.pk,ctx['sharing_domain_id'],{'canonical_write_stamp':person.canonical_write_stamp}),values={'full_name':full_name},context=ctx,operation_id=operation_id)
         person.refresh_from_db(fields=['canonical_write_stamp'])
     enabled(ctx['sharing_domain_id'])
-    if not created_person and _token(_snapshot(person,ctx)) == before:
+    choices = {}
+    if preferences:
+        emails = set(PersonContact.objects.filter(person=person, type="EMAIL").values_list("pk",flat=True))
+        for edge, keys in preferences.items():
+            if any(by_key.get(key) not in emails for key in keys):
+                raise ContactWriteError("INVALID_OFFICE_EMAIL")
+            selected = [by_key[key] for key in keys]
+            if selected != old_choices.get(edge, []):
+                choices[str(edge)] = selected
+    office_only = bool(choices and not created_person and not edits and channels is None
+                       and full_name == before_state["person"]["full_name"])
+    if not choices and not created_person and _token(_snapshot(person,ctx)) == before:
         raise ContactWriteError('NO_CHANGES')
     # The receipt's own ID participates in the token: even change-and-undo
     # invalidates an old draft. Allocate before hashing, insert atomically.
@@ -260,7 +321,7 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         cursor.execute("SELECT nextval(pg_get_serial_sequence('crm_contactwritecommit','id'))")
         receipt_id=cursor.fetchone()[0]
     after_state=_snapshot(person,ctx);after_state['commit']=receipt_id;after=_token(after_state)
-    ContactWriteCommit.objects.create(id=receipt_id,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),created_person=created_person,publication_confirmed=confirmed_public,occurred_at=timezone.now())
+    ContactWriteCommit.objects.create(id=receipt_id,office_only=office_only,office_emails=choices or None,operation_id=operation_id,actor_id=ctx['user_id'],tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'],assignment_id=ctx['assignment_id'],person_id=person.pk,agreement_id=decision.agreement_id,before_token=before,after_token=after,organization_ids=sorted(affected),created_person=created_person,publication_confirmed=confirmed_public,occurred_at=timezone.now())
     with connection.cursor() as cursor:cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
     return {'saved':True,'revision':after,'operation_id':str(operation_id)}
 
