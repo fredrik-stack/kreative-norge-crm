@@ -800,7 +800,8 @@ def _run_basis(reservation, work):
                 if candidate["type"] != "actor":
                     continue
                 outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms,
-                                                     planned_images=planned_images)
+                                                     planned_images=planned_images,
+                                                     actor_basis=site_search.actor_search_basis(payload, candidate))
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":
@@ -888,7 +889,7 @@ def _run_provider(reservation, work, runner):
 
 
 def _run_image(reservation, work, runner):
-    from . import image_discovery, transient_image
+    from . import image_discovery, site_search, transient_image
     from .image_preparation import ImagePreparationError
 
     plan = Result.objects.values_list("data", flat=True).get(task__run_id=work.run_id, task__kind=Task.Kind.IMAGE_PLAN,
@@ -914,6 +915,9 @@ def _run_image(reservation, work, runner):
                 outcome = "DISABLED"
             elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
                 outcome = "RETRYABLE_ERROR"
+            elif not site_search.frozen_actor_basis(work.draft_id, work.ordinal):
+                # Paused jobs may predate explicit source typing.
+                outcome = "DISABLED"
             elif work.operation == image_discovery.BRAVE_OPERATION and plan.get("brave_name_checked") is not True:
                 # Do not dispatch a paused plan made before the privacy check.
                 outcome = "DISABLED"

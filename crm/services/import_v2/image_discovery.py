@@ -67,11 +67,13 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
 
 
-def plan(candidate, match, discovery, registration=None, *, private_terms=frozenset(), planned_images=None):
+def plan(candidate, match, discovery, registration=None, *, private_terms=frozenset(), planned_images=None, actor_basis=True):
     identity = _actor_identity(match)
     keep = discovery.keep.get(identity)
     if discovery.network_status != "AVAILABLE":
         return ("CHECK_KEEP", keep) if keep else (discovery.network_status, {})
+    if not actor_basis:
+        return ("CHECK_KEEP", keep) if keep else ("NO_BASIS", {})
     fields = candidate["fields"]
     website = enrichment.official_root(fields.get("website"))
     corroborated = [hit for hit in match["data"]["targets"] if "WEBSITE_DOMAIN" in hit["signals"]

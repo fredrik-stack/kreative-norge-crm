@@ -30,6 +30,35 @@ def _tokens(value):
     return tuple(re.findall(r"[^\W_]+", matching.normalized_name(value)))
 
 
+def actor_search_basis(draft, candidate):
+    """A saved actor type alone is not evidence that a column contains organizations."""
+    if candidate.get("type") != "actor":
+        return False
+    refs = candidate.get("refs", [])
+    if draft.get("branch") == "PACKAGE":
+        return bool(refs) and all(ref.get("sheet") == "AKTØRER" for ref in refs)
+    if draft.get("branch") != "CUSTOM" or not refs:
+        return False
+    for ref in refs:
+        selection = draft.get("mapping", {}).get(ref.get("sheet"), {})
+        name = ref.get("mapping", {}).get("name")
+        if (selection.get("profile_type") not in ("actor", "mixed")
+                or not name or selection.get("entities", {}).get("AKTØRER", {}).get("name") != name
+                or re.sub(r"[ _-]", "", name.casefold()) not in {
+                    "aktør", "aktørnavn", "organisasjon", "organisasjonsnavn", "firmanavn",
+                    "virksomhet", "virksomhetsnavn", "organization", "organizationname", "companyname",
+                }):
+            return False
+    return True
+
+
+def frozen_actor_basis(draft_id, ordinal):
+    branch, mapping, candidate = ImportDraftRevision.objects.values_list(
+        "payload__branch", "payload__mapping", f"payload__candidates__{ordinal}",
+    ).get(pk=draft_id)
+    return actor_search_basis({"branch": branch, "mapping": mapping or {}}, candidate or {})
+
+
 def sensitive_terms(draft):
     """Build once per image plan. A mixed owner column blocks automatic search."""
     terms = {_tokens(draft["settings"]["name"])}
@@ -69,6 +98,8 @@ def _basis(run, ordinal, candidate, user_id):
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
             or user_id != run.requested_by_id or not _enabled(user_id)):
+        return None
+    if not frozen_actor_basis(run.draft_id, ordinal):
         return None
     name = " ".join((candidate["fields"].get("name") or "").split())
     if (not re.fullmatch(r"[\w '&+.,()/–-]{3,150}", name) or len(name.split()) > 30

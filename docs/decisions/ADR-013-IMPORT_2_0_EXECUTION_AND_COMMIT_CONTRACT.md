@@ -1,5 +1,43 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Eierbeslutning 28. desember 2026 etter første brukertest
+
+Status er vedtatt. Første brukertest ble ikke godkjent. I en deltakerliste
+ble et tvetydig navn tolket som virksomhet. Bildesøk er uavhengig av
+berikelsesnivå. Å rette bare standardvalget eller skjule radene i køen
+ville derfor la eldre utkast sende personnavn til søk.
+
+1. Bevar KN_IMPORT/1 med fire faste ark. Andre kilder skal ha en uttrykkelig
+   profiltype per fane. Telefon og e-post har egne, stabile kildereferanser
+   per person, rad og kolonne. Ukjent eier krever avklaring. Uklart
+   aktørgrunnlag sperrer automatiske eksterne søk også i eldre planer og
+   ved fornying. Behold tilgang, rettighetskontroll og tidligere kvoter.
+2. Vis konsekvenser før korrigert feltkobling får ny revisjon i samme
+   jobb. Kilde og tidligere valg bevares. Bare etterprøvbare valg på
+   uendret grunnlag kan brukes videre. Sluttkontrollen gjelder gjeldende
+   revisjon. Verken remapping eller ny analyse kan fullføre eller publisere.
+   En manuelt valgt stedstilknytning har redaktøren som kilde, med samme
+   kontroller som ved import. Sted gir ingen ny offentlig tillatelse.
+3. Bare eier i staging kan ved målrettet eller utvidet berikelse bruke
+   bekreftet offentlig virksomhetsnavn til avgrenset BRREG-navnesøk
+   når nummer mangler. Et registertreff er et forslag og endrer aldri
+   redaksjonelt navn, CRM-treff eller synlighet uten eget valg. Ingen
+   nye kostnadsrammer. Reserver oppslag før transport i en egen tabell
+   med analyse, kandidat, avgrenset nøkkel og tidsgrense. Det gjør at
+   konkurrerende faner og tapte svar ikke dobler søk. Ingen treffliste
+   eller navn i reservasjonen. Ingen omskriving av eksisterende jobber.
+   Ett valgt nettsted kan overføres til utkastet
+   bare når lagringsvilkårene tillater det. [Braves standardvilkår](https://api-dashboard.search.brave.com/terms-of-service)
+   gir bare kortvarig lagring av søkeresultater. Behold manuell innskriving
+   fra uavhengig kontrollert kilde inntil særskilt lagringsrett er dokumentert.
+
+Lever i rekkefølgen søkesperre og lagring, feltvalg, gjennomgang,
+forslag og sluttprøver. Test negative kall, samtidige revisjoner og
+gjenåpnet resultat med isolerte data. Stans berørte eksterne kall
+ved tilbakeføring. Behold historikk, kvoter og kilder. Ikke åpne nye
+utkast for skriving med en versjon som ikke kan lese dem. Fordeling
+mellom kontorer venter på en ny samlet brukertest.
+
 ## Eierbeslutning 28. desember 2026 – nettsøk i staging
 
 Fredrik Forssman har bekreftet avtaledekning og godkjent ett avgrenset
