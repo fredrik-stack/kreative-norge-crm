@@ -19,7 +19,7 @@ import type {ManagedForm} from "./ManagedProfilesPage";
 
 const empty = {name:"", org_number:"", website_url:"", description:"", email:"", note:""};
 const messages:Record<string,string> = {
-  ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den fra aktøroversikten.",
+  ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den i Admin.",
   INVALID_PHONE: "Kontroller telefonnummer og telefonland.",
   INVALID_CLASSIFICATION: "Kontroller at hver underkategori har riktig hovedkategori.",
   INVALID_IMAGE_DRAFT: "Bildevalget må bekreftes på nytt. Velg bildet igjen eller fortsett uten bilde.",
@@ -61,6 +61,8 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   const [saving,setSaving]=useState(false);
   const [saved,setSaved]=useState<number>();
   const [uncertain,setUncertain]=useState<string>();
+  const pending=useRef<Parameters<typeof createManagedActor>[1]|null>(null);
+  const [retry,setRetry]=useState(false);
   const [errorField,setErrorField]=useState<string>();
   const [error,setError]=useState("");
   const writing=useRef(false);
@@ -74,16 +76,22 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   },[tenantId]);
 
   const discard=useCallback(()=>{
-    if(writing.current)return;
+    if(writing.current||uncertain)return;
     setDraft(empty);setExtra({});setImage({id:crypto.randomUUID()});tags?.discard();setPlace(undefined);
     setPlaceQuery("");setError("");setUncertain(undefined);
-  },[tags]);
+  },[tags,uncertain]);
 
   const check=useCallback(async(operation:string)=>{
     try {
+      setRetry(false);
       const receipt=await readManagedActorCreation(tenantId,operation);
       if(receipt.committed && receipt.entity_type==="organization" && receipt.entity_id) {
         setSaved(receipt.entity_id);setUncertain(undefined);setError("");return true;
+      }
+      if(receipt.committed===false){
+        setRetry(true);setUncertain(operation);
+        setError("Ingen lagring funnet. Kontroller på nytt eller send samme utkast igjen.");
+        return false;
       }
     } catch { /* The receipt remains the only basis for treating an interrupted write as saved. */ }
     setUncertain(operation);
@@ -91,6 +99,25 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     return false;
   },[tenantId]);
 
+  async function recover(resend:boolean){
+    const command=pending.current;
+    if(!command||writing.current||command.operation_id!==uncertain||!editor.canWrite)return;
+    writing.current=true;setSaving(true);
+    try{
+      if(resend&&retry){
+        try{
+          const result=await createManagedActor(tenantId,command);
+          setSaved(result.entity_id);setUncertain(undefined);setError("");return;
+        }catch(reason){
+          if(await check(command.operation_id))return;
+          const message=managedActorError(reason);
+          if(message){setError(message);setUncertain(undefined);setRetry(false);}
+          return;
+        }
+      }
+      await check(command.operation_id);
+    }finally{writing.current=false;setSaving(false);}
+  }
   const save=useCallback(async()=>{
     if(writing.current||uncertain||placeBusy||!tags?.profilePatch||tags.saving||tags.mode!=="shared"||saved||!editor.canWrite)return false;
     const form=document.getElementById("create-managed-actor") as HTMLFormElement|null;
@@ -101,14 +128,15 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     writing.current=true;setSaving(true);setError("");
     const operation=crypto.randomUUID();
     try {
-      const result=await createManagedActor(tenantId,{
+      pending.current={
         operation_id:operation,
         values:{...extra,name:draft.name.trim(),org_number:draft.org_number.trim()||null,
           website_url:draft.website_url.trim()||null,email:draft.email.trim()||null,description:draft.description||null},
         note:draft.note,tags:tags.profilePatch,
         image_draft:image.choice??null,
         place:place?{id:place.id,revision_token:place.revision_token??""}:null,
-      });
+      };
+      const result=await createManagedActor(tenantId,pending.current);
       setSaved(result.entity_id);return true;
     }catch(reason){
       if(reason instanceof ApiError && reason.status<500) {
@@ -130,7 +158,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     <Link to="/organizations">Til aktøroversikten</Link>
   </section>;
   const submit=<button className="primary-button" type="submit" form="create-managed-actor"
-    disabled={disabled||placeBusy||tags?.mode!=="shared"||tags.saving}>{saving?"Lagrer …":"Opprett aktør"}</button>;
+    disabled={disabled||placeBusy||imageBusy||tags?.mode!=="shared"||tags.saving}>{saving?"Lagrer …":"Opprett aktør"}</button>;
   const picker=<>
     {context?.enabled && <details key={placeQuery} className="profile-section" open={Boolean(placeQuery)}>
       <summary>{place ? "Sted valgt · "+place.name : "Sted (valgfritt)"}</summary>
@@ -148,7 +176,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
           <Link className="profile-back" to="/organizations">← Til aktøroversikt</Link>
           <p className="eyebrow small">Ny aktør</p>
           <h2>{draft.name||"Ny aktør"}</h2>
-          <p className="meta profile-scope">Aktøren opprettes upublisert hos {office?.name}. Musikkontoret får bildeansvaret.</p>
+          <p className="meta profile-scope">Aktøren opprettes upublisert hos {office?.name}.</p>
         </div>
         {submit}
       </div>
@@ -171,7 +199,12 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
       tenantId={tenantId} name={draft.name} website={draft.website_url} municipalities={place?.municipality??""}
       managed value={image} onChange={setImage} onBusy={setImageBusy} disabled={disabled}/>}
     {error && <p role="alert" className="banner error">{error}</p>}
-    {uncertain && <button type="button" className="ghost-button" onClick={()=>void check(uncertain)}>Kontroller lagret status</button>}
+    {uncertain && <button type="button" className="ghost-button" disabled={saving} onClick={()=>void recover(false)}>Kontroller lagret status</button>}
+    {uncertain&&retry&&<button type="button" className="ghost-button" disabled={saving} onClick={()=>void recover(true)}>Send samme utkast igjen</button>}
+    <section className="actor-links">
+      <div className="actor-links-header"><h3>Personkoblinger</h3><small className="meta">0 koblinger</small></div>
+      <p className="meta">Opprett aktøren først. Deretter kan du knytte til personer eller opprette en ny kontaktperson.</p>
+    </section>
     <ActorDraftPreview values={values} tags={tags?.sharedNames??""}/>
     <div className="actions profile-bottom-actions">
       {submit}

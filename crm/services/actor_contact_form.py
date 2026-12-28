@@ -39,7 +39,18 @@ def publication_basis(ctx, actor):
             return None
         person, = contact_public.project_people(actor_published=True, rows=[row], ordered=True)
         result.append(dict(person_id=edge.person_id, **person))
-    return {"revision": _hash(result), "people":result}
+    from crm.models import OrganizationPlace
+    places = []
+    if place_public.authoritative(actor):
+        if not settings.STRUCTURED_PLACE_PUBLIC_ENABLED or not settings.PLACE_READ_ENABLED:
+            return None
+        links = place_public.link_query(OrganizationPlace).filter(
+            organization=actor, sharing_domain_id=ctx["sharing_domain_id"])
+        places = [p["label"] for p in place_public.project_links(ctx["sharing_domain_id"], links)]
+    _, _, link, field = tags.CASES["organization"][:4]
+    names = list(link.objects.filter(**{field:actor.pk}, tag__sharing_domain_id=ctx["sharing_domain_id"])
+                 .order_by("tag_id").values_list("tag__name", flat=True))
+    return {"revision": _hash([result, places, names]), "people":result, "tag_names":names}
 
 
 def write(ctx, data):

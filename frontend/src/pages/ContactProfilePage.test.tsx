@@ -31,10 +31,10 @@ describe('contact stale read journeys',()=>{
     vi.mocked(api.getManagedProfiles).mockResolvedValue([{id:1,full_name:'A person'}] as api.ManagedProfileRow[]);
     vi.mocked(api.getActorContacts).mockResolvedValueOnce([{person_id:1,person__full_name:'Actor A contact',title:null,role:null,status:'ACTIVE',publish_person:false}]).mockImplementationOnce(()=>new Promise(resolve=>{resolveNext=resolve;}));
     const view=render(<MemoryRouter><ManagedActorContacts tenantId={1} actorId={1}/></MemoryRouter>);
-    await screen.findByRole('link',{name:'Actor A contact'});fireEvent.change(screen.getByRole('combobox',{name:'Eksisterende person'}),{target:{value:'1'}});
+    await screen.findByRole('link',{name:'Actor A contact'});fireEvent.change(screen.getByRole('combobox',{name:'Knytt til eksisterende person'}),{target:{value:'A person'}});
     view.rerender(<MemoryRouter><ManagedActorContacts tenantId={1} actorId={2}/></MemoryRouter>);
     expect(screen.queryByRole('link',{name:'Actor A contact'})).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox',{name:'Eksisterende person'})).toHaveValue('');expect(screen.getByRole('combobox',{name:'Eksisterende person'})).toBeDisabled();
+    expect(screen.getByRole('combobox',{name:'Knytt til eksisterende person'})).toHaveValue('');expect(screen.getByRole('combobox',{name:'Knytt til eksisterende person'})).toBeDisabled();
     expect(screen.queryByRole('link',{name:'Rediger kontakt hos aktøren'})).not.toBeInTheDocument();
     await act(async()=>resolveNext([{person_id:2,person__full_name:'Actor B contact',title:null,role:null,status:'ACTIVE',publish_person:false}]));
     expect(await screen.findByRole('link',{name:'Actor B contact'})).toHaveAttribute('href','/people/2/contacts?actor=2');

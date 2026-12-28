@@ -524,7 +524,7 @@ export function ActorImageDraftPicker({ tenantId, name, website = "", municipali
 }) {
   return <div className="profile-image-entry">
     <ImagePickerTrigger url={value.preview} name={name || "Ny aktør"} />
-    <ProfileSection key={value.id} title="Aktørbilde (valgfritt)"
+    <ProfileSection key={value.id} title={managed?"Bilde":"Aktørbilde (valgfritt)"}
       summary={value.choice ? "Godkjent. Lagre aktøren for å knytte til bildet." : "Velg og godkjenn bilde før lagring"}>
       <OrganizationImagePanel
         tenantId={tenantId}
@@ -694,6 +694,7 @@ export function OrganizationImagePanel(props: {
   approvedPreview?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  pendingProfile?: boolean;
   tenantId: number;
   organizationId: number;
   organizationName: string;
@@ -1425,7 +1426,7 @@ export function OrganizationImagePanel(props: {
   }
 
   async function onApprove() {
-    if (!processed || !imageState || !rightsConfirmed) return;
+    if (!processed || !imageState || !rightsConfirmed || props.pendingProfile || props.disabled) return;
     if (draft) {
       if (processed.status !== "draft") return;
       props.onDraftApproved?.({
@@ -1992,7 +1993,8 @@ export function OrganizationImagePanel(props: {
             {imageState?.approval_text || "Jeg bekrefter at bildet kan publiseres, og at nødvendige rettigheter og kreditering er avklart."}
           </label>
           <p className="muted">Et søketreff gir ikke publiseringsrett. Det bekreftede bildet brukes for aktøren og følger med når aktøren vises offentlig.</p>
-          <button type="button" className="primary-button" onClick={onApprove} disabled={busy !== null || !rightsConfirmed}>
+          {props.pendingProfile&&<p className="meta">Lagre aktørendringene før du bekrefter bildet. Utsnittet beholdes.</p>}
+          <button type="button" className="primary-button" onClick={onApprove} disabled={busy !== null || !rightsConfirmed || props.pendingProfile || props.disabled}>
             {busy === "approve"
               ? "Godkjenner..."
               : draft ? "Godkjenn bildevalget"

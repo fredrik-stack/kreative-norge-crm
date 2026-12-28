@@ -72,6 +72,7 @@ async function setup(page: Page, path: string) {
     });
   }
   await page.goto(path); await loginAsEditor(page);
+  await expect(page.locator("#tenant-select")).toBeVisible();
   return {actors,person};
 }
 
@@ -330,4 +331,105 @@ test("public changes keep keyboard control on top of navigation confirmation",as
   await expect(confirm).not.toBeVisible();
   await page.getByRole("button",{name:"Bli her"}).click();
   await expect(title).toHaveValue("Ny tittel");
+});
+
+test("bounded keyboard search, existing link, cancellation and atomic contact save",async({page})=>{
+  const {person,actors}=await setup(page,"/organizations/10");
+  const newPerson={...person,id:42,relations:[],public_places:["Synlig personsted"],full_name:"Prøve"};
+  let stale=false;
+  const candidates=Array.from({length:2000},(_,i)=>({...newPerson,id:42+i,full_name:"Prøve "+i}));
+  await page.route("**/managed-profiles/person/",r=>r.fulfill({json:[person,...candidates]}));
+  await page.route("**/managed-profiles/organization/10/",async r=>{
+    if(r.request().method()==="PUT"){stale=true;return r.fulfill({status:409,json:{code:"STALE_REVISION"}});}
+    return r.fulfill({json:{core:{name:stale?"Nytt grunnlag":actors[0].name,is_published:true},revision:(stale?"d":"a").repeat(64),
+      preview:{places:["Synlig sted"],image:null,people:[]},publication:{revision:"e".repeat(64),people:[],tag_names:["Korrekt tag"]},
+      can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}}});
+  });
+  await page.route("**/contact-profiles/42/",r=>r.fulfill({json:{...newPerson,can_write:true,actors,revision:"c".repeat(64)}}));
+  await page.reload();
+  await expect(page.locator("#tenant-select")).toBeVisible();
+  const search=page.getByRole("combobox",{name:"Knytt til eksisterende person"});
+  await search.fill("Ingen match");
+  await expect(page.getByText("Ingen treff",{exact:true})).toBeVisible();
+  await search.fill(person.full_name);
+  await expect(page.getByRole("option",{name:/Allerede tilknyttet/})).toBeDisabled();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.fill("Prøve");
+  await expect(page.getByRole("listbox",{name:"Personforslag"}).getByRole("option")).toHaveCount(8);
+  await search.press("ArrowDown");await search.press("ArrowUp");await search.press("Enter");
+  const title=page.getByLabel("Tittel hos aktøren");
+  await title.fill("Ny tittel");
+  await expect.poll(async()=>title.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector(".profile-save")!.getBoundingClientRect().top)).toBeTruthy();
+  await page.getByLabel("Vis personen",{exact:true}).check();
+  await page.getByLabel("en@example.invalid",{exact:true}).check();
+  await page.getByRole("button",{name:"Forhåndsvis denne kontaktpersonen"}).click();
+  const small=page.getByLabel("Offentlig kontaktforhåndsvisning");
+  await expect(small).toContainText("Synlig personsted");
+  const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
+  await preview.locator("summary").click();
+  await expect(preview).toContainText("Ny tittel");
+  const publish=page.getByRole("checkbox",{name:/Publiser aktør/});
+  await publish.uncheck();
+  await expect(small).toContainText("Aktøren er ikke publisert");
+  await expect(preview).not.toContainText("Ny tittel");
+  await publish.check();
+  await page.getByLabel("Beskrivelse").fill("Felles endring");
+  const save=page.getByRole("button",{name:"Lagre aktør"}).last();
+  await save.click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("en@example.invalid");
+  await expect(dialog).not.toContainText("to@example.invalid");
+  await expect(dialog).toContainText("Synlig personsted");
+  await dialog.getByText("Avbryt").click();
+  await expect(title).toHaveValue("Ny tittel");
+  await save.click();
+  const sent=page.waitForRequest(r=>r.method()==="PUT");
+  await dialog.getByText("Bekreft og lagre").click();
+  expect((await sent).postDataJSON()).toMatchObject({values:{description:"Felles endring"},confirmed_public:true,
+    actor_contacts:[{person_id:42,revision:"c".repeat(64),relation:{action:"SET",organization_id:10,public_contact_keys:["4"]}}]});
+  await expect(page.getByText(/Profilen er endret/)).toBeVisible();
+  await expect(title).toHaveValue("Ny tittel");
+  await page.getByRole("button",{name:"Forkast endringer"}).click();
+  await expect(title).toHaveCount(0);
+  await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue("Nytt grunnlag");
+  await page.getByRole("textbox",{name:/Org.nr/}).fill("974760673");
+  await save.click();
+  await expect(dialog).toContainText("974760673");
+  await expect(dialog).toContainText("Nytt grunnlag");
+  await dialog.getByText("Avbryt").click();
+  await publish.uncheck();
+  await save.click();
+  await expect(dialog).toContainText("Synlig sted");
+  await expect(dialog).toContainText("Korrekt tag");
+  await expect(dialog).not.toContainText("Sommerfestival");
+  const resent=page.waitForRequest(r=>r.method()==="PUT");
+  await dialog.getByText("Bekreft og lagre").click();
+  expect((await resent).postDataJSON().revision).toBe("d".repeat(64));
+});
+
+test("limited public preview replaces only the assigned contact without duplicating it",async({page})=>{
+  await setup(page,"/organizations/10");
+  await page.route("**/managed-profiles/organization/10/",r=>r.fulfill({json:{
+    core:{name:"Scene",is_published:true},revision:"a".repeat(64),publication:null,
+    preview:{places:[],image:null,people:[{person_id:23,full_name:"Ada Eksempel",title:"Daglig leder",public_contacts:[]}]},
+    shared_names:["Sommerfestival 0"],can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}
+  }}));
+  await page.reload();
+  await expect(page.locator("#tenant-select")).toBeVisible();
+  const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
+  await preview.locator("summary").click();
+  await expect(preview).toContainText("Daglig leder");
+  await page.getByRole("button",{name:"Rediger kobling"}).click();
+  await page.getByLabel("Tittel hos aktøren").fill("Programansvarlig");
+  await expect(preview).toContainText("Programansvarlig");
+  await expect(preview).not.toContainText("Daglig leder");
+  await page.getByRole("button",{name:"Fjern kobling"}).click();
+  await expect(preview).not.toContainText("Ada Eksempel");
+  await page.getByText("Kategorisering og tags",{exact:true}).click();
+  await page.getByPlaceholder("Søk i tags",{exact:true}).fill("Sommerfestival 1");
+  await page.getByPlaceholder("Søk i tags",{exact:true}).press("Enter");
+  await page.getByRole("button",{name:"Lagre aktør"}).last().click();
+  await expect(page.getByRole("dialog")).toContainText("Tags · Sommerfestival 0 → Sommerfestival 1");
+  await expect(page.getByRole("dialog")).not.toContainText("Årlig møte");
 });

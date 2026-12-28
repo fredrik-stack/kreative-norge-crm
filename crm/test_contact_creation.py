@@ -19,6 +19,7 @@ class ContactCreationTests(TransactionTestCase):
         for i, actor in enumerate(self.actors):
             people = actor_preview(self.ctx, actor)["people"]
             self.assertEqual(len(people), 1)
+            self.assertEqual(people[0]["person_id"], self.person.pk)
             self.assertEqual(people[0]["title"], "Title "+str(i))
             self.assertEqual([c["value"] for c in people[0]["public_contacts"]], [self.contacts[i].value])
         actor.is_published = False

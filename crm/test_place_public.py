@@ -40,6 +40,18 @@ class PlacePublicTests(TransactionTestCase):
         self.assertIn("Person public synthetic location",projection["people"][0]["municipality"])
         self.assertNotIn("Legacy visible person place",str(projection))
         self.assertNotIn("Private synthetic location",str(projection))
+        url = f"/api/tenants/{self.tenant.pk}/contact-profiles/{self.person.pk}/"
+        before = self.client.get(url).data
+        self.assertEqual(before["public_places"], ["Person public synthetic location, England, GB"])
+        state = place_relations.read(**self.ctx)
+        row = PersonPlace.objects.get(person=self.person)
+        place_relations.write(revision=state["revision"],operation_id=str(uuid.uuid4()),
+            rows=[dict(key=str(row.pk),id=row.pk,place_id=row.place_id,role="BASE",is_primary=True,
+                       is_public=False,active=True,raw_text="Private",action="SET")],
+            confirmed_public=True,**self.ctx)
+        after = self.client.get(url).data
+        self.assertEqual(after["public_places"], [])
+        self.assertNotEqual(before["revision"], after["revision"])
 
     def test_import_cannot_promise_to_publish_existing_private_link_or_two_primary_places(self):
         from types import SimpleNamespace

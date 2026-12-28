@@ -109,3 +109,44 @@ kvittering kan samme uendrede personoperasjon sendes igjen eksplisitt.
 Senere redigering av en allerede lagret person gir ny innlesing.
 Bekreftelsens kanalrekkefølge følger HTML-visningen med telefonregion
 ved nasjonale numre. Urørte eldre lenker sendes ikke på nytt.
+
+## Aktørskjemaene og samlet lagring (§§7 og 9)
+
+265959f7 er referanse for den kompakte feltrekkefølgen, oppsummeringene
+og søket i Personkoblinger. Beholder BRREG ved Org.nr, steder via
+stedstjenesten og laget for delte profiler. Ny aktør opprettes upublisert.
+Bilde kan foldes sammen under arbeidet. Ny aktør bruker bildeutkast fram
+til opprettelsen. På eksisterende profil har bildebytte en egen uttrykkelig
+rettighets- og lagringshandling etter at skjemaet er lagret. Bare ved
+tillatt overføring kan en bruker med overføringsrett åpne administrasjon inne i Bilde.
+
+Grunnlag for neste brukeravtale (§7). Bildeansvarlig Musikkontor skal
+kontrollere kilde, bruksrett, krediteringskrav og utsnitt før bruk,
+følge opp innsigelser og sørge for at bildet kan fjernes eller erstattes.
+Ansvar følger aktørens registrerte bildekontor til en autorisert overføring.
+Dette er et innspill til senere avtale. Gjeldende avtale og aksept er urørt.
+
+Søk viser høyst åtte personer om gangen med tastaturvalg. Eksisterende
+kobling kan redigeres eller fjernes fra denne aktøren. Lagre omfatter
+aktørfelter, begge tagtypene, notat og endrede personkoblinger samlet.
+Modalen viser offentlig virkning ved lagring. Avbryt bevarer utkastet.
+Versjonskonflikt krever ny kontroll. Den andre aktørens kontaktvalg
+og personens egne kanaler skal være uendret.
+
+Lokalt i bygget Chromium med isolert API og PostgreSQL 16 ble publisert
+prøveaktør endret sammen med tittel/rolle og kanalvalg. Avbrudd,
+dobbeltklikk, inaktivering, søk, ny kobling og fjerning ble kontrollert
+med ny innlesing. Egen nettlesertest dekker 2 000 syntetiske personer,
+ingen treff, eksisterende kobling, piltaster, konflikt og forkasting.
+Fire skjemaer ble fanget i tre bygg ved seks bredder og ved 200 %.
+Ingen vannrett sideoverflyt i de 84 målingene av kandidaten.
+
+Funn fra første gjennomgang av §9. Offentlig forhåndsvisning følger
+publiseringsvalget i utkastet. Bekreftelsen inkluderer organisasjonsnummer,
+valgte offentlige steder og revisjonsbundne tags ved publiseringsskifte.
+Nye og endrede koblinger bruker personens offentlige stedsvalg. Et endret
+sted gjør tidligere grunnlag utdatert. Ved konflikt beholdes utkastet til
+brukeren forkaster og får innlest ny revisjon. Ved avbrutt opprettelse
+leses kvitteringen først. Bare ved bekreftet tomt resultat kan samme
+kommando med uendret operasjons-ID og bildevalg sendes igjen. Fokus i
+profilskjemaene flyttes inn i synlig område over den faste lagringslinjen.

@@ -43,6 +43,13 @@ class ContactWriteTests(TransactionTestCase):
             self.edges.append(OrganizationPerson.objects.create(tenant=self.tenant,sharing_domain=self.domain,organization=actor,person=self.person,title='Title '+str(i),role='Role '+str(i),publish_person=True))
             self.contacts.append(PersonContact.objects.create(tenant=self.tenant,person=self.person,type='EMAIL',is_primary=i==0,is_public=i==0,**contact_identity('EMAIL','channel'+str(i)+'@example.invalid')))
             Publication.objects.create(organization_person=self.edges[i],contact=self.contacts[i])
+        if self._testMethodName == "test_preview_omits_other_office_and_still_identifies_own_contact":
+            foreign = fixture_bound(Tenant,name="Foreign",slug="foreign",sharing_domain=self.domain)
+            external = fixture_bound(Person,tenant=foreign,sharing_domain=self.domain,full_name="Foreign contact")
+            fixture_assignment(PersonTenantAssignment,person=external,tenant=foreign)
+            fixture_assignment(OrganizationTenantAssignment,organization=self.actors[0],tenant=foreign)
+            OrganizationPerson.objects.create(tenant=foreign,sharing_domain=self.domain,
+                organization=self.actors[0],person=external,publish_person=True)
         if self._testMethodName == "test_private_choice_does_not_appear_in_another_assigned_office":
             self.other=fixture_bound(Tenant,name="Other",slug="other",sharing_domain=self.domain)
             TenantMembership.objects.create(user=self.user,tenant=self.other,role="redigerer",is_active=True)
@@ -166,6 +173,17 @@ class ContactWriteTests(TransactionTestCase):
         hidden = api.get(url).data
         self.assertEqual(hidden["preview"]["people"],[])
         self.assertEqual(hidden["publication"]["people"][0]["title"],"Ny tittel")
+
+    @override_settings(CONTACT_PUBLIC_PROJECTION_ENABLED=True, CANONICAL_PUBLIC_PROJECTION_ENABLED=True)
+    def test_preview_omits_other_office_and_still_identifies_own_contact(self):
+        api = APIClient()
+        api.force_authenticate(self.user)
+        url = f"/api/tenants/{self.tenant.id}/managed-profiles/organization/{self.actors[0].pk}/"
+        data = api.get(url).data
+        self.assertIsNone(data["publication"])
+        self.assertEqual(data["shared_names"], [])
+        self.assertEqual([p["person_id"] for p in data["preview"]["people"]], [self.person.pk])
+        self.assertNotIn("Foreign contact", str(data))
 
     def test_actor_form_rejects_foreign_edge_and_rolls_back_all_deltas(self):
         from crm.services import managed_profiles as profiles
