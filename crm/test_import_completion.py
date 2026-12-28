@@ -157,6 +157,72 @@ class CompletionTests(TransactionTestCase):
         self.assertEqual(set(OrganizationPerson.objects.filter(person=person).values_list("title", flat=True)),
                          {"Title 0", "Title 1"})
 
+    def test_same_name_only_requires_an_explicit_identity_on_each_row(self):
+        state, scope = self.ready({
+            "AKTØRER": [{"actor_source_id": key, "name": "Eksempelhus"} for key in ("a", "b")],
+            "PERSONER": [{"person_source_id": key, "full_name": "Sara Eksempel"} for key in ("p", "q")],
+            "KOBLINGER": [dict(link_source_id=actor, actor_source_id=actor, person_source_id=person,
+                               role="Kontakt", status="ACTIVE", title=title)
+                          for actor, person, title in [("a", "p", "Program"), ("b", "q", "Booking")]],
+        })
+        scope.pop("ordinal")
+        for ordinal, candidate in enumerate(state["payload"]["candidates"]):
+            row = dict(scope, ordinal=ordinal)
+            revision = 0
+            if candidate["type"] in ("person", "actor"):
+                detail = review.detail(**row)
+                self.assertFalse(detail["proposed_identity"])
+                self.assertIn(("identity", "SAME_SOURCE_NAME"), [
+                    (p["section"], p["code"]) for p in detail["review"]["problems"]])
+                with self.assertRaises(review.ReviewBlocked):
+                    review.save(expected_revision=0, operation_id=uuid4(), command={"type": "APPROVE"}, **row)
+                review.save(expected_revision=0, operation_id=uuid4(), command={
+                    "type": "IDENTITY", "mode": "CREATE", "target_id": None, "target_stamp": None}, **row)
+                revision = 1
+            review.save(expected_revision=revision, operation_id=uuid4(), command={"type": "APPROVE"}, **row)
+        plan = completion.plan(**scope)
+        self.assertEqual(plan["public_changes"], [])
+        completion.finish(**scope, operation_id=uuid4(), version=plan["version"], public_confirmation=None)
+        links = OrganizationPerson.objects.filter(organization__name="Eksempelhus", person__full_name="Sara Eksempel")
+        self.assertEqual(set(links.values_list("title", flat=True)), {"Program", "Booking"})
+        for field in ("organization_id", "person_id"):
+            self.assertEqual(links.values(field).distinct().count(), 2)
+
+    def test_namesakes_cannot_share_one_existing_target_at_completion(self):
+        actor = self.actors[0]
+        before = list(Organization.objects.order_by("pk").values())
+        _, scope = self.ready({"AKTØRER": [
+            {"actor_source_id": key, "name": actor.name} for key in ("a", "b")]})
+        scope.pop("ordinal")
+        for ordinal in range(2):
+            row = dict(scope, ordinal=ordinal)
+            target = next(t for t in review.detail(**row)["matches"] if t["id"] == actor.pk)
+            review.save(expected_revision=0, operation_id=uuid4(), command={
+                "type": "IDENTITY", "mode": "EXISTING", "target_id": actor.pk, "target_stamp": target["stamp"]}, **row)
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **row)
+        with self.assertRaisesMessage(jobs.DraftError, "DUPLICATE_PROFILE_TARGET"):
+            completion.plan(**scope)
+        with self.assertRaisesMessage(jobs.DraftError, "DUPLICATE_PROFILE_TARGET"):
+            completion.finish(**scope, operation_id=uuid4(), version="a" * 64, public_confirmation=None)
+        self.assertEqual(before, list(Organization.objects.order_by("pk").values()))
+        self.assertFalse(ImportCompletion.objects.exists())
+
+    def test_stronger_or_incomplete_source_matches_stay_blocked(self):
+        from types import SimpleNamespace
+        for signals, truncated in [(["NAME"], True), (["ORGANIZATION_NUMBER"], False),
+                                   (["NAME", "WEBSITE_DOMAIN"], False), (["PHONE"], False)]:
+            self.assertFalse(review._namesakes_only(SimpleNamespace(data={
+                "source_duplicates": [{"signals": signals}], "source_duplicates_truncated": truncated,
+            })))
+        _, row = self.ready({"PERSONER": [
+            dict(person_source_id=key, full_name="Sara Eksempel", contact_source_id=key + "mail",
+                 contact_type="EMAIL", contact_value="sara@example.org") for key in ("p", "q")]})
+        detail = review.save(expected_revision=0, operation_id=uuid4(), command={
+            "type": "IDENTITY", "mode": "CREATE", "target_id": None, "target_stamp": None}, **row)
+        self.assertIn("POSSIBLE_SOURCE_DUPLICATE", [p["code"] for p in detail["review"]["problems"]])
+        with self.assertRaises(review.ReviewBlocked):
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **row)
+
     def test_private_person_without_any_actor(self):
         _, command = self.approved({"PERSONER": [{"person_source_id": "p", "full_name": "Private test"}]})
         completion.finish(**command)

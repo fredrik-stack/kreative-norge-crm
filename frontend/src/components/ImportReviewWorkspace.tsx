@@ -63,6 +63,8 @@ const sectionIcons: Record<string, "actors" | "people" | "import" | "map" | "adm
 const problemNames: Record<string, string> = {
   INVALID_CATEGORY:"Avklar kategori",LINK_FIELD_REQUIRED_ROLE:"Velg rolle",LINK_FIELD_REQUIRED_STATUS:"Velg status",
   CRM_FIELD_CONFLICT:"Avklar forskjell",CONTACT_VALUE_CONFLICT:"Avklar kontakt", PLACE_PRIMARY_CONFLICT:"Velg primærsted",
+  SAME_SOURCE_NAME: "Samme navn i filen · velg profil",
+  POSSIBLE_SOURCE_DUPLICATE: "Mulig dublett · rett filen eller utelat raden",
   IDENTITY_REQUIRES_CHOICE: "Kontroller treff", STALE_MATCH_CONTEXT: "Kontroller endret treff",
   ORGANIZATION_NUMBER_MISMATCH: "Avklar organisasjonsnummer", INVALID_ORGANIZATION_NUMBER: "Kontroller organisasjonsnummer",
   PHONE_COUNTRY_REQUIRED: "Velg telefonland", INVALID_PHONE: "Kontroller telefonnummer", PLACE_REQUIRES_CHOICE: "Bekreft sted",

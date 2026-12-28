@@ -92,6 +92,15 @@ describe("Import review workspace",()=>{
     parent.hidden=false;
     await act(async()=>{expect(fireEvent.keyDown(document.body,{key:"ArrowRight",altKey:true})).toBe(false);});
   });
+  it("points namesakes to the existing identity choice without choosing a profile",async()=>{
+    const row=detail(0);
+    row.review.problems=[problem({id:"namesake",code:"SAME_SOURCE_NAME",section:"identity",field:null,dependency:null})];
+    mount([row]);
+    const list=await screen.findByRole("list",{name:"Nødvendige valg"});
+    await userEvent.click(within(list).getByRole("button",{name:"Samme navn i filen · velg profil"}));
+    expect(await screen.findByRole("button",{name:"Opprett ny person"})).toHaveAttribute("aria-pressed","false");
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
   it("shows the saved effective name, planned action and server problems before details",async()=>{
     const row=detail(0);
     row.review.decisions={identity:{mode:"CREATE"},fields:{full_name:{mode:"VALUE",value:"Saga Nytt navn"}}};

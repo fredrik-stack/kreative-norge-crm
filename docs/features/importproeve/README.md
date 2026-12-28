@@ -71,3 +71,26 @@ ansvarlig, domene, avtale og sted gjelder også ved direkte filter.
 Uoppgitt rolle eller status i KI-kilden skal stå tom. Avklar nødvendige
 valg på nye koblinger i gjennomgangen før fullføring. Hverken personens
 sted eller offentlige valg følger automatisk av en kobling.
+
+## Navnelike oppføringer
+
+Bestillingen 27. desember §4C krever at navnelike aktører og personer
+kan kontrolleres hver for seg. I den eksisterende gjennomgangen fra
+v6 revisjon 4 viste navnetreff tidligere «Kontroller kandidatgrunnlaget»
+selv etter et uttrykkelig identitetsvalg. «Samme navn i filen · velg
+profil» leder til Identitet og matching. Velg riktig profil eller opprett
+ny på hver berørte rad. Valget på én rad avgjør aldri neste rad.
+Ved andre delte identitetssignaler eller avkortet treffliste står
+sperren. Kontroller filen og rett kilden eller utelat den aktuelle raden.
+Samme CRM-mål kan fortsatt ikke brukes to ganger i én fullføring.
+Ingen endring av format, automatisk matching eller publisering.
+
+En egen fasitpakke basert på blandingslisten ble prøvd isolert med
+PostgreSQL. Ved gjennomgang valgte vi separate profiler, fylte inn
+«Kontakt» og aktiv status som syntetiske testvalg på alle fem
+koblinger og bekreftet sju steder. Vik og Oslo/Trondheim ble utelatt.
+24 kandidater godkjent, to utelatt, ingen offentlige endringer. Etter
+lagring var det åtte nye aktører, fire nye personer og fem koblinger.
+Ánne beholdt fire kanaler uten automatisk primær og to ulike titler.
+Testkatalogen inneholdt jazz og festival. En ukjent tag må avklares
+mot katalogen før fullføring. Separate KI-genererte filer gjenstår.
