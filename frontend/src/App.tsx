@@ -358,7 +358,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
 
       {!paused && editor.error && !accessRoute && !waitingForAgreement ? <div className="banner error">{editor.error}</div> : null}
 
-      {!paused&&placeEnabled&&profilePath&&(!managed||onPeoplePage)?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
+      {!paused&&placeEnabled&&profilePath&&(!managed||(onPeoplePage&&(!editor.contactJourney||!editor.canWrite)))?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
       <EditorProvider value={editor}>
         <div ref={desktopPanel} hidden={paused} className="editor-workspace">
         {mountRoutes && !(waitingForAgreement && onOverviewPage) && <Routes>

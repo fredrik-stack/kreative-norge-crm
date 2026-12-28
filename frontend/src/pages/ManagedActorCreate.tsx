@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Link} from "react-router-dom";
 import {
-  ApiError, createManagedActor, getEditorialTagContext, getPlaceContext, readManagedActorCreation,
-  type EditorialTag, type PlaceContext, type PlaceRecord,
+  ApiError, createManagedActor, getPlaceContext, readManagedActorCreation,
+  type PlaceContext, type PlaceRecord,
 } from "../api";
 import {linkFields} from "../components/ManagedCards";
 import {Field} from "../components/Field";
@@ -10,13 +10,14 @@ import {ManagedActorFields, ActorDraftPreview} from "../components/ManagedActorF
 import {revealInvalidProfileField} from "../components/ProfileSection";
 import type {ManagedValues} from "../api";
 import {PlacePicker} from "../components/PlacePicker";
-import {ProfileSection} from "../components/ProfileSection";
+import {EditorialTagsField} from "../components/EditorialTagsField";
+import type {EditorialEntity,EditorialTagForm} from "../editorialTagForms";
 import {useEditor} from "../context/EditorContext";
-import {parseInternalTags} from "../editor-utils";
+
 import {ActorImageDraftPicker, type ActorImageForm} from "./OrganizationsPage";
 import type {ManagedForm} from "./ManagedProfilesPage";
 
-const empty = {name:"", org_number:"", website_url:"", description:"", email:"", note:"", internal:""};
+const empty = {name:"", org_number:"", website_url:"", description:"", email:"", note:""};
 const messages:Record<string,string> = {
   ARCHIVED_MATCH: "Aktøren finnes i arkivet. Gjenopprett den fra aktøroversikten.",
   INVALID_PHONE: "Kontroller telefonnummer og telefonland.",
@@ -49,8 +50,8 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   const [extra,setExtra]=useState<ManagedValues>({});
   const values={...draft,...extra};
   useEffect(()=>{window.scrollTo(0,0);},[]);
-  const [shared,setShared]=useState<number[]>([]);
-  const [catalog,setCatalog]=useState<EditorialTag[]>([]);
+  const [tags,setTags]=useState<EditorialTagForm|null>(null);
+  const registerTags=useCallback((_:EditorialEntity,data:EditorialTagForm|null)=>setTags(data),[]);
   const [context,setContext]=useState<PlaceContext>();
   const [place,setPlace]=useState<PlaceRecord>();
   const [placeQuery,setPlaceQuery]=useState("");
@@ -63,23 +64,20 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   const [errorField,setErrorField]=useState<string>();
   const [error,setError]=useState("");
   const writing=useRef(false);
-  const dirty=!saved && (Object.values(extra).some(Boolean)||Object.values(draft).some(Boolean)||Boolean(shared.length||image.choice||imageBusy||place||placeQuery||uncertain));
+  const dirty=!saved && (Object.values(extra).some(Boolean)||Object.values(draft).some(Boolean)||Boolean(tags?.dirty||image.choice||imageBusy||place||placeQuery||uncertain));
   const disabled=saving||Boolean(uncertain);
 
   useEffect(()=>{
     let active=true;
-    void getEditorialTagContext(tenantId).then(tags=>{
-      if(active && tags.mode==="shared")setCatalog(tags.shared_catalog??[]);
-    }).catch(()=>{if(active)setError("Felles tagger kunne ikke hentes. Du kan legge dem til senere.");});
     void getPlaceContext(tenantId).then(data=>{if(active)setContext(data);}).catch(()=>{});
     return ()=>{active=false;};
   },[tenantId]);
 
   const discard=useCallback(()=>{
     if(writing.current)return;
-    setDraft(empty);setExtra({});setImage({id:crypto.randomUUID()});setShared([]);setPlace(undefined);
+    setDraft(empty);setExtra({});setImage({id:crypto.randomUUID()});tags?.discard();setPlace(undefined);
     setPlaceQuery("");setError("");setUncertain(undefined);
-  },[]);
+  },[tags]);
 
   const check=useCallback(async(operation:string)=>{
     try {
@@ -94,7 +92,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
   },[tenantId]);
 
   const save=useCallback(async()=>{
-    if(writing.current||uncertain||placeBusy||saved||!editor.canWrite)return false;
+    if(writing.current||uncertain||placeBusy||!tags?.profilePatch||tags.saving||tags.mode!=="shared"||saved||!editor.canWrite)return false;
     const form=document.getElementById("create-managed-actor") as HTMLFormElement|null;
     if(form && !form.reportValidity())return false;
     if(!draft.name.trim()){setErrorField("name");setError("Fyll ut aktørens navn.");return false;}
@@ -107,7 +105,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
         operation_id:operation,
         values:{...extra,name:draft.name.trim(),org_number:draft.org_number.trim()||null,
           website_url:draft.website_url.trim()||null,email:draft.email.trim()||null,description:draft.description||null},
-        note:draft.note,tags:{shared_ids:shared,internal_names:parseInternalTags(draft.internal)},
+        note:draft.note,tags:tags.profilePatch,
         image_draft:image.choice??null,
         place:place?{id:place.id,revision_token:place.revision_token??""}:null,
       });
@@ -120,8 +118,8 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
       }
       return await check(operation);
     }finally{writing.current=false;setSaving(false);}
-  },[tenantId,editor.canWrite,uncertain,saved,draft,extra,shared,image,imageBusy,place,placeQuery,placeBusy,check]);
-  const handle=useMemo(()=>({dirty,saving:saving||placeBusy,save,discard}),[dirty,saving,placeBusy,save,discard]);
+  },[tenantId,editor.canWrite,uncertain,saved,draft,extra,tags,image,imageBusy,place,placeQuery,placeBusy,check]);
+  const handle=useMemo(()=>({dirty,saving:saving||placeBusy||!!tags?.saving,save,discard}),[dirty,saving,tags?.saving,placeBusy,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
 
   if(!editor.canWrite)return <p role="alert">Du har ikke skrivetilgang til dette musikkontoret.</p>;
@@ -132,7 +130,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     <Link to="/organizations">Til aktøroversikten</Link>
   </section>;
   const submit=<button className="primary-button" type="submit" form="create-managed-actor"
-    disabled={disabled||placeBusy}>{saving?"Lagrer …":"Opprett aktør"}</button>;
+    disabled={disabled||placeBusy||tags?.mode!=="shared"||tags.saving}>{saving?"Lagrer …":"Opprett aktør"}</button>;
   const picker=<>
     {context?.enabled && <details key={placeQuery} className="profile-section" open={Boolean(placeQuery)}>
       <summary>{place ? "Sted valgt · "+place.name : "Sted (valgfritt)"}</summary>
@@ -165,21 +163,16 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
         placeEnabled={!!context?.enabled} placeQuery={placeQuery} placePicker={picker}
         suggestPlace={name=>{setPlaceQuery(name);setPlace(undefined);}} hasNote={!!draft.note} error={error} errorField={errorField}
         note={<Field label="Privat notat"><textarea disabled={disabled} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></Field>}
-        tags={<fieldset className="profile-fields" disabled={disabled}>
-          {catalog.length>0 && <ProfileSection title="Felles tags" summary={`${shared.length} valgt`}>
-            {catalog.map(item=><label className="inline-check" key={item.id}><input type="checkbox" checked={shared.includes(item.id)}
-              onChange={e=>setShared(e.target.checked?[...shared,item.id]:shared.filter(id=>id!==item.id))}/>{item.name}</label>)}
-          </ProfileSection>}
-          <Field label="Interne tags"><input value={draft.internal} onChange={e=>setDraft({...draft,internal:e.target.value})}/>
-            <small>Bare for {office?.name}. Skill med komma.</small></Field>
-        </fieldset>}/>
+        tagSummary={tags?.summary} tagError={tags?.error??undefined}
+        tags={<EditorialTagsField tenantId={tenantId} entity="organization" entityId={null}
+          register={registerTags} disabled={disabled}>{null}</EditorialTagsField>}/>
     </form>
     {office?.image_asset_feature_enabled && <ActorImageDraftPicker
       tenantId={tenantId} name={draft.name} website={draft.website_url} municipalities={place?.municipality??""}
       managed value={image} onChange={setImage} onBusy={setImageBusy} disabled={disabled}/>}
     {error && <p role="alert" className="banner error">{error}</p>}
     {uncertain && <button type="button" className="ghost-button" onClick={()=>void check(uncertain)}>Kontroller lagret status</button>}
-    <ActorDraftPreview values={values} tags={catalog.filter(t=>shared.includes(t.id)).map(t=>t.name).join(", ")}/>
+    <ActorDraftPreview values={values} tags={tags?.sharedNames??""}/>
     <div className="actions profile-bottom-actions">
       {submit}
       <button type="button" className="ghost-button" disabled={disabled||!dirty||placeBusy} onClick={discard}>Forkast endringer</button>
