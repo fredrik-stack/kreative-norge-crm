@@ -1,12 +1,21 @@
 # Roadmap
 
+## 28. desember 2026 – første brukertest av Import 2.0 er ikke godkjent
+
+Utgangspunktet er `148577005729` med skjema 0070 i staging og
+`f20d90d` på main. [Vedtak etter brukertest](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+krever tydelig profiltype, trygg revisjon og sperre mot eksterne
+søk ved uklart grunnlag. Prioriter lagring og personvern før ny
+gjennomgang av alle tre importveier. Fordeling mellom Musikkontor
+er utsatt til eier har godkjent en ny samlet brukertest.
+
 ## 28. desember 2026 – videre arbeid med Editor og Import
 
 [Ny bestilling og førmåling](EDITOR_IMPORT_2026-12-27.md). Eier har sett
 førstesiden i Import. Full eierprøve og visuell godkjenning gjenstår.
 Tillegg i ADR-011 til 013 vedtar kontorprivat e-post per kobling,
 geografiske råd og avgrenset nettsøk. Gjennomføring og aktivering skal
-verifiseres separat. Sist bekreftede app i staging er `38cf8ed6`.
+verifiseres separat. Se [stagingkontrollen](EDITOR_STAGING_2026-12-28.md).
 
 ## 26. desember 2026 – samlet bestilling til staging
 

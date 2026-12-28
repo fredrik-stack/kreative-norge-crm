@@ -55,6 +55,36 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 self.start(rows)
             network.assert_called_once_with("Trygg scene", self.user.pk)
 
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_untyped_person_list_cannot_dispatch_even_a_preexisting_plan(self, access):
+        from contextlib import nullcontext
+        from .services.import_v2 import site_search
+        for paused in (False, True):
+            state = self.create(content=b"Navn;Email\nEksempel Deltaker;x@example.org\n", format="CSV", branch="CUSTOM")
+            state = self.command(state, {"kind":"MAPPING", "mapping":{"CSV":{
+                "entities":{"AKTØRER":{"name":"Navn","email":"Email"}}}}})
+            old = patch.object(image_discovery, "plan", return_value=(
+                "PLANNED", {"brave_available": True, "brave_name_checked": True}
+            )) if paused else nullcontext()
+            with old, patch.object(transient_image, "root", return_value=Path(self.tmp.name)), \
+                    patch.object(image_discovery, "brave_image_lookup", return_value=[]) as network:
+                analysis.start(job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4(), **self.ctx)
+                while analysis.run_one():
+                    pass
+                network.assert_not_called()
+                scope = self.ctx | dict(job_id=state["id"], revision=state["revision"], ordinal=0, organization_id=None)
+                flags = images.current(**scope)["suggestions"]
+                self.assertFalse(any(flags[k] for k in ("can_search","can_renew","can_fallback")))
+            draft = state["payload"]
+            item = draft["candidates"][0]
+            self.assertFalse(site_search.actor_search_basis(draft, item))
+            draft["mapping"]["CSV"]["profile_type"] = "actor"
+            self.assertFalse(site_search.actor_search_basis(draft, item))
+            item["refs"][0]["mapping"]["name"] = "Aktørnavn"
+            draft["mapping"]["CSV"]["entities"]["AKTØRER"]["name"] = "Aktørnavn"
+            self.assertTrue(site_search.actor_search_basis(draft, item))
+
     def test_private_terms_cover_original_fields_rules_and_disputed_contacts(self):
         from crm.services.import_v2.site_search import _private_overlap
         draft = {"settings":{"name":"Privat liste"}, "rules":[{"field":"internal_tags","value":["Skjult område"]}],

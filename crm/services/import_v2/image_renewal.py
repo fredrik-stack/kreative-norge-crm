@@ -59,6 +59,10 @@ def suggestions(run, ordinal, reviewer_id, candidates, selection):
                  .values_list("operation", "attempt_count"))
     automatic = tasks.get(9, tasks.get(8, 0))
     remaining = max(0, min(2, analysis.MAX_ATTEMPTS - automatic) - attempts)
+    from .site_search import frozen_actor_basis
+    if plan and not frozen_actor_basis(run.draft_id, ordinal):
+        return dict(status="DISABLED", provider=None, website=False, remaining=0, can_renew=False,
+                    can_search=False, can_fallback=False, svg_only=False, exhausted=False)
     brave_allowed = bool(plan and plan.get("brave_available") and _brave_enabled(reviewer_id))
     if pending or plan is None or status == "LEASED":
         status = "PENDING"

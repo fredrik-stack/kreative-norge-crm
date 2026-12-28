@@ -1,5 +1,14 @@
 # Project Status Current
 
+## 28. desember 2026 – første brukertest av Import 2.0 er ikke godkjent
+
+Utgangspunktet er `148577005729` med skjema 0070 i staging og
+`f20d90d` på main. [Vedtak etter brukertest](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+krever tydelig profiltype, trygg revisjon og sperre mot eksterne
+søk ved uklart grunnlag. Prioriter lagring og personvern før ny
+gjennomgang av alle tre importveier. Fordeling mellom Musikkontor
+er utsatt til eier har godkjent en ny samlet brukertest.
+
 ## 28. desember 2026 – Editor og Import i staging
 
 [Ny bestilling og førmåling](EDITOR_IMPORT_2026-12-27.md). Eier har sett
