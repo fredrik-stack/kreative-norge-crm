@@ -1,12 +1,15 @@
 # Project Status Current
 
-## 28. desember 2026 – videre arbeid med Editor og Import
+## 28. desember 2026 – Editor og Import i staging
 
 [Ny bestilling og førmåling](EDITOR_IMPORT_2026-12-27.md). Eier har sett
 førstesiden i Import. Full eierprøve og visuell godkjenning gjenstår.
 Tillegg i ADR-011 til 013 vedtar kontorprivat e-post per kobling,
-geografiske råd og avgrenset nettsøk. Gjennomføring og aktivering skal
-verifiseres separat. Sist bekreftede app i staging er `38cf8ed6`.
+geografiske råd og avgrenset nettsøk. [Gjennomføring og kontroll](EDITOR_STAGING_2026-12-28.md)
+på `14857700` med skjema 0070. Alle 16 områder er aktivert. En
+upublisert prøveprofil er lagret og gjenåpnet med samme kvadratiske
+bilde. Ingen endring i eksisterende profiler eller PUBLIC. Se rapporten
+for gjenstående personlige innlogginger og prøver med filstøtte.
 
 ## 26. desember 2026 kl. 21.01 – delt Editor verifisert i staging
 
