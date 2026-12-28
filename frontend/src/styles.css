@@ -1232,12 +1232,12 @@ select,
 
 .mini-pill.subcategory, .suggestion-pill.subcategory {
   background: #38a8ec;
-  color: black;
+  color: white;
 }
 
 .mini-pill.tag, .suggestion-pill.tag {
   background: #4a8755;
-  color: black;
+  color: white;
 }
 
 .editor-card-copy {
@@ -1672,7 +1672,7 @@ select,
   gap: 0.35rem;
   border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   background: #4a8755;
-  color: black;
+  color: white;
   border-radius: 999px;
   padding: 0.3rem 0.55rem;
   cursor: pointer;

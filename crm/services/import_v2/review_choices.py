@@ -202,7 +202,7 @@ def channel(command, candidate, available):
 
 
 def place(command, candidate, state, run, reviewer):
-    if candidate["type"] != "place" or set(command) != {"type", "mode", "place_id", "place_revision"}:
+    if (candidate["type"] != "place" and command.get("type") != "PROFILE_PLACE") or set(command) != {"type", "mode", "place_id", "place_revision"}:
         raise invalid()
     if command["mode"] == "OMIT" and command["place_id"] is None and command["place_revision"] is None:
         return {"mode": "OMIT"}
@@ -218,16 +218,19 @@ def place(command, candidate, state, run, reviewer):
     )
     if not decision.allowed or decision.agreement_id != run.agreement_id:
         raise jobs.DraftError("ACCESS_DENIED")
+    if not 0 < command["place_id"] < 2**63 or not 0 < command["place_revision"] < 2**63:
+        raise invalid()
     place = Place.objects.filter(pk=command["place_id"], status=Place.Status.ACTIVE, revision=command["place_revision"]).first()
     if not place:
-        raise jobs.DraftError("STALE_REVISION")
+        raise jobs.DraftError("PLACE_CHANGED" if command["type"] == "PROFILE_PLACE" else "STALE_REVISION")
     return {"mode": "SELECT", "place_id": place.pk, "revision": place.revision}
 
 
 def current_places(choice_sets):
     if settings.PLACE_READ_ENABLED is not True:
         return {}
-    ids = {item["place"]["place_id"] for item in choice_sets if item.get("place", {}).get("mode") == "SELECT"}
+    ids = {item[key]["place_id"] for item in choice_sets for key in ("place", "profile_place")
+           if item.get(key, {}).get("mode") == "SELECT"}
     return dict(Place.objects.filter(pk__in=ids, status=Place.Status.ACTIVE).values_list("pk", "revision")) if ids else {}
 
 

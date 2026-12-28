@@ -13,6 +13,7 @@ const statuses: Record<string,string>={APPROVED:"Godkjent",UNRESOLVED:"Uavklart"
 const errors:Record<string,string>={
   ACCESS_DENIED:"Du har ikke lenger tilgang til å fullføre denne importen.",
   PUBLIC_CONFIRMATION_REQUIRED:"Den offentlige virkningen må bekreftes på nytt.",
+  UNKNOWN_EDITORIAL_TAG:"Et redaksjonelt merke finnes ikke i felleskatalogen. Åpne Kategorier og tags i gjennomgangen, rett navnet eller velg Ingen endring.",
   PLACE_LINK_CONFLICT:"Stedet er allerede koblet med andre valg. Gå tilbake og behold eksisterende valg eller utelat stedet.",
   MULTIPLE_PRIMARY_PLACES:"En profil kan bare ha ett hovedsted. Gå tilbake og kontroller stedsvalgene.",
   PLACE_PUBLIC_UNAVAILABLE:"Offentlig stedsvisning er utilgjengelig. Prøv igjen senere.",

@@ -1,7 +1,9 @@
+import {formatTagInput,parseTagInput} from "../tagInput";
+import {ImportPlaceRule} from "../components/ImportProfilePlaces";
 import {ImportCountry} from "../components/ImportCountry";
 import {ImportJobList,ImportExpiryNotice} from "../components/ImportJobList";
 import {LegacyHistory} from "../components/LegacyHistory";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {ImportReviewWorkspace,emptyReviewPosition,type ImportReviewPosition} from "../components/ImportReviewWorkspace";
 import {
@@ -9,10 +11,10 @@ import {
   type ImportFileFormat, type ImportInputErrors, type ImportInputName, type ImportSourceBranch,
 } from "../components/ImportSourceStep";
 import "./ImportV2Page.css";
-import {buildMapping, mappedSheets, type PlaceOwners, type RowOwners} from "../components/importMapping";
+import {buildMapping, mappedSheets, suggest, type ProfileTypes, type PlaceOwners, type RowOwners} from "../components/importMapping";
 import {ImportFinalCheck} from "../components/ImportFinalCheck";
 import {ImportResult} from "../components/ImportResult";
-import type {ImportCompletionReceipt} from "../api";
+import {previewImportMapping,type ImportMappingPreview,type ImportCompletionReceipt} from "../api";
 import {EnrichmentCards,ImportPreflight} from "../components/ImportRuleCards";
 import {ImportSheets} from "../components/ImportSheets";
 import type {SheetSnapshot} from "../components/importSheetsClient";
@@ -27,7 +29,7 @@ import {ApiError,type ImportJobSummary,getImportV2Context,listImportV2Jobs,readI
 type SaveStatus="idle"|"saving"|"saved"|"failed"|"unknown"|"stale";
 const statusText:Record<SaveStatus,string>={idle:"Ikke lagret",saving:"Lagrer …",saved:"Lagret",failed:"Kunne ikke lagre",unknown:"Lagringsutfallet er ukjent – kontroller før du fortsetter.",stale:"Utkastet er endret i en annen fane. Hent siste lagrede utkast."};
 const types:Record<string,string>={actor:"Aktører",person:"Personer",link:"Koblinger",place:"Steder"};
-const fieldNames:Record<string,string>={category:"Hovedkategori",subcategory:"Underkategori",editorial_tags:"Redaksjonelle tags",internal_tags:"Interne tags",phone_country:"Telefonland",enrichment:"Berikelsesnivå",place_mode:"Stedsavklaring"};
+const fieldNames:Record<string,string>={category:"Hovedkategori",subcategory:"Underkategori",editorial_tags:"Redaksjonelle tags",internal_tags:"Interne tags",phone_country:"Telefonland",enrichment:"Berikelsesnivå",place_mode:"Stedsavklaring",missing_place:"Fyll manglende sted"};
 const filterNames:Record<string,string>={MISSING_CATEGORY:"Mangler hovedkategori",MISSING_SUBCATEGORY:"Mangler relevant underkategori",PHONE_COUNTRY:"Telefon uten avklart land"};
 const scopes = [
  {id:"ALL",label:"Hele jobben",description:"Alle datatyper i importen."},
@@ -40,10 +42,23 @@ function ruleValueLabel(field:string,value:unknown,context:ImportV2Context){
  const label=String(value);
  if(field==="category")return context.contract?.categories[label]??label;
  if(field==="enrichment")return enrichment[label]??label;
+ if(field==="missing_place")return String((value as {name?:string})?.name??"");
  if(field==="place_mode")return label==="GROUP_EQUAL"?"Samle like stedsverdier":"Avklar hver stedsopplysning";
  return label;
 }
 const actionMessages:Record<string,string>={
+ NO_MISSING_PLACES:"Det valgte utvalget har ingen manglende steder. Kontroller utvalget på nytt.",
+ PLACE_CHANGED:"Stedet er endret. Søk på nytt og bekreft ønsket oppføring.",
+ MAPPING_PREVIEW_REQUIRED:"Kontroller de nye feltvalgene før du bekrefter en ny revisjon.",
+ MAPPING_PREVIEW_CHANGED:"Grunnlaget har endret seg. Kontroller konsekvensene på nytt.",
+ ANALYSIS_NO_CANDIDATES:"Ingen kandidater i valgte kolonner. Velg navn eller andre opplysninger.",
+ ATTENDANCE_NOT_PROFILE:"Påmeldingsvalg skal utelates fra profilene.",
+ ACTOR_OWNER_MISSING:"Aktøren mangler navn eller annen identifikasjon. Kontroller hvem kontakten gjelder.",
+ DUPLICATE_ACTOR_CONTACT:"Velg høyst én offisiell e-post og én telefon for aktøren på hver rad.",
+ PROFILE_TYPE_REQUIRED:"Velg profiltype for hver fane før du fortsetter.",
+ PROFILE_TYPE_CONFLICT:"Feltet passer ikke til valgt profiltype. Kontroller valgene for fanen.",
+ CONTACT_OWNER_REQUIRED:"Avklar eier for hver kontaktopplysning.",
+ INVALID_CONTACT_MAPPING:"Kontroller hvordan e-post og telefon er fordelt mellom kolonnene.",
  REVIEW_IN_PROGRESS:"Gjennomgangen er i gang. Innstillingene er låst. Hent siste lagrede utkast for å fortsette.",
  STALE_REVISION:"Endret i en annen fane. Hent siste lagrede utkast.",
  JOB_NOT_FOUND:"Jobben finnes ikke eller du mangler tilgang.",
@@ -69,6 +84,8 @@ const createMessages: Record<string, [ImportInputName, string]> = {
  INVALID_XLSX_XML:["file","Filen kunne ikke leses som XLSX. Velg en gyldig Excel-fil"],
  UNSAFE_XLSX_ARCHIVE:["file","Velg en XLSX-fil uten makroer, eksterne lenker eller passord"],
  SOURCE_HEADERS_REQUIRED_UNIQUE:["file","Gi hver kildekolonne en unik overskrift"],
+ SOURCE_EXTRA_CELLS:["file","Gi hver kolonne med innhold en overskrift"],
+ SOURCE_HEADER_LIMIT:["file","Bruk opptil 160 tegn i hver kolonneoverskrift"],
  SOURCE_ROW_LIMIT:["file","Velg en fil med opptil 5000 rader per ark"],
  SOURCE_COLUMN_LIMIT:["file","Velg en fil med opptil 80 kolonner per ark"],
  XLSX_FORMULA_REQUIRES_VALUES:["file","Erstatt formlene i regnearket med verdier før opplasting"],
@@ -92,6 +109,20 @@ function detectFormat(file: File | null): ImportFileFormat | null {
  if (/\.xlsx$/i.test(file?.name??"")) return "XLSX";
  if (/\.csv$/i.test(file?.name??"")) return "CSV";
  return null;
+}
+function fileError(file:File,branch:ImportSourceBranch,format:ImportFileFormat|null){
+ const actual=detectFormat(file);
+ if(!actual||branch!=="CUSTOM"&&actual!=="XLSX")return branch==="CUSTOM"?"Velg en CSV- eller XLSX-fil":"Velg en XLSX-fil";
+ if(!file.size||file.size>20*1024*1024)return createMessages.IMPORT_FILE_SIZE[1];
+ if(format&&actual!==format)return "Filformatet må stemme med den valgte filen";
+}
+function sourceMessage(error:unknown){
+ const detail=error instanceof ApiError?(error.data as {source_error?:{sheet?:string;columns?:string[];duplicate?:string;row?:number}})?.source_error:undefined;
+ const location=detail?.sheet?" i "+detail.sheet:"";
+ if(detail?.columns?.length)return detail.duplicate
+   ? "Overskriften «"+detail.duplicate+"» er brukt i kolonne "+detail.columns.join(" og ")+location+". Velg ulike overskrifter"
+   : "Legg til en overskrift i kolonne "+detail.columns[0]+location;
+ if(detail?.row)return "Rad "+detail.row+location+" · "+(actionMessages[errorText(error)]??"Kontroller feltvalgene.");
 }
 function focusInput(field: ImportInputName) {
  requestAnimationFrame(()=>document.getElementById(fieldIds[field])?.focus());
@@ -119,6 +150,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const [history,setHistory]=useState(false);
  const [listFailed,setListFailed]=useState(false);
  const [cancelled,setCancelled]=useState<number>();
+ const [profiles,setProfiles]=useState<ProfileTypes>({});
+ const [loadedRows,setLoadedRows]=useState<Record<string,{row:number;value:string}[]>>({});
+ const [previewAttempt,setPreviewAttempt]=useState(0);
  const [phoneOwners,setPhoneOwners]=useState<RowOwners>({});
  const [placeOwners,setPlaceOwners]=useState<PlaceOwners>({});
  const [sourceReset,setSourceReset]=useState(0);
@@ -164,9 +198,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   if(value.status==="CANCELLED"){setCancelled(id);return;}
   if(value.status==="COMPLETED"){accept(value);return;}
   const details=await importV2Source(tenantId,id);
-  if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(value.payload.mapping_complete&&routeStep.current==="review"?3:(routeStep.current==="analysis"||value.review_started)&&value.payload.mapping_complete?3:1);setPage(0);
+  if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(routeStep.current==="mapping"?1:value.payload.mapping_complete&&routeStep.current==="review"?3:(routeStep.current==="analysis"||value.review_started)&&value.payload.mapping_complete?3:1);setPage(0);
   const restored=mappedSheets(details,value.payload.mapping);
-  setMapping(restored.choices);setPhoneOwners(restored.phones);setPlaceOwners(restored.places);
+  setMapping(restored.choices);setPhoneOwners(restored.phones);setPlaceOwners(restored.places);setProfiles(restored.profiles);setLoadedRows({});
   setManual(value.payload.selection.scope==="MANUAL"?value.payload.selection.target_keys??[]:[]);if(Object.keys(value.payload.mapping).length)setSelectedSheets(Object.keys(value.payload.mapping));
  }}catch(e){if(gen===generation.current){setError(actionMessages[errorText(e)]??"Kontroller kilden, tilgangen og forbindelsen. Prøv igjen.");setStatus("failed");}}finally{if(gen===generation.current)setBusy(false);}},[tenantId,accept]);
  function resetSource() {
@@ -209,7 +243,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  useEffect(()=>{
   if(params.get("step")!=="finalcheck")setFinalBusy(false);
   if(!state||state.id!==jobId||!state.payload.mapping_complete||state.status==="COMPLETED")return;
-  if(params.get("step")==="review"&&context?.review_available&&state.payload.settings.reviewer_id===userId)setStep(4);
+  if(params.get("step")==="mapping")setStep(1);
+  else if(params.get("step")==="review"&&context?.review_available&&state.payload.settings.reviewer_id===userId)setStep(4);
   else if(["analysis","review","finalcheck"].includes(params.get("step")??""))setStep(3);
  },[params,jobId,state?.id,context?.review_available,userId]);
  async function reconcile(id:number|null,op:string){
@@ -242,7 +277,15 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    if(save)void command({kind:"SETTINGS",settings:next});
   }
  }
- function selectFile(picked:File) {
+ function selectFile(files:FileList) {
+  const picked=files[0];
+  const problem=files.length!==1?"Velg én fil om gangen":fileError(picked,branch,null);
+  if(problem){
+   setFile(null);setInputErrors(previous=>({...previous,file:problem}));setError(null);setStatus("failed");focusInput("file");
+   const input=document.getElementById(fieldIds.file) as HTMLInputElement|null;
+   if(input)input.value="";
+   return;
+  }
   setFile(picked);
   clearInputError("file");
   if(branch==="CUSTOM")setFormat(detectFormat(picked)??format);
@@ -266,7 +309,11 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   else if(Array.from(name).length>160)missing.name="Bruk opptil 160 tegn i jobbnavnet";
   if(jobOffice!==tenantId)missing.office="Velg musikkontor";
   if(!choices.reviewer_id)missing.reviewer="Velg ansvarlig reviewer";
-  if(!sourceFile)missing.file="Velg en importfil";
+  if(!sourceFile)missing.file=inputErrors.file??"Velg en importfil";
+  else if(!sheets){
+   const problem=fileError(sourceFile,branch,format);
+   if(problem)missing.file=problem;
+  }
   const first=Object.keys(missing)[0] as ImportInputName|undefined;
   setInputErrors(missing);
   if(first){setSheetStep(false);focusInput(first);return false;}
@@ -295,11 +342,11 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     setStatus("failed");setPending(null);createAttempt.current=null;
     const mapped=createMessages[errorText(e)];
     if(sheets&&(sheetErrors[errorText(e)]||mapped?.[0]==="file")){
-     setError(sheetErrors[errorText(e)]??mapped[1]);return false;
+     setError(sourceMessage(e)??sheetErrors[errorText(e)]??mapped[1]);return false;
     }
     if(mapped){
      const [field,message]=mapped;
-     setSheetStep(false);setInputErrors({[field]:message});
+     setSheetStep(false);setInputErrors({[field]:sourceMessage(e)??message});
      focusInput(field);
     }else{
      setError("Importjobben kunne ikke lagres. Kontroller tilgangen og at filen passer til valgt importvei.");
@@ -314,7 +361,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const savePending=useRef(async()=>false);savePending.current=async()=>{
   if(!state)return create();
   if(Object.keys(pendingTags).length&&!await flushTags())return false;
-  if(mappingDirty){if(!mappingComplete){setStatus("failed");setError("Velg tolkning eller utelatelse for hver kolonne før mapping lagres.");return false;}const ok=await command({kind:"MAPPING",mapping:checked.result});if(!ok)return false;setMappingDirty(false);}
+  if(mappingDirty&&!await saveMapping(false))return false;
   if(settingsDirty)return command({kind:"SETTINGS",settings:choices});
   return status!=="unknown"&&status!=="stale";
  };
@@ -336,7 +383,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  function chooseRule(field:string,value:unknown,mode="REPLACE"){return command({kind:"RULE",field,value,mode:value===""?"KEEP":mode});}
  async function flushTags(){
   for(const [field,draft]of Object.entries(pendingTags)){
-   const value=draft.text.trim()?draft.text.split(';').map(t=>t.trim()).filter(Boolean):"";
+   const tokens=parseTagInput(draft.text);
+   const value=tokens.length?tokens:"";
    if(!await chooseRule(field,value,draft.mode))return false;
    setPendingTags(current=>{const next={...current};if(next[field]?.text===draft.text&&next[field]?.mode===draft.mode)delete next[field];return next;});
   }return true;
@@ -344,8 +392,42 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const flushTagsRef=useRef(flushTags);flushTagsRef.current=flushTags;
  useEffect(()=>{if(!Object.keys(pendingTags).length||busy||!["idle","saved"].includes(status))return;const timer=setTimeout(()=>void flushTagsRef.current(),400);return()=>clearTimeout(timer);},[pendingTags,busy,status]);
  const parent=currentRule("category")?.value as string|undefined;
- const checked=buildMapping(source,selectedSheets,mapping,phoneOwners,placeOwners);
- const mappingComplete=checked.complete;
+ const checked=useMemo(()=>buildMapping(source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows),
+   [source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows]);
+ const [check,setCheck]=useState<{selection:typeof checked;revision:number;attempt:number;preview?:ImportMappingPreview;problem?:string}>();
+ const currentCheck=check?.selection===checked&&check.revision===state?.revision&&check.attempt===previewAttempt?check:undefined;
+ const preview=currentCheck?.preview;
+ const mappingComplete=Boolean(checked.complete&&preview);
+ useEffect(()=>{
+  if(step!==1||!state||state.payload.branch==="PACKAGE"||!checked.complete||state.id!==jobId)return;
+  const controller=new AbortController();
+  const at={selection:checked,revision:state.revision,attempt:previewAttempt};
+  const timer=setTimeout(()=>{
+   void previewImportMapping(tenantId,state.id,state.revision,checked.result,controller.signal).then(result=>{
+    if(!controller.signal.aborted)setCheck({...at,preview:result});
+   }).catch(error=>{
+    if(controller.signal.aborted)return;
+    if(errorText(error)==="STALE_REVISION")setStatus("stale");
+    setCheck({...at,problem:sourceMessage(error)??actionMessages[errorText(error)]??"Kunne ikke kontrollere feltvalgene."});
+   });
+  },150);
+  return ()=>{clearTimeout(timer);controller.abort();};
+ },[tenantId,jobId,step,checked,state,previewAttempt]);
+ async function saveMapping(explicit:boolean){
+  if(!state||!mappingComplete||!preview){
+   setError("Kontroller profiltype og alle feltvalg før du fortsetter.");return false;
+  }
+  if(preview.unchanged){setMappingDirty(false);return true;}
+  if(!explicit&&preview.correction){
+   setError("Kontroller konsekvensene og bekreft ny revisjon i feltvalget.");return false;
+  }
+  const saved=await command(preview.correction?{kind:"REMAP",basis:preview.basis,mapping:checked.result}:{kind:"MAPPING",mapping:checked.result});
+  if(!saved||stateRef.current?.id!==state.id){setPreviewAttempt(i=>i+1);return false;}
+  setMappingDirty(false);setPage(0);
+  setManual(stateRef.current.payload.selection.scope==="MANUAL"?stateRef.current.payload.selection.target_keys??[]:[]);
+  delete positions.current[state.id];editPosition.current=null;
+  return true;
+ }
  const locked=Boolean(context?.review_available&&state&&(state.review_started||positions.current[state.id]));
  const sourceLabel=state?.source_format==="GOOGLE_SHEET"?"Google Sheets · lagret kopi":state?.payload.branch==="PACKAGE"?"Kreative Norge-importpakke":state?.payload.branch==="CHECKIN"?"Checkin-Excel":state?.source_format;
  const placeCount=new Set(activeCandidates.filter(candidate=>candidate.type==="place").map(candidate=>String(candidate.fields.original_place_value??"").trim().toLocaleLowerCase("nb-NO")).filter(Boolean)).size;
@@ -353,7 +435,10 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   category:["Legg til, erstatt eller fjern verdier.","Ingen ekstra feltvalg"],
   phone_country:["Land for numre uten landskode.",state?.payload.settings.phone_country||"Ingen standardland"],
   enrichment:["Velg søkeomfang for profilopplysninger.",enrichment[state?.payload.settings.enrichment??"NONE"]],
-  place_mode:["Behandle like stedsverdier samlet.",placeCount===1?"1 stedsverdi":placeCount+" ulike stedsverdier"],
+  place_mode:["Fyll manglende sted eller behandle like stedsverdier samlet.",
+   currentRule("missing_place")&&context?ruleValueLabel("missing_place",currentRule("missing_place")?.value,context):
+   state?.summary.missing_place_scope?.missing?state.summary.missing_place_scope.missing+" mangler sted":
+   placeCount===1?"1 stedsverdi":placeCount+" ulike stedsverdier"],
  };
   if(context?.enabled===false)return <p role="status">Import 2.0 er ikke aktivert. Legacyimporten er fortsatt tilgjengelig fra Import.</p>;
  if(jobId&&(cancelled===jobId||jobs.some(job=>job.id===jobId&&job.status==="CANCELLED"))){
@@ -404,6 +489,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   return <ImportReviewWorkspace key={state.id+":"+state.revision+":"+ordinal} tenantId={tenantId} jobId={state.id}
     revision={state.revision} office={tenantName} jobName={state.payload.settings.name} position={position} context={context} register={setReviewForm}
     editingPlan={ordinal!==null} onFinal={finalCheck}
+    onRemap={state.payload.branch==="PACKAGE"?undefined:()=>{
+     setStep(1);setParams({job:String(state.id),step:"mapping"},{replace:true});window.scrollTo(0,0);
+    }}
     onBack={ordinal!==null?finalCheck:()=>{setStep(3);setParams({job:String(state.id),step:"analysis"});}}/>;
  }
  const picking=sheets&&!state&&sheetStep;
@@ -411,7 +499,9 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const packageSource=(state?.payload.branch??branch)==="PACKAGE";
  const steps=[
   {label:"Kilde og jobb",disabled:disabled||mappingDirty||locked||googleBusy,open:()=>setStep(0)},
-  {label:packageSource?"Pakkekontroll":"Mapping",disabled:!state||disabled,open:()=>setStep(1)},
+  {label:packageSource?"Pakkekontroll":"Mapping",disabled:!state||disabled||settingsDirty||Object.keys(pendingTags).length>0,open:()=>{
+   setStep(1);setParams({job:String(state?.id),step:"mapping"},{replace:true});
+  }},
   {label:"Jobbregler",disabled:!state?.payload.mapping_complete||disabled||mappingDirty||Boolean(context.review_available&&state&&(state.review_started||positions.current[state.id])),open:()=>setStep(2)},
   {label:"Analyse",disabled:!context.analysis_dashboard||!state?.payload.mapping_complete||disabled||dirty,open:()=>{
    setStep(3);setParams({job:String(state?.id),step:"analysis"},{replace:true});
@@ -518,9 +608,21 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     <div className="import-step-actions"><span role="status" className="save-status">{saveLabel}</span>
      <button className="primary-button" disabled={disabled||locked} onClick={()=>setStep(2)}>Fortsett til jobbregler</button></div>
    </section>:<ImportMappingStep source={source} context={context} mapping={mapping} selectedSheets={selectedSheets}
-    disabled={disabled||locked} complete={mappingComplete}
+    disabled={disabled} complete={mappingComplete&&!(locked&&preview?.unchanged)}
+    tenant={tenantId} job={state.id} loadedRows={loadedRows} setLoaded={setLoadedRows}
+    preview={preview} checking={checked.complete&&!currentCheck} problem={currentCheck?.problem} retry={()=>setPreviewAttempt(i=>i+1)}
+    profiles={profiles} onProfile={(sheet,profile)=>{
+     setProfiles(values=>({...values,[sheet]:profile}));
+     setMapping(values=>({...values,[sheet]:Object.fromEntries(source.suggestions[sheet].map(row=>[row.column,suggest(row,profile)]))}));
+     setPlaceOwners(values=>({...values,[sheet]:undefined}));setMappingDirty(true);
+    }}
+    onCancel={locked?()=>{
+     const saved=mappedSheets(source,state.payload.mapping);
+     setProfiles(saved.profiles);setMapping(saved.choices);setSelectedSheets(Object.keys(state.payload.mapping));
+     setPhoneOwners(saved.phones);setPlaceOwners(saved.places);setMappingDirty(false);setError(null);setStatus("saved");
+     setStep(4);setParams({job:String(state.id),step:"review"},{replace:true});
+    }:undefined}
     issues={checked.issues} total={checked.total} phones={phoneOwners} places={placeOwners}
-    resetRules={Boolean(mappingDirty&&(state.payload.rules.length||state.payload.excluded_candidate_keys?.length))}
     onPhone={(sheet,row,owner)=>{
      const assignments={...phoneOwners[sheet]};
      if(owner)assignments[row]=owner;else delete assignments[row];
@@ -529,7 +631,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     onPlace={(sheet,owner)=>{setPlaceOwners({...placeOwners,[sheet]:owner});setMappingDirty(true);}} status={saveLabel}
     onSheets={sheets=>{setSelectedSheets(sheets);setMappingDirty(true);}}
     onChoice={(sheet,column,value)=>{setMapping(current=>({...current,[sheet]:{...current[sheet],[column]:value}}));setMappingDirty(true);}}
-    onSave={()=>{if(!mappingDirty&&state.payload.mapping_complete){setStep(2);return;}void command({kind:"MAPPING",mapping:checked.result}).then(ok=>{if(ok){setMappingDirty(false);setStep(2);}});}}/>)}
+    onSave={()=>void saveMapping(true).then(ok=>{if(ok){setStep(2);setParams({job:String(state.id)},{replace:true});window.scrollTo(0,0);}})}/>)}
   {step===2&&state?<><div className="panel"><h2>Hvem skal reglene gjelde?</h2>
    <fieldset className="import-scope-options" disabled={disabled||Object.keys(pendingTags).length>0}>
     <legend className="sr-only">Omfang</legend>
@@ -548,13 +650,14 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   </div>
   <details className="import-scope-candidates" open={scope==="MANUAL"?true:undefined}>
   <summary>Vis kandidater i utvalget</summary>
-  <div className="import-candidate-scroll" role="region" aria-label="Importkandidater" tabIndex={0}><table><thead><tr>{scope==="MANUAL"?<th>Velg</th>:null}<th>Datatype</th><th>Navn / kilde-ID</th><th>Avklaringer</th></tr></thead><tbody>{visible.map(c=><tr key={c.key} className={selectedKeys.includes(c.key)?"is-selected":""}>{scope==="MANUAL"?<td><input type="checkbox" aria-label={`Velg ${c.source_id}`} checked={manual.includes(c.key)} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>{const keys=e.target.checked?[...manual,c.key]:manual.filter(k=>k!==c.key);void selection({scope:"MANUAL",keys});}}/></td>:null}<td>{types[c.type]}</td><td>{String(c.fields.name??c.fields.full_name??c.fields.original_place_value??c.source_id)} <span className="meta">{c.source_id}</span></td><td>{c.problems.length}</td></tr>)}</tbody></table></div><div className="actions"><button className="ghost-button" disabled={page===0||disabled} onClick={()=>setPage(page-1)}>Forrige 50</button><span>{listedCandidates.length?page*50+1:0}–{Math.min((page+1)*50,listedCandidates.length)} av {listedCandidates.length}</span><button className="ghost-button" disabled={(page+1)*50>=listedCandidates.length||disabled} onClick={()=>setPage(page+1)}>Neste 50</button></div></details></div>
-  <div className="import-rule-list">{[["Kategorier og tags",["category","subcategory","editorial_tags","internal_tags"]],["Telefon",["phone_country"]],["Berikelsesnivå",["enrichment"]],["Stedsavklaring",["place_mode"]]].map(([heading,fields])=>{const names=fields as string[];const relevant=scope==="FILTERED"||activeCandidates.some(c=>selectedKeys.includes(c.key)&&(names[0]==="place_mode"?c.type!=="link":["actor","person"].includes(c.type)));return <details key={heading as string} className="panel import-rule-group"><summary><div><strong>{heading as string}</strong><p className="meta">{ruleDescriptions[names[0]][0]}</p></div><span className="meta">{names.map(field=>{const rule=currentRule(field);const effect=state.summary.effects.find(e=>e.field===field&&e.selection_key===state.payload.selection.selection_key);return rule?`${fieldNames[field]}: ${ruleValueLabel(field,rule.value,context)} (${effect?.profiles??effect?.count??0} berørt)`:"";}).filter(Boolean).join(" · ")||ruleDescriptions[names[0]][1]}</span></summary>{!relevant?<p>Gjelder ikke valgt datatype</p>:null}<fieldset disabled={disabled||!relevant}>
+  <div className="import-candidate-scroll" role="region" aria-label="Importkandidater" tabIndex={0}><table><thead><tr>{scope==="MANUAL"?<th>Velg</th>:null}<th>Datatype</th><th>Navn</th><th>Avklaringer</th></tr></thead><tbody>{visible.map(c=><tr key={c.key} className={selectedKeys.includes(c.key)?"is-selected":""}>{scope==="MANUAL"?<td><input type="checkbox" aria-label={`Velg ${c.source_id}`} checked={manual.includes(c.key)} disabled={disabled||Object.keys(pendingTags).length>0} onChange={e=>{const keys=e.target.checked?[...manual,c.key]:manual.filter(k=>k!==c.key);void selection({scope:"MANUAL",keys});}}/></td>:null}<td>{types[c.type]}</td><td>{String(c.fields.name||c.fields.full_name||c.fields.original_place_value||((c.type==="link"?"Kobling":"Navn mangler")+" · rad "+((c.refs[0] as {row?:number})?.row??"–")))}</td><td>{c.problems.length}</td></tr>)}</tbody></table></div><div className="actions"><button className="ghost-button" disabled={page===0||disabled} onClick={()=>setPage(page-1)}>Forrige 50</button><span>{listedCandidates.length?page*50+1:0}–{Math.min((page+1)*50,listedCandidates.length)} av {listedCandidates.length}</span><button className="ghost-button" disabled={(page+1)*50>=listedCandidates.length||disabled} onClick={()=>setPage(page+1)}>Neste 50</button></div></details></div>
+  <div className="import-rule-list">{[["Kategorier og tags",["category","subcategory","editorial_tags","internal_tags"]],["Telefon",["phone_country"]],["Berikelsesnivå",["enrichment"]],["Stedsavklaring",["place_mode"]]].map(([heading,fields])=>{const names=fields as string[];const relevant=scope==="FILTERED"||activeCandidates.some(c=>selectedKeys.includes(c.key)&&(names[0]==="place_mode"?c.type!=="link":["actor","person"].includes(c.type)));return <details key={heading as string} className="panel import-rule-group"><summary><div><strong>{heading as string}</strong><p className="meta">{ruleDescriptions[names[0]][0]}</p></div><span className="meta">{names.map(field=>{const rule=currentRule(field);const effect=state.summary.effects.find(e=>e.field===field&&e.selection_key===state.payload.selection.selection_key);return rule?`${fieldNames[field]}: ${ruleValueLabel(field,rule.value,context)} (${effect?.profiles??effect?.count??0} berørt)`:"";}).filter(Boolean).join(" · ")||ruleDescriptions[names[0]][1]}</span></summary>{!relevant?<p>Gjelder ikke valgt datatype</p>:null}<fieldset disabled={!relevant||status==="stale"||status==="unknown"||(busy&&names[0]!=="category")}>
   {names[0]==="enrichment"?<EnrichmentCards rule={currentRule("enrichment")} defaultLevel={state.payload.settings.enrichment}
-    onChange={value=>void chooseRule("enrichment",value)}/>:<div className="import-v2-fields">{names.map(field=><RuleField key={field} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div>}
+    onChange={value=>void chooseRule("enrichment",value)}/>:<div className="import-v2-fields">{names.map(field=><RuleField key={state.payload.selection.selection_key+field} saving={busy} field={field} context={context} parent={parent} rule={currentRule(field)} draft={pendingTags[field]} onDraft={(text,mode)=>{setPendingTags(v=>({...v,[field]:{text,mode}}));setStatus("idle");}} onChange={(value,mode)=>chooseRule(field,value,mode)}/>)}</div>}
   {names[0]==="enrichment"&&<>
-    <ImportTip>Bildesøk skjer automatisk når aktøren mangler et godkjent bilde, uavhengig av berikelsesnivå.</ImportTip>
+    <ImportTip>Automatisk bildesøk krever et tydelig aktørgrunnlag. Bildevalg er uavhengig av berikelsesnivå.</ImportTip>
   </>}
+  {names[0]==="place_mode"&&<ImportPlaceRule tenantId={tenantId} state={state} disabled={disabled} onChange={value=>chooseRule("missing_place",value)}/>}
   {names[0]==="place_mode"&&<ImportTip>Like stedsverdier kan avklares samlet. Musikkontor endres ikke av stedsvalget.</ImportTip>}
   </fieldset></details>;})}</div>
   <section className="panel import-preflight"><h2>Kontroll før analyse</h2>
@@ -581,15 +684,21 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  </section>;
 }
 
-function RuleField({field,context,parent,rule,draft,onDraft,onChange}:{field:string;context:ImportV2Context;parent?:string;rule?:{mode:string;value:unknown};draft?:{text:string;mode:string};onDraft:(text:string,mode:string)=>void;onChange:(value:unknown,mode?:string)=>Promise<boolean>}){
- const tagText=draft?.text??(Array.isArray(rule?.value)?rule.value.join("; "):"");const [mode,setMode]=useState(rule?.mode??"REPLACE");
- useEffect(()=>{setMode(rule?.mode??"REPLACE");},[rule]);
+function RuleField({saving,field,context,parent,rule,draft,onDraft,onChange}:{saving:boolean;field:string;context:ImportV2Context;parent?:string;rule?:{mode:string;value:unknown};draft?:{text:string;mode:string};onDraft:(text:string,mode:string)=>void;onChange:(value:unknown,mode?:string)=>Promise<boolean>}){
+ const [editing,setEditing]=useState<string|null>(null);
+ const tagText=editing??draft?.text??(Array.isArray(rule?.value)?formatTagInput(rule.value):"");
+ const [mode,setMode]=useState(rule?.mode??"REPLACE");
+ useEffect(()=>{if(!draft)setMode(rule?.mode??"REPLACE");},[rule?.mode,draft]);
  const value=typeof rule?.value==="string"?rule.value:"";
  if(field==="phone_country")return <ImportCountry label={fieldNames[field]} context={context} value={value} onChange={value=>onChange(value,mode)}/>;
  const options=field==="category"?Object.entries(context.contract?.categories??{}):field==="subcategory"?(context.contract?.subcategories[parent??""]??[]).map(v=>[v,v]):field==="enrichment"?Object.entries(enrichment):[["INDIVIDUAL","Avklar hver stedsopplysning"],["GROUP_EQUAL","Samle like stedsverdier til avklaring"]];
  const pill=({category:"category",subcategory:"subcategory",editorial_tags:"tag",internal_tags:"internal-tag"} as Record<string,string>)[field];
- return <div>{pill&&<span aria-hidden="true" className={"mini-pill "+pill}>{fieldNames[field]}</span>}{pill?<Field label={`Handling for ${fieldNames[field]}`}><select value={mode} onChange={e=>{setMode(e.target.value);if(field.endsWith("tags")){onDraft(tagText,e.target.value);}else if(rule)void onChange(rule.value,e.target.value);}}><option value="ADD">Legg til</option><option value="REPLACE">Erstatt</option><option value="REMOVE">Fjern</option></select></Field>:null}
- {field.endsWith("tags")?<><Field label={fieldNames[field]}><input value={tagText} placeholder="Skill tags med semikolon" onChange={e=>onDraft(e.target.value,mode)}/></Field><div className="tag-row">{tagText.split(";").filter(t=>t.trim()).map((tag,i)=><span key={i} className={field==="internal_tags"?"mini-pill internal-tag":"mini-pill tag"}>{tag.trim()}</span>)}</div></>:<Field label={fieldNames[field]}><select value={value} disabled={field==="subcategory"&&(!parent||!options.length)} onChange={e=>onChange(e.target.value,mode)}><option value="">Ingen endring</option>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>}
+ return <div>{pill&&<span aria-hidden="true" className={"mini-pill "+pill}>{fieldNames[field]}</span>}{pill?<Field label={`Handling for ${fieldNames[field]}`}><select disabled={saving} value={draft?.mode??mode} onChange={e=>{setMode(e.target.value);if(field.endsWith("tags")){onDraft(tagText,e.target.value);}else if(rule)void onChange(rule.value,e.target.value);}}><option value="ADD">Legg til</option><option value="REPLACE">Erstatt</option><option value="REMOVE">Fjern</option></select></Field>:null}
+ {field.endsWith("tags")?<><Field label={fieldNames[field]}><input value={tagText} onBlur={()=>setEditing(null)}
+   onChange={e=>{setEditing(e.target.value);onDraft(e.target.value,draft?.mode??mode);}}/></Field>
+   <small className="meta">{field==="internal_tags"?"Skill interne tags med komma":"Skill tags med komma"}</small>
+   {parseTagInput(tagText).length>0&&mode!=="ADD"&&<p className="meta">{mode==="REMOVE"?"Fjerner de oppgitte merkene fra utvalget.":"Erstatter merkene i utvalget ved import."}</p>}
+   <div className="tag-row">{parseTagInput(tagText).map((tag,i)=><span key={i} className={field==="internal_tags"?"mini-pill internal-tag":"mini-pill tag"}>{tag.trim()}</span>)}</div></>:<Field label={fieldNames[field]}><select value={value} disabled={saving||field==="subcategory"&&(!parent||!options.length)} onChange={e=>onChange(e.target.value,mode)}><option value="">Ingen endring</option>{options.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field>}
  {field==="subcategory"&&!parent?<p className="meta">Velg en etablert hovedkategori for dette utvalget først.</p>:null}
  </div>;
 }

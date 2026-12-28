@@ -39,6 +39,22 @@ class Profile:
         return not self.create and self.ctx["assignment_id"] is None
 
 
+def _bind_places(pending):
+    """Recheck each selected revision, taking one ordered lock set for shared places."""
+    ids = {value["place_id"] for _, value, *_ in pending}
+    locked = {p.pk: p for p in Place.objects.select_for_update().filter(pk__in=ids, status="ACTIVE").order_by("pk")}
+    seen = set()
+    for profile, value, flags, ordinal, raw in pending:
+        place = locked.get(value["place_id"])
+        if not place or place.revision != value["revision"]:
+            raise jobs.DraftError("PLACE_CHANGED")
+        key = (profile.ordinal, place.pk)
+        if key in seen:
+            raise jobs.DraftError("PLACE_DUPLICATE")
+        seen.add(key)
+        profile.places.append((place, flags, ordinal, raw))
+
+
 def _profiles(state, run, user_id, rows):
     ctx = dict(user_id=user_id, tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
     candidates = rules.effective(run.draft.payload)
@@ -48,6 +64,7 @@ def _profiles(state, run, user_id, rows):
         candidate__task__run=run).select_related("candidate").order_by("candidate_id", "-revision").distinct("candidate_id")}
     approved = {row["ordinal"] for row in rows if row["status"] == "APPROVED"}
     profiles, seen = {}, set()
+    pending_places = []
     for ordinal in sorted(approved):
         candidate = candidates[ordinal]
         kind = candidate["type"]
@@ -90,6 +107,14 @@ def _profiles(state, run, user_id, rows):
         if assigned:
             profile.private_stamp = managed_profiles._token(managed_profiles._snapshot(entity, profile_ctx))
             profile.place_stamp = _hash(place_relations._state(entity, profile_ctx))
+        extra = decisions.get("profile_place", {})
+        if extra.get("mode") == "SELECT":
+            if extra["owner"] != jobs.digest(decisions["identity"]):
+                raise jobs.DraftError("PLACE_IDENTITY_CHANGED")
+            flags = {"is_public": extra["is_public"]} if "is_public" in extra else {}
+            if flags and not actor:
+                raise jobs.DraftError("PLACE_LINK_CONFLICT")
+            pending_places.append((profile, extra, flags, ordinal, ""))
         profiles[candidate["key"]] = profile
 
     for ordinal in sorted(approved):
@@ -103,11 +128,10 @@ def _profiles(state, run, user_id, rows):
         if candidate["type"] == "link":
             profiles[refs[1]].links.append((candidate, decisions, ordinal))
         if candidate["type"] == "place" and decisions["place"]["mode"] == "SELECT":
-            place = Place.objects.select_for_update().get(pk=decisions["place"]["place_id"], status="ACTIVE",
-                                                         revision=decisions["place"]["revision"])
-            profiles[refs[0]].places.append((place, fields_for(candidate, decisions), ordinal,
-                                            candidate.get("original_fields", {}).get("original_place_value",
-                                            candidate["fields"].get("original_place_value", ""))))
+            raw = candidate.get("original_fields", {}).get("original_place_value",
+                                                           candidate["fields"].get("original_place_value", ""))
+            pending_places.append((profiles[refs[0]], decisions["place"], fields_for(candidate, decisions), ordinal, raw))
+    _bind_places(pending_places)
     return profiles, candidates
 
 
@@ -330,7 +354,7 @@ def build(state, run, user_id):
             if ids(record["data"]["targets"]) != ids(targets[record["ordinal"]]):
                 raise jobs.DraftError("STALE_MATCH_CONTEXT")
     counts["approved_links"] = sum(row["status"] == "APPROVED" and row["kind"] == "link" for row in rows)
-    counts["approved_places"] = sum(row["status"] == "APPROVED" and row["kind"] == "place" for row in rows)
+    counts["approved_places"] = sum(len(profile.places) for profile in profiles.values())
     plan["public_changes"] = public
     plan["version"] = jobs.digest([plan, run.basis_digest, run.agreement_id, user_id, sorted(
         (str(k), v) for k, v in stamps.items())])

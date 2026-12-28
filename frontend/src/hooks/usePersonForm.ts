@@ -1,3 +1,4 @@
+import {formatTagInput} from "../tagInput";
 import type { EditorialTagForm } from "../editorialTagForms";
 import { parseInternalTags } from "../editor-utils";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -99,8 +100,8 @@ export function usePersonForm(options: {
     } : { ...empty, phone_region: region };
     setTitleChanges({});
     baseline.current = normalize(payload);
-    baselineTags.current = (value?.tags ?? []).map(tag => tag.name).join(", ");
-    baselineInternalTags.current = (value?.internal_tags ?? []).map(tag => tag.name).join(", ");
+    baselineTags.current = formatTagInput((value?.tags ?? []).map(tag => tag.name));
+    baselineInternalTags.current = formatTagInput((value?.internal_tags ?? []).map(tag => tag.name));
     setPersonInternalTagInput(baselineInternalTags.current);
     knownPerson.current = value; setPersistedId(value?.id ?? null);
     setPersonDraft(payload); setPersonTagInput(baselineTags.current); setRows(rowsFor(value));

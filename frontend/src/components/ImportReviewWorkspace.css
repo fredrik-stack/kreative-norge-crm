@@ -119,3 +119,19 @@
   gap: 6px;
 }
 .import-site-search p { margin: 0; }
+
+.import-review-core, .import-identity-actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.import-review-core > :last-child {grid-column:1/-1}
+.import-review-core .import-review-field {min-width:0}
+.import-review-core .import-review-values:empty, .import-review-core .actions:empty {display:none}
+.import-identity-actions {grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}
+.import-identity-actions .ghost-button {
+  display:grid; align-content:center; justify-items:start;
+  text-align:left; white-space:normal; overflow-wrap:anywhere; gap:6px; padding:12px;
+}
+.import-identity-actions .ghost-button[aria-pressed=true] {background:var(--accent-soft); border-color:var(--accent)}
+.import-identity-actions .ghost-button span {color:var(--muted)}

@@ -2,7 +2,7 @@ import {ImportCountry} from "./ImportCountry";
 import {useEffect, useRef, useState} from "react";
 import {
   ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
-  type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource,
+  type ImportPlaceRelation, type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource,
 } from "../api";
 import {ImportTip} from "./ImportTip";
 import {Field} from "./Field";
@@ -12,11 +12,18 @@ const existingLabels: Record<string, string> = {KEEP:"Behold", REMOVE:"Fjern"};
 type Change = (command:ImportReviewCommand)=>Promise<boolean>;
 type Editing = (key:string,dirty:boolean,saving:boolean)=>void;
 
-export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing}: {
+export function placeLabel(item:PlaceRecord) {
+  return Array.from(new Set([item.name, placeKinds[item.kind]??item.kind,
+    item.municipality, item.region, item.country_code].filter(Boolean))).join(" · ");
+}
+
+export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing, relation, optional}: {
+  relation?:ImportPlaceRelation; optional?:boolean;
   tenantId:number; detail:ImportReviewDetail; disabled:boolean; change:Change; onEditing:Editing;
 }) {
-  const fields = detail.candidate.fields;
-  const [query, setQuery] = useState(String(fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
+  const fields:Record<string,unknown> = optional ? {} : relation?.fields ?? detail.candidate.fields;
+  const editingKey=relation ? "place-"+relation.ordinal : "place";
+  const [query, setQuery] = useState(String(relation?.query ?? fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
   const [country, setCountry] = useState(String(fields.country_code ?? ""));
   const [kind, setKind] = useState(String(fields.kind ?? "LOCALITY"));
   const [region, setRegion] = useState(String(fields.region ?? ""));
@@ -34,9 +41,9 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
   const mounted=useRef(false);
   useEffect(()=>{
     mounted.current=true;
-    return ()=>{mounted.current=false;onEditing("place",false,false);};
-  },[onEditing]);
-  useEffect(()=>onEditing("place",manual||confirmed,busy),[onEditing,manual,confirmed,busy]);
+    return ()=>{mounted.current=false;onEditing(editingKey,false,false);};
+  },[onEditing,editingKey]);
+  useEffect(()=>onEditing(editingKey,manual||confirmed,busy),[onEditing,editingKey,manual,confirmed,busy]);
   useEffect(() => {
     let active = true;
     getPlaceContext(tenantId).then(value => { if(active) {
@@ -54,12 +61,16 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
     return()=>{active=false;};
   },[tenantId,hasAdvice,place?.place_id]);
 
+  function resetResults(){
+    setOptions([]);setOfficial([]);setError("");setConfirmed(false);
+  }
   async function search() {
     setBusy(true);
     setError("");
     try {
       const result = await searchPlaces(tenantId, query, country);
       setOptions(result.places);
+      if(!result.places.length)setError("Ingen aktive treff. Prøv et annet navn eller velg et felles sted.");
       setOfficial(result.sources);
       setCountries(result.countries);
     } catch { setError("Kunne ikke søke etter steder. Kontroller tilgang og landvalg."); }
@@ -98,18 +109,20 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
     }
   }
   return <div className="import-review-fields">
-    <Field label="Søk etter sted"><input data-review-field="original_place_value" value={query} maxLength={100} disabled={disabled||busy} onChange={e=>setQuery(e.target.value)}/></Field>
+    <Field label={optional?"Legg til sted":"Søk etter sted"}><input data-review-field="original_place_value" value={query} maxLength={100} disabled={disabled||busy}
+      onKeyDown={e=>{if(e.key==="Enter"&&query.trim()){e.preventDefault();void search();}}}
+      onChange={e=>{setQuery(e.target.value);resetResults();}}/></Field>
     <Field label="Land">
-      {Object.keys(countries).length ? <select value={country} disabled={disabled||busy} onChange={e=>setCountry(e.target.value)}>
+      {Object.keys(countries).length ? <select value={country} disabled={disabled||busy} onChange={e=>{setCountry(e.target.value);resetResults();}}>
         <option value="">Velg land</option>{Object.entries(countries).map(([code,name])=><option key={code} value={code}>{name}</option>)}
-      </select> : <input value={country} maxLength={2} placeholder="NO" disabled={disabled||busy} onChange={e=>setCountry(e.target.value.toUpperCase())}/>}
+      </select> : <input value={country} maxLength={2} placeholder="NO" disabled={disabled||busy} onChange={e=>{setCountry(e.target.value.toUpperCase());resetResults();}}/>}
     </Field>
     <div className="actions">
       <button type="button" className="ghost-button" disabled={disabled||busy||!query.trim()} onClick={()=>void search()}>Søk etter steder</button>
-      <button type="button" className="ghost-button" disabled={disabled||busy} aria-pressed={place?.mode==="OMIT"}
+      {!optional && <button type="button" className="ghost-button" disabled={disabled||busy} aria-pressed={place?.mode==="OMIT"}
         onClick={async ()=>{
           if(await change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})) {setManual(false);setConfirmed(false);}
-        }}>Utelat stedsopplysningen</button>
+        }}>Utelat stedsopplysningen</button>}
       {canCreate && <button type="button" className="ghost-button" disabled={disabled||busy}
         aria-expanded={manual} onClick={()=>{setManual(!manual);setConfirmed(false);}}>Nytt felles sted</button>}
     </div>
@@ -117,7 +130,7 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
     {suggestions.length>0&&<p className="meta">Rådgivende Musikkontor · {suggestions.join(", ")}. Jobbens valgte Musikkontor gjelder.</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {options.map(item=><button type="button" key={item.id} className="ghost-button" disabled={disabled||busy}
-      aria-pressed={place?.place_id===item.id} onClick={()=>select(item)}>{[item.name,item.municipality,item.region,item.country_code].filter(Boolean).join(" · ")}</button>)}
+      aria-pressed={place?.place_id===item.id} onClick={()=>select(item)}>{placeLabel(item)}</button>)}
     {(manual||official.some(item=>item.confirmation_token)&&canCreate) && <>
       <ImportTip>Selve stedet lagres straks i det felles registeret. Profilen knyttes til stedet ved fullføring.</ImportTip>
       <label><input type="checkbox" checked={confirmed} disabled={disabled||busy} onChange={e=>setConfirmed(e.target.checked)}/>
@@ -128,11 +141,11 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
         Bruk sted fra {item.namespace} · {item.name} · {item.municipality}
       </button>)}
       {manual && <>
-        <Field label="Stedstype"><select value={kind} disabled={disabled||busy} onChange={e=>setKind(e.target.value)}>
+        <Field label="Stedstype"><select value={kind} disabled={disabled||busy} onChange={e=>{setKind(e.target.value);setConfirmed(false);}}>
           {Object.entries(placeKinds).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </select></Field>
-        <Field label="Region"><input value={region} disabled={disabled||busy} onChange={e=>setRegion(e.target.value)}/></Field>
-        <Field label="Kommune"><input value={municipality} disabled={disabled||busy} onChange={e=>setMunicipality(e.target.value)}/></Field>
+        <Field label="Region"><input value={region} disabled={disabled||busy} onChange={e=>{setRegion(e.target.value);setConfirmed(false);}}/></Field>
+        <Field label="Kommune"><input value={municipality} disabled={disabled||busy} onChange={e=>{setMunicipality(e.target.value);setConfirmed(false);}}/></Field>
         <button type="button" className="primary-button" disabled={disabled||busy||!confirmed||!query.trim()||country.length!==2}
           onClick={()=>void create()}>Opprett eller gjenbruk felles sted</button>
       </>}
@@ -144,8 +157,27 @@ export function ReviewContactChoices({detail, context, disabled, change, onEditi
   detail:ImportReviewDetail; context:ImportV2Context; disabled:boolean; change:Change; onEditing:Editing;
 }) {
   const [adding,setAdding]=useState(false);
+  const [expanded,setExpanded]=useState(false);
+  const channels=detail.candidate.contacts;
+  const simple=!detail.existing_contacts.length&&!detail.matches.length&&channels.length>0
+    &&!Object.keys(detail.review.decisions.contacts??{}).length
+    &&new Set(channels.map(c=>c.contact_type)).size===channels.length
+    &&channels.every(c=>["EMAIL","PHONE"].includes(String(c.contact_type))&&c.contact_value&&!c.conflicts)
+    &&!detail.review.problems.some(p=>p.section==="contacts"||p.contact_source_id);
+  if(simple&&!expanded)return <div className="import-review-fields">
+    {["EMAIL","PHONE"].map(kind=>{
+      const contact=channels.find(item=>item.contact_type===kind);
+      return contact&&<div key={kind} className="import-review-field">
+        <button type="button" className="table-link" disabled={disabled} onClick={()=>setExpanded(true)}
+          aria-label={"Rediger "+(kind==="EMAIL"?"e-post":"telefon")}>
+          <strong>{kind==="EMAIL"?"E-post":"Telefon"}</strong> {String(contact.contact_value)}
+        </button>
+      </div>;
+    })}
+  </div>;
   return <div className="import-review-fields">
     {detail.candidate.contacts.map(contact=><ReviewContact key={String(contact.contact_source_id)}
+      defaultCountry={String(detail.candidate.fields.phone_country??"")}
       source={contact} context={context} disabled={disabled} change={change} onEditing={onEditing}
       decision={detail.review.decisions.contacts?.[`source:${String(contact.contact_source_id)}`]}/>)}
     {detail.existing_contacts.map(contact=><ReviewContact key={contact.id} existing={contact} context={context} disabled={disabled}
@@ -161,7 +193,8 @@ export function ReviewContactChoices({detail, context, disabled, change, onEditi
   </div>;
 }
 
-function ReviewContact({source,existing,context,disabled,decision,change,onEditing,onSaved}: {
+function ReviewContact({source,existing,context,disabled,decision,change,onEditing,onSaved,defaultCountry}: {
+  defaultCountry?:string;
   source?:Record<string,unknown>; existing?:ImportReviewDetail["existing_contacts"][number]; context:ImportV2Context;
   decision?:NonNullable<ImportReviewDetail["review"]["decisions"]["contacts"]>[string];
   disabled:boolean; change:Change; onEditing:Editing; onSaved?:()=>void;
@@ -171,7 +204,7 @@ function ReviewContact({source,existing,context,disabled,decision,change,onEditi
   const choiceKey=sourceId!==null?`source:${sourceId}`:contactId!==null?`existing:${contactId}`:"new";
   const savedKind=String(decision?.kind??source?.contact_type??existing?.type??"EMAIL");
   const savedValue=String(decision?.raw??source?.contact_value??existing?.value??"");
-  const savedCountry=String(decision?.country??source?.contact_country??existing?.normalization_region??"");
+  const savedCountry=String(decision?.country??source?.contact_country??existing?.normalization_region??(savedKind==="PHONE"?defaultCountry??"":""));
   const savedPrimary=Boolean(decision?.primary??source?.contact_primary??existing?.is_primary);
   const [kind,setKind]=useState(savedKind);
   const [value,setValue]=useState(savedValue);
@@ -191,7 +224,7 @@ function ReviewContact({source,existing,context,disabled,decision,change,onEditi
   async function decide(mode:string) {
     const saved=await change({type:"CONTACT",source_id:sourceId,contact_id:contactId,mode,kind,
       expected_stamp:existing?.stamp,
-      value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:true});
+      value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:mode!=="USE"||kind!=="PHONE"||confirmed});
     if(saved){
       setConfirmed(false);
       if(mode!=="USE") reset();

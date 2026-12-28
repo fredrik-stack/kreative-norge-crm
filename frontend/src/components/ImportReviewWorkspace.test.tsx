@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {searchImportSite, getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
+import {ApiError, readBackImportReview, searchImportSite, getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
   type ImportReviewDetail, type ImportReviewProblem, type ImportReviewQueue, type ImportReviewReceipt} from "../api";
 import {emptyReviewPosition, ImportReviewWorkspace, type ImportReviewPosition} from "./ImportReviewWorkspace";
 
@@ -53,6 +53,78 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe("Import review workspace",()=>{
+  async function openWebsite(row:ImportReviewDetail) {
+    mount([row]);
+    await userEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    return screen.getByRole("textbox",{name:/Nettside/});
+  }
+  function receiptFor(row:ImportReviewDetail, website:string, revision=2):ImportReviewReceipt{
+    return {...row,committed:true,committed_revision:revision,review:{...row.review,revision,
+      decisions:{fields:{website:{mode:"VALUE",value:website}}}}};
+  }
+  it("preserves newer edits during a slow save and uses the committed revision for the next write",async()=>{
+    const row=detail(1);
+    const first="https://example.org";
+    const last=first+"/program";
+    let reply!:(r:ImportReviewReceipt)=>void;
+    vi.mocked(saveImportReview).mockImplementationOnce(()=>new Promise(ok=>{reply=ok;}))
+      .mockResolvedValueOnce(receiptFor(row,last,3));
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:first}});
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input,{target:{value:last}});
+    await act(async()=>reply(receiptFor(row,first)));
+    expect(input).toHaveValue(last);
+    await waitFor(()=>expect(saveImportReview).toHaveBeenLastCalledWith(2,13,1,expect.objectContaining({
+      expected_revision:2,command:expect.objectContaining({field:"website",value:last}),
+    })));
+    expect(input).toHaveValue(last);
+  });
+  it("retains invalid input and moves focus to the offending field without advancing",async()=>{
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(400,"",{code:"INVALID_REVIEW_COMMAND"}));
+    const input=await openWebsite(detail(1));
+    fireEvent.change(input,{target:{value:"example.org"}});
+    expect(await screen.findByText(/Skriv hele nettadressen/)).toBeVisible();
+    expect(input).toHaveValue("example.org");
+    await waitFor(()=>expect(input).toHaveFocus());
+    expect(screen.getByRole("button",{name:"Godkjenn og neste"})).toBeDisabled();
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+  });
+  it("reads back a lost receipt after login without repeating the write",async()=>{
+    const row=detail(1);
+    const site="https://example.org";
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(readBackImportReview).mockRejectedValueOnce(new ApiError(403,"",{code:"EDITOR_SESSION_REQUIRED"}))
+      .mockResolvedValueOnce(receiptFor(row,site));
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:site}});
+    expect(await screen.findByText(/Kontroller Editor-innloggingen/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button",{name:"Kontroller serverkvittering"}));
+    expect(await screen.findByText("Lagret")).toBeVisible();
+    expect(input).toHaveValue(site);
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+    const op=vi.mocked(saveImportReview).mock.calls[0][3].operation_id;
+    expect(readBackImportReview).toHaveBeenCalledTimes(2);
+    expect(readBackImportReview).toHaveBeenLastCalledWith(2,13,4,1,op);
+  });
+  it("keeps an untouched public switch undecided and writes only the keyboard choice",async()=>{
+    const row=detail(1);
+    mount([row]);
+    await userEvent.click(await screen.findByRole("button",{name:"Offentlig synlighet"}));
+    const toggle=screen.getByRole("switch",{name:"Vis aktøren offentlig"});
+    expect(toggle).not.toBeChecked();
+    expect(saveImportReview).not.toHaveBeenCalled();
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,committed_revision:2,
+      review:{...row.review,revision:2,decisions:{fields:{is_published:{mode:"VALUE",value:true}}}}});
+    toggle.focus();
+    await userEvent.keyboard(" ");
+    expect(toggle).toBeChecked();
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+    expect(saveImportReview).toHaveBeenCalledWith(2,13,1,expect.objectContaining({
+      command:expect.objectContaining({type:"FIELD",field:"is_published",mode:"VALUE",value:true}),
+    }));
+  });
   it("refreshes office filters even when changing place keeps the row status",async()=>{
     const row=detail(0);
     row.candidate.type="place";
@@ -98,7 +170,7 @@ describe("Import review workspace",()=>{
     mount([row]);
     const list=await screen.findByRole("list",{name:"Nødvendige valg"});
     await userEvent.click(within(list).getByRole("button",{name:"Samme navn i filen · velg profil"}));
-    expect(await screen.findByRole("button",{name:"Opprett ny person"})).toHaveAttribute("aria-pressed","false");
+    expect(await screen.findByRole("button",{name:"Dette er en annen person"})).toHaveAttribute("aria-pressed","false");
     expect(saveImportReview).not.toHaveBeenCalled();
   });
   it("shows the saved effective name, planned action and server problems before details",async()=>{
@@ -212,7 +284,7 @@ describe("Import review workspace",()=>{
 it("shows transient site suggestions only on an explicit request and never saves them", async()=>{
   vi.mocked(searchImportSite).mockResolvedValue({status:"FOUND",domains:[{domain:"scene.example",name_in_title:false}]});
   mount([detail(1,{site_search:{name:"Tilknyttet aktør",status:"AVAILABLE"}})]);
-  const toggle=await screen.findByRole("button",{name:"Nettside"});
+  const toggle=await screen.findByRole("button",{name:"Kjerneopplysninger"});
   if(toggle.getAttribute("aria-expanded")!=="true") fireEvent.click(toggle);
   const button=screen.getByRole("button",{name:"Finn mulig nettside"});
   expect(button).toBeDisabled();
@@ -230,7 +302,7 @@ it("offers supported social links by field and leaves music links read-only",asy
     fields:{instagram_url:"https://www.instagram.com/testscene/"},
     music:["https://open.spotify.com/artist/synthetic"]}]});
   mount([row]);
-  const toggle=await screen.findByRole("button",{name:"Nettside"});
+  const toggle=await screen.findByRole("button",{name:"Sosiale lenker"});
   if(toggle.getAttribute("aria-expanded")!=="true")fireEvent.click(toggle);
   expect(screen.getByRole("textbox",{name:"Instagram"})).toHaveValue("");
   expect(screen.getByText(/eget felt for slike musikklenker/)).toBeVisible();

@@ -270,6 +270,19 @@ it("keeps a rejected query visible after readback of an unchanged list",async()=
   expect(api.renewImportImages).toHaveBeenCalledTimes(1);
 });
 
+it("requires a fresh read when the saved image changed while the search response was lost",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValueOnce(original).mockResolvedValue({...fromBrave,revision:1});
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new Error("lost"));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Navn{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Bildevalget ble endret");
+  expect(screen.queryByText("Endre bildesøk")).toBeNull();
+  await userEvent.click(screen.getByText("Oppdater forslag"));
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeEnabled();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
 it("keeps preparation usable but waits for search readback before approving",async()=>{
   let complete!:(data:api.ImportImageState)=>void;
   vi.mocked(api.getImportImageState).mockResolvedValue(original);
@@ -286,4 +299,48 @@ it("keeps preparation usable but waits for search readback before approving",asy
   await act(async()=>complete(fromBrave));
   expect(button).toBeEnabled();
   expect(screen.getByRole("button",{name:/alternative.example/})).toBeEnabled();
+});
+
+it("expands cached results and enlarges the chosen square without spending another search",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue(original);
+  vi.mocked(api.renewImportImages).mockClear();
+  render(panel);
+  await userEvent.click(await screen.findByRole("button",{name:"Vis flere bilder"}));
+  expect(screen.getByText("Viser alle 3 treff")).toBeVisible();
+  await userEvent.click(screen.getByRole("button",{name:/third.example/}));
+  const originalUrl=screen.getByAltText(/Live crop-preview/).getAttribute("src");
+  await userEvent.click(screen.getByRole("button",{name:"Vis større bilde"}));
+  expect(screen.getByLabelText("Valgt bilde")).toHaveClass("import-image-large");
+  expect(screen.getByAltText(/Live crop-preview/)).toHaveAttribute("src",originalUrl);
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+});
+
+it("renewing an expired list keeps edits and uploads usable, even after a slow response",async()=>{
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:vi.fn(()=>"blob:mine")});
+  let complete!:(data:api.ImportImageState)=>void;
+  vi.mocked(api.getImportImageState).mockResolvedValue({...original,candidates:[],
+    suggestions:{...original.suggestions!,status:"EXPIRED",can_renew:true}});
+  vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
+  const onEditing=vi.fn();
+  render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null} onEditing={onEditing}/>);
+  await userEvent.click(await screen.findByRole("button",{name:"Forny forslag"}));
+  expect(onEditing).toHaveBeenLastCalledWith(false,false);
+  await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["x"],"test.png",{type:"image/png"}));
+  await act(async()=>complete(fromBrave));
+  expect(screen.getByAltText(/Live crop-preview/)).toHaveAttribute("src","blob:mine");
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it("blocks repeat dispatch after unknown search and failed status read until recovery",async()=>{
+  vi.mocked(api.getImportImageState).mockClear().mockResolvedValueOnce(original).mockRejectedValueOnce(new Error("lost"))
+    .mockResolvedValueOnce(fromBrave);
+  vi.mocked(api.renewImportImages).mockClear().mockRejectedValueOnce(new Error("lost"));
+  render(panel);
+  await userEvent.click(await screen.findByText("Endre bildesøk"));
+  await userEvent.type(screen.getByLabelText("Søk i Brave"),"Alternativ{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ukjent søkeresultat");
+  expect(screen.queryByText("Endre bildesøk")).toBeNull();
+  await userEvent.click(screen.getByRole("button",{name:"Oppdater forslag"}));
+  expect(await screen.findByRole("button",{name:/alternative.example/})).toBeVisible();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
 });

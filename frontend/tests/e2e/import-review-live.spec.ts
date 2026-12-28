@@ -52,7 +52,7 @@ async function chooseVik(page:Page, originalName:string) {
   const results=await(await found).json();
   if(results.places.some((place:{name:string;country_code:string;region:string;municipality:string})=>
     place.name==="Vik"&&place.country_code==="NO"&&place.region==="Nordland"&&place.municipality==="Sortland")) {
-    await page.getByRole("button",{name:"Vik · Sortland · Nordland · NO",exact:true}).click();
+    await page.getByRole("button",{name:"Vik · Tettsted/sted · Sortland · Nordland · NO",exact:true}).click();
   } else {
     await page.getByRole("button",{name:"Nytt felles sted",exact:true}).click();
     await page.getByRole("textbox",{name:"Region",exact:true}).fill("Nordland");
@@ -119,7 +119,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await screenshot(page,"7c-avklaringer-desktop.png");
   const website = page.locator("[data-section=sources]").getByRole("button",{name:/Velg riktig nettside/}).last();
   await website.click();
-  await expect(page.locator("[data-section=sources]").getByRole("button",{name:"Nettside",exact:true}).first()).toHaveAttribute("aria-expanded","true");
+  await expect(page.locator("[data-section=core]").getByRole("button",{name:"Kjerneopplysninger",exact:true}).first()).toHaveAttribute("aria-expanded","true");
   let start=performance.now();
   await page.getByRole("button",{name:"https://nordlys.example.invalid",exact:true}).click();
   await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
@@ -127,7 +127,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await section(page,"Identitet og matching");
   await section(page,"Kjerneopplysninger");
-  const title=page.getByRole("textbox",{name:"Navn",exact:true});
+  const title=page.getByRole("textbox",{name:"Aktørnavn",exact:true});
   const description=page.getByRole("textbox",{name:"Beskrivelse",exact:true});
   const neighbor = /\/review\/\?.*direction=next/;
   let releaseNeighbor:()=>void = ()=>{};
@@ -157,7 +157,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await section(page,"Kjerneopplysninger");
   await expect(title).toHaveValue(revisedName);
   await expect(description).toHaveValue(revisedDescription);
-  await section(page,"Nettside");
+  await section(page,"Kjerneopplysninger");
   await expect(page.getByRole("textbox",{name:"Nettside",exact:true})).toHaveValue("https://nordlys.example.invalid");
   await screenshot(page,"7c-identitet-kilder.png");
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
@@ -171,7 +171,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.getByRole("button",{name:`Tilbake til ${revisedName}`,exact:true}).click();
   await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await section(page,"Offentlig synlighet");
-  await expect(page.getByLabel("Offentlig aktør",{exact:true})).toHaveValue("false");
+  await expect(page.getByRole("switch",{name:"Vis aktøren offentlig"})).not.toBeChecked();
   await screenshot(page,"7c-offentlig-synlighet.png");
 
   await search(page,"Saga Lund");

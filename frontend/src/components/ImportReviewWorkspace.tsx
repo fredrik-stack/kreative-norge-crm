@@ -1,3 +1,7 @@
+import {formatTagInput,parseTagInput} from "../tagInput";
+import {PublicSwitch} from "./PublicSwitch";
+import {ImportProfilePlaces,ImportPlaceVisibility} from "./ImportProfilePlaces";
+import {ImportBrregOffer} from "./ImportBrregOffer";
 import {importCategorySlug} from "../editorTaxonomy";
 import {ImportSiteSearch} from "./ImportSiteSearch";
 import {ImportCountry} from "./ImportCountry";
@@ -27,7 +31,7 @@ const socialFields=Object.keys(socialLabels);
 const fields: Record<string, string> = {
   ...socialLabels,
   name: "Navn", full_name: "Navn", org_number: "Organisasjonsnummer", email: "Offisiell e-post",
-  phone: "Telefon", phone_country: "Telefonland", website: "Nettside", description: "Beskrivelse",
+  phone: "Telefon", phone_country: "Land for telefonnummeret", website: "Nettside", description: "Beskrivelse",
   category: "Hovedkategori", subcategory: "Underkategori", editorial_tags: "Redaksjonelle tags",
   internal_tags: "Interne tags", is_published: "Offentlig aktør", publish_person: "Offentlig personvisning",
   role: "Rolle", title: "Tittel", status: "Status", is_primary: "Primærsted", is_public: "Offentlig sted",
@@ -37,13 +41,13 @@ const fields: Record<string, string> = {
 const sectionNames: Record<string, string> = {
   identity: "Identitet og matching", core: "Kjerneopplysninger", contacts: "Kontaktopplysninger",
   relationships: "Aktør- og personkobling", places: "Sted", office: "Musikkontor",
-  classification: "Kategorier og tags", image: "Aktørbilde", visibility: "Offentlig synlighet", sources: "Nettside",
+  classification: "Kategorier og tags", image: "Aktørbilde", visibility: "Offentlig synlighet", sources: "Sosiale lenker",
 };
 const sectionFields: Record<string, string[]> = {
-  identity: ["name", "full_name", "org_number"], core: ["email", "phone", "phone_country", "description"],
+  identity: ["full_name", "org_number"], core: ["name", "email", "website", "phone", "phone_country", "description"],
   relationships: ["role", "title", "status"], places: ["original_place_value", "country_code", "region", "municipality", "locality", "is_primary"],
   classification: ["category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"],
-  visibility: ["is_published", "publish_phone", "publish_person", "is_public"], sources: ["website", ...socialFields],
+  visibility: ["is_published", "publish_phone", "publish_person", "is_public"], sources: socialFields,
 };
 const editableFields: Record<string, string[]> = {
   actor: ["name","org_number","email","phone","phone_country","description","category","subcategory","editorial_tags","internal_tags","tenant_note","is_published","publish_phone","website",...socialFields],
@@ -53,7 +57,7 @@ const editableFields: Record<string, string[]> = {
 };
 const sectionOrder: Record<string, string[]> = {
   actor: ["identity", "core", "sources", "places", "office", "classification", "image", "visibility"],
-  person: ["identity", "contacts", "places", "office", "classification", "visibility"],
+  person: ["identity", "contacts", "places", "office", "classification"],
   link: ["relationships", "visibility"], place: ["places", "visibility"],
 };
 const sectionIcons: Record<string, "actors" | "people" | "import" | "map" | "admin"> = {
@@ -61,6 +65,9 @@ const sectionIcons: Record<string, "actors" | "people" | "import" | "map" | "adm
   office:"actors",classification:"admin",image:"import",visibility:"people",sources:"import",
 };
 const problemNames: Record<string, string> = {
+  PLACE_DUPLICATE:"Stedet er allerede valgt. Endre eller fjern duplikatet.",
+  PLACE_IDENTITY_CHANGED:"Profilvalget er endret. Bekreft sted på nytt.",
+  PLACE_CHANGED:"Stedet er endret. Velg riktig treff på nytt.",
   INVALID_CATEGORY:"Avklar kategori",LINK_FIELD_REQUIRED_ROLE:"Velg rolle",LINK_FIELD_REQUIRED_STATUS:"Velg status",
   CRM_FIELD_CONFLICT:"Avklar forskjell",CONTACT_VALUE_CONFLICT:"Avklar kontakt", PLACE_PRIMARY_CONFLICT:"Velg primærsted",
   SAME_SOURCE_NAME: "Samme navn i filen · velg profil",
@@ -95,7 +102,8 @@ const problemText = (problem: ImportReviewProblem) => problem.field === "website
   : problemNames[problem.code] ?? (problem.field ? `Avklar ${fields[problem.field] ?? "feltet"}` : "Kontroller kandidatgrunnlaget");
 const candidateName = (detail: ImportReviewDetail) => {
   const nameField = detail.candidate.type === "actor" ? "name" : detail.candidate.type === "person" ? "full_name" : "original_place_value";
-  return display(selectedValue(detail, nameField)) || detail.label || detail.candidate.source_id;
+  return display(selectedValue(detail, nameField)) || (detail.label!==detail.candidate.source_id?detail.label:"")
+    || "Navn mangler · rad "+((detail.candidate.refs[0] as {row?:number})?.row??"–");
 };
 function plannedAction(detail: ImportReviewDetail) {
   if (detail.review.status === "SKIPPED") return "Utelatt fra senere fullføring";
@@ -112,7 +120,8 @@ function selectedValue(detail: ImportReviewDetail, field: string) {
   if (choice?.mode === "VALUE") return choice.value;
   if (choice?.mode === "SOURCE_OPTION") return detail.candidate.conflicts[field]?.[choice.index ?? -1];
   if (choice?.mode === "KEEP") return existingValue(detail,field);
-  return detail.candidate.fields[field];
+  const source = detail.candidate.fields[field];
+  return source === undefined || source === "" ? existingValue(detail,field) : source;
 }
 function existingValue(detail: ImportReviewDetail, field: string) {
   if (detail.candidate.type === "link") return detail.crm_link?.[field];
@@ -140,17 +149,20 @@ export const emptyReviewPosition = (): ImportReviewPosition => ({
   query: "", filter: "ALL", offset: 0, ordinal: null, queueScroll: 0, candidates: {},
 });
 
-export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, editingPlan}: {
+export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, onRemap, editingPlan}: {
   tenantId: number; jobId: number; revision: number; office: string; jobName?: string; position: ImportReviewPosition;
-  register: (form: ManagedForm | null) => void; onBack: () => void; onFinal?:()=>void; editingPlan?:boolean; context:ImportV2Context;
+  register: (form: ManagedForm | null) => void; onBack: () => void; onRemap?:()=>void; onFinal?:()=>void; editingPlan?:boolean; context:ImportV2Context;
 }) {
   const [query, setQuery] = useState(position.query);
   const [filter, setFilter] = useState(position.filter);
   const [queue, setQueue] = useState<ImportReviewQueue | null>(null);
   const [loadingCandidate,setLoadingCandidate]=useState(false);
   const [active, setActive] = useState<ImportReviewDetail | null>(null);
+  const confirmedPublicName = useState("");
   const [opened, setOpened] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [fieldError,setFieldError]=useState<{field:string;message:string}>();
+  const [diagnostic,setDiagnostic]=useState("");
   const [saveState, setSaveState] = useState<SaveState>("ready");
   const [pending, setPending] = useState<Pending | null>(null);
   const [drafts, setDrafts] = useState<Record<string, FieldDraft>>({});
@@ -240,10 +252,14 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       if (requestSequence.current !== sequence) return;
       position.ordinal = ordinal;
       restoringFocus.current = ordinal;
-      setOpened(position.candidates[ordinal]?.sections ?? []);
+      const directPlace = ["actor","person"].includes(result.candidate.type)
+        && (result.related_places.some(row=>row.options?.length) || !result.related_places.length&&result.place_available);
+      setOpened(position.candidates[ordinal]?.sections ?? (directPlace?["places"]:[]));
       activeRef.current = result;
       setActive(result);
-      setError("");
+      setFieldError(undefined);
+      setDiagnostic("");
+      setError(Object.keys(draftBuffer.current).length?"Ny revisjon hentet. Kontroller teksten din før du lagrer den på nytt.":"");
       setSaveState(Object.keys(draftBuffer.current).length ? "failed" : "ready");
       setSkipReason(null);
       setProfile(null);
@@ -366,6 +382,16 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
 
   async function confirmed(receipt: ImportReviewReceipt, operation: Pending) {
     const previous = activeRef.current?.review;
+    if(previous?.ordinal!==operation.ordinal || receipt.review.ordinal!==operation.ordinal ||
+       receipt.analysis_revision!==revision || receipt.review.revision<previous.revision) {
+      setPending(null);
+      setSaveState("stale");
+      setError("Visningen er endret. Hent siste revisjon for å kontrollere valget.");
+      return false;
+    }
+    setError("");
+    setDiagnostic("");
+    setFieldError(undefined);
     activeRef.current = receipt;
     setActive(receipt);
     setPending(null);
@@ -380,7 +406,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       return false;
     }
     setSkipReason(null);
-    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || ["PLACE","IDENTITY"].includes(operation.request.command.type)) {
+    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || ["PLACE","PROFILE_PLACE","IDENTITY"].includes(operation.request.command.type)) {
       const advance = operation.advance && dependencyOrigin === null;
       const page = await loadQueue({anchor:operation.advance && dependencyOrigin ? dependencyOrigin.ordinal : operation.ordinal, direction:advance?"next":undefined});
       if (operation.advance && dependencyOrigin && page) {
@@ -416,8 +442,12 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       if (receipt.committed) return confirmed(receipt, operation);
       setSaveState("failed");
       setError("Serveren har ingen kvittering for dette valget. Du kan kontrollere eller prøve samme operasjon på nytt.");
-    } catch {
+    } catch (err) {
       setSaveState("unknown");
+      if(err instanceof ApiError && [401,403].includes(err.status)){
+        setError("Kontroller Editor-innloggingen og tilgangen i en annen fane. Hent deretter serverkvitteringen her.");
+        return false;
+      }
       setError("Lagringsutfallet er ukjent. Kontroller serverkvitteringen før du går videre.");
     }
     return false;
@@ -429,10 +459,19 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
     setPending(operation);
     setSaveState("saving");
     setError("");
+    setDiagnostic("");
+    setFieldError(undefined);
     try {
       return await confirmed(await saveImportReview(tenantId, jobId, operation.ordinal, operation.request), operation);
     } catch (failure) {
-      if (!(failure instanceof ApiError) || failure.status >= 500) return await reconcile(operation);
+      const {command,operation_id,expected_revision}=operation.request;
+      const status=failure instanceof ApiError ? failure.status : "avbrutt";
+      const field=String(command.field??"");
+      const code=failure instanceof ApiError && typeof failure.data==="object" && failure.data ?
+        String((failure.data as {code?:string}).code??""):"";
+      setDiagnostic([operation_id.slice(0,8),command.type,field&&fields[field],`forventet revisjon ${expected_revision}`,
+        status, /^[A-Z_]{1,60}$/.test(code)?code:""].filter(Boolean).join(" · "));
+      if (!(failure instanceof ApiError) || failure.status >= 500 || failure.status===408) return await reconcile(operation);
       const data = failure.data as {code?: string; problems?: ImportReviewProblem[]} | undefined;
       setPending(null);
       if (data?.problems?.length) {
@@ -441,9 +480,31 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
         setSaveState("ready");
         setError("Avklar nødvendige valg før du godkjenner.");
       } else {
-        const stale = data?.code === "STALE_REVISION";
+        const stale = code==="STALE_REVISION" || code==="REVIEW_ANALYSIS_REQUIRED" || code==="OPERATION_CONTENT_CONFLICT";
+        const newer=operation.draftField && draftBuffer.current[operation.draftField]?.command!==command;
+        if(newer && failure.status===400 && !stale){
+          setSaveState("draft");
+          return false;
+        }
         setSaveState(stale ? "stale" : "failed");
-        setError(stale ? "En nyere revisjon finnes. Hent det lagrede valget før ny redigering." : "Valget kunne ikke lagres. Kontroller opplysningene og tilgangen.");
+        if(stale) setError(code==="REVIEW_ANALYSIS_REQUIRED"?"Analysen er endret. Åpne siste analyse fra importoversikten.":"En nyere revisjon finnes. Hent det lagrede valget før ny redigering.");
+        else if(failure.status===401||code==="EDITOR_SESSION_REQUIRED")
+          setError("Logg inn i Editor i en annen fane. Kom tilbake hit og prøv å lagre igjen. Teksten er beholdt.");
+        else if(failure.status===403||failure.status===404)
+          setError("Du mangler tilgang. Kontroller aktivt Musikkontor og rettigheter i Editor før du prøver igjen.");
+        else if(code==="IMPORT_FILE_UNAVAILABLE")setError("Importkilden er ikke tilgjengelig. Kontakt driftsansvarlig.");
+        else if(command.type==="FIELD"&&field){
+          const message=field==="website"?"Skriv hele nettadressen, for eksempel https://eksempel.no":
+            field==="email"?"Skriv en gyldig e-postadresse.":field==="org_number"?"Kontroller organisasjonsnummeret. Bruk ni siffer.":
+            "Kontroller "+(fields[field]??"feltet").toLocaleLowerCase("nb")+".";
+          setFieldError({field,message});
+          setError((fields[field]??"Feltet")+" er ikke lagret. Rett feltet før du går videre.");
+          const section=Object.keys(sectionFields).find(key=>sectionFields[key].includes(field));
+          if(section)setOpened(list=>list.includes(section)?list:[...list,section]);
+          requestAnimationFrame(()=>candidateBody.current?.querySelector<HTMLElement>(`[data-review-field="${field}"]`)?.focus());
+        } else if(command.type.includes("PLACE"))setError(problemNames[code]??"Velg riktig sted på nytt. Kontroller kommune og fylke.");
+        else if(command.type==="CONTACT")setError("Kontroller e-post eller telefonnummer og telefonland før du prøver igjen.");
+        else setError(problemNames[code]??"Valget er ikke lagret. Kontroller opplysningene og prøv igjen.");
       }
       return false;
     } finally {
@@ -463,6 +524,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
   const draftSaver = useRef(async () => true);
   draftSaver.current = async () => {
     for (const [field, entry] of Object.entries(draftBuffer.current)) {
+      if(draftBuffer.current[field]!==entry)continue;
       const current = activeRef.current;
       if (!current || entry.ordinal !== current.review.ordinal || saving.current || pending || saveState === "stale") return false;
       if (entry.command.expected_stamp !== current.crm_field_stamps[field]) {
@@ -475,7 +537,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       }});
       if (!saved) return false;
     }
-    return true;
+    return !Object.keys(draftBuffer.current).length;
   };
   useEffect(()=>{
     if(!draft || saveState!=="draft")return;
@@ -488,6 +550,10 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
     if (entry) next[field] = {...entry,ordinal:activeOrdinal};
     else delete next[field];
     updateDrafts(next);
+    if(saving.current)return;
+    setFieldError(undefined);
+    setDiagnostic("");
+    setError("");
     setSaveState(Object.keys(next).length ? "draft" : "ready");
   }
 
@@ -532,7 +598,10 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
   const advice=queue?.office_advice;
   const officeGroups=advice?.groups??[];
   const allCount=queue?Object.values(queue.candidate_groups).reduce((a,b)=>a+b,0):0;
-  const necessarySections = active ? [...new Set([...sectionOrder[active.candidate.type], ...required.map(item => item.section)])] : [];
+  const necessarySections = active ? [...new Set([...sectionOrder[active.candidate.type], ...required.map(item => item.section)])]
+    .filter(section=>!(section==="visibility"&&active.candidate.type==="person")
+      &&(section!=="sources"||required.some(p=>p.section==="sources")||socialFields.some(field=>
+        active.sources.some(source=>source.fields[field])||active.review.decisions.fields?.[field]))) : [];
   const userState = saveState === "saving" || choiceSaving ? "Lagrer …" : choiceDirty ? "Ulagret endring"
     : saveState === "saved" ? "Lagret" : saveState === "unknown" ? "Lagringsutfallet er ukjent"
     : saveState === "failed" ? "Lagring er ikke bekreftet" : saveState === "stale" ? "Revisjonen er utdatert"
@@ -588,12 +657,15 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
           <button type="button" className="ghost-button" disabled={navigationDisabled || queue?.next_offset == null}
             onClick={() => { position.queueScroll = 0; void loadQueue({offset: queue?.next_offset ?? 0, anchor: activeOrdinal ?? undefined}); }}>Neste pulje</button>
         </div>}
+        {onRemap&&!editingPlan&&<button type="button" className="ghost-button" disabled={navigationDisabled}
+          onClick={()=>{remember();onRemap();}}>Rett feltvalg</button>}
         {onFinal&&!editingPlan&&<button type="button" disabled={navigationDisabled} className="ghost-button import-review-final"
           onClick={()=>{remember();onFinal();}}>Samlet sluttkontroll →</button>}
       </aside>
 
       <article className="panel import-review-column" aria-label="Aktiv kandidat" aria-busy={loadingCandidate}>
         {error && <p role="alert" className="form-error">{error}</p>}
+        {error&&diagnostic&&<details className="meta"><summary>Teknisk referanse</summary>{diagnostic}</details>}
         {pending && saveState !== "saving" && <div className="actions">
           <button type="button" className="ghost-button" onClick={() => void reconcile(pending)}>Kontroller serverkvittering</button>
           {saveState === "failed" && <button type="button" className="ghost-button" onClick={() => void send(pending)}>Prøv samme lagring</button>}
@@ -625,7 +697,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                 </button>
               </div>}
               <div>
-                <h2>{candidateName(active)}</h2><p className="meta">{[kinds[active.candidate.type],...active.related_places.map(place=>place.label)].join(" · ")}</p>
+                <h2>{candidateName(active)}</h2><p className="meta">{[kinds[active.candidate.type],...active.related_places.map(place=>place.selected?.name??place.label),active.additional_place?.selected?.name].filter(Boolean).join(" · ")}</p>
                 <Classification detail={active} context={context}/>
                 <div className="import-review-action-summary">
                   <span className="meta">Planlagt handling</span>
@@ -647,13 +719,14 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
             {necessarySections.map(section => {
               const problems = required.filter(problem => problem.section === section);
               const summaryFields = (sectionFields[section] ?? []).filter(field => display(selectedValue(active, field)) || active.candidate.conflicts[field]);
-              const sectionSummary = section==="sources" && active.candidate.conflicts.website ? "Flere nettsider i kilden"
-                : section==="office" ? office : section==="places" && active.related_places.length
-                ? active.related_places.map(place=>place.label).join(" · ")
+              const sectionSummary = section==="core" && active.candidate.conflicts.website ? "Flere nettsider i kilden"
+                : section==="office" ? office : section==="places"&&active.additional_place?.selected?active.additional_place.selected.name
+                : section==="places" && active.related_places.length
+                ? active.related_places.map(place=>place.selected?.name??place.label).join(" · ")
                 : section==="image" ? approvedImage?"Godkjent bildevalg":"Valgfritt bilde"
                 : section==="contacts" ? `${active.candidate.contacts.length} i kilden · ${active.existing_contacts.length} i CRM`
                 : summaryFields.filter(field=>field!=="tenant_note").map(field => display(selectedValue(active, field)) || fields[field]).join(" · ")
-                  || ({core:"Kontakt og beskrivelse",classification:"Kategorier, tags og internt notat",visibility:"Hva kan vises offentlig?",places:"Ingen stedsopplysninger",sources:"Nettside fra kilden",relationships:"Kobling og rolle"} as Record<string,string>)[section];
+                  || ({core:"Navn, offisiell kontakt og nettsted",classification:"Kategorier, tags og internt notat",visibility:"Hva kan vises offentlig?",places:"Ingen stedsopplysninger",sources:"Lenker fra kildene",relationships:"Kobling og rolle"} as Record<string,string>)[section];
               const tableFields = (sectionFields[section] ?? []).filter(field =>
                 editableFields[active.candidate.type].includes(field)
                 && (!socialFields.includes(field) || active.sources.some(source=>source.fields[field])
@@ -674,21 +747,36 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                 </div>
                 {!opened.includes(section) && sectionSummary && <p className="meta import-review-section-summary">{sectionSummary}</p>}
                 {opened.includes(section) && <div className="import-review-fields">
-                  {section === "identity" && <div className="actions">
-                    <button type="button" className="ghost-button" data-review-field="identity" disabled={navigationDisabled}
-                      aria-pressed={selection?.mode === "CREATE"} onClick={() => change({type: "IDENTITY", mode: "CREATE", target_id: null, target_stamp: null})}>
-                      Opprett ny {active.candidate.type === "actor" ? "aktør" : "person"}
-                    </button>
-                    {active.matches.map(match => <button type="button" className="ghost-button" key={match.id} disabled={navigationDisabled}
-                      aria-pressed={selection?.target_id === match.id}
-                      onClick={() => change({type: "IDENTITY", mode: "EXISTING", target_id: match.id, target_stamp: match.stamp})}>
-                      Bruk {match.label ?? "eksisterende profil"}
-                    </button>)}
-                  </div>}
-                  {section==="identity"&&active.matches.length>0&&<ImportTip>Ingen profiler slås sammen automatisk. Velg riktig oppføring og avklar forskjellene.</ImportTip>}
-                  {section==="identity"&&selection?.mode==="EXISTING"&&<p className="meta">Valgte feltendringer gjelder den felles profilen ved fullføring.</p>}
-                  {tableFields.map(field => <ReviewField key={`${activeOrdinal}:${field}`} detail={active} field={field} context={context}
-                    disabled={disabled || choiceSaving} draft={drafts[field]} choosingDisabled={navigationDisabled} change={change} stage={stage}/>)}
+                  {section==="identity"&&<>
+                    <div className="import-identity-actions">
+                      {active.matches.map(match=><button type="button" key={match.id} className="ghost-button" disabled={navigationDisabled}
+                        aria-pressed={selection?.target_id===match.id}
+                        onClick={()=>change({type:"IDENTITY",mode:"EXISTING",target_id:match.id,target_stamp:match.stamp})}>
+                        <strong>Bruk eksisterende {active.candidate.type==="actor"?"aktør":"person"}</strong>
+                        <span>{match.label??"Kontroller treffet"}</span>
+                      </button>)}
+                      {active.candidate.type==="person"&&!active.matches.length&&active.proposed_identity==="CREATE"?
+                        <p>En ny person opprettes ved fullføring.</p>:
+                        <button type="button" className="ghost-button" data-review-field="identity" disabled={navigationDisabled}
+                          aria-pressed={selection?.mode==="CREATE"} onClick={()=>change({type:"IDENTITY",mode:"CREATE",target_id:null,target_stamp:null})}>
+                          <strong>{active.candidate.type==="actor"?"Opprett ny aktør":"Dette er en annen person"}</strong>
+                        </button>}
+                      <button type="button" className="ghost-button" disabled={navigationDisabled} onClick={()=>setSkipReason("")}>
+                        <strong>Hopp over</strong><span>Utelat fra denne fullføringen.</span>
+                      </button>
+                    </div>
+                    {active.candidate.type==="actor"&&<ImportBrregOffer key={`${tenantId}:${jobId}:${revision}:${activeOrdinal}`}
+                      tenant={tenantId} job={jobId} detail={active} confirmedPublicName={confirmedPublicName}
+                      disabled={navigationDisabled} onChange={change}/>}
+                    {active.matches.length>0&&<ImportTip>Ingen profiler slås sammen automatisk. Velg riktig oppføring og avklar forskjellene.</ImportTip>}
+                  </>}
+                  <div className={section==="core"?"import-review-core":"import-review-fields"}>
+                    {tableFields.map(field => <ReviewField key={`${activeOrdinal}:${field}`} detail={active} field={field} context={context}
+                      disabled={(disabled&&!(saveState==="saving"&&pending?.draftField)) || choiceSaving}
+                      error={fieldError?.field===field?fieldError.message:undefined} writing={pending?.draftField===field}
+                      draft={drafts[field]} choosingDisabled={navigationDisabled} change={change} stage={stage}/>)}
+                  </div>
+                  {section==="core"&&<p className="meta">Endringer i opplysningene gjelder den felles aktørprofilen.</p>}
                   {section==="office"&&<ImportTip>Ved fullføring knyttes profilen til {office}. Selve tilknytningen bevarer opplysninger og bilde.</ImportTip>}
                   {section === "contacts" && active.candidate.type==="person" && <ReviewContactChoices key={`${activeOrdinal}:${choiceEpoch}`} detail={active}
                     context={context} disabled={disabled || draft} change={change} onEditing={rememberChoice}/>}
@@ -697,13 +785,18 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                       onClick={()=>change({type:"CONTACT_CLEAR",key:problem.contact_choice_key})}>Fjern valget for endret kontakt</button>)}
                   {section === "places" && active.candidate.type==="place" && <ReviewPlaceChoice key={`${activeOrdinal}:${choiceEpoch}`} detail={active}
                     tenantId={tenantId} disabled={disabled || draft} change={change} onEditing={rememberChoice}/>}
-                  {section === "places" && active.candidate.type!=="place" && !active.related_places.length && <p>Ingen stedstilknytning i importfilen.</p>}
-                  {section === "places" && active.candidate.type!=="place" && active.related_places.map(place=>
-                    <button type="button" className="ghost-button" key={place.ordinal} data-review-field={`dependency:${place.ordinal}`} disabled={navigationDisabled} onClick={()=>jump(place.ordinal)}>
-                      Åpne sted · {place.label}
-                    </button>)}
-                  {section === "visibility" && active.candidate.type==="actor" && <p className="meta">Offisiell e-post følger aktørens offentlige status.</p>}
-                  {section === "visibility" && active.candidate.type==="person" && <ImportTip>Velg om personen skal vises på aktørsiden for hver kobling. Nye kontaktkanaler er interne.</ImportTip>}
+                  {section==="places"&&["actor","person"].includes(active.candidate.type)&&<>
+                    <ImportProfilePlaces key={`${activeOrdinal}:${choiceEpoch}`} tenantId={tenantId} detail={active}
+                      disabled={disabled||draft} change={change} onEditing={rememberChoice}/>
+                    {active.related_places.map(place=>
+                      <button type="button" className="ghost-button" key={place.ordinal} data-review-field={`dependency:${place.ordinal}`} disabled={navigationDisabled} onClick={()=>jump(place.ordinal)}>
+                        Åpne sted · {place.label}
+                      </button>)}
+                  </>}
+                  {section==="visibility"&&active.candidate.type==="actor"&&<>
+                    <ImportPlaceVisibility detail={active} change={change} disabled={navigationDisabled}/>
+                    <ImportTip>Offentlige endringer samles i en egen sluttkontroll før importen fullføres.</ImportTip>
+                  </>}
                   {section === "visibility" && active.candidate.type==="place" && active.candidate.fields.entity_type==="person"
                     && active.candidate.fields.is_public===true&&<button type="button" className="ghost-button" disabled={navigationDisabled}
                       data-review-field="is_public" onClick={()=>change({type:"FIELD",field:"is_public",mode:"VALUE",value:false})}>Behold personstedet privat</button>}
@@ -726,17 +819,9 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
                     </button>}
                   </>}
                   {section === "image" && !imageAllowed && <p>Avklar hvilken aktør bildevalget tilhører først.</p>}
-                  {section==="sources" && active.site_search && <ImportSiteSearch
+                  {section==="core" && active.site_search && <ImportSiteSearch
                     key={`${tenantId}:${jobId}:${revision}:${activeOrdinal}`} disabled={navigationDisabled}
-                    tenant={tenantId} job={jobId} detail={active}/>}
-                  {(section==="identity"||section==="sources")&&active.sources.filter(source=>source.provider==="BRREG").map(source=>
-                    <div key={source.id}><strong>Brønnøysundregistrene</strong>
-                      {Object.entries(source.fields).filter(([field])=>section==="sources"?field==="website":field==="name"||field==="org_number").map(([field,value])=>
-                        <button key={field} type="button" className="ghost-button" disabled={navigationDisabled}
-                          onClick={()=>change({type:"SOURCE",source_id:source.id,field,expected_stamp:active.crm_field_stamps[field]})}>
-                          Bruk BRREG-data · {fields[field]} · {value}
-                        </button>)}
-                    </div>)}
+                    tenant={tenantId} job={jobId} detail={active} confirmedPublicName={confirmedPublicName}/>}
                   {problems.filter(problem => problem.dependency?.ordinal != null && !active.related_places.some(place=>place.ordinal===problem.dependency?.ordinal)).map(problem =>
                     <button type="button" key={problem.id} className="ghost-button" data-review-field={`dependency:${problem.dependency?.ordinal}`} disabled={navigationDisabled} onClick={() => jump(problem.dependency?.ordinal)}>Åpne tilknyttet kandidat</button>)}
                 </div>}
@@ -791,7 +876,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
               {Object.entries(active.candidate.original_fields??{}).map(([field,value])=>
                 <p key={field}><strong>{fields[field]??field} i kilden</strong> {value}</p>)}
             </section>}
-            {active.sources.map(source => <section key={source.id} className="import-review-source import-review-source-offer"
+            {active.sources.filter(source=>source.provider!=="BRREG").map(source => <section key={source.id} className="import-review-source import-review-source-offer"
               aria-label={source.provider==="BRREG"?"Brønnøysundregistrene":source.provider==="OFFICIAL"?"Offisiell nettside":"Modelltolkning"}>
               <strong>{source.provider==="BRREG"?"Brønnøysundregistrene":source.provider==="OFFICIAL"?"Offisiell nettside":"Modelltolkning"}</strong>
               {source.outcome&&<p className="meta">{sourceOutcomes[source.outcome]??"Oppslaget kan ikke brukes"}</p>}
@@ -821,7 +906,8 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
   </section>;
 }
 
-function ReviewField({detail, field, context, disabled, choosingDisabled, draft, change, stage}: {
+function ReviewField({detail, field, context, disabled, choosingDisabled, draft, change, stage, error, writing}: {
+  error?:string; writing:boolean;
   detail: ImportReviewDetail; field: string; context:ImportV2Context; disabled: boolean; draft?:FieldDraft;
   choosingDisabled:boolean;
   change: (command: ImportReviewCommand) => Promise<boolean>; stage:(field:string,entry:Omit<FieldDraft,"ordinal">|null)=>void;
@@ -835,7 +921,10 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
   const isTag = field==="editorial_tags" || field==="internal_tags";
   const expected_stamp = detail.crm_field_stamps[field];
   const effective = selectedValue(detail,field);
-  const text = isTag && Array.isArray(effective) ? effective.join("; ") : display(effective);
+  const text = isTag ? formatTagInput(Array.isArray(effective)?effective:display(effective).split(";").map(t=>t.trim()).filter(Boolean)) : display(effective);
+  const [typed,setTyped]=useState<string|null>(null);
+  const proposal=field==="website"&&!decision&&!existing&&!text&&!conflicts.length?
+    detail.sources.find(source=>source.provider==="BRREG"&&source.fields.website):undefined;
   const options: [string,string][] | undefined = booleanField ? [["true","Ja"],["false","Nei"]]
     : field==="category" ? Object.entries(context.contract?.categories??{})
     : field==="subcategory" ? (context.contract?.subcategories?.[String(category)]??[]).map(label=>[label,label])
@@ -854,7 +943,11 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     {field==="phone_country" ? <ImportCountry review label={fields[field]} context={context}
       value={decision?.mode==="KEEP"?"":selected} disabled={choosingDisabled}
       onChange={next=>next?apply(next):change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}/> :
-    <Field label={fields[field] ?? field}>{options
+    booleanField&&field!=="is_primary"?
+      <PublicSwitch label={({is_published:"Vis aktøren offentlig",publish_phone:"Vis telefon offentlig",publish_person:"Vis personen offentlig hos aktøren",is_public:"Vis sted offentlig"} as Record<string,string>)[field]}
+        checked={effective===true} disabled={choosingDisabled} onChange={next=>void apply(next)}
+        hint={field==="is_published"?"Publiser aktørsiden med offisielle kontaktopplysninger.":"Gjelder når aktøren er offentlig."}/>:
+    <Field label={field==="name"?"Aktørnavn":fields[field] ?? field} error={error}>{options
       ? <select data-review-field={field} disabled={choosingDisabled||(field==="subcategory"&&!options.length)} value={selected} onChange={event=>{
         const option=event.target.value;
         if(option) apply(booleanField ? option==="true" : option);
@@ -863,13 +956,23 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
         {selected&&!options.some(([key])=>key===selected)&&<option value={selected} disabled>Bevart verdi · {selected}</option>}
         {options.map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select>
-      : <input data-review-field={field} value={draft?.text ?? text} readOnly={disabled} maxLength={field==="tenant_note"||field==="description"?4000:field==="website"?2048:socialFields.includes(field)?200:255}
+      : <input data-review-field={field} value={typed??draft?.text??text} readOnly={disabled}
+        placeholder={proposal?String(proposal.fields.website):undefined} onBlur={()=>setTyped(null)} maxLength={field==="tenant_note"||field==="description"?4000:field==="website"?2048:socialFields.includes(field)?200:255}
         onChange={event=>{
           const next=event.target.value;
-          stage(field,next === text ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
-            value:isTag?next.split(";").map(tag=>tag.trim()).filter(Boolean):next}});
+          if(isTag)setTyped(next);
+          stage(field,next === text&&!writing ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
+            value:isTag?parseTagInput(next):next}});
         }}/>}
     </Field>}
+    {isTag&&<small className="meta">{field==="internal_tags"?"Skill interne tags med komma":"Skill tags med komma"}</small>}
+    {proposal&&!draft&&<div className="actions">
+      <button type="button" className="ghost-button" disabled={choosingDisabled}
+        onClick={()=>change({type:"SOURCE",field,source_id:proposal.id,expected_stamp})}>Bruk foreslått nettside</button>
+      <button type="button" className="ghost-button" disabled={choosingDisabled}
+        onClick={()=>change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}>Avvis forslag</button>
+    </div>}
+    {isTag&&draft&&!parseTagInput(draft.text).length&&<small>Fjerner valgte merker ved fullføring.</small>}
     <div className="import-review-values">
       {display(existing)&&<p className="meta"><strong>I CRM</strong> {display(existing)}</p>}
       {display(value)&&(display(existing)||decision||draft||detail.candidate.original_fields?.[field])&&<p className="meta">
@@ -888,7 +991,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
         aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null,expected_stamp})}>Bruk kildeverdi</button>}
       {(detail.review.decisions.identity?.mode==="EXISTING"||detail.crm_link||decision||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
       <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
-        aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null,expected_stamp})}>{display(existing)?"Behold eksisterende":"Utelat feltet"}</button>}
+        aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null,expected_stamp})}>{display(existing)?"Behold eksisterende":isTag||booleanField?"Ingen endring":"Utelat feltet"}</button>}
     </div>
   </div>;
 }

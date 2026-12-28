@@ -871,11 +871,18 @@ export const getPlaceAdvice=(tenant:number,place_ids:number[],chosen_tenant_id?:
 export type ImportV2Candidate = {original_fields?: Record<string,string>;key:string;type:string;source_id:string;fields:Record<string,unknown>;conflicts:Record<string,unknown[]>;contacts:Record<string,unknown>[];contact_choices?:{contact_source_id:string;publish_contact?:boolean;conflicts?:boolean[]}[];refs:unknown[];problems:{code:string;field?:string}[]};
 export type ImportV2Settings = {name:string;reviewer_id:number;phone_country:string;enrichment:string};
 export type ImportPhoneOwner = "actor"|"person"|"omit";
-export type ImportV2Mapping = Record<string,{phone?:{column:string;owners:"actor"|"person"|Record<string,ImportPhoneOwner>};place_owner?:"actor"|"person";entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
+export type ImportProfileType = "actor" | "person" | "mixed";
+export type ImportContactMapping = {column:string;kind:"PHONE"|"EMAIL";owners:"actor"|"person"|Record<string,ImportPhoneOwner>};
+export type ImportMappingPreview = {
+  basis:string; correction:boolean; unchanged:boolean; before:Record<string,number>; counts:Record<string,number>;
+  contacts:number; retained_rules:number; removed_rules:string[]; removed_exclusions:number; new_selection:boolean;
+  reviewed:number; images:number; analyzed:boolean;
+};
+export type ImportV2Mapping = Record<string,{profile_type?:ImportProfileType;contacts?:ImportContactMapping[];phone?:{column:string;owners:"actor"|"person"|Record<string,ImportPhoneOwner>};place_owner?:"actor"|"person";entities:Record<string,Record<string,string>>;ignored:string[];deferred:string[]}>;
 export type ImportV2Selection = {scope:string;type?:string|null;filter?:string|null;keys?:string[];selection_key?:string;target_keys?:string[]};
-export type ImportV2State = {id:number;status?:string;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{counts:Record<string,number>;enrichment_counts?:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
+export type ImportV2State = {id:number;status?:string;revision:number;review_started?:boolean;operation_id:string;source_id:string;source_availability:string;source_version:number;source_format:string;payload:{settings:ImportV2Settings;branch:string;mapping:ImportV2Mapping;mapping_complete:boolean;candidates:ImportV2Candidate[];excluded_candidate_keys?:string[];rules:{selection_key:string;target_keys:string[];field:string;mode:string;value:unknown}[];selection:ImportV2Selection};summary:{missing_place_scope?:{total:number;missing:number;sourced:number;excluded:number;already_set:number};counts:Record<string,number>;enrichment_counts?:Record<string,number>;selection_count:number;candidate_problems:number;effects:{field:string;selection_key:string;count:number;place_values:number;profiles?:number}[];applied_effects:{field:string;count:number;place_values:number;profiles?:number}[];analysis_available:false}};
 export type ImportV2Context = {enabled:boolean;google_client_id?:string;analysis_available?:boolean;analysis_dashboard?:boolean;review_available?:boolean;reviewers?:{id:number;name:string}[];countries?:string[];calling_codes?:Record<string,number>;contract?:{version:string;sheets:Record<string,string[]>;types:Record<string,string>;categories:Record<string,string>;subcategories:Record<string,string[]>}};
-export type ImportV2Source = {suggestions:Record<string,{column:string;phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number}>};
+export type ImportV2Source = {suggestions:Record<string,{column:string;channel?:"PHONE"|"EMAIL";phones?:{row:number;value:string}[];target:[string,string]|null;status:string;samples:string[]}[]>;sheets:Record<string,{headers:string[];rows_count:number;suggested_profile?:ImportProfileType|null}>};
 const importV2Path=(tenant:number)=>`/api/tenants/${tenant}/import-v2/`;
 export const getImportV2Context=(tenant:number)=>request<ImportV2Context>(importV2Path(tenant)+"context/",undefined,{forbiddenIsLocal:true});
 export type ImportJobSummary={id:number;name:string;revision:number;status:string;is_owner?:boolean;delete_after?:string|null};
@@ -886,6 +893,10 @@ export const changeImportRetention=(tenant:number,id:number,action:"resume"|"can
 export const listImportV2Jobs=(tenant:number)=>request<{jobs:ImportJobSummary[]}>(importV2Path(tenant)+"jobs/",undefined,{forbiddenIsLocal:true});
 export const readImportV2=(tenant:number,id:number)=>request<ImportV2State>(importV2Path(tenant)+`jobs/${id}/`,undefined,{forbiddenIsLocal:true});
 export const importV2Source=(tenant:number,id:number)=>request<ImportV2Source>(importV2Path(tenant)+`jobs/${id}/source/`,undefined,{forbiddenIsLocal:true});
+export const previewImportMapping=(tenant:number,id:number,expected_revision:number,mapping:ImportV2Mapping,signal:AbortSignal)=>
+  request<ImportMappingPreview>(importV2Path(tenant)+"jobs/"+id+"/source/",{method:"POST",body:JSON.stringify({expected_revision,mapping}),signal},{forbiddenIsLocal:true});
+export const importMappingColumn=(tenant:number,id:number,sheet:string,column:string,signal:AbortSignal)=>
+  request<{values:{row:number;value:string}[]}>(importV2Path(tenant)+"jobs/"+id+"/source/",{method:"POST",body:JSON.stringify({sheet,column}),signal},{forbiddenIsLocal:true});
 export const createImportV2=(tenant:number,data:FormData)=>request<ImportV2State>(importV2Path(tenant)+"jobs/",{method:"POST",body:data});
 export const saveImportV2=(tenant:number,id:number,data:unknown)=>request<ImportV2State>(importV2Path(tenant)+`jobs/${id}/`,{method:"PUT",body:JSON.stringify(data)});
 export const readBackImportV2=(tenant:number,id:number,op:string)=>request<{committed:boolean;current:boolean;ack_revision:number|null;current_revision:number}>(importV2Path(tenant)+`jobs/${id}/read-back/`,{method:"POST",body:JSON.stringify({operation_id:op})});
@@ -1007,12 +1018,29 @@ export type ImportReviewQueue = {
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
 export type SiteResults = {status:string; domains:{domain:string; name_in_title:boolean}[]};
+export type RegistrySearchHit = {
+  name:string; org_number:string; unit_type:"enhet"|"underenhet"; municipalities?:string; website_url?:string;
+};
+export type RegistryResults = {status:string; hits:RegistrySearchHit[]};
+type PublicSearchOption = {name:string; status:string; confirmed?:boolean};
+export const searchImportRegistry = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number) =>
+  request<RegistryResults>(`${importReviewPath(tenant,job)}${ordinal}/registry-search/`,
+    {method:"POST",body:JSON.stringify({revision,public_name,expected_revision})},{forbiddenIsLocal:true});
 export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number) =>
   request<SiteResults>(`${importReviewPath(tenant,job)}${ordinal}/site-search/`,
     {method:"POST",body:JSON.stringify({revision,public_name,expected_revision})},{forbiddenIsLocal:true});
 
+export type ImportPlaceDecision = {
+  selected?:PlaceRecord; is_public?:boolean; existing?:boolean; problem?:string|null; origin?:"USER"|"RULE";
+};
+export type ImportPlaceRelation = ImportPlaceDecision & {
+  ordinal:number; label:string; revision?:number; status?:ImportReviewStatus; excluded?:boolean;
+  query?:string; options?:PlaceRecord[]; fields?:Record<string,string>;
+};
+
 export type ImportReviewDetail = {
-  site_search?: {name:string; status:string} | null;
+  site_search?: PublicSearchOption | null;
+  brreg_search?: PublicSearchOption | null;
   analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
   review: Omit<ImportReviewRow, "label" | "problem_count"> & {
     problems: ImportReviewProblem[];
@@ -1029,8 +1057,11 @@ export type ImportReviewDetail = {
   matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
   existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
-  sources: {id:number;provider:string;outcome?:string;url:string;industry?:string;music?:string[];fields:Record<string,string>}[];
-  related_places: {ordinal:number;label:string}[];
+  sources: {id:number;provider:string;outcome?:string;url:string;industry?:string;music?:string[];
+    unit_type?:"enhet"|"underenhet";municipality?:string;fields:Record<string,string>}[];
+  related_places: ImportPlaceRelation[];
+  additional_place?:ImportPlaceDecision|null;
+  place_available?:boolean;
   can_reuse_fields: string[];
 };
 export type ImportReviewCommand = {type: string; [key: string]: unknown};

@@ -1,5 +1,40 @@
 # Feature: Import
 
+## Import 2.0 etter første brukertest 28. desember 2026
+
+Første brukertest er ikke godkjent. Gjeldende rettelser og teknisk
+verifikasjon er beskrevet i [prøverapporten](../status/IMPORT_BRUKERTEST_2026-12-28.md).
+Avsnittene fra 7B-A og eldre nedenfor dokumenterer tidligere faser.
+
+- Velg en firearks importpakke, egen CSV/XLSX (også Checkin-eksport)
+  eller en engangskopi av Google Sheets. [Feltvalg, konsekvenser og ny
+  revisjon](IMPORT_FELTVALG.md) beskriver retting i samme jobb.
+- I [stedsvalget](IMPORT_STED.md) bekrefter du tilknytningen fra profilen.
+  Kontroller navn og stedstype. Godkjenn profilen separat.
+- [Register og bildevalg](../operations/IMPORT_SITE_SEARCH.md) beskriver
+  hvilke kilder du kan velge fra og grensene for eksterne søk.
+- Bruk komma mellom tags i Editor. Et navn med komma kan skrives i
+  doble anførselstegn. Kontorinterne tags er private. Velg etablerte
+  redaksjonelle merker fra felleskatalogen. Massevalgene endrer
+  kildeverdier i utkastet. Ved CRM-treff må du kontrollere forskjellene.
+  «Ingen endring» bevarer CRM-verdien. Å tømme et utfylt felt er et
+  bevisst valg. Kontroller sluttplanen. **Pakkemalen og KI-prompten
+  bruker fortsatt semikolon i listeceller.** API-lister og CSV er
+  uendret.
+- Uten treff foreslås ny person. Sjekk e-post og telefon før «Godkjenn og
+  neste». Åpne en verdi for redigering. Ved treff må du velge identitet
+  selv. Offentlig personkontakt hører til aktørkoblingen. Kontroller
+  offentlig virkning i sluttkontrollen.
+- Vent på «Lagret» før du lukker fanen. Et felt med feil beholder teksten
+  i den åpne fanen. Skriv full nettadresse med protokoll. Ved utløpt
+  innlogging, logg inn i en annen fane og gå tilbake til den første.
+  Ved ukjent utfall, velg «Kontroller serverkvittering». Prøv samme
+  lagring bare når Editor tilbyr dette. Hvis noen har endret grunnlaget,
+  hent lagret revisjon og sammenlign teksten før ny lagring.
+- Når alt er avklart, åpne «Samlet sluttkontroll». Stopp ved uventede
+  opprettelser, endringer eller publisering. Først «Fullfør import»
+  skriver profilene. Gå fra kvitteringen til en profil for kontroll.
+
 ## 7B-A – vedvarende arbeidsgrunnlag
 
 7B-A legger til vedvarende grunnlagskontroll, worker, forsøk og versjonsvern. Matching, berikelse og bildeforslag inngår i videre 7B.

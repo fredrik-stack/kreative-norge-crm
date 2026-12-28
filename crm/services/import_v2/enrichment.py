@@ -65,6 +65,14 @@ def official_root(value):
     return urlunsplit((parsed.scheme, parsed.netloc, "/", "", ""))
 
 
+def registry_website(value):
+    """A selectable registry address is distinct from the root allowed for crawling."""
+    url = _url(value)
+    if not official_root(url) or len(url) > 200 or re.search(r"[\\\s]", url):
+        return ""
+    return url
+
+
 def _profile_path(path):
     return bool(re.fullmatch(r"/[a-zA-Z0-9_@.-][a-zA-Z0-9_@./-]{0,119}", path)
                 and not {".", ".."}.intersection(path.split("/"))
@@ -108,7 +116,7 @@ def _provenance(response):
 
 
 def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
-    if organization_number(number) != number or not number or slot not in (0, 1):
+    if organization_number(number) != number or not number or number == "000000000" or slot not in (0, 1):
         return "NO_BASIS", {}
     collection = ("enheter", "underenheter")[slot]
     response = fetch(f"{BRREG_ROOT}/{collection}/{number}", expected="brreg_json", max_bytes=64 * 1024, max_redirects=0)
@@ -116,8 +124,14 @@ def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
     if type(payload) is not dict or payload.get("organisasjonsnummer") != number:
         return "CONFLICT", {"source": _provenance(response)}
     name = _safe_text(payload.get("navn"), 255)
-    if payload.get("slettedato") or not name:
-        return "UNAVAILABLE", {"source": _provenance(response)}
+    if payload.get("slettedato") or payload.get("nedleggelsesdato"):
+        return "UNAVAILABLE", {"source": _provenance(response), "deleted": True}
+    if not name:
+        return "INVALID_RESPONSE", {}
+    registry = {"unit_type": "enhet" if slot == 0 else "underenhet"}
+    address = payload.get("forretningsadresse" if slot == 0 else "beliggenhetsadresse")
+    if isinstance(address, dict) and (municipality := _safe_text(address.get("kommune"), 255)):
+        registry["municipality"] = municipality
     values = {"official_name": name, "organization_number": number}
     industry = payload.get("naeringskode1")
     if type(industry) is dict and re.fullmatch(r"[0-9]{2}\.[0-9]{2,3}", str(industry.get("kode", ""))):
@@ -125,7 +139,8 @@ def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
     site = official_root(payload.get("hjemmeside"))
     if site:
         values["official_website"] = site
-    return "FOUND", {"source": _provenance(response), "values": values}
+        registry["website"] = registry_website(payload.get("hjemmeside"))
+    return "FOUND", {"source": _provenance(response), "values": values, "registry": registry}
 
 
 def official_lookup(url, *, fetch=fetch_external_resource):

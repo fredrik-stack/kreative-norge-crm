@@ -15,18 +15,49 @@ MAX_EXPANDED=50*1024*1024
 MAX_TEXT_BYTES=20*1024*1024
 NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
 
-class SourceError(Exception):pass
+class SourceError(Exception):
+    def __init__(self, code, **detail):
+        # Keep raw values out of logs and the stable API code.
+        super().__init__(code)
+        self.detail = detail
+
+
+def _column(index):
+    letters = ""
+    while index:
+        index, remainder = divmod(index-1, 26)
+        letters = chr(65+remainder) + letters
+    return letters
+
+
+def _headers(rows, trim_empty):
+    headers = [str(v).strip() for v in rows[0]]
+    if len(headers) > MAX_COLUMNS:
+        raise SourceError("SOURCE_COLUMN_LIMIT")
+    if any(len(v) > 160 for v in headers):
+        raise SourceError("SOURCE_HEADER_LIMIT")
+    if trim_empty:
+        # All cells have already passed XML, formula and size checks. Discard
+        # only a contiguous, truly empty suffix. Never compact interior holes.
+        width = max((n for row in rows for n, value in enumerate(row, 1) if value != ""), default=0)
+        headers = headers[:width] + [""] * max(0, width - len(headers))
+    seen = {}
+    for index, name in enumerate(headers, 1):
+        if not name:
+            raise SourceError("SOURCE_HEADERS_REQUIRED_UNIQUE", columns=[_column(index)])
+        if name in seen:
+            raise SourceError("SOURCE_HEADERS_REQUIRED_UNIQUE", columns=[seen[name], _column(index)], duplicate=name)
+        seen[name] = _column(index)
+    return headers
 
 def _xml(data):
  if b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():raise SourceError('XML_DECLARATION_FORBIDDEN')
  try:return ET.fromstring(data)
  except ET.ParseError:raise SourceError('INVALID_XLSX_XML') from None
 
-def _table(rows,physical_rows=None):
+def _table(rows,physical_rows=None,*,trim_empty=False):
  if not rows:return {'headers':[],'rows':[]}
- headers=[str(v).strip() for v in rows[0]]
- if any(len(v)>160 for v in headers):raise SourceError('SOURCE_HEADER_LIMIT')
- if len(headers)>MAX_COLUMNS or len(headers)!=len(set(headers)) or any(not v for v in headers):raise SourceError('SOURCE_HEADERS_REQUIRED_UNIQUE')
+ headers=_headers(rows,trim_empty)
  result=[]
  for index,row in enumerate(rows[1:],1):
   number=physical_rows[index] if physical_rows else index+1
@@ -104,7 +135,11 @@ def inspect(content,format):
       if text_bytes>MAX_TEXT_BYTES:raise SourceError('SOURCE_TEXT_LIMIT')
       values[index-1]=value
      rows.append(values);physical_rows.append(number)
-    result[name]=_table(rows,physical_rows)
+    try:
+     result[name]=_table(rows,physical_rows,trim_empty=contract!=schema.VERSION)
+    except SourceError as exc:
+     if exc.detail:exc.detail["sheet"]=name
+     raise
    return {'format':'XLSX','contract':contract,'sheets':result}
  except (zipfile.BadZipFile,KeyError,ValueError,IndexError,OverflowError):raise SourceError('INVALID_XLSX') from None
 

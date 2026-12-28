@@ -1,3 +1,4 @@
+import {formatTagInput,parseTagInput} from "../tagInput";
 import { useCallback,useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 import { ApiError,getManagedProfiles,createSharedEditorialTag,getEditorialTagContext,getProfileEditorialTags,readBackEditorialTags,saveProfileEditorialTags,type EditorialTag,type EditorialTagContext,type ProfileEditorialTags } from "../api";
 import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
@@ -95,13 +96,13 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
   const summary=[...catalog.filter(t=>selected.includes(t.id)).map(t=>t.name),...names.map(n=>`${n} (intern)`)].join(", ");
   const handle=useMemo<EditorialTagForm|null>(()=>context?.mode==="legacy"?null:{mode:context?.mode==="shared"&&loaded&&!uncertain?"shared":"blocked",dirty,saving,summary,sharedNames:catalog.filter(t=>selected.includes(t.id)).map(t=>t.name).join(", "),internalNames:names.join(", "),error,save,discard,sharedDirty:Boolean(baseline&&JSON.stringify([...selected].sort((a,b)=>a-b))!==JSON.stringify([...baseline.shared_ids].sort((a,b)=>a-b))),profilePatch:{shared_ids:[...selected],internal_names:[...names]},afterCommit},[context?.mode,loaded,dirty,saving,summary,catalog,selected,names,error,save,discard,afterCommit]);
   useEffect(()=>{register(entity,handle);return()=>register(entity,null);},[register,entity,handle]);
-  async function create(){
+  async function create(name:string,rest:string){
     if(!query.trim()||writing.current||!context?.can_create_shared)return;
     writing.current=true;setSaving(true);setError(null);
     try {
-      const result=await createSharedEditorialTag(tenantId,query.trim());
+      const result=await createSharedEditorialTag(tenantId,name);
       setCatalog(rows=>[...rows.filter(t=>t.id!==result.id),result]);
-      setSelected(ids=>[...new Set([...ids,result.id])]);setQuery("");
+      setSelected(ids=>[...new Set([...ids,result.id])]);setQuery(rest);
     } catch(reason){
       if(reason instanceof ApiError&&reason.status<500)setError("Taggen ble avvist. Kontroller navnet og tilgangen.");
       else {setCheckCatalog(true);setUncertain(true);setError("Opprettingen kunne ikke bekreftes. Kontroller katalogen og velg taggen hvis den finnes.");}
@@ -131,27 +132,48 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
     const locked=disabled||(privateTag?!loaded?.can_write_internal:!loaded?.can_write_shared);
     const options=privateTag?loaded?.internal_catalog??[]:catalog;
     const normalize=(name:string)=>name.trim().normalize("NFC").toLocaleLowerCase("nb");
-    const match=options.find(t=>normalize(t.name)===normalize(text));
+    const tokens=parseTagInput(text);
+    const term=tokens[0]??"";
+    const match=options.find(t=>normalize(t.name)===normalize(term));
+    const rest=formatTagInput(tokens.slice(1));
     const chosen=privateTag?names:catalog.filter(t=>selected.includes(t.id)).map(t=>t.name);
-    const available=options.filter(t=>!chosen.includes(t.name)&&normalize(t.name).includes(normalize(text)));
+    const available=options.filter(t=>!chosen.includes(t.name)&&normalize(t.name).includes(normalize(term)));
     const cls="mini-pill "+(privateTag?"internal-tag":"tag");
     function add(item?:EditorialTag){
       if(locked)return;
-      if(privateTag)setInternal(prev=>[...new Set([...prev,item?.name??text.trim()])]);
+      if(privateTag)setInternal(prev=>[...new Set([...prev,item?.name??term])]);
       else if(item)setSelected(prev=>[...new Set([...prev,item.id])]);
-      update("");
+      update(rest);
     }
-    const canAdd=text.trim()&&!match&&!chosen.some(n=>normalize(n)===normalize(text))&&(privateTag||context?.can_create_shared);
+    function type(next:string) {
+      // A catalog click always adds the full name, including any embedded comma.
+      if(!next.includes(",")||next.startsWith('"')&&!next.endsWith(",")){update(next);return;}
+      const parts=parseTagInput(next);
+      const unresolved:string[]=[];
+      const known=new Set(chosen.map(normalize));
+      for(const part of parts) {
+        const key=normalize(part);
+        if(known.has(key))continue;
+        known.add(key);
+        const hit=options.find(t=>normalize(t.name)===key);
+        if(privateTag&&part.length<=100)setInternal(prev=>[...prev,hit?.name??part]);
+        else if(!privateTag&&hit)setSelected(prev=>[...new Set([...prev,hit.id])]);
+        else unresolved.push(part);
+      }
+      update(formatTagInput(unresolved));
+    }
+    const canAdd=term&&term.length<=100&&!match&&!chosen.some(n=>normalize(n)===normalize(term))&&(privateTag||context?.can_create_shared);
     return <div className="profile-tag-picker">
       <Field label={label} labelAction={<small className="meta">{chosen.length} valgt</small>}>
-        <input value={text} disabled={locked} maxLength={100} placeholder={privateTag?"Søk i interne tags":"Søk i tags"}
-          onChange={e=>update(e.target.value)} onKeyDown={e=>{
+        <input value={text} disabled={locked} maxLength={4096} placeholder={privateTag?"Søk i interne tags":"Søk i tags"}
+          onChange={e=>type(e.target.value)} onKeyDown={e=>{
             if(e.key!=="Enter")return;
             e.preventDefault();
             if(match)add(match);
             else if(canAdd&&privateTag)add();
           }}/>
       </Field>
+      <small className="meta">{privateTag?"Skill interne tags med komma":"Skill tags med komma"}</small>
       {chosen.length>0 && <div className="internal-tag-chips">
         {chosen.map(name=><button className={cls} type="button" key={name} disabled={locked}
           aria-label={(privateTag?"Fjern intern tag ":"Fjern tag ")+name}
@@ -162,7 +184,7 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
         {available.slice(0,8).map(t=><button key={t.id} type="button" className={cls} disabled={locked}
           onClick={()=>add(t)}>{t.name}</button>)}
         {canAdd && <button type="button" className="table-link" disabled={locked}
-          onClick={()=>privateTag?add():void create()}>{privateTag?"Legg til intern tag":"Opprett tag"} «{text.trim()}»</button>}
+          onClick={()=>privateTag?add():void create(term,rest)}>{privateTag?"Legg til intern tag":"Opprett tag"} «{term}»</button>}
       </div>
       {privateTag && <small className="meta">Bare for eget Musikkontor.</small>}
     </div>;

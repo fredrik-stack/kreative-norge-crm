@@ -49,7 +49,12 @@ def channels(candidate, choices, state):
                 rows[duplicate].update(is_primary=True, action="SET")
             source[key] = rows[duplicate]["key"]
             continue
-        primary = item["primary"] and (key in decided or kind not in explicit)
+        # Source preferences must not silently displace an established primary channel.
+        prior_primary = any(
+            row["type"] == kind and row["is_primary"] and row["id"] is not None and row["action"] != "DELETE"
+            for row in rows.values()
+        )
+        primary = item["primary"] and (key in decided or kind not in explicit and not prior_primary)
         if primary:
             for previous in rows.values():
                 if previous["type"] == kind and previous["is_primary"] and previous["action"] != "DELETE":

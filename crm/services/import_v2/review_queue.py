@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from crm.services import geography, places
 from crm.services.shared_editorial_tags import SharedTagError
 from crm.models import ImportAnalysisResult, ImportReviewRevision
-from . import matching, review, review_basis, rules
+from . import matching, profile_places, review, review_basis, rules
 
 PAGE_SIZE = 50
 FILTERS = ("ALL", "NEEDS_CHOICE", "NOT_REVIEWED", "REVIEWED")
@@ -16,15 +16,17 @@ FILTERS = ("ALL", "NEEDS_CHOICE", "NOT_REVIEWED", "REVIEWED")
 def _label(candidate, candidates_by_key):
     fields = candidate["fields"]
     kind = candidate["type"]
+    ref = next(iter(candidate.get("refs", [])), {})
+    missing = "Navn mangler" + (f" · rad {ref['row']}" if ref.get("row") else "")
     if kind == "link":
         labels = [
-            _label(candidates_by_key[key], {}) if key in candidates_by_key else key.split(":", 1)[1]
+            _label(candidates_by_key[key], {}) if key in candidates_by_key else missing
             for key in review_basis.references(candidate)
         ]
-        return " · ".join(label for label in labels if label) or candidate["source_id"]
+        return " · ".join(label for label in labels if label) or missing
     return next((fields[key] for key in (
         "name", "full_name", "original_place_value", "locality", "municipality", "region",
-    ) if isinstance(fields.get(key), str) and fields[key].strip()), candidate["source_id"])
+    ) if isinstance(fields.get(key), str) and fields[key].strip()), missing)
 
 
 def _reviewed(row):
@@ -66,6 +68,12 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
         run, ((result.candidate_kind, result.ordinal, latest[result.pk].decisions) for result in planned.values() if result.pk in latest),
         tenant_id=tenant_id, domain_id=domain_id, pairs=map(review.link_pair, link_dependencies.values()),
     )
+    proposals = [
+        profile_places.proposal(c, latest[planned[i].pk].decisions if planned[i].pk in latest else {}, matches[i])
+        for i, c in enumerate(candidates) if "missing_place" in c
+    ]
+    if proposals:
+        facts["places"].update(review.review_choices.current_places(proposals))
     views = []
     for ordinal, candidate in enumerate(candidates):
         issue_indices = {
@@ -82,6 +90,7 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
         owner = review_basis.references(candidate)[0] if candidate["type"] == "place" else candidate["key"]
         dependencies += review.place_relations_for_candidate(
             candidate, related_places[owner], latest, facts["places"], current_ordinal=ordinal,
+            owner_decisions=latest[result.pk].decisions if result.pk in latest else {},
         )
         current = review._candidate_state(
             candidate, result, match, active_targets, len(active_targets) != len(match.data["targets"]),
@@ -90,6 +99,9 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
         views.append({
             "ordinal": ordinal,
             "kind": candidate["type"],
+            **({"confirmed_from_profile": True} if candidate["type"] == "place" and
+               result.pk in latest and latest[result.pk].decisions.get("via_profile") and
+               current["status"] in ("APPROVED", "SKIPPED") else {}),
             "label": _label(candidate, by_key),
             "status": current["status"],
             "group": current["group"],
@@ -112,6 +124,11 @@ def _offices(run, candidates, planned, latest, views, **ctx):
     for ordinal, candidate in enumerate(candidates):
         if candidate["type"] in ("actor", "person"):
             owners[candidate["key"]] = ordinal
+            record = latest.get(planned[ordinal].pk)
+            choice = record.decisions.get("profile_place", {}) if record else {}
+            if choice.get("mode") == "SELECT" and views[ordinal]["status"] not in ("STALE", "SKIPPED"):
+                choices[candidate["key"]].append(choice)
+                revisions[choice["place_id"]] = max(revisions.get(choice["place_id"], 0), choice["revision"])
         elif candidate["type"] == "place":
             record = latest.get(planned[ordinal].pk)
             value = record.decisions.get("place", {}) if record and views[ordinal]["status"] not in ("STALE", "SKIPPED") else {}
@@ -205,7 +222,7 @@ def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, dir
             if _matches_filter(row, filter_name) and all(term in matching.normalized_name(row["label"]) for term in search.split())
         ]
         previous = next((row["ordinal"] for row in reversed(filtered) if anchor is not None and row["ordinal"] < anchor), None)
-        following = next((row["ordinal"] for row in filtered if anchor is not None and row["ordinal"] > anchor), None)
+        following = next((row["ordinal"] for row in filtered if anchor is not None and row["ordinal"] > anchor and not row.get("confirmed_from_profile")), None)
         focus = previous if direction == "previous" else following if direction == "next" else locate
         if focus is not None:
             position = next((index for index, row in enumerate(filtered) if row["ordinal"] == focus), None)

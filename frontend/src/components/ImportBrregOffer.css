@@ -1,0 +1,18 @@
+.import-review .import-brreg-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  padding: 12px;
+  background: #e7f1f7;
+  border-color: #b7d2df;
+}
+.import-brreg-offer p { margin: 3px 0 0; }
+.import-brreg-offer > .ghost-button {
+  background: color-mix(in srgb, var(--accent) 10%, white);
+  color: var(--accent);
+}
+.import-brreg-fields { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.import-brreg-fields .ghost-button { text-align: start; white-space: normal; overflow-wrap: anywhere; }

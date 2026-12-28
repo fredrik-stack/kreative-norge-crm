@@ -1,3 +1,4 @@
+import {formatTagInput as renderTags,parseTagInput} from "../tagInput";
 import type { EditorialEntity,EditorialTagForm } from "../editorialTagForms";
 import { editorSearchText, editorTagChoices, editorTagLabel, matchesEditorTag } from "../editorTagFilter";
 import { parseInternalTags } from "../editor-utils";
@@ -361,7 +362,7 @@ export function useEditorData(accessRevision = 0) {
       subcategory_ids: (selectedOrganization.subcategories ?? []).map((item) => item.id),
     });
     setOrganizationTagInput(formatTagInput(selectedOrganization.tags ?? []));
-    setOrganizationInternalTagInput((selectedOrganization.internal_tags ?? []).map(tag => tag.name).join(", "));
+    setOrganizationInternalTagInput(renderTags((selectedOrganization.internal_tags ?? []).map(tag => tag.name)));
     if (!organizationWriting.current) setSaveState("idle");
     setOrganizationFieldErrors({});
     // A fresh server-derived image must not reset unsaved profile fields.
@@ -505,7 +506,7 @@ export function useEditorData(accessRevision = 0) {
     return (
       !isEqualShallowOrganizationDraft(normalizeDraft(draft), normalizeDraft(baseline)) ||
       isDifferentTagInput(organizationTagInput, baselineTagInput) ||
-      organizationInternalTagInput !== (selectedOrganization?.internal_tags ?? []).map(tag => tag.name).join(", ")
+      organizationInternalTagInput !== renderTags((selectedOrganization?.internal_tags ?? []).map(tag => tag.name))
     );
   }, [draft, organizationTagInput, organizationInternalTagInput, selectedOrgId, selectedOrganization, selectedTenant?.default_phone_region]);
 
@@ -612,7 +613,7 @@ export function useEditorData(accessRevision = 0) {
       const resolvedTagIds = await resolveTagIdsForInput(tenantId, organizationTagInput);
       const payload = normalizeDraft({ ...draft, tag_ids: resolvedTagIds });
       const internalNames = parseInternalTags(organizationInternalTagInput);
-      if (organizationInternalTagInput !== (selectedOrganization?.internal_tags ?? []).map(tag => tag.name).join(", ")) {
+      if (organizationInternalTagInput !== renderTags((selectedOrganization?.internal_tags ?? []).map(tag => tag.name))) {
         payload.internal_tag_names = internalNames;
       }
       if (selectedOrgId === "new") {
@@ -911,7 +912,7 @@ export function useEditorData(accessRevision = 0) {
       subcategory_ids: (selectedOrganization.subcategories ?? []).map((item) => item.id),
     });
     setOrganizationTagInput(formatTagInput(selectedOrganization.tags ?? []));
-    setOrganizationInternalTagInput((selectedOrganization.internal_tags ?? []).map(tag => tag.name).join(", "));
+    setOrganizationInternalTagInput(renderTags((selectedOrganization.internal_tags ?? []).map(tag => tag.name)));
     setSaveState("idle");
     setOrganizationFieldErrors({});
   }
@@ -1383,20 +1384,15 @@ async function resolveTagIdsForInput(
 }
 
 function parseTagNames(value: string): string[] {
-  return [...new Set(
-    value
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean),
-  )].slice(0, 5);
+  return parseTagInput(value).slice(0,5);
 }
 
 function normalizeTagInput(value: string): string {
-  return parseTagNames(value).join(", ");
+  return renderTags(parseTagNames(value));
 }
 
 function formatTagInput(tags: Array<{ name: string }>): string {
-  return normalizeTagInput(tags.map((tag) => tag.name).join(", "));
+  return renderTags(tags.map(tag=>tag.name));
 }
 
 function isDifferentTagInput(a: string, b: string): boolean {

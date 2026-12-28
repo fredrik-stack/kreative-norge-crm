@@ -1,3 +1,4 @@
+import {PublicSwitch} from "../components/PublicSwitch";
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useParams} from 'react-router-dom';
 import {ApiError,getPlaceContext,getPlaceProfile,savePlaceProfile,readBackPlaceProfile,getPlaceAdvice,type PlaceProfile,type PlaceDraftRow,type PlaceRecord,type PlaceContext,type PlaceAdvice} from '../api';
@@ -50,7 +51,9 @@ export function PlaceProfilePage({tenantId,entity,register}:{tenantId:number;ent
           {r.action==='REMOVE'?<><p>Fjernes ved lagring. Historikken bevares.</p><button type="button" className="ghost-button" onClick={()=>{const original=removed.current.get(r.key);if(original){setRows(all=>all.map(row=>row.key===r.key?original:original.is_primary&&row.active&&row.is_primary?{...row,is_primary:false,action:'SET'}:row));removed.current.delete(r.key);setConfirmed(false);setStatus('');setAdvice(null);}}}>Angre fjerning</button></>:<>
           <Field label={`Stedsrolle ${i+1}`}><select value={r.role} onChange={e=>edit(r.key,{role:e.target.value})}><option value="BASE">Base</option><option value="ACTIVITY_LOCATION">Aktivitetssted</option><option value="OTHER">Annet sted</option></select></Field>
           <label><input type="radio" name="place-primary" checked={r.is_primary} onChange={()=>{setRows(all=>all.map(row=>row.active?{...row,is_primary:row.key===r.key,action:'SET'}:row));setConfirmed(false);setStatus('');}}/>Primærsted {i+1}</label>
-          <label><input type="checkbox" checked={r.is_public} onChange={e=>edit(r.key,{is_public:e.target.checked})}/>Vis sted {i+1} offentlig{entity==='person'?' hos publiserte aktørkoblinger':''}</label>
+          <PublicSwitch label={rows.length>1?"Vis sted "+(i+1)+" offentlig":"Vis sted offentlig"}
+            hint={entity==="person"?"Gjelder hos publiserte aktørkoblinger.":"Gjelder når aktøren er offentlig."}
+            checked={r.is_public} onChange={is_public=>edit(r.key,{is_public})}/>
           <Field label={`Original stedstekst ${i+1}`}><input value={r.raw_text} maxLength={1000} onChange={e=>edit(r.key,{raw_text:e.target.value})}/></Field>
           <button type="button" className="ghost-button" onClick={()=>{removed.current.set(r.key,{...r});setRows(all=>r.id?all.map(row=>row.key===r.key?{...row,action:'REMOVE',active:false,is_primary:false,is_public:false}:row):all.filter(row=>row.key!==r.key));setConfirmed(false);setStatus('');setAdvice(null);}}>Fjern sted {i+1}</button></>}
         </section>)}

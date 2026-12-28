@@ -22,7 +22,8 @@ class DraftView(APIView):
   if isinstance(error,(jobs.DraftError,sources.SourceError,storage.StorageError)):
    code=str(error)
    status=404 if code in ('JOB_NOT_FOUND','IMPORT_V2_DISABLED') else 403 if code.endswith('ACCESS_DENIED') else 409 if code in ('STALE_REVISION','OPERATION_CONTENT_CONFLICT') else 503 if 'READBACK' in code or 'UNAVAILABLE' in code or 'STORAGE' in code else 400
-   return Response({'code':code},status=status)
+   details = {'source_error':error.detail} if isinstance(error,sources.SourceError) and error.detail else {}
+   return Response({'code':code,**details},status=status)
   return super().handle_exception(error)
  def data(self,request,keys):
   if not isinstance(request.data,dict) or set(request.data)!=set(keys):raise ValidationError({'code':'EXPLICIT_DRAFT_COMMAND_REQUIRED'})
@@ -55,11 +56,32 @@ class DraftListView(DraftView):
   if not file or file.size>storage.MAX_FILE_BYTES:raise ValidationError({'code':'IMPORT_FILE_SIZE'})
   return Response(jobs.create(**ctx,operation_id=request.data['operation_id'],content=file.read(storage.MAX_FILE_BYTES+1),format=request.data['format'],branch=request.data['branch'],settings_value=settings_value,target_tenant_id=target_tenant_id),status=201)
 
+def _explicit_profiles(mapping):
+ """Preserve existing drafts for reading, require profile types on new HTTP submissions."""
+ if not isinstance(mapping,dict) or not mapping or any(
+  not isinstance(value,dict) or value.get('profile_type') not in ('actor','person','mixed')
+  for value in mapping.values()
+ ):
+  raise ValidationError({'code':'PROFILE_TYPE_REQUIRED'})
+
+
 class DraftDetailView(DraftView):
  def get(self,request,tenant_id,job_id):return Response(jobs.read(job_id=job_id,**self.ctx(request,tenant_id)))
- def put(self,request,tenant_id,job_id):return Response(jobs.update(job_id=job_id,**self.data(request,('operation_id','expected_revision','action')),**self.ctx(request,tenant_id)))
+ def put(self,request,tenant_id,job_id):
+  data=self.data(request,('operation_id','expected_revision','action'))
+  action=data['action']
+  if isinstance(action,dict) and action.get('kind') in ('MAPPING','REMAP'):
+   _explicit_profiles(action.get('mapping'))
+  return Response(jobs.update(job_id=job_id,**data,**self.ctx(request,tenant_id)))
 
 class DraftSourceView(DraftView):
+ def post(self,request,tenant_id,job_id):
+  if isinstance(request.data,dict) and set(request.data)=={'sheet','column'}:
+   return Response(jobs.mapping_column(job_id=job_id,**request.data,**self.ctx(request,tenant_id)))
+  data=self.data(request,('expected_revision','mapping'))
+  _explicit_profiles(data['mapping'])
+  return Response(jobs.preview_mapping(job_id=job_id,**data,**self.ctx(request,tenant_id)))
+
  def get(self,request,tenant_id,job_id):return Response(jobs.source_details(job_id=job_id,**self.ctx(request,tenant_id)))
 
 class DraftReadBackView(DraftView):

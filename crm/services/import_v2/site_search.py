@@ -6,23 +6,25 @@ import re
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils.crypto import salted_hmac
 
-from crm.models import ImportAnalysisResult, ImportDraftRevision, ImportSiteSearch, Organization
+from crm.models import ImportAnalysisResult, ImportDraftRevision, ImportRegistrySearch, ImportSiteSearch, Organization
 from crm.services.images import brave
 from . import analysis, enrichment, image_renewal, matching, review
 
 LIMIT = 20
 
 
-def _enabled(user_id):
+def _enabled(user_id, *, registry=False):
     return (
         settings.IMPORT_V2_SITE_SEARCH_ENABLED is True
         and settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
         and settings.IMPORT_V2_ENRICHMENT_ENABLED is True
         and settings.IMPORT_V2_ENRICHMENT_FETCH_ENABLED is True
-        and image_renewal._brave_enabled(user_id)
+        and (brave.brave_user_allowed(get_user_model().objects.filter(pk=user_id).first())
+             if registry else image_renewal._brave_enabled(user_id))
     )
 
 
@@ -94,10 +96,12 @@ def _private_overlap(draft, name):
     return private_overlap(sensitive_terms(draft), name)
 
 
-def _basis(run, ordinal, candidate, user_id):
+def _basis(run, ordinal, candidate, user_id, *, registry=False):
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
-            or user_id != run.requested_by_id or not _enabled(user_id)):
+            or user_id != run.requested_by_id or not _enabled(user_id, registry=registry)):
+        return None
+    if registry and candidate["fields"].get("org_number"):
         return None
     if not frozen_actor_basis(run.draft_id, ordinal):
         return None
@@ -109,8 +113,9 @@ def _basis(run, ordinal, candidate, user_id):
     result, match = review._results(run, ordinal)
     latest = review._latest(result)
     decisions = latest.decisions if latest else {}
+    bound = {"name", "org_number"} if registry else {"name", "website", "org_number"}
     if (result.outcome == "SKIPPED" or (latest and latest.status in ("SKIPPED", "APPROVED"))
-            or {"name", "website", "org_number"} & decisions.get("fields", {}).keys()):
+            or bound & decisions.get("fields", {}).keys()):
         return None
     # A hit is eligible only with a single published, unchanged exact name.
     # All rows for that actor therefore share the same name quota key.
@@ -127,15 +132,23 @@ def _basis(run, ordinal, candidate, user_id):
         existing = Organization.objects.filter(
             pk=target["id"], is_published=True, sharing_domain_id=run.draft.job.v2_draft.sharing_domain_id,
             canonical_write_stamp=target["stamp"],
-        ).values("name", "website_url").first()
-        if (not existing or existing["website_url"]
+        ).values("name", "website_url", "org_number").first()
+        if (not existing or existing["org_number" if registry else "website_url"]
                 or matching.normalized_name(existing["name"]) != matching.normalized_name(name)):
             return None
     if _private_overlap(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id), name):
         return None
     rows = ImportAnalysisResult.objects.filter(task__run=run, ordinal=ordinal, task__status="SUCCEEDED")
     plan = rows.filter(task__kind="ENRICH_PLAN").first()
-    if not plan or plan.outcome not in ("PLANNED", "NO_BASIS") or plan.data.get("known_site"):
+    if not plan or plan.outcome not in ("PLANNED", "NO_BASIS"):
+        return None
+    if registry:
+        if (plan.data.get("organization_number") or match.data.get("source_duplicates")
+                or match.data.get("source_duplicates_truncated")
+                or run.tasks.filter(ordinal=ordinal, kind="PROVIDER", operation__in=(1, 2)).exists()):
+            return None
+        return name, latest.revision if latest else 0
+    if plan.data.get("known_site"):
         return None
     if rows.filter(task__kind="IMAGE_PLAN", data__known_site__isnull=False).exists():
         return None
@@ -170,7 +183,10 @@ def option(run, ordinal, candidate, user_id):
     basis = _basis(run, ordinal, candidate, user_id)
     if basis:
         name, _ = basis
-        return {"name": name, "status": _status(_keys(run, ordinal, name, candidate))}
+        keys = _keys(run, ordinal, name, candidate)
+        return {"name": name, "status": _status(keys), "confirmed": ImportRegistrySearch.objects.filter(
+            run=run, ordinal=ordinal, name_key=keys["name_key"],
+        ).exists()}
     return None
 
 

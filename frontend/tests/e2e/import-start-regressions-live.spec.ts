@@ -221,6 +221,45 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     await storedJob(page, name + (editBeforeRetry ? ' edited' : ''));
   });
 
+  test('drop validates exactly one file and preserves typed person channels on reload', async ({page}) => {
+    const name = await ready(page);
+    const file = "Navn;E-post;Telefon;Mobil;Hvor vil du delta?\nTestperson;test@example.org;+12025550143;22334455;Bodø";
+    const drop = async (names: string[]) => {
+      const dataTransfer = await page.evaluateHandle(({names, file}) => {
+        const data = new DataTransfer();
+        for (const filename of names) data.items.add(new File([file], filename));
+        return data;
+      }, {names, file});
+      await page.locator('.import-file-area').dispatchEvent('drop', {dataTransfer});
+      await dataTransfer.dispose();
+    };
+    await drop(['old.csv','new.csv']);
+    await expect(page.getByRole('alert').first()).toContainText('Velg én fil om gangen');
+    await drop(['invalid.txt']);
+    await expect(page.getByRole('alert').first()).toContainText('CSV- eller XLSX-fil');
+    await drop(['people.csv']);
+    await expect(page.locator('.import-file-name')).toHaveText('people.csv');
+    await expect(nameField(page)).toHaveValue(name);
+    await submit(page).click();
+    const profile = page.getByLabel(/Hva inneholder fanen/);
+    await expect(profile).toHaveValue('');
+    const next = page.getByRole('button',{name:'Bekreft mapping og fortsett'});
+    await expect(next).toBeDisabled();
+    await profile.selectOption('person');
+    await expect(page.locator('.import-mapping-columns')).toContainText('1 person · 0 aktører');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    const job = await storedJob(page, name);
+    expect(job.payload.mapping.CSV.ignored).toEqual(['Hvor vil du delta?']);
+    expect(job.payload.candidates).toHaveLength(1);
+    expect(job.payload.candidates[0].contacts.map((c: {contact_type:string}) => c.contact_type)).toEqual(['EMAIL','PHONE','PHONE']);
+    await page.reload();
+    await expect(profile).toHaveValue('person');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    expect((await storedJob(page, name)).revision).toBe(job.revision);
+  });
+
   test('mixed phones and ambiguous places require explicit owners and reopen on the same rows', async ({page}) => {
     const name = await ready(page);
     await fileField(page).setInputFiles({name:'mixed.csv',mimeType:'text/csv',

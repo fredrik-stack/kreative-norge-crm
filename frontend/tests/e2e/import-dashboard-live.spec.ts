@@ -33,6 +33,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await page.getByLabel(/^Importfil/).setInputFiles({name:"dashboard.csv",mimeType:"text/csv",
       buffer:Buffer.from("name\nSynthetic Alfa\nSynthetic Beta\nSynthetic Beta\n")});
     await page.getByRole("button",{name:"Lagre og gå til mapping"}).click();
+    await page.getByLabel(/Hva inneholder fanen/).selectOption("actor");
     await page.getByRole("button",{name:"Bekreft mapping og fortsett"}).click();
     location=new URL(page.url());
     location.searchParams.set("step","analysis");

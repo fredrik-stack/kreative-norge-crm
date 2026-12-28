@@ -1,3 +1,4 @@
+import {parseTagInput} from "./tagInput";
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
 export function profileStatus(state: SaveState, dirty: boolean, isNew: boolean, model: "aktør" | "person") {
@@ -22,7 +23,7 @@ export function saveLabel(state: SaveState): string {
 }
 
 export function parseInternalTags(value: string): string[] {
-  return [...new Set(value.split(",").map(name => name.trim()).filter(Boolean))];
+  return parseTagInput(value);
 }
 
 /** Describe the current draft without changing its classification or tag values. */
