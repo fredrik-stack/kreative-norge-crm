@@ -64,11 +64,20 @@ for (const width of [390,1366]) test(`archive preview, stale protection, restore
   await archive.click();
   await expect(page).toHaveURL(/\/organizations$/);
   await expect(openActor).toHaveCount(0);
+  if(width<=900) {
+    await expect(page.getByRole("link",{name:"Admin"})).toHaveCount(0);
+    await page.setViewportSize({width:1024,height:768});
+  }
+  await page.getByRole("link",{name:"Admin"}).click();
   await page.getByText("Arkiverte aktører").click();
+  await page.getByRole("searchbox",{name:"Søk i arkivet"}).fill("no-such-actor");
+  await expect(page.getByRole("button",{name:"Gjenopprett"})).toHaveCount(0);
+  await page.getByRole("searchbox",{name:"Søk i arkivet"}).clear();
   await page.getByRole("button",{name:"Gjenopprett"}).click();
   await expect(dialog.getByText(/publiseres ikke automatisk/)).toBeVisible();
   await dialog.getByRole("button",{name:"Gjenopprett aktør"}).click();
   await expect(openActor).toBeVisible();
+  if(width<=900) await page.setViewportSize({width,height:844});
   // A different history in the mock represents a separate, unprotected actor.
   protectedActor=false;
   await edit();

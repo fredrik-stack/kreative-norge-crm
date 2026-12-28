@@ -60,6 +60,8 @@ test("durable basis check continues with Editor closed", async ({browser}) => {
 
     const mobile = await reopened.newPage();
     await mobile.goto(location);
+    await expect(mobile.getByText(/Åpne denne siden på en datamaskin/)).toBeVisible();
+    await mobile.setViewportSize({width:1024,height:768});
     await expect(mobile.getByText(/^Grunnlagskontroll ferdig/)).toBeVisible();
     await expect(mobile.getByText(/100 av 100 kontrollert/)).toBeVisible();
     await expect(mobile.getByText(/Matching, berikelse og bildeforslag kommer/)).toBeVisible();

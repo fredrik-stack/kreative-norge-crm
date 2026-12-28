@@ -27,3 +27,27 @@ To v6-filer med samme revisjonstekst har ulik logikk for filtrerte
 kandidater. Bruk varianten med alle fire regelgrupper og verifisert
 kontrollsum i [UX-spesifikasjonen](../features/IMPORT_2_0_UX_SPEC_V6.md).
 Reelle bilder, oppslag og kontaktdata holdes utenfor Git.
+
+## Navigasjon og merke i kandidatbygget
+
+Bestillingen §5–6 tillater en skrå, dekorativ oval i #C8FA00 bak
+Editor CRM. Sammenlign med #202. Tekst, grønnfarge, plassering,
+lenke og bevisst nullstilling er beholdt. Admin på `/forvaltning`
+samler egen avtale og tilgangsstyring der dette er aktivert, samt
+søk i eget arkiv for brukere med skrivetilgang. Gjenoppretting
+returnerer til Aktører i samme kontor uten automatisk publisering.
+
+Ved 900 CSS-piksler og smalere vises bare Aktører, Personer og
+utilgjengelig Kart i menyen. Konto, kontor og utlogging er separate.
+Direktelenker til skrivebordsfunksjonene gir en kort henvisning.
+Allerede åpne utkast bevares ved breddebytte. Avtaleaksept skjer
+på skrivebordet. Serverens tilgangs- og avtalevilkår gjelder fortsatt.
+
+Django vises kun i ordinær modus med serverens administratortilgang.
+Delt staging har sperren `managed_admin_unavailable` også på innlogging.
+Hvis det blir behov for Django, må det først besluttes en egen, avgrenset
+driftsinngang med eksplisitt rolle, revisjonsspor og et definert utvalg
+leseoperasjoner. Ingen gjenåpning av eldre skrivemuligheter.
+
+Lokale kandidatbilder med syntetiske data dekker 1920, 1366, 901,
+900, 390 og 320. Ingen visuell eiergodkjenning er registrert.

@@ -1,3 +1,5 @@
+import { ActorArchive } from "./components/ActorArchive";
+import { useLayoutEffect, useRef } from "react";
 import { editorSearchText } from "./editorTagFilter";
 import {ManagedProfilesPage,type ManagedForm} from "./pages/ManagedProfilesPage";
 import {getImportV2Context} from "./api";
@@ -17,6 +19,7 @@ import {
   Routes,
   createBrowserRouter,
   useLocation,
+  useMatch,
   useNavigate,
   useNavigationType,
 } from "react-router-dom";
@@ -60,9 +63,35 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   }, [editor.tenantId, accessRevision]);
   const location = useLocation();
   const navigate = useNavigate();
-  const accessRoute = location.pathname === "/access";
+  const [narrow,setNarrow] = useState(()=>window.innerWidth<=900);
+  useEffect(()=>{
+    if (!window.matchMedia) return;
+    const media = window.matchMedia("(max-width: 900px)");
+    const update=()=>setNarrow(media.matches);
+    media.addEventListener("change",update);
+    update();
+    return ()=>media.removeEventListener("change",update);
+  },[]);
+  const section=useMatch("/:page")?.params.page?.toLowerCase() ?? "";
+  const accessRoute = section==="access";
+  const desktopRoute = ["access","forvaltning","import","import-export","import-v2","export"].includes(section);
+  // Keep mounted drafts on resize. A direct link must never start the desktop workflow.
+  const visibleDesktop = useRef<string|null>(null);
+  const routeKey = location.key+":"+editor.tenantId;
+  const desktopPanel=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!desktopRoute) visibleDesktop.current=null;
+    else if(!narrow) visibleDesktop.current=routeKey;
+    else desktopPanel.current?.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach(d=>d.close());
+  },[desktopRoute,narrow,routeKey]);
+  const canArchive=Boolean(editor.tenantId && editor.canWrite && (managed||editor.managedMode==="legacy"));
+  const django=editor.managedMode==="legacy" && user?.can_access_admin;
+  const admin=managementEnabled || canArchive || django;
   const invitation = pending?.tenantId === editor.tenantId && !accessRoute ? pending : null;
   const waitingForAgreement = invitation && editor.managedMode === "blocked";
+  const mobileAgreement=narrow && pending?.tenantId===editor.tenantId && !!pending;
+  const paused=narrow && (desktopRoute||mobileAgreement);
+  const mountRoutes=!paused || (desktopRoute && visibleDesktop.current===routeKey);
   const [placeState,setPlaceState]=useState<{tenant:number;context:PlaceContext}|null>(null);
   useEffect(()=>{let active=true;setPlaceState(null);if(editor.tenantId)void getPlaceContext(editor.tenantId).then(context=>{if(active&&editor.tenantId)setPlaceState({tenant:editor.tenantId,context});}).catch(()=>{});return()=>{active=false;};},[editor.tenantId,accessRevision]);
   const placeEnabled=placeState?.tenant===editor.tenantId&&placeState?.context.enabled===true;
@@ -71,7 +100,7 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   useEffect(()=>{let active=true;setImportTenant(null);if(editor.tenantId)void getImportV2Context(editor.tenantId).then(c=>{if(active&&c.enabled)setImportTenant(editor.tenantId);}).catch(()=>{});return()=>{active=false;};},[editor.tenantId,accessRevision]);
   const importEnabled=(managed||editor.managedMode==="legacy")&&importTenant===editor.tenantId&&importTenant!==null;
   const canExport=editor.canImportExport||(managed&&editor.canWrite);
-  const importRoute=location.pathname==="/import-v2"||(managed&&location.pathname==="/import");
+  const importRoute=section==="import-v2"||(managed&&section==="import");
   const importWorkspace=importEnabled&&editor.tenantId?<Suspense fallback={<p role="status">Henter Import …</p>}>
     <ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} userId={user?.id??null} register={setManagedForm}/>
   </Suspense>:<p role="status">Import er ikke aktivert eller tilgangen er uavklart.</p>;
@@ -170,12 +199,15 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
     <div className="app-shell editor-shell compact-editor">
       <aside className="editor-sidebar" aria-label="Editor-meny">
         <header className="editor-brand-header">
-          <Link to="/organizations" state={{ editorHome: true }} className="editor-brand"><strong>Editor CRM</strong></Link>
+          <Link to="/organizations" state={{ editorHome: true }} className="editor-brand"><strong><svg aria-hidden="true" viewBox="0 0 190 52" preserveAspectRatio="none">
+            <path d="M103 9 C48 3 3 5 3 22 C3 48 68 46 111 48 C159 50 187 46 187 32 C187 5 160 8 89 3"/>
+          </svg>Editor CRM</strong></Link>
           <div className="editor-mobile-session"><span className="user-initials" aria-hidden="true">{initials}</span><button type="button" className="editor-logout-icon" aria-label="Logg ut" title="Logg ut" onClick={() => unsavedGuard.requestAction("Logg ut", onLogout)}><EditorIcon name="logout" /></button></div>
         </header>
         <nav className={`editor-nav${canExport ? "" : " read-only-nav"}${managementEnabled ? " has-access" : ""}`} aria-label="Hovednavigasjon">
           <NavLink to="/organizations" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="actors" />Aktører</NavLink>
           <NavLink to="/people" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="people" />Personer</NavLink>
+          {!narrow && <>
           {importEnabled?<NavLink to={managed?"/import":"/import-v2"} className={({isActive})=>`nav-link ${isActive?"active":""}`}><EditorIcon name="import" />{managed?"Import":"Import 2.0"}</NavLink>:null}
           {editor.canImportExport ? (
             <NavLink to="/import" className={({isActive}) => `nav-link ${isActive || location.pathname === "/import-export" ? "active" : ""}`}><EditorIcon name="import" />Import</NavLink>
@@ -183,11 +215,9 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
           {canExport ? (
             <NavLink to="/export" className={({isActive}) => `nav-link ${isActive ? "active" : ""}`}><EditorIcon name="export" />Eksport</NavLink>
           ) : null}
-          {managementEnabled ? <NavLink to="/access" className="nav-link agreement-link" aria-label="Tilgang og avtale">
-            <EditorIcon name="agreement" /><span>Tilgang og avtale</span><span aria-hidden="true">Avtale</span>
-          </NavLink> : null}
+          {admin && <NavLink to="/forvaltning" className={({isActive})=>isActive||accessRoute?"nav-link active":"nav-link"}><EditorIcon name="admin"/>Admin</NavLink>}
+          </>}
           <button type="button" className="nav-link nav-unavailable" disabled title="Kart er ikke tilgjengelig ennå"><EditorIcon name="map" />Kart</button>
-          {user?.can_access_admin && !managed ? <a href="/admin/" className="nav-link editor-admin-link" onClick={event => { event.preventDefault(); unsavedGuard.requestAction("Admin", () => window.location.assign("/admin/")); }}><EditorIcon name="admin" />Admin</a> : null}
         </nav>
         <div className="editor-user-panel">
           <div className="editor-user-heading"><span className="user-initials" aria-hidden="true">{initials}</span><div><strong>{user?.display_name || username}</strong>{user?.is_superuser ? <small>Plattform-superbruker</small> : null}<small>{({superadmin:"Superadmin",gruppeadmin:"Gruppeadmin",redigerer:"Redigerer",leser:"Leser"} as Record<string,string>)[editor.currentTenantRole ?? ""] ?? "Ingen tenanttilgang"} i aktivt kontor</small></div></div>
@@ -200,14 +230,18 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
         </div>
       </aside>
       <div className="editor-main">
-      {invitation &&
+      {paused && <section className="access-invitation" role="status">
+        {mobileAgreement ? "Les og godta gjeldende delingsavtale på en datamaskin før du bruker Editor på mobil."
+          : "Åpne denne siden på en datamaskin for å fortsette."}
+      </section>}
+      {!narrow && invitation &&
         <section className="access-invitation" aria-label="Delingsavtale">
           <div><strong>Les delingsavtalen for {invitation.office}</strong>
             <p>For å bruke delte profiler må du først akseptere versjon {invitation.version} med kontoen {username}.</p>
           </div>
           <Link className="primary-button" to="/access">Se delingsavtalen</Link>
         </section>}
-      {onOverviewPage && editor.managedMode==="legacy" ? <section className="overview-tools" aria-label={isPeopleOverview ? "Søk og filtrer personer" : "Søk og filtrer aktører"}>
+      {!paused && onOverviewPage && editor.managedMode==="legacy" ? <section className="overview-tools" aria-label={isPeopleOverview ? "Søk og filtrer personer" : "Søk og filtrer aktører"}>
           {onOverviewPage ? (
             <div className="hero-controls">
               <input
@@ -320,11 +354,20 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
 
       </section> : null}
 
-      {editor.error && !accessRoute && !waitingForAgreement ? <div className="banner error">{editor.error}</div> : null}
+      {!paused && editor.error && !accessRoute && !waitingForAgreement ? <div className="banner error">{editor.error}</div> : null}
 
-      {placeEnabled&&profilePath&&(!managed||onPeoplePage)?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
+      {!paused&&placeEnabled&&profilePath&&(!managed||onPeoplePage)?<Link className="ghost-button place-profile-link" to={`${profilePath}/places`}>Se og rediger steder</Link>:null}
       <EditorProvider value={editor}>
-        {!(waitingForAgreement && onOverviewPage) && <Routes>
+        <div ref={desktopPanel} hidden={paused} className="editor-workspace">
+        {mountRoutes && !(waitingForAgreement && onOverviewPage) && <Routes>
+          <Route path="/forvaltning" element={<main className="panel editor-administration">
+            <h1>Admin</h1>
+            {managementEnabled && <Link className="table-link" to="/access">Tilgang og avtale</Link>}
+            {!paused && canArchive && editor.tenantId && <ActorArchive key={editor.tenantId} tenantId={editor.tenantId}
+              onRestored={async()=>{if(!managed)await editor.reloadAfterArchive();navigate("/organizations");}}/>}
+            {django && <a href="/admin/" className="table-link">Logg inn i Django</a>}
+            {!admin && <p role="status">Ingen administrative valg er tilgjengelige.</p>}
+          </main>}/>
           <Route path="/organizations/:orgId/places" element={placeEnabled&&editor.tenantId?<PlaceProfilePage key={`place-org:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} entity="organization" register={setManagedForm}/>:<p role="status">Stedshåndtering er ikke aktivert eller tilgangen er uavklart.</p>}/>
           <Route path="/people/:personId/places" element={placeEnabled&&editor.tenantId?<PlaceProfilePage key={`place-person:${editor.tenantId}:${location.pathname}`} tenantId={editor.tenantId} entity="person" register={setManagedForm}/>:<p role="status">Stedshåndtering er ikke aktivert eller tilgangen er uavklart.</p>}/>
           <Route path="/access" element={<AccessManagementPage key={username} username={username} userId={user?.id}
@@ -341,10 +384,11 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
           <Route path="/import" element={managed?importWorkspace:editor.canImportExport?<ImportExportPage mode="import"/>:null}/>
           <Route path="/export" element={canExport?<ImportExportPage key={`export:${editor.tenantId}:${managed}`} mode="export"/>:null}/>
         </Routes>}
+        </div>
       </EditorProvider>
 
       </div>
-      <ConfirmNavigationModal {...unsavedGuard.modal} />
+      <ConfirmNavigationModal {...unsavedGuard.modal} canSaveAndContinue={!paused && unsavedGuard.modal.canSaveAndContinue} />
     </div>
   );
 }

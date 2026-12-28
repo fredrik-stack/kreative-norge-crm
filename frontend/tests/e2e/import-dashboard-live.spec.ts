@@ -60,6 +60,8 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await expect.poll(async()=>((await (await reopened.request.get(endpoint)).json()).analysis?.status),{timeout:45_000}).toBe("COMPLETED");
     const mobile=await reopened.newPage();
     await mobile.goto(location.toString());
+    await expect(mobile.getByText(/Åpne denne siden på en datamaskin/)).toBeVisible();
+    await mobile.setViewportSize({width:1024,height:768});
     await expect(mobile.getByText("Analysen er ferdig",{exact:true})).toBeVisible();
     await expect(mobile.getByText("Analysen oppdaterer ikke aktør- eller personprofilene. Importjobben og valgene dine lagres underveis.")).toBeVisible();
     await expect(mobile.getByRole("button",{name:"2 Trenger valg",exact:true})).toBeVisible();
@@ -134,7 +136,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     if(evidence){
       await expect.poll(()=>mobile.locator(".import-image-previews img").evaluateAll(images=>images.every(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
       await mobile.evaluate(()=>scrollTo(0,0));
-      await mobile.screenshot({path:`${evidence}/bildevalg-mobil.png`,fullPage:true});
+      await mobile.screenshot({path:`${evidence}/bildevalg-1024.png`,fullPage:true});
     }
     await mobile.reload();
     await openImage();

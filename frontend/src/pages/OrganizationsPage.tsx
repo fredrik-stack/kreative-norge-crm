@@ -1,4 +1,4 @@
-import { ActorArchive, ArchiveActionButton } from "../components/ActorArchive";
+import { ArchiveActionButton } from "../components/ActorArchive";
 import { relationText } from "../relationTitles";
 import { useCardNavigation } from "../hooks/useCardNavigation";
 import { OrganizationNumberField } from "../components/OrganizationNumberField";
@@ -102,8 +102,6 @@ export function OrganizationsPage() {
   if (inOverviewMode) {
     return (
       <main className="editor-overview-layout">
-        {editor.tenantId && editor.canWrite && <ActorArchive key={editor.tenantId}
-          tenantId={editor.tenantId} onRestored={editor.reloadAfterArchive}/>}
         <OrganizationOverviewPanel
           organizations={editor.filteredOverviewOrganizations}
           navigate={navigate}

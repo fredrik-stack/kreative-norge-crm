@@ -101,6 +101,7 @@ export function ArchiveActionButton(props: Props) {
 }
 
 export function ActorArchive({tenantId,onRestored}:{tenantId:number;onRestored:()=>Promise<void>}) {
+  const [query,setQuery]=useState("");
   const [rows,setRows] = useState<{id:number;name:string}[]|null>(null);
   const [error,setError] = useState(false);
   const load = async () => {
@@ -111,8 +112,9 @@ export function ActorArchive({tenantId,onRestored}:{tenantId:number;onRestored:(
     <summary>Arkiverte aktører</summary>
     {error ? <p role="alert">Arkivet kunne ikke hentes. Kontroller tilgangen din.</p>
       : !rows ? <p>Henter arkivet…</p> : !rows.length ? <p>Arkivet er tomt.</p>
-      : <ul>{rows.map(row=><li key={row.id}>{row.name}
-        <ArchiveActionButton tenantId={tenantId} actorId={row.id} restore onDone={async()=>{await onRestored(); await load();}}/>
-      </li>)}</ul>}
+      : <><input type="search" className="search-input" aria-label="Søk i arkivet" placeholder="Søk i arkivet" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <ul>{rows.filter(row=>row.name.toLocaleLowerCase("nb").includes(query.trim().toLocaleLowerCase("nb"))).map(row=><li key={row.id}>{row.name}
+        <ArchiveActionButton tenantId={tenantId} actorId={row.id} restore onDone={async()=>{await onRestored();}}/>
+      </li>)}</ul></>}
   </details>;
 }

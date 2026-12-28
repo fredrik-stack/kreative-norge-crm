@@ -96,3 +96,35 @@ test("a direct route to a cancelled job cannot load source data or restart",asyn
   await expect(page.getByRole("heading",{name:"Ny importjobb"})).toBeVisible();
   expect(requests).toBe(0);
 });
+
+test("shared mobile links stay closed, desktop draft survives rotation",async ({page})=>{
+  let jobs=0;
+  page.on("request",req=>{if(req.url().includes("/import-v2/jobs/")) jobs++;});
+  await page.setViewportSize({width:844,height:390});
+  await open(page,[]);
+  const hint=page.getByText(/Åpne denne siden på en datamaskin/);
+  await expect(hint).toBeVisible();
+  const menu=page.getByRole("navigation");
+  await expect(menu.locator("a,button")).toHaveText(["Aktører","Personer","Kart"]);
+  for (const path of ["/forvaltning","/access","/export","/import-v2","/import-export","/%69mport/","/import"]) {
+    await page.goto(path);
+    await expect(hint).toBeVisible();
+    await expect(page.locator(".import-v2")).toHaveCount(0);
+  }
+  await page.reload();await expect(hint).toBeVisible();
+  await menu.getByText("Aktører").click();
+  await expect(hint).toHaveCount(0);
+  await page.goBack();await expect(hint).toBeVisible();
+  expect(jobs).toBe(0);
+  await page.setViewportSize({width:1024,height:768});
+  const job=page.getByRole("textbox",{name:/^Jobbnavn/});
+  await job.fill("Ulagret");
+  await page.getByRole("button",{name:"Slik bruker du importpakken"}).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.setViewportSize({width:390,height:844});
+  await expect(hint).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(job).toHaveCount(0);
+  await page.setViewportSize({width:901,height:768});
+  await expect(job).toHaveValue("Ulagret");
+});
