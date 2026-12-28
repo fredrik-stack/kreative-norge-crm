@@ -185,6 +185,9 @@ def _validate_query(value: object) -> str:
         raise BraveImageSearchError("invalid_query", "Søketeksten inneholder for mange ord.")
     if any(ord(character) < 32 and character not in {"\t"} for character in value):
         raise BraveImageSearchError("invalid_query", "Søketeksten inneholder ugyldige tegn.")
+    if ("@" in value or re.search(r"(?i)\bkn[\W_]+eierprøve", value)
+            or re.search(r"(?<!\d)(?:\d[\s.()-]*){8,}", value)):
+        raise BraveImageSearchError("invalid_query", "Bruk bare offentlig aktørnavn og sted i bildesøket.")
     return value
 
 

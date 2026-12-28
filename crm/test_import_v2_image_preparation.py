@@ -43,6 +43,18 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.addCleanup(guard.stop)
         self.options = dict(image_kind='photo', focus_x=0.5, focus_y=0.5, zoom=1.0)
 
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_image_plan_does_not_send_test_labels_contacts_or_private_job_name(self, access):
+        names = ["KN eierprøve", "KN eierprøve kontroll", "Synthetic import",
+                 "synthetic@example.invalid", "Prøve 22 22 22 22", "Fiktiv Kontakt", "Trygg scene"]
+        rows = {"AKTØRER":[dict(actor_source_id=str(i),name=n) for i,n in enumerate(names)],
+                "PERSONER":[dict(person_source_id="p",full_name="Fiktiv Kontakt")]}
+        with patch.object(image_discovery, "brave_image_lookup", return_value=[]) as network:
+            with patch.object(transient_image,"root",return_value=Path(self.tmp.name)):
+                self.start(rows)
+            network.assert_called_once_with("Trygg scene", self.user.pk)
+
     def start(self, rows=None):
         state = self.create(rows)
         status = analysis.start(job_id=state['id'], expected_revision=state['revision'], operation_id=uuid4(), **self.ctx)

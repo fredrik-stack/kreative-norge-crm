@@ -26,33 +26,38 @@ def _enabled(user_id):
     )
 
 
-def _private_overlap(draft, name):
-    def words(value):
-        return " ".join(re.findall(r"[^\W_]+", matching.normalized_name(value)))
+def _tokens(value):
+    return tuple(re.findall(r"[^\W_]+", matching.normalized_name(value)))
 
-    query = f" {words(name)} "
-    def includes(value):
-        return isinstance(value, str) and bool(words(value)) and f" {words(value)} " in query
 
-    if includes(draft["settings"]["name"]):
-        return True
+def sensitive_terms(draft):
+    """Build once per image plan. A mixed owner column blocks automatic search."""
+    terms = {_tokens(draft["settings"]["name"])}
     for selection in draft.get("mapping", {}).values():
         entities = selection.get("entities", {})
         actor = entities.get("AKTØRER", {})
         column = actor.get("name")
         if column and (column in entities.get("PERSONER", {}).values()
                        or column in (actor.get("internal_tags"), actor.get("email"), actor.get("phone"))):
-            return True
+            return None
     for item in draft["candidates"]:
         for key in ("full_name", "tenant_note", "internal_tags", "email", "phone"):
             values = [item["fields"].get(key), *item.get("conflicts", {}).get(key, [])]
             for value in values:
                 parts = value if isinstance(value, list) else str(value or "").split(";")
-                if any(includes(part) for part in parts):
-                    return True
-        if any(includes(contact.get("contact_value")) for contact in item.get("contacts", [])):
-            return True
-    return False
+                terms.update(_tokens(part) for part in parts if isinstance(part, str))
+        terms.update(_tokens(contact.get("contact_value")) for contact in item.get("contacts", []))
+    terms.discard(())
+    return terms
+
+
+def private_overlap(terms, name):
+    words = _tokens(name)
+    return terms is None or any(words[i:j] in terms for i in range(len(words)) for j in range(i+1, len(words)+1))
+
+
+def _private_overlap(draft, name):
+    return private_overlap(sensitive_terms(draft), name)
 
 
 def _basis(run, ordinal, candidate, user_id):

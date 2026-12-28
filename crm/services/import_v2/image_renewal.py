@@ -151,6 +151,10 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             if plan.get("official_root"):
                 _current_provenance(plan, run, ordinal)
             name = " ".join((run.draft.payload["candidates"][ordinal]["fields"].get("name") or "").split())[:160]
+            if provider == "BRAVE":
+                from .site_search import _private_overlap
+                if _private_overlap(run.draft.payload, query if manual else name):
+                    raise ImagePreparationError("INVALID_IMAGE_QUERY")
             if not name or not analysis._provider_seat(provider):
                 raise ImagePreparationError("IMAGE_PROVIDER_BUSY")
             last = latest(run, ordinal)

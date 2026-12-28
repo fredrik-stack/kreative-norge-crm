@@ -781,7 +781,8 @@ def _run_basis(reservation, work):
         matches = {row["ordinal"]: row for row in Result.objects.filter(task__run_id=work.run_id, task__kind=Task.Kind.MATCH)
                    .values("ordinal", "outcome", "data")}
         if work.kind == Task.Kind.IMAGE_PLAN:
-            from . import image_discovery
+            from . import image_discovery, site_search
+            private_terms = site_search.sensitive_terms(payload)
             registrations = {row.ordinal: row for row in Result.objects.filter(
                 task__run_id=work.run_id, task__kind=Task.Kind.PROVIDER, task__operation__in=(1, 2),
                 task__status=Task.Status.SUCCEEDED, outcome="FOUND", data__provider=enrichment.BRREG,
@@ -797,7 +798,7 @@ def _run_basis(reservation, work):
             if work.kind == Task.Kind.IMAGE_PLAN:
                 if candidate["type"] != "actor":
                     continue
-                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal))
+                outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms)
                 if outcome == "CHECK_KEEP":
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":

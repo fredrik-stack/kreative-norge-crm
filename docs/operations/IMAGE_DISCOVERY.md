@@ -247,3 +247,15 @@ mulighet for manuell fornying og gjennomgang uten bilde. Manuell søketekst
 endrer ikke identiteten ved rangering. Delt Editor og nye utkast utelater
 eldre eller privat kommunetekst fra søket. Skriv bare inn offentlig
 søkegrunnlag ved manuell presisering.
+
+### Kontroll av søkegrunnlag ved samlet prøve
+
+Bestilling 27. desember §§3 og 10. Før kølegging ser Import etter
+sammenfall med jobbnavn, personnavn, kontakter, interne tags og notater
+i filen, samt gjenbruk av en privat kolonne som aktørnavn. Ved sammenfall
+utelates automatisk Brave-søk. Nytt søk kontrolleres også ved fornying.
+«KN eierprøve», e-post og telefonlignende strenger avvises før transport
+også i Editor. Dette fanger kjente feilplasseringer. Det kan ikke avgjøre
+om et fritt skrevet navn er offentlig. Kilden må fortsatt være klarert.
+Prøvebildet lastes opp separat. Bruk godkjente offentlige virksomhetsnavn
+for å verifisere søkeresultatene.
