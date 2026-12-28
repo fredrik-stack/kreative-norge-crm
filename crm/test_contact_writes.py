@@ -66,7 +66,11 @@ class ContactWriteTests(TransactionTestCase):
         with self.assertRaisesMessage(writer.ContactWriteError,"STALE_REVISION"):
             self.save(profile_patch=fields, name="Changed", relations=edges,expected_public=[{"id":-1}])
         with self.assertRaisesMessage(profiles.ManagedProfileError,"STALE_REVISION"):
-            self.save(profile_patch=fields | {"revision":"stale"}, name="Changed",relations=edges)
+            self.save(profile_patch=fields | {"revision":"stale"}, name="Changed",relations=edges,expected_public=expected)
+        for missing in ({}, {"expected_public":None}, {"expected_public":[]},
+                        {"expected_public":[dict(item,name="Endret") for item in expected]}):
+            with self.assertRaisesMessage(writer.ContactWriteError,"STALE_REVISION"):
+                self.save(profile_patch=fields, name="Changed", relations=edges, **missing)
         self.assertEqual(original,self.read())
         op=str(uuid.uuid4())
         self.save(profile_patch=fields, name="Changed", relations=edges,expected_public=expected,op=op)
@@ -114,6 +118,25 @@ class ContactWriteTests(TransactionTestCase):
         self.assertEqual(self.read(**ctx)["relations"],[])
         self.assertEqual(api.post(url,request,format="json").status_code,409)
         self.assertEqual(Person.objects.filter(full_name="Ny person").count(),1)
+
+    def test_valid_empty_fields_do_not_block_contact_delta(self):
+        from crm.services import managed_profiles as profiles
+        fields = dict(revision=None, values={"website_url":"https://scene.example"},
+                      note_patch=None, tag_patch={"shared_ids":[],"internal_names":[]})
+        result = writer.create_contact_person(organization_id=None,operation_id=str(uuid.uuid4()),
+            full_name="Person", contact_patch={"action":"EDIT","rows":[dict(key="a",id=None,type="EMAIL",
+                region=None,is_primary=False,action="SET",value="a@scene.example")]},
+            relation_patch=[],confirmed_public=False,profile_patch=fields,
+            **{key:self.ctx[key] for key in ("user_id","tenant_id","sharing_domain_id")})
+        pk = result["person_id"]
+        ctx = {**self.ctx,"entity_id":pk,"assignment_id":PersonTenantAssignment.objects.get(person_id=pk).pk}
+        fields["revision"] = profiles.read_profile(**ctx)["revision"]
+        with self.assertRaisesMessage(writer.ContactWriteError,"NO_CHANGES"):
+            self.save(**ctx,name="Person",profile_patch=fields,revision=self.read(**ctx)["revision"])
+        self.save(**ctx,name="Person",profile_patch=fields,revision=self.read(**ctx)["revision"],
+                  contacts={"action":"CLEAR"})
+        self.assertEqual(self.read(**ctx)["contacts"],[])
+        self.assertEqual(profiles.read_profile(**ctx)["core"]["website_url"],"https://scene.example")
 
     def read(self,**kw):return writer.read_contact_profile(**(self.ctx|kw))
     def rows(self):

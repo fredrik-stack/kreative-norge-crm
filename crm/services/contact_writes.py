@@ -261,7 +261,13 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
         if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
             _authorize_actor(patch['organization_id'],ctx,publication=True)
+    if profile_patch is not None and public_effect and expected_public is None:
+        raise ContactWriteError("STALE_REVISION")
     if expected_public is not None:
+        if not isinstance(expected_public, list) or not all(
+            isinstance(item, dict) and type(item.get("id")) is int for item in expected_public
+        ):
+            raise ContactWriteError("INVALID_PUBLIC_CONTEXT")
         current = [{"id": pk, "name": actors[pk].name} for pk in sorted(actors) if actors[pk].is_published]
         if current != expected_public:
             raise ContactWriteError("STALE_REVISION")
@@ -417,6 +423,8 @@ def create_contact_person(*, organization_id, operation_id, full_name, contact_p
         raise ContactWriteError('INVALID_NAME')
     if (organization_id is not None and type(organization_id) is not int) or type(confirmed_public) is not bool:
         raise ContactWriteError('INVALID_CONTEXT')
+    if organization_id is not None and place is not None and expected_public is None:
+        raise ContactWriteError("STALE_REVISION")
     if organization_id is None:
         if relation_patch != [] or confirmed_public:
             raise ContactWriteError('INVALID_CONTEXT')

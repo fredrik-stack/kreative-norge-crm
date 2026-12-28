@@ -240,6 +240,10 @@ def _write_profile_locked(expected_revision, operation_id, values, note_patch, t
             changed=True
         except tags.SharedTagError as error:
             if str(error)!='NO_CHANGES':raise
+    if not changed and completing_contact:
+        # A validated empty profile delta needs no second receipt. The outer
+        # contact writer still rejects a completely unchanged aggregate.
+        return
     if not changed:raise ManagedProfileError('NO_CHANGES')
     enabled(ctx['sharing_domain_id'])
     final = _snapshot(entity,ctx)
