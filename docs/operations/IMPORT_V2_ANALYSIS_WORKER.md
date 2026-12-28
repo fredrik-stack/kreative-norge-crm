@@ -212,8 +212,12 @@ Endring gir konfliktutfall og holder eldre nettsted-/modellforslag tilbake.
 BRREG-adapteren leser bare enhet eller underenhet for et validert norsk nummer.
 Den henter ikke roller, personer, telefoner, e-post eller adresser til forslag.
 Den sikre nettfetchen avgrenser responstype, størrelse, HTTPS og adresser.
-Providertransportene i berikelsesløpet følger ikke redirects, slik at ett forsøk
-bruker høyst én HTTP-forespørsel. Kildereferanse, hentetid, avgrensede register-
+BRREG følger ingen omdirigeringer. For offisiell HTML tillater #209
+ett HTTPS-hopp på samme nettsted og sti, med eller uten www og
+avsluttende skråstrek. Ny DNS- og adressekontroll gjelder også etter
+hoppet. Se [nettsøk og berikelse](IMPORT_SITE_SEARCH.md). Antall sider,
+transportforsøk og HTTP-forespørsler kan derfor være forskjellige.
+Kildereferanse, hentetid, avgrensede register-
 eller nettsidefelt, konflikt og utfall lagres separat. Modellgrensesnittet kan
 velge kildebelagte utdrag, med maks 8 000 relevante kildetegn, 1 200 outputtokens
 og 400 tegn i en foreslått beskrivelse. Ingen reell modell er konfigurert.

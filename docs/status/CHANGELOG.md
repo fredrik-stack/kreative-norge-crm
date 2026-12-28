@@ -1,5 +1,13 @@
 # Changelog
 
+## 28. desember 2026 – Editor og første importprøve
+
+Ny og Rediger for begge profiltypene bruker igjen kompakte felt og
+fast lagringslinje. E-post kan velges per aktør og kontor. Admin er
+samlet på desktop. Import har ny KI-prompt, telefonland, stedsråd,
+avklaring av navnelike kandidater og kildeforslag. Bildekandidater
+med svak tilknytning merkes. [Kontroll på staging og åpne punkter](EDITOR_STAGING_2026-12-28.md).
+
 ## 26. desember 2026 – Aktører og Personer i delt Editor
 
 [Editor](../operations/EDITOR_CARD_AND_REGISTRY.md) bruker igjen kompakte
