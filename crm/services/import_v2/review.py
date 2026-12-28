@@ -293,7 +293,7 @@ def _place_context(candidate, run, ordinal):
     )
 
 def _section(kind, code, field=None):
-    if code in IDENTITY_PROBLEMS or field in ("name", "full_name", "org_number"):
+    if code in IDENTITY_PROBLEMS or code in ("SAME_SOURCE_NAME", "POSSIBLE_SOURCE_DUPLICATE") or field in ("name", "full_name", "org_number"):
         return "identity"
     if field == "website" or field in review_choices.SOCIAL_FIELDS or code in ADVISORY:
         return "sources"
@@ -376,6 +376,13 @@ def _public_channels(candidate, decisions, dependencies):
     }
 
 
+def _namesakes_only(match):
+    # Only a complete, nonempty set of name-only source matches qualifies.
+    others = match.data.get("source_duplicates")
+    return (match.data.get("source_duplicates_truncated") is False and bool(others)
+            and all(row.get("signals") == ["NAME"] for row in others))
+
+
 def _problems(candidate, result, match, targets, changed, decisions, dependencies, facts):
     kind = candidate["type"]
     issues = set(result.data["problems"])
@@ -444,6 +451,11 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
             issues.discard("IDENTITY_REQUIRES_CHOICE")
         else:
             issues.add("IDENTITY_REQUIRES_CHOICE")
+        if "POSSIBLE_SOURCE_DUPLICATE" in issues and _namesakes_only(match):
+            issues.discard("POSSIBLE_SOURCE_DUPLICATE")
+            if identity.get("mode") not in ("CREATE", "EXISTING"):
+                issues.discard("IDENTITY_REQUIRES_CHOICE")
+                issues.add("SAME_SOURCE_NAME")
     evidence = {}
     for item in candidate["problems"] + candidate.get("source_problems", []):
         refs = evidence.setdefault(item["code"], {}).setdefault(item.get("field"), [])
