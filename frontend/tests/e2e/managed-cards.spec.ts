@@ -72,6 +72,7 @@ async function setup(page: Page, path: string) {
     });
   }
   await page.goto(path); await loginAsEditor(page);
+  await expect(page.locator("#tenant-select")).toBeVisible();
   return {actors,person};
 }
 
@@ -345,7 +346,8 @@ test("bounded keyboard search, existing link, cancellation and atomic contact sa
       can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}}});
   });
   await page.route("**/contact-profiles/42/",r=>r.fulfill({json:{...newPerson,can_write:true,actors,revision:"c".repeat(64)}}));
-  await page.reload(); await loginAsEditor(page);
+  await page.reload();
+  await expect(page.locator("#tenant-select")).toBeVisible();
   const search=page.getByRole("combobox",{name:"Knytt til eksisterende person"});
   await search.fill("Ingen match");
   await expect(page.getByText("Ingen treff",{exact:true})).toBeVisible();
@@ -413,7 +415,8 @@ test("limited public preview replaces only the assigned contact without duplicat
     preview:{places:[],image:null,people:[{person_id:23,full_name:"Ada Eksempel",title:"Daglig leder",public_contacts:[]}]},
     shared_names:["Sommerfestival 0"],can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}
   }}));
-  await page.reload();await loginAsEditor(page);
+  await page.reload();
+  await expect(page.locator("#tenant-select")).toBeVisible();
   const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
   await preview.locator("summary").click();
   await expect(preview).toContainText("Daglig leder");
