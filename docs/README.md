@@ -2,8 +2,12 @@
 
 ## Staging 28. desember 2026 – delt Editor og Import 2.0
 
-Editor, API og importarbeider kjører `14857700` med skjema 0070.
-[Innlogget kontroll og åpne prøver](status/EDITOR_STAGING_2026-12-28.md)
+Editor, API og importarbeider kjører `8cc838bbc262` med skjema 0071.
+[Kontrollen etter første brukertest](status/IMPORT_BRUKERTEST_2026-12-28.md)
+dekker databevaring, gjenopptak, registeroppslag, søk og bilder.
+[Veiledningen for Import](features/IMPORT.md) beskriver de tre importveiene.
+
+[Forrige prøve av Editor og Import](status/EDITOR_STAGING_2026-12-28.md)
 dekker de fire skjemaene, søk, tre berikelsesnivåer og én
 upublisert prøveprofil med eget bilde. Eiers gjennomgang gjenstår.
 

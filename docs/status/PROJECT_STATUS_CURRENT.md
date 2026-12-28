@@ -1,12 +1,24 @@
 # Project Status Current
 
-## 28. desember 2026 – ny teknisk prøve av Import
+## 28. desember 2026 kl. 21.59 – Import 2.0 etter første brukertest
+
+[Stagingprotokoll og resultater](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging)
+og [veiledning](../features/IMPORT.md). Aktiv staging er `8cc838bbc262`,
+skjema 0071, etter #221 og #222. Begge sikkerhetskopier ble verifisert
+med isolert gjenoppretting. Alle eksisterende jobber, profiler, medier
+og PUBLIC ble bevart. Navnesøk i BRREG, nettsøk og bildeforslag med
+Brave er prøvd innlogget. Sammenhengende fullføring av de tre
+importveiene ble prøvd med isolerte data. Eiers nye brukertest og
+separat oppfølging av tidligere personsøk gjenstår. Ingen fordeling
+mellom kontorer eller produksjonsendring.
+
+## 28. desember 2026 – isolert teknisk prøve før staging
 
 [Prøver og begrensninger](IMPORT_BRUKERTEST_2026-12-28.md) og
 [brukerveiledning](../features/IMPORT.md). Endringer i feltvalg, sted,
 gjennomgang, eksterne forslag og visning er prøvd lokalt. Migrasjon 0071
-oppretter en tom tabell for reservasjon av registeroppslag. Staging
-og eiergodkjenning må bekreftes separat. Ingen fordeling mellom kontor.
+oppretter en tom tabell for reservasjon av registeroppslag. Se den
+[etterfølgende stagingkontrollen](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging).
 
 ## 28. desember 2026 – første brukertest av Import 2.0 er ikke godkjent
 

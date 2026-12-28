@@ -1,12 +1,19 @@
 # Roadmap
 
-## 28. desember 2026 – ny teknisk prøve av Import
+## 28. desember 2026 – neste samlede eierprøve
+
+[Import i staging](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging)
+kjører `8cc838bbc262` med skjema 0071. Prioriter ny brukertest av
+alle tre importveiene og oppfølging av personvernavviket. Fordeling
+mellom Musikkontor utsettes til ny samlet brukertest er godkjent.
+
+## 28. desember 2026 – isolert teknisk prøve før staging
 
 [Prøver og begrensninger](IMPORT_BRUKERTEST_2026-12-28.md) og
 [brukerveiledning](../features/IMPORT.md). Endringer i feltvalg, sted,
 gjennomgang, eksterne forslag og visning er prøvd lokalt. Migrasjon 0071
-oppretter en tom tabell for reservasjon av registeroppslag. Staging
-og eiergodkjenning må bekreftes separat. Ingen fordeling mellom kontor.
+oppretter en tom tabell for reservasjon av registeroppslag. Se den
+[etterfølgende stagingkontrollen](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging).
 
 ## 28. desember 2026 – første brukertest av Import 2.0 er ikke godkjent
 

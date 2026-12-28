@@ -20,7 +20,8 @@ Avsnittene fra 7B-A og eldre nedenfor dokumenterer tidligere faser.
   uendret.
 - Ved CRM-treff viser «Etter jobbregel» forslaget for hver tagtype.
   «Legg til» beholder eksisterende merker. «Fjern» tar bare bort
-  navnene du valgte. «Erstatt» foreslår en ny liste. Kontroller
+  navnene med samme skrivemåte. «Fjern jazz» lar «Jazz» stå. Kontroller
+  derfor store og små bokstaver. «Erstatt» foreslår en ny liste. Kontroller
   forskjellene før du velger «Bruk merker etter jobbregel» eller
   «Behold eksisterende». Er profilen hentet fra et annet kontor og
   ennå ikke tilknyttet, behold merkene og rediger etter tilknytning.
