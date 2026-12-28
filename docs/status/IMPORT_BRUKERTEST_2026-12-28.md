@@ -154,6 +154,7 @@ søket ble godkjent eller publisert.
 | A3 Automatisk bildesøk | Bestått | Begge virksomheter ga treff uten oppgitt nettside. Fire lesbare treff for den første, seks for den andre. Flere fra samme søk, større visning og zoom ble prøvd. |
 | A3 Justert søk | Bestått | Ett justert logosøk med seks treff. Svaret kom etter 2 048 ms, første lesbare bilde etter 2 403 ms. Ett søk igjen for kandidaten. |
 | A3 Sikker logo i disse treffene | Ikke prøvd | Ingen entydig logo å godkjenne. Logohåndtering er prøvd isolert. |
+| A3 Gjenåpning av tidligere levert prøvebilde | Bestått | Upublisert kontrollprofil. Kvittering uten ventende leveranser. Miniatyr og godkjent bilde var byteidentiske med tidligere godkjent utsnitt i alle seks kontroller ved 1 366, 390 og 320 px. Alle var 512 × 512. Ingen ny lagring. |
 | Ny profillagring fra ekte treff | Ikke prøvd | Fullføring, rettigheter, levering og gjenåpning ble prøvd isolert. Ingen fullføring på delt staging i denne runden. |
 
 For første arrangør hadde treff 1, 2 og 3 tydelig arrangementstilknytning.

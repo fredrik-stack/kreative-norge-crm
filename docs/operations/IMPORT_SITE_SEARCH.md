@@ -197,10 +197,9 @@ Treff uten kjent nettsted var usikre. Én import av eget motiv tok
 Bildet var levert 31,86 sekunder etter kvitteringen, med to 503-svar
 ved lesing underveis. Ingen meningsfull median fra den ene leveringen.
 [Fem tidligere arrangørprøver A–E](IMAGE_DISCOVERY.md#sammenligning-med-fem-offentlige-arrangørnettsteder-26-desember-2026)
-viser hvilke motiver som var brukbare per nettsted. Det er ikke målt
-ny ekstern ventetid eller relevans for denne versjonen.
-
-Før eierkontroll må ny stagingprøve sammenligne valgt utsnitt med lagret
-kvadrat og miniatyr etter gjenåpning og levering. Kontroller også
-resterende kvote og at alternativsøk lar opplasting og andre felt være
-tilgjengelige. Bruk eget motiv med avklarte rettigheter til lagringsprøven.
+viser hvilke motiver som var brukbare per nettsted.
+[Ny stagingprøve med to virksomheter](../status/IMPORT_BRUKERTEST_2026-12-28.md#ekte-eksterne-tjenester)
+viser ventetid, motiver, usikker tilknytning og gjenværende kvote.
+Den tidligere godkjente prøvefilen ble kontrollert på nytt i staging.
+Ny lagring og levering med egen testgrafikk ble prøvd isolert.
+Ved ny lagringsprøve må man bruke et motiv med avklarte rettigheter.
