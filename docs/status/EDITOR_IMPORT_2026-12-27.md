@@ -76,7 +76,7 @@ kandidater. Eierprøve og kontroll av aktiv staging gjenstår.
 
 ### Personskjema og felles felt, §§5, 7–9
 
-Eier beholder hoved- og underkategori ved siden av hverandre også ved
+I oversiktsfiltrene beholder eier hoved- og underkategori ved siden av hverandre også ved
 320 og 390 px. Nøytral tekst kan bli avkortet i lukket felt. Ingen endret
 plassering. I aktiv delt profilmodus har de fire skjemaene «Tags» og
 «Interne tags» med eget søk, valg, fjerning og telling under samme
@@ -103,3 +103,9 @@ Escape ga fokus tilbake og ingen skriving. Dobbeltklikk ga én tittelendring.
 To ulike e-postvalg ble lest tilbake etter avbrutt svar, deretter flervalg.
 Øvrige roller, titler, kanaler og offentlige valg ble sammenlignet etter
 ny innlasting. Sammenligningsbilder er kandidater til eiergjennomgang.
+
+§8 fjerner også navneflisen i personens lesemodal. Ved uteblitt
+kvittering kan samme uendrede personoperasjon sendes igjen eksplisitt.
+Senere redigering av en allerede lagret person gir ny innlesing.
+Bekreftelsens kanalrekkefølge følger HTML-visningen med telefonregion
+ved nasjonale numre. Urørte eldre lenker sendes ikke på nytt.

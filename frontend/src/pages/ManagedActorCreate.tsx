@@ -175,7 +175,7 @@ export function ManagedActorCreate({tenantId,register}:{tenantId:number;register
     <ActorDraftPreview values={values} tags={tags?.sharedNames??""}/>
     <div className="actions profile-bottom-actions">
       {submit}
-      <button type="button" className="ghost-button" disabled={disabled||!dirty||placeBusy} onClick={discard}>Forkast endringer</button>
+      <button type="button" className="ghost-button" disabled={disabled||!dirty||placeBusy||tags?.saving} onClick={discard}>Forkast endringer</button>
     </div>
   </section></main>;
 }

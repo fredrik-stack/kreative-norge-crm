@@ -101,3 +101,25 @@ test('shared mode without full profile gates never attempts legacy reads',async(
   await setupMockEditorApi(page);const legacy:string[]=[];page.on('request',r=>{if(r.url().match(/\/api\/tenants\/1\/(organizations|persons|tags|internal-tags|organization-people)\//))legacy.push(r.url());});
   await page.route('**/api/tenants/1/editorial-tags/',r=>r.fulfill({json:{mode:'shared',enabled:true,profile_journey:false}}));await page.goto('/organizations');await loginAsEditor(page);await expect(page.getByText('Profiltilgangen er midlertidig utilgjengelig.',{exact:true})).toBeVisible();expect(legacy).toEqual([]);await expect(page.getByRole('button',{name:'Logg inn',exact:true})).toHaveCount(0);
 });
+
+test("a denied tag and a lost catalog response leave the profile editable",async({page})=>{
+  await setup(page,"organization");
+  const input=page.getByRole("textbox",{name:"Navn",exact:true});
+  await input.fill("Behold dette");
+  let count=0;
+  await page.route("**/api/tenants/1/editorial-tags/",async r=>{
+    if(r.request().method()!=="POST")return r.fallback();
+    if(count++)return r.abort("failed");
+    return r.fulfill({status:403,json:{detail:"avvist"}});
+  });
+  await page.getByRole("textbox",{name:"Tags",exact:true}).fill("Ny tagg");
+  const create=page.getByRole("button",{name:/Opprett tag/});
+  await create.click();
+  await expect(page.getByText(/Taggen ble avvist/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Lagre aktør"}).first()).toBeEnabled();
+  await create.click();
+  await page.getByRole("button",{name:"Kontroller katalogen"}).click();
+  await expect(page.getByRole("button",{name:"Lagre aktør"}).first()).toBeEnabled();
+  await expect(input).toHaveValue("Behold dette");
+  expect(count).toBe(2);
+});

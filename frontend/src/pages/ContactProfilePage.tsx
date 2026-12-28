@@ -46,13 +46,14 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
   const [saved,setSaved]=useState<number>();
   const [error,setError]=useState(""),[field,setField]=useState<string>();
   const [reloadKey,reloadTags]=useState(0);
-  const pending=useRef<(()=>Promise<number|null>)|null>(null);
+  const pending=useRef<ReturnType<ReturnType<typeof personChange>["operation"]>|null>(null);
+  const [canRetry,setRetry]=useState(false);
   const busy=useRef(false),generation=useRef(0);
   const {ask,confirmation}=usePublicConfirmation();
   const apply=useCallback((state:PersonState)=>{
     setBase(state);setDraft(makeDraft(state.contacts));setValues(state.profile.core);
     setNote(state.profile.note.value??"");setRemove(false);setPlace(undefined);
-    setError("");setField(undefined);setUncertain(false);pending.current=null;
+    setError("");setField(undefined);setUncertain(false);setRetry(false);pending.current=null;
   },[]);
   const load=useCallback(async()=>{
     if(person){
@@ -87,8 +88,9 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
     if(!busy.current&&!uncertain&&base){apply(base);tags?.discard();reloadTags(k=>k+1);}
   },[base,tags,uncertain,apply]);
 
-  const save=useCallback(async(checkOnly=false)=>{
-    if(!change||busy.current||!canWrite||!base?.contacts.can_write||(!checkOnly&&(uncertain||waiting)))return false;
+  const save=useCallback(async(mode:"save"|"check"|"retry"="save")=>{
+    const checkOnly=mode==="check";
+    if(!change||busy.current||!canWrite||!base?.contacts.can_write||(mode==="save"&&(uncertain||waiting))||(mode==="retry"&&!canRetry))return false;
     if(!dirty)return true;
     const form=document.getElementById("person-form") as HTMLFormElement;
     if(!checkOnly&&!form.reportValidity())return false;
@@ -105,25 +107,39 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
       }
       setSaving(true);setError("");setField(undefined);
       let id:number|null;
-      if(checkOnly)id=await pending.current?.()??null;
+      setRetry(false);
+      if(checkOnly)id=await pending.current?.check()??null;
       else{
-        const op=change.operation(tenantId);
-        pending.current=op.check;
+        const op=mode==="retry"?pending.current:change.operation(tenantId);
+        if(!op)throw new Error("NO_OPERATION");
+        pending.current=op;
         try{id=await op.write();}
         catch(reason){
-          if(reason instanceof ApiError&&reason.status<500){
+          if(reason instanceof ApiError&&reason.status<500&&mode!=="retry"){
             if(generation.current===current){
               pending.current=null;setField(managedActorField(reason));setError(message(reason));
             }
             return false;
           }
           id=await op.check();
+          if(!id&&mode==="retry"&&reason instanceof ApiError&&reason.status<500&&
+              (reason.data as {code?:string})?.code!=="OPERATION_ALREADY_COMMITTED"){
+            if(current===generation.current){
+              pending.current=null;setUncertain(false);setError(message(reason));
+            }
+            return false;
+          }
         }
       }
-      if(!id)throw new Error("UNKNOWN");
       if(current!==generation.current)return false;
+      if(!id){
+        setUncertain(true);setRetry(true);
+        setError("Ingen lagring funnet. Kontroller på nytt eller send samme utkast igjen.");
+        return false;
+      }
+      // A later revision never authorizes a new creation. Reload the current record.
       const committed=id;
-      pending.current=async()=>committed;
+      pending.current={write:async()=>committed,check:async()=>committed};
       if(!person){setSaved(id);setUncertain(false);return true;}
       const fresh=await load();
       if(current!==generation.current)return false;
@@ -137,7 +153,7 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
     }finally{
       if(current===generation.current){busy.current=false;setSaving(false);}
     }
-  },[base,change,canWrite,uncertain,waiting,dirty,ask,tenantId,person,load,apply]);
+  },[base,change,canWrite,uncertain,canRetry,waiting,dirty,ask,tenantId,person,load,apply]);
   const handle=useMemo(()=>({dirty,saving:saving||placeBusy||!!tags?.saving,save:()=>save(),discard}),[dirty,saving,placeBusy,tags?.saving,save,discard]);
   useEffect(()=>{register(handle);return()=>register(null);},[register,handle]);
   useEffect(()=>{
@@ -198,14 +214,18 @@ export function ContactProfilePage({tenantId,register}:{tenantId:number;register
         <ProfileSection title="Lenker og sosiale medier" summary={String(values.website_url||"Nettside og sosiale profiler")}
           errors={[field?.endsWith("_url")?error:undefined]}>
           <div className="grid two">{links.map(([key,text])=><Field label={text} key={key} name={key}
-            error={key===field?error:undefined}><input type="url" pattern="https?://.+" placeholder="https://" disabled={locked}
+            error={key===field?error:undefined}><input
+            type={values[key]===base.profile.core[key]?"text":"url"} inputMode="url"
+            pattern={values[key]===base.profile.core[key]?undefined:"[Hh][Tt][Tt][Pp][Ss]?://.+"}
+            placeholder="https://" disabled={locked}
             value={String(values[key]??"")} onChange={e=>setValues({...values,[key]:e.target.value||null})}/></Field>)}</div>
         </ProfileSection>
       </fieldset>
     </form>
     <ProfileSave form="person-form" label={label} dirty={dirty} disabled={disabled||waiting}
       saving={saving} error={error} discard={discard}>
-      {uncertain?<button type="button" disabled={saving} className="ghost-button" onClick={()=>void save(true)}>Kontroller lagret status</button>:
+      {uncertain?<><button type="button" disabled={saving} className="ghost-button" onClick={()=>void save("check")}>Kontroller lagret status</button>
+        {canRetry&&<button type="button" disabled={saving} className="ghost-button" onClick={()=>void save("retry")}>Send samme utkast igjen</button>}</>:
         error&&person&&<button type="button" className="ghost-button" disabled={saving} onClick={()=>void reload()}>Last inn gjeldende status</button>}
     </ProfileSave>
     {confirmation}

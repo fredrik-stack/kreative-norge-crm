@@ -4,6 +4,13 @@ import {createContactPerson, saveContactProfile, saveManagedProfile, readBackCon
 import {makeDraft,type PersonDraft} from "../components/PersonFields";
 import type {EditorialTagForm} from "../editorialTagForms";
 
+export function visibleChannels(rows:PersonDraft["rows"],keys:string[]){
+  return rows.filter(c=>c.action!=="DELETE"&&keys.includes(c.key))
+    .sort((a,b)=>a.type!==b.type?(a.type==="EMAIL"?-1:1):
+      Number(b.is_primary)-Number(a.is_primary)||(a.id??Infinity)-(b.id??Infinity))
+    .map(c=>c.type==="PHONE"&&c.region&&!c.value.trim().startsWith("+")?c.value+" ("+c.region+")":c.value);
+}
+
 export type PersonState={contacts:ContactProfile;profile:ManagedProfile};
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
@@ -35,11 +42,9 @@ export function personChange(state:PersonState,draft:PersonDraft,values:ManagedV
     if(edge?.publish_person&&edge.status==="ACTIVE"){
       before.push(old.full_name,edge.title||"");
       after.push(draft.full_name,next?.title||"");
-      for(const c of old.rows.filter(c=>c.id&&edge.public_contact_ids.includes(c.id))){
-        before.push(c.value);
-        const current=rows.find(r=>r.id===c.id&&r.action!=="DELETE");
-        if(current)after.push(current.value);
-      }
+      const keys=edge.public_contact_ids.map(String);
+      before.push(...visibleChannels(old.rows,keys));
+      after.push(...visibleChannels(rows,keys));
     }
     return {actor:a.name,before:before.filter(Boolean).join(" · "),after:after.filter(Boolean).join(" · ")};
   });
@@ -69,11 +74,11 @@ export function personChange(state:PersonState,draft:PersonDraft,values:ManagedV
     async function check(){
       if(!person){
         const receipt=await readBackContactCreation(tenant,operation_id);
-        return receipt.committed&&receipt.current?receipt.person_id:null;
+        return receipt.committed?receipt.person_id:null;
       }
       const receipt=combined?await readBackContact(tenant,person,contacts.revision,operation_id):
         await readBackManagedProfile(tenant,"person",person,profile.revision,operation_id);
-      return receipt.committed&&receipt.current?person:null;
+      return receipt.committed?person:null;
     }
     return {write,check};
   }

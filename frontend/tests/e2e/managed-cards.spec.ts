@@ -145,6 +145,7 @@ for (const width of [390, 1366]) test(`shared contact cards, filters, focus and 
   await expect(dialog).toContainText("Årlig møte 4");
   await dialog.getByRole("button",{name:person.full_name}).click();
   await expect(page.getByRole("dialog",{name:person.full_name})).toBeVisible();
+  await expect(page.getByRole("dialog",{name:person.full_name}).locator(".modal-thumb, img")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog.getByRole("button",{name:person.full_name})).toBeFocused();
   await page.keyboard.press("Escape");
@@ -312,4 +313,21 @@ test("shared chips pack left and internal tags are discoverable in either search
     await expect(cards).toHaveCount(1);
     await element.clear();
   }
+});
+
+test("public changes keep keyboard control on top of navigation confirmation",async({page})=>{
+  await setup(page,"/people/23");
+  await page.locator("summary").filter({hasText:"Aktørkoblinger"}).click();
+  const title=page.getByRole("textbox",{name:"Tittel hos aktøren"}).first();
+  await title.fill("Ny tittel");
+  await page.getByRole("link",{name:/Til personoversikt/}).click();
+  await page.getByRole("button",{name:"Lagre og fortsett"}).click();
+  const confirm=page.getByRole("button",{name:"Bekreft og lagre"});
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).not.toBeVisible();
+  await page.getByRole("button",{name:"Bli her"}).click();
+  await expect(title).toHaveValue("Ny tittel");
 });

@@ -21,7 +21,9 @@ export function usePublicConfirmation() {
     return new Promise<boolean>(resolve=>{pending.current=resolve;setDetail(content);});
   },[]);
   return {ask,confirmation:detail && <dialog className="profile-confirm" ref={dialog}
-    aria-label="Endring på offentlig aktørside" onCancel={e=>{e.preventDefault();finish(false);}}>
+    aria-label="Endring på offentlig aktørside"
+    onKeyDown={e=>{if(e.key==="Tab"||e.key==="Escape")e.stopPropagation();}}
+    onCancel={e=>{e.preventDefault();finish(false);}}>
     <h2>Endring på offentlig aktørside</h2>
     {detail}
     <div className="actions">

@@ -85,7 +85,7 @@ function Dialog({ row, actor, people, busy, failed, canWrite, close, openCard }:
       </div>
       {busy ? <p role="status">Henter kort …</p> : failed || !row ? <p role="alert">Kortet er ikke tilgjengelig i dette kontoret.</p> :
         <div className="editor-card modal-card modal-shell">
-          <ProfileThumbnail name={name} kind={row.image?.kind} url={row.image?.square.url} className="modal-thumb"/>
+          {actor&&<ProfileThumbnail name={name} kind={row.image?.kind} url={row.image?.square.url} className="modal-thumb"/>}
           <div className="editor-card-body">
             <div className="editor-card-head">
               <span className="meta">{row.place_names?.join(" · ")||row.place_text}</span>

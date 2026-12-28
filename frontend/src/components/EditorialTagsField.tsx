@@ -18,10 +18,12 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
   const [saving,setSaving]=useState(false);
   const [uncertain,setUncertain]=useState(false);
   const writing=useRef(false);
+  const [retry,setRetry]=useState(0);
+  const [checkCatalog,setCheckCatalog]=useState(false);
   useEffect(()=>{
     let cancelled=false;
     let contextReceived=false;
-    setContext(null);setLoaded(null);setCatalog([]);setSelected([]);setBaseline(null);setInternal([]);setQuery("");setPrivateQuery("");setError(null);setUncertain(false);
+    setCheckCatalog(false);setContext(null);setLoaded(null);setCatalog([]);setSelected([]);setBaseline(null);setInternal([]);setQuery("");setPrivateQuery("");setError(null);setUncertain(false);
     void getEditorialTagContext(tenantId).then(async ctx=>{
       if(cancelled)return;contextReceived=true;setContext(ctx);setCatalog(ctx.shared_catalog??[]);
       if(ctx.mode!=="shared")return;
@@ -43,12 +45,12 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       setError("Tags kunne ikke hentes. Utkastet er beholdt; oppdater status før du lagrer.");
     });
     return()=>{cancelled=true;};
-  },[tenantId,entity,entityId]);
+  },[tenantId,entity,entityId,retry]);
 
   const dirty=uncertain||Boolean(baseline&&(JSON.stringify([...selected].sort((a,b)=>a-b))!==JSON.stringify([...baseline.shared_ids].sort((a,b)=>a-b))||JSON.stringify([...names].sort())!==JSON.stringify([...baseline.internal_names].sort())));
   const discard=useCallback(()=>{
     if(writing.current||!baseline)return;
-    setSelected([...baseline.shared_ids]);setInternal(baseline.internal_names);setQuery("");setPrivateQuery("");setUncertain(false);setError(null);
+    setSelected([...baseline.shared_ids]);setInternal(baseline.internal_names);setQuery("");setPrivateQuery("");setCheckCatalog(false);setUncertain(false);setError(null);
   },[baseline]);
   const save=useCallback(async()=>{
     if(writing.current||uncertain||!loaded||!baseline||entityId===null||context?.mode!=="shared")return false;
@@ -100,11 +102,27 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
       const result=await createSharedEditorialTag(tenantId,query.trim());
       setCatalog(rows=>[...rows.filter(t=>t.id!==result.id),result]);
       setSelected(ids=>[...new Set([...ids,result.id])]);setQuery("");
-    } catch {setUncertain(true);setError("Opprettingen kunne ikke bekreftes. Les gjeldende katalog før du forsøker igjen.");}
+    } catch(reason){
+      if(reason instanceof ApiError&&reason.status<500)setError("Taggen ble avvist. Kontroller navnet og tilgangen.");
+      else {setCheckCatalog(true);setUncertain(true);setError("Opprettingen kunne ikke bekreftes. Kontroller katalogen og velg taggen hvis den finnes.");}
+    }
     finally {writing.current=false;setSaving(false);}
   }
+  async function refreshCatalog(){
+    if(writing.current)return;
+    writing.current=true;setSaving(true);
+    try{
+      const latest=await getEditorialTagContext(tenantId);
+      if(latest.mode!=="shared"||!latest.shared_catalog)throw new Error("NO_CATALOG");
+      setContext(latest);setCatalog(latest.shared_catalog);setCheckCatalog(false);
+      setUncertain(false);setError(null);
+    }catch{setError("Katalogen kunne ikke hentes. Prøv igjen.");}
+    finally{writing.current=false;setSaving(false);}
+  }
   if(context?.mode==="legacy")return <>{props.children}</>;
-  if(!loaded||context?.mode!=="shared")return <p role={error||context?.mode==="unavailable"?"alert":"status"}>{error??(context?.mode==="unavailable"?"Taggredigering er midlertidig utilgjengelig.":"Henter tags…")}</p>;
+  if(!loaded||context?.mode!=="shared")return <p role={error||context?.mode==="unavailable"?"alert":"status"}>{error??(context?.mode==="unavailable"?"Taggredigering er midlertidig utilgjengelig.":"Henter tags…")}
+    {(error||context?.mode==="unavailable")&&<button type="button" className="table-link"
+      onClick={()=>setRetry(k=>k+1)}>Hent tags på nytt</button>}</p>;
   const disabled=saving||uncertain||Boolean(props.disabled);
   function picker(privateTag:boolean) {
     const text=privateTag?privateQuery:query;
@@ -150,6 +168,8 @@ export function EditorialTagsField(props:{tenantId:number;entity:EditorialEntity
     </div>;
   }
   return <div className="editorial-tags-field"><div className="editorial-tags-body" role="group" aria-label="Valgte tags">
+    {checkCatalog&&<button type="button" className="table-link" disabled={saving||props.disabled}
+      onClick={()=>void refreshCatalog()}>Kontroller katalogen</button>}
     {picker(false)}{picker(true)}</div>
     {error && <p role="alert" className="field-error">{error}</p>}
   </div>;
