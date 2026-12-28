@@ -55,6 +55,66 @@ class ContactWriteTests(TransactionTestCase):
         ContactDomainAuthority.objects.create(sharing_domain=self.domain,actor_id=self.user.pk,approval_reference='SYNTHETIC ONLY',source_digest='b'*64)
         self.ctx=dict(user_id=self.user.pk,tenant_id=self.tenant.pk,sharing_domain_id=self.domain.pk,entity_type='person',entity_id=self.person.pk,assignment_id=self.assignment.pk)
 
+    def test_combined_editor_writes_and_stale_profile_rollback(self):
+        from crm.services import managed_profiles as profiles
+        original = self.read()
+        fields = dict(revision=profiles.read_profile(**self.ctx)["revision"], values={"website_url":"https://scene.example"},
+                      note_patch={"action":"set","value":"Privat"}, tag_patch=None)
+        edges = [dict(action="PERSON", organization_id=self.actors[0].id, title="Daglig leder",
+                      preferred_email_keys=[str(self.contacts[1].pk)])]
+        expected = [{"id":actor.id,"name":actor.name} for actor in self.actors if actor.is_published]
+        with self.assertRaisesMessage(writer.ContactWriteError,"STALE_REVISION"):
+            self.save(profile_patch=fields, name="Changed", relations=edges,expected_public=[{"id":-1}])
+        with self.assertRaisesMessage(profiles.ManagedProfileError,"STALE_REVISION"):
+            self.save(profile_patch=fields | {"revision":"stale"}, name="Changed",relations=edges)
+        self.assertEqual(original,self.read())
+        op=str(uuid.uuid4())
+        self.save(profile_patch=fields, name="Changed", relations=edges,expected_public=expected,op=op)
+        self.assertTrue(writer.read_back(operation_id=op,before_revision=original["revision"],**self.ctx)["current"])
+        self.assertTrue(profiles.read_back(operation_id=op,before_revision=fields["revision"],**self.ctx)["current"])
+        profile = profiles.read_profile(**self.ctx)
+        self.assertEqual(profile["core"]["website_url"],"https://scene.example")
+        self.assertEqual(profile["note"]["value"],"Privat")
+        self.assertEqual(self.read()["relations"][0]["title"],"Daglig leder")
+        self.assertEqual(self.read()["relations"][1],original["relations"][1])
+
+    @override_settings(PLACE_WRITE_ENABLED=True, PLACE_READ_ENABLED=True)
+    def test_person_with_fields_no_actor_and_no_partial_create(self):
+        from crm.services import managed_profiles as profiles
+        api = APIClient()
+        api.force_authenticate(self.user)
+        url=f"/api/tenants/{self.tenant.pk}/contact-persons/new/"
+        operation=str(uuid.uuid4())
+        patch={"revision":None,"values":{"instagram_url":"javascript:bad"},"note_patch":None,"tag_patch":None}
+        request=dict(operation_id=operation, full_name="Ny person",contact_patch={"action":"EDIT","rows":[]},
+                     confirmed_public=False,relation_patch=[],profile_patch=patch,expected_public=[])
+        self.assertEqual(api.post(url, request, format="json").status_code,400)
+        self.assertFalse(Person.objects.filter(full_name="Ny person").exists())
+        patch["values"]={"full_name":"Forged"}
+        self.assertEqual(api.post(url, request, format="json").status_code,400)
+        patch["values"]={"instagram_url":"https://example.com/new"}
+        patch["tag_patch"]={"shared_ids":[],"internal_names":["test"]}
+        from crm.services import places
+        from crm.models import PersonPlace
+        place = places.create(operation_id=str(uuid.uuid4()), sharing_domain_id=self.domain.pk,
+                              user_id=self.user.pk, tenant_id=self.tenant.pk, manual={
+            "name": "Scene", "country_code": "NO", "kind": "LOCALITY", "region": "Nordland",
+            "municipality": "Bodø", "locality": "", "confirmed": True,
+        })["place"]
+        request["place"]={"id":place["id"],"revision_token":"stale"}
+        self.assertEqual(api.post(url, request, format="json").status_code,400)
+        self.assertFalse(Person.objects.filter(full_name="Ny person").exists())
+        request["place"]["revision_token"]=place["revision_token"]
+        response=api.post(url,request,format="json")
+        self.assertEqual(response.status_code,201,response.data)
+        pk=response.data["person_id"]
+        self.assertFalse(PersonPlace.objects.get(person_id=pk).is_public)
+        ctx={**self.ctx,"entity_id":pk,"assignment_id":PersonTenantAssignment.objects.get(person_id=pk).pk}
+        self.assertEqual(profiles.read_profile(**ctx)["core"]["instagram_url"],"https://example.com/new")
+        self.assertEqual(self.read(**ctx)["relations"],[])
+        self.assertEqual(api.post(url,request,format="json").status_code,409)
+        self.assertEqual(Person.objects.filter(full_name="Ny person").count(),1)
+
     def read(self,**kw):return writer.read_contact_profile(**(self.ctx|kw))
     def rows(self):
         return [dict(key=str(c['id']),id=c['id'],type=c['type'],value=c['value'],region=c['normalization_region'],is_primary=c['is_primary'],action='SET') for c in self.read()['contacts']]

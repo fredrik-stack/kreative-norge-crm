@@ -33,3 +33,9 @@ Migreringen er prøvd begge veier før skriving på isolert PostgreSQL.
 Etter bruk beholdes skjema og historikk ved tilbakeføring av kode.
 Rett eventuelle datafeil fremover gjennom tjenesten. Skjemaflyten og
 visuell eiergodkjenning dokumenteres separat.
+
+### Samlet personlagring, eierbestilling 27.–28. desember 2026 §§8–9
+
+Kontaktkommandoen kan også ta et avgrenset `profile_patch` med egen revisjon, seks personlenker, kategorivalg, notat og tags. Kun ved oppretting kan en kontrollert stedshenvisning følge med, uten publisering. Navn har én kilde. Innsetting validerer lenkene før første rad. Ved endring låses samme delingsdomene og begge revisjoner kontrolleres. Begge kvitteringer og utsatte databasekrav ligger i samme transaksjon. Feil på sted eller profil ruller også tilbake kontakt og koblinger. En ren profilendring følger fortsatt profilskriveren. Ingen ny databaseversjon eller endring av PUBLIC.
+
+`expected_public` binder bekreftelsen til berørte publiserte aktørers ID og navn i stigende ID-rekkefølge. Serveren beregner utvalget på nytt med gjeldende rettigheter. Feil grunnlag krever ny innlesing. Operasjons-ID brukes til å lese kvittering etter tapt svar. Prøvd isolert i `crm.test_contact_writes` med PostgreSQL, inkludert avvist gjentakelse, samme person hos to aktører og oppretting uten kobling.
