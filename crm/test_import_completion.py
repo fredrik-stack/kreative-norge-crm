@@ -71,6 +71,49 @@ class CompletionTests(TransactionTestCase):
         completion.finish(**scope, operation_id=uuid4(), version=plan["version"], public_confirmation=plan["version"])
         self.assertEqual(Organization.objects.get(name="Synthetic stage").instagram_url, url)
 
+    @override_settings(IMPORT_GOOGLE_CLIENT_ID="1234-synthetic.apps.googleusercontent.com")
+    def test_private_actor_from_all_source_types_through_reopened_receipt(self):
+        from crm import test_import_sheets
+        from crm.services.import_v2 import analysis, schema
+        headers = ["Aktør", "Beskrivelse"]
+        with patch.object(schema, "VERSION", ""), patch.object(schema, "SHEETS", {"Utvalg": headers}):
+            own = test_import_v2_start.package({"Utvalg":[{"Aktør":"Prøve Excel","Beskrivelse":"Excel"}]})
+        sources = [
+            ("Pakke", "PACKAGE", "XLSX", test_import_v2_start.package({
+                "AKTØRER":[dict(actor_source_id="a", name="Prøve Pakke", description="Pakke")]}), None),
+            ("Excel", "CUSTOM", "XLSX", own, "Utvalg"),
+            ("CSV", "CUSTOM", "CSV", "Aktør;Beskrivelse\nPrøve CSV;CSV\n".encode(), "CSV"),
+            ("Kopi", "CUSTOM", "GOOGLE_SHEET", test_import_sheets.copy(("Utvalg", [headers,["Prøve Kopi","Kopi"]])), "Utvalg"),
+        ]
+        initial = Organization.objects.count(), Person.objects.count(), OrganizationPerson.objects.count()
+        for label, branch, kind, content, sheet in sources:
+            with self.subTest(label):
+                state = self.create(branch=branch, format=kind, content=content)
+                scope = dict(self.ctx, job_id=state["id"])
+                if sheet:
+                    mapping = {sheet:{"entities":{"AKTØRER":{"name":"Aktør","description":"Beskrivelse"}},
+                                      "ignored":[], "deferred":[]}}
+                    state = jobs.update(**scope, expected_revision=state["revision"], operation_id=uuid4(),
+                                        action={"kind":"MAPPING","mapping":mapping})
+                self.assertTrue(state["payload"]["mapping_complete"])
+                state = jobs.read(**scope)
+                analysis.start(**scope, expected_revision=state["revision"], operation_id=uuid4())
+                while analysis.run_one():
+                    pass
+                review_scope = dict(scope, revision=state["revision"])
+                review.save(**review_scope, ordinal=0, expected_revision=0, operation_id=uuid4(), command={"type":"APPROVE"})
+                plan = completion.plan(**review_scope)
+                self.assertTrue(plan["version"])
+                self.assertEqual(plan["public_changes"], [])
+                result = completion.finish(**review_scope, version=plan["version"], operation_id=uuid4(),
+                                           public_confirmation=None)
+                self.assertEqual(completion.result(**scope),result)
+                actor = Organization.objects.get(name="Prøve "+label)
+                self.assertEqual(actor.description, label)
+                self.assertFalse(actor.is_published)
+        self.assertEqual((Organization.objects.count(), Person.objects.count(), OrganizationPerson.objects.count()),
+                         (initial[0]+4, initial[1], initial[2]))
+
     def test_receipt_and_resumable_report(self):
         plan, command = self.approved({"AKTØRER": [{"actor_source_id": "a", "name": "New stage",
                                                    "website": "https://example.org", "description": "First"}]})

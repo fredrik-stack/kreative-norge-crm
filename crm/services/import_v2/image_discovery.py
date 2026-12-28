@@ -67,7 +67,7 @@ def context(matches, *, tenant_id, domain_id, actor_id):
     return DiscoveryContext(keep, known_sites, "AVAILABLE", can_brave)
 
 
-def plan(candidate, match, discovery, registration=None):
+def plan(candidate, match, discovery, registration=None, *, private_terms=frozenset(), planned_images=None):
     identity = _actor_identity(match)
     keep = discovery.keep.get(identity)
     if discovery.network_status != "AVAILABLE":
@@ -98,7 +98,26 @@ def plan(candidate, match, discovery, registration=None):
                 and not any(hit.get("conflicts") for hit in match["data"]["targets"])):
             data.update(official_root=site, register_result=registration.pk)
     if discovery.brave_available and not candidate["problems"] and isinstance(fields.get("name"), str):
-        data["brave_available"] = True
+        from .site_search import private_overlap
+        try:
+            query = brave._validate_query(fields["name"])
+        except brave.BraveImageSearchError:
+            pass
+        else:
+            if len(query) <= 160 and not private_overlap(private_terms, query):
+                from .matching import normalized_name, organization_number
+                # Charge the opt-in manual budget and any automatic fallback
+                # to one row only. Never assign another row's results to it.
+                keys = {("name", normalized_name(query))}
+                number = organization_number(fields.get("org_number"))
+                if number:
+                    keys.add(("number", number))
+                if identity is not None:
+                    keys.add(("actor", identity))
+                if planned_images is None or planned_images.isdisjoint(keys):
+                    data.update(brave_available=True, brave_name_checked=True)
+                if planned_images is not None:
+                    planned_images.update(keys)
     if keep:
         return "CHECK_KEEP", keep | data
     return ("PLANNED" if lookup_operation(data) else "NO_BASIS"), data

@@ -70,7 +70,7 @@ def suggestions(run, ordinal, reviewer_id, candidates, selection):
                    and status not in {"PENDING", "CONFLICT", "DISABLED"})
     can_search = allowed and brave_allowed and remaining > 0
     can_fallback = bool(
-        can_search and not renewal and 9 not in tasks and 8 in tasks and plan.get("official_root")
+        can_search and plan.get("brave_name_checked") is True and not renewal and 9 not in tasks and 8 in tasks and plan.get("official_root")
         and provider == "OFFICIAL" and status == "FOUND" and candidates
         and prior.data.get("candidate_count") == len(candidates)
         and all(hit.get("provider") == "OFFICIAL" for hit in candidates)
@@ -151,6 +151,10 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             if plan.get("official_root"):
                 _current_provenance(plan, run, ordinal)
             name = " ".join((run.draft.payload["candidates"][ordinal]["fields"].get("name") or "").split())[:160]
+            if provider == "BRAVE":
+                from .site_search import _private_overlap
+                if _private_overlap(run.draft.payload, query if manual else name):
+                    raise ImagePreparationError("INVALID_IMAGE_QUERY")
             if not name or not analysis._provider_seat(provider):
                 raise ImagePreparationError("IMAGE_PROVIDER_BUSY")
             last = latest(run, ordinal)
