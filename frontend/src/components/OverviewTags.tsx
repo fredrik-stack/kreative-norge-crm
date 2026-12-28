@@ -78,7 +78,7 @@ type Fit = {x:number;y:number;width:number;index:number;group:number;count?:numb
 
 /** Both tag kinds share the same lines. Reserve their first chips and real counters
  * before adding extras. Only shorten a first chip if full labels cannot fit. */
-export function MixedTags({tags,internal}: {tags:Pill[];internal:Pill[]}) {
+export function MixedTags({tags,internal,onOpen,name}: {tags:Pill[];internal:Pill[];onOpen?:()=>void;name?:string}) {
   const area=useRef<HTMLDivElement>(null);
   const [positions,setPositions]=useState<Fit[]>([]);
   useLayoutEffect(()=>{
@@ -150,12 +150,14 @@ export function MixedTags({tags,internal}: {tags:Pill[];internal:Pill[]}) {
         {positions.filter(p=>p.group===group).map(p=>{
           const style={left:p.x,top:p.y,width:p.width};
           const item=items[p.index];
-          return p.count ? <span key="count" className="tag-count" style={style} aria-label={p.count+" flere "+names[kind]}>+{p.count}</span>
+          return p.count && onOpen ? <button key="count" type="button" className="tag-count" style={style}
+            aria-label={p.count+" flere "+names[kind]+" for "+name} onClick={event=>{event.stopPropagation();onOpen();}}>+{p.count}</button>
+            : p.count ? <span key="count" className="tag-count" style={style} aria-label={p.count+" flere "+names[kind]}>+{p.count}</span>
             :item&&<span className={"mini-pill "+kind} key={item.id} style={style} title={item.name}>{item.name}</span>;
         })}
         <div className="card-tags-probe" aria-hidden="true">
           {items.map((t,i)=><span className={"mini-pill "+kind} key={i}>{t.name}</span>)}
-          {items.map((_,i)=><span className="tag-count-probe" key={"n"+i}>+{i+1}</span>)}
+          {items.map((_,i)=>onOpen?<button key={"n"+i} type="button" tabIndex={-1} disabled className="tag-count-probe">+{i+1}</button>:<span className="tag-count-probe" key={"n"+i}>+{i+1}</span>)}
         </div>
       </div>;
     })}

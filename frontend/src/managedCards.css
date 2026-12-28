@@ -54,3 +54,5 @@
 .mixed-tags > .card-fit > :is(.mini-pill,.tag-count) { position:absolute; display:block; pointer-events:auto; }
 .mixed-tags .card-tags-probe { width:max-content; max-width:none; }
 .mixed-tags .card-tags-probe > .mini-pill { width:max-content; max-width:none; }
+
+.compact-editor .editor-card-grid .mixed-tags .mini-pill { height:22px; padding-block:2px; box-sizing:border-box; }

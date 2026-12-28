@@ -1425,7 +1425,7 @@ function matchesOrganizationOverviewFilter(input: {
   tagKey: string;
 }): boolean {
   const { organization, query, categorySlug, subcategorySlug, tagKey } = input;
-  if (categorySlug && !(organization.categories ?? []).some((category) => category.slug === categorySlug)) {
+  if (categorySlug==="none" ? organization.categories?.length : categorySlug && !(organization.categories ?? []).some((category) => category.slug === categorySlug)) {
     return false;
   }
   if (subcategorySlug && !(organization.subcategories ?? []).some((subcategory) => subcategory.slug === subcategorySlug)) {
@@ -1475,7 +1475,7 @@ function matchesPersonOverviewFilter(input: {
   linkedOrganizationNames: string[];
 }): boolean {
   const { person, query, categorySlug, subcategorySlug, tagKey, linkedOrganizationNames } = input;
-  if (categorySlug && !(person.categories ?? []).some((category) => category.slug === categorySlug)) {
+  if (categorySlug==="none" ? person.categories?.length : categorySlug && !(person.categories ?? []).some((category) => category.slug === categorySlug)) {
     return false;
   }
   if (subcategorySlug && !(person.subcategories ?? []).some((subcategory) => subcategory.slug === subcategorySlug)) {

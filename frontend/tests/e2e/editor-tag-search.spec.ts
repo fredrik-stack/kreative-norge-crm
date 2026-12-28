@@ -134,3 +134,39 @@ test("optional catalog permission denial preserves the mounted unsaved actor dra
   await expect(page.getByRole("heading", { name: "Logg inn", exact: true })).toHaveCount(0);
   await expect(page.getByRole("status").first()).toContainText("Ulagrede profilfelt");
 });
+
+for (const path of ["/organizations","/people"]) {
+  test(path+" distinguishes neutral from unclassified after data load",async({page})=>{
+    const state=await setupMockEditorApi(page);
+    const actor=state.organizations[0],person=state.persons[0];
+    actor.categories=person.categories=[state.categories[0]];
+    state.organizations=[actor,{...actor,id:410,name:"Uten kategori",categories:[],subcategories:[]}];
+    state.persons=[person,{...person,id:420,full_name:"Uten kategori",categories:[],subcategories:[]}];
+    await page.goto(path);
+    await loginAsEditor(page);
+    const main=page.getByLabel("Hovedkategori",{exact:true});
+    const rows=page.locator(path==="/people"?".person-results tbody tr":".editor-card-grid article");
+    await main.selectOption("none");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Uten kategori");
+    await main.selectOption("musikk");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).not.toContainText("Uten kategori");
+    await main.selectOption("");
+    if(path==="/organizations")await expect(rows).toHaveCount(2);
+    else await expect(page.getByText("Finn en person",{exact:true})).toBeVisible();
+  });
+}
+
+test("ordinary actor cards also place short internal and regular tags together",async({page})=>{
+  const state=await setupMockEditorApi(page,{authenticated:true});
+  state.organizations[0].tags=[{...state.tags[0],name:"jazz"}];
+  state.organizations[0].internal_tags=[{name:"arrangør Nordland",id:998,slug:"nordland"}];
+  await page.goto("/organizations");
+  const row=page.locator(".mixed-tags").first();
+  await expect(row.locator(".card-fit-tag > .mini-pill")).toHaveText("jazz");
+  const a=(await row.locator(".card-fit-tag > .mini-pill").boundingBox())!;
+  const b=(await row.locator(".card-fit-internal-tag > .mini-pill").boundingBox())!;
+  expect(b.y).toBe(a.y);
+  expect(b.x-a.x-a.width).toBeCloseTo(4,1);
+});

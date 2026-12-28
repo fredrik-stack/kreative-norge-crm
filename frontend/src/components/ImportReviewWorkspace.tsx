@@ -1,3 +1,4 @@
+import {importCategorySlug} from "../editorTaxonomy";
 import {ImportSiteSearch} from "./ImportSiteSearch";
 import {ImportCountry} from "./ImportCountry";
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
@@ -828,7 +829,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
   const decision = detail.review.decisions.fields?.[field];
   const existing = existingValue(detail,field);
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
-  const category = selectedValue(detail,"category");
+  const category = importCategorySlug(selectedValue(detail,"category"));
   const isTag = field==="editorial_tags" || field==="internal_tags";
   const expected_stamp = detail.crm_field_stamps[field];
   const effective = selectedValue(detail,field);
@@ -839,7 +840,7 @@ function ReviewField({detail, field, context, disabled, choosingDisabled, draft,
     : field==="status" ? [["ACTIVE","Aktiv"],["INACTIVE","Sluttet"]]
     : undefined;
   const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp});
-  const selected = typeof effective==="boolean" ? String(effective) : display(effective);
+  const selected = field==="category" && category ? category : typeof effective==="boolean" ? String(effective) : display(effective);
   const reviewAgain = decision && detail.review.problems.some(problem=>problem.code==="CRM_FIELD_CONTEXT_CHANGED" && problem.field===field);
   const confirm = () => {
     if (!decision) return;
