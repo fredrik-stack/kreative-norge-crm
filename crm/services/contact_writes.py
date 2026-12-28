@@ -259,7 +259,7 @@ def _write_locked(*, expected_revision, operation_id, full_name, contact_patch, 
         if patch["action"] == "PERSON":
             continue
         old_selected={str(c) for _,edge,c in before_state['publications'] if old and edge==old['id']}
-        if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected:
+        if patch['action']=='DELETE' or old is None or patch.get('publish_person')!=old['publish_person'] or set(patch.get('public_contact_keys',[]))!=old_selected or (old['publish_person'] and patch.get('status')!=old['status']):
             _authorize_actor(patch['organization_id'],ctx,publication=True)
     if profile_patch is not None and public_effect and expected_public is None:
         raise ContactWriteError("STALE_REVISION")

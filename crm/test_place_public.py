@@ -29,6 +29,18 @@ class PlacePublicTests(TransactionTestCase):
         place_relations.write(revision=state['revision'],operation_id=str(uuid.uuid4()),rows=[dict(key='new',id=None,place_id=place_id,role='BASE',is_primary=True,is_public=public,active=True,raw_text='Private provenance is never PUBLIC',action='SET')],confirmed_public=public,**ctx)
     def api(self,i=0):return self.client.get(f'/api/public/actors/id/{self.actors[i].pk}/')
     def cutover(self):PlaceDomainAuthority.objects.create(sharing_domain=self.domain,source_digest='a'*64,approval_reference='SYNTHETIC MAPPING ONLY',actor_id=self.user.pk)
+    @override_settings(STRUCTURED_PLACE_PUBLIC_ENABLED=True, CONTACT_PUBLIC_PROJECTION_ENABLED=True,
+                       CANONICAL_PUBLIC_PROJECTION_ENABLED=True)
+    def test_editor_publication_uses_private_place_preview(self):
+        self.cutover()
+        self.client.force_authenticate(self.user)
+        response = self.client.get(f"/api/tenants/{self.tenant.pk}/managed-profiles/organization/{self.actors[0].pk}/")
+        self.assertEqual(response.status_code,200)
+        projection=response.data["publication"]
+        self.assertIn("Person public synthetic location",projection["people"][0]["municipality"])
+        self.assertNotIn("Legacy visible person place",str(projection))
+        self.assertNotIn("Private synthetic location",str(projection))
+
     def test_import_cannot_promise_to_publish_existing_private_link_or_two_primary_places(self):
         from types import SimpleNamespace
         from crm.models import Place

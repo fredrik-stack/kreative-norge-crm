@@ -148,6 +148,9 @@ def read_profile(**ctx):
         if ctx["entity_type"] == "organization":
             from .managed_cards import actor_preview
             structured["preview"] = actor_preview(ctx, entity)
+            if settings.CONTACT_WRITER_ENABLED:
+                from .actor_contact_form import publication_basis
+                structured["publication"] = publication_basis(ctx, entity)
         return {**structured,'core':state['core'],'note':state['note'],'revision':_token(state),
             'shared':list(tags.CASES[ctx['entity_type']][2].objects.filter(**{tags.CASES[ctx['entity_type']][3]:entity.pk}).order_by('tag_id').values_list('tag_id',flat=True)),
             'internal':list(entity.internal_tags.filter(tenant_id=ctx['tenant_id']).order_by('name','pk').values('id','name','slug')),
