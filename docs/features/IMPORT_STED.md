@@ -1,6 +1,6 @@
 # Sted i Import 2.0
 
-**28. desember 2026** · Implementert på arbeidsgrenen. Kontrollert med syntetiske data i PostgreSQL 16 og komponenttester. Staging og visuell eiergodkjenning må dokumenteres separat.
+**28. desember 2026** · Levert i [staging](../status/IMPORT_BRUKERTEST_2026-12-28.md). Kontrollert med syntetiske data i PostgreSQL 16 og nettleser. Visuell og praktisk eiergodkjenning gjenstår.
 
 ## Fra profil til sluttkontroll
 

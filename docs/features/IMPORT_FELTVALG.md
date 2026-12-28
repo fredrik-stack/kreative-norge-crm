@@ -1,6 +1,6 @@
 # Feltvalg og retting i Import 2.0
 
-**28. desember 2026** · Utprøvd lokalt med syntetiske jobber. Status for staging, Google-samtykke og eierprøve dokumenteres separat. Se [ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md) og [stedsvalg](IMPORT_STED.md).
+**28. desember 2026** · Se [prøverapporten](../status/IMPORT_BRUKERTEST_2026-12-28.md) for isolerte prøver, staging og eierprøve. Se [ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md) og [stedsvalg](IMPORT_STED.md).
 
 ## Velg kilde
 

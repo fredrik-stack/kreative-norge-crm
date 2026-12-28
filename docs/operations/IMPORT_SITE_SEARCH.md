@@ -2,8 +2,8 @@
 
 Bestilling 28. desember 2026 §6, referanse 01 og 02 og
 [eierbeslutningen i ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md).
-Endringene under er prøvd lokalt. De tidligere målingene i staging
-gjelder versjonen før denne bestillingen.
+Se [kontroll med reelle oppslag i staging](../status/IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging).
+De tidligere målingene nederst gjelder den forrige versjonen.
 
 ## Identitet og matching
 
