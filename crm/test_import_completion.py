@@ -188,6 +188,25 @@ class CompletionTests(TransactionTestCase):
         for field in ("organization_id", "person_id"):
             self.assertEqual(links.values(field).distinct().count(), 2)
 
+    def test_namesakes_cannot_share_one_existing_target_at_completion(self):
+        actor = self.actors[0]
+        before = list(Organization.objects.order_by("pk").values())
+        _, scope = self.ready({"AKTØRER": [
+            {"actor_source_id": key, "name": actor.name} for key in ("a", "b")]})
+        scope.pop("ordinal")
+        for ordinal in range(2):
+            row = dict(scope, ordinal=ordinal)
+            target = next(t for t in review.detail(**row)["matches"] if t["id"] == actor.pk)
+            review.save(expected_revision=0, operation_id=uuid4(), command={
+                "type": "IDENTITY", "mode": "EXISTING", "target_id": actor.pk, "target_stamp": target["stamp"]}, **row)
+            review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **row)
+        with self.assertRaisesMessage(jobs.DraftError, "DUPLICATE_PROFILE_TARGET"):
+            completion.plan(**scope)
+        with self.assertRaisesMessage(jobs.DraftError, "DUPLICATE_PROFILE_TARGET"):
+            completion.finish(**scope, operation_id=uuid4(), version="a" * 64, public_confirmation=None)
+        self.assertEqual(before, list(Organization.objects.order_by("pk").values()))
+        self.assertFalse(ImportCompletion.objects.exists())
+
     def test_stronger_or_incomplete_source_matches_stay_blocked(self):
         from types import SimpleNamespace
         for signals, truncated in [(["NAME"], True), (["ORGANIZATION_NUMBER"], False),
