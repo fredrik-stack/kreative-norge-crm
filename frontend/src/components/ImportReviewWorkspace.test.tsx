@@ -39,9 +39,9 @@ function queue(candidate:ImportReviewDetail, overrides:Partial<ImportReviewQueue
     rows:[{...candidate.review,label:candidate.label,problem_count:candidate.review.problems.length}],...overrides,
   };
 }
-function mount(candidates:ImportReviewDetail[], position:ImportReviewPosition = emptyReviewPosition()) {
+function mount(candidates:ImportReviewDetail[], position:ImportReviewPosition = emptyReviewPosition(), advice?:ImportReviewQueue["office_advice"]) {
   vi.mocked(getImportReviewDetail).mockImplementation(async (_tenant,_job,_revision,ordinal) => structuredClone(candidates.find(row=>row.review.ordinal===ordinal)!));
-  vi.mocked(getImportReviewQueue).mockResolvedValue(queue(candidates[0]));
+  vi.mocked(getImportReviewQueue).mockResolvedValue(queue(candidates[0],{office_advice:advice}));
   render(<ImportReviewWorkspace tenantId={2} jobId={13} revision={4} office="Syntetisk kontor" jobName="Syntetisk importjobb" position={position}
     context={{enabled:true,countries:["NO","SE"]}} register={register} onBack={vi.fn()}/>);
 }
@@ -53,6 +53,18 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe("Import review workspace",()=>{
+  it("filters by office without saving or changing the job context",async()=>{
+    mount([detail(0)],emptyReviewPosition(),{version:2,groups:[
+      {filter:"GEO_3",name:"Nord",count:1,reasons:["Nordland","Troms"]},
+      {filter:"GEO_UNKNOWN",name:"Uavklart",count:2,reasons:["Kontroller sted"]},
+    ]});
+    await userEvent.click(await screen.findByText("Stedsforslag per Musikkontor"));
+    expect(screen.getByText("Jobbkontor · Syntetisk kontor")).toBeVisible();
+    expect(screen.getByText("Nordland, Troms")).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox",{name:"Filter"}),"GEO_3");
+    await waitFor(()=>expect(getImportReviewQueue).toHaveBeenLastCalledWith(2,13,expect.objectContaining({filter:"GEO_3"}),expect.anything()));
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
   it("leaves browser navigation alone when a narrow window hides the review",async()=>{
     mount([detail(0)]);
     await screen.findByRole("heading",{name:"Saga Lund"});

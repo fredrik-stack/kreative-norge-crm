@@ -2834,3 +2834,7 @@ button.mini-pill.internal-tag { cursor: pointer; min-height: 30px; }
   .editor-sidebar .editor-nav.has-access, .editor-sidebar .editor-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .editor-brand svg { top:-29%; height:158%; width:120%; }
 }
+
+.import-review .import-office-summary { margin: 0 0 8px; overflow-wrap:anywhere; font-size:13px; }
+.import-office-summary summary { cursor:pointer; font-weight:600; }
+.import-office-summary p { margin:6px 0; }

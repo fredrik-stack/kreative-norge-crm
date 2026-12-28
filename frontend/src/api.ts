@@ -977,7 +977,8 @@ export function importJobStatusLabel(code:string) {
   return labels[code]??"Ukjent status";
 }
 
-export type ImportReviewFilter = "ALL" | "NEEDS_CHOICE" | "NOT_REVIEWED" | "REVIEWED";
+export type OfficeGroup = {filter: `GEO_${string}`; name:string; count:number; reasons:string[]};
+export type ImportReviewFilter = OfficeGroup["filter"] | "ALL" | "NEEDS_CHOICE" | "NOT_REVIEWED" | "REVIEWED";
 export type ImportReviewStatus = "OPEN" | "APPROVED" | "UNRESOLVED" | "SKIPPED" | "STALE";
 export type ImportReviewProblem = {
   id: string;
@@ -991,10 +992,12 @@ export type ImportReviewProblem = {
   severity: "BLOCKING" | "REQUIRED" | "ADVISORY";
 };
 export type ImportReviewRow = {
+  office_filters?:string[];
   ordinal: number; kind: string; label: string; status: ImportReviewStatus; group: ImportAnalysisGroup;
   revision: number; problem_count: number;
 };
 export type ImportReviewQueue = {
+  office_advice?: {version?: number|null; groups?:OfficeGroup[]; unavailable?:boolean};
   analysis_id: number; analysis_revision: number; total: number; offset: number;
   next_offset: number | null; previous_offset: number | null; previous: number | null; next: number | null; anchor: number | null;
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;

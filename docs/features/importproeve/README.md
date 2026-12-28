@@ -51,3 +51,23 @@ skal gi fokus tilbake til navnet uten å miste filen.
 Automatiserte tester i `crm.test_import_package_prompt`,
 `crm.test_import_v2_start` og `import-guide.spec.ts` er separate
 fra kjøring hos KI-tjenestene.
+
+## Kontorfordeling under gjennomgang
+
+Eierbestilling §4B og ADR-012. I eksisterende kø kan du åpne
+«Stedsforslag per Musikkontor» og bruke Filter. Jobbkontoret står fast.
+Køen teller aktører og personer i hele grunnlaget én gang per kontor,
+også før godkjenning. Det er egne filter for flere kontorer og avvik.
+Flere treff gjør at summen kan overstige antall profiler. Kontroller
+også koblingene i vanlig gjennomgang. Filtrering lagrer ingen valg.
+
+Bare sted valgt i stedskontrollen med fortsatt gyldig revisjon og
+kildeverifisert administrativ kode gir treff. Et sted i utlandet har
+egen gruppe. Manglende regelsett, uavklarte og foreldede stedvalg gir
+ingen geografisk tildeling. Hvis stedslesing eller råd er sperret,
+viser køen at råd er utilgjengelige. Alle serverkrav til jobb,
+ansvarlig, domene, avtale og sted gjelder også ved direkte filter.
+
+Uoppgitt rolle eller status i KI-kilden skal stå tom. Avklar nødvendige
+valg på nye koblinger i gjennomgangen før fullføring. Hverken personens
+sted eller offentlige valg følger automatisk av en kobling.

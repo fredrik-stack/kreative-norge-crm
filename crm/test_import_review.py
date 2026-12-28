@@ -33,6 +33,51 @@ class ImportReviewTests(TransactionTestCase):
             pass
         return state, {"job_id": state["id"], "revision": state["revision"], "ordinal": 0, **self.ctx}
 
+    @override_settings(CANONICAL_WRITER_ENABLED=True, PLACE_READ_ENABLED=True, PLACE_WRITE_ENABLED=True,
+                       GEOGRAPHIC_SUGGESTIONS_ENABLED=True)
+    def test_office_filters_never_assign_or_guess_a_place(self):
+        from crm.services import geography, places, place_sources
+        ctx = dict(self.ctx, sharing_domain_id=self.domain.pk)
+        self.membership.role = "gruppeadmin"
+        self.membership.save()
+        for slug in sorted({row[2] for row in geography.DEFAULT_RULES}):
+            fixture_bound(Tenant, name=slug, slug=slug, sharing_domain=self.domain)
+        areas = [("Harstad", "55"), ("Bodø", "18"), ("Trondheim", "50"), ("Vik", None)]
+        places_in_file = [{"entity_type": "actor", "entity_source_id": "a", "country_code": "NO",
+                           "original_place_value": name, "place_assignment_source_id": str(i)}
+                          for i, (name, _) in enumerate(areas)]
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": "Festival"}],
+                               "PERSONER": [{"person_source_id": "p", "full_name": "Eksempel"}],
+                               "STEDER": places_in_file})
+        scope.pop("ordinal")
+        initial = review_queue.page(**scope)
+        self.assertEqual(initial["office_advice"]["groups"][0]["reasons"], ["Mangler aktivt regelsett"])
+        geography.install(**ctx, use_default=True, operation_id=str(uuid4()),
+                          expected_revision=geography.read_rules(**ctx)["revision"])
+        review.save(expected_revision=0, operation_id=uuid4(), ordinal=0, command={
+            "type": "IDENTITY", "mode": "CREATE", "target_id": None, "target_stamp": None}, **scope)
+        for name, code in areas[:3]:
+            place = places.create(operation_id=str(uuid4()), source_key=place_sources.record_key(
+                geography.code_record("SSB_KLASS_104", code)), **ctx)["place"]
+            index = next(row["ordinal"] for row in initial["rows"] if row["label"] == name)
+            review.save(expected_revision=0, operation_id=uuid4(), ordinal=index, command={
+                "type": "PLACE", "mode": "SELECT", "place_id": place["id"], "place_revision": place["revision"]}, **scope)
+        groups = {item["name"]: item for item in review_queue.page(**scope)["office_advice"]["groups"]}
+        north = groups["musikkontoretnord"]
+        self.assertEqual(north["count"], 1)
+        self.assertEqual(len(north["reasons"]), 2)
+        self.assertEqual(groups["Uavklart"]["count"], 2)
+        for code in (north["filter"], "GEO_OTHER", "GEO_MULTIPLE"):
+            page = review_queue.page(filter_name=code, **scope)
+            self.assertEqual([row["label"] for row in page["rows"]], ["Festival"])
+            self.assertEqual(page["approved"], 0)
+        with override_settings(PLACE_READ_ENABLED=False):
+            blocked = review_queue.page(**scope, filter_name=north["filter"])
+            self.assertEqual(blocked["rows"], [])
+            self.assertEqual(blocked["office_advice"], {"unavailable": True})
+        self.assertEqual(ImportReviewRevision.objects.count(), 4)
+        self.assertFalse(OrganizationTenantAssignment.objects.exists() or PersonTenantAssignment.objects.exists())
+
     def test_review_only_persists_and_replays_the_candidate_revision(self):
         state, scope = self.ready()
         operation = uuid4()
