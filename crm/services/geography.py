@@ -91,25 +91,49 @@ def suggest(*,place_ids,chosen_tenant_id=None,**ctx):
     if not isinstance(place_ids,list)or len(place_ids)>100 or any(type(p)is not int or p<=0 for p in place_ids)or(chosen_tenant_id is not None and chosen_tenant_id!=ctx['tenant_id']):raise GeographicError('INVALID_SUGGESTION_CONTEXT')
     with places.boundary():
         places.authorize(ctx,access.Capability.READ_PLACES)
-        rule_set=GeographicTenantRuleSet.objects.filter(sharing_domain_id=ctx['sharing_domain_id'],status='ACTIVE',valid_from__lte=timezone.now()).first()
-        matches={};fallbacks=[]
-        rules=list(rule_set.rules.select_related('tenant'))if rule_set else []
-        for id in dict.fromkeys(place_ids):
-            original=Place.objects.filter(pk=id).first();place=places.resolve(original)if original else None
-            matched=False
-            if place and place.status=='ACTIVE'and place.verification=='SOURCE':
-                for code in place.administrative_codes:
-                    record=code_record(code.get('namespace'),code.get('code'))
-                    if record is None:continue
-                    # Klass versions must be current. SSR territorial observation is revalidated against its separate controlled namespace.
-                    if code['namespace'].startswith('SSB_')and code.get('version')!=record['version']:continue
-                    for rule in rules:
-                        if (rule.namespace,rule.code,rule.source_version)!=(code['namespace'],code['code'],record['version']):continue
-                        matched=True
-                        value=matches.setdefault(rule.tenant_id,{'tenant_id':rule.tenant_id,'name':rule.tenant.name,'reasons':[]})
-                        reason={'place_id':id,'namespace':rule.namespace,'code':rule.code,'source_version':rule.source_version,'label':rule.label,'ruleset_version':rule_set.version,'geographic':True}
-                        if reason not in value['reasons']:value['reasons'].append(reason)
-            if not matched:
-                reason='NO_ACTIVE_RULESET'if rule_set is None else'FOREIGN'if place and place.country_code not in('NO',)else'UNRESOLVED'
-                fallbacks.append({'place_id':id,'tenant_id':ctx['tenant_id'],'reason':reason,'geographic':False})
-        return {'ruleset_version':rule_set.version if rule_set else None,'suggestions':[matches[k]for k in sorted(matches)],'fallbacks':fallbacks,'override':{'chosen_tenant_id':chosen_tenant_id,'applied_to_assignment':False},'writes':0,'advisory_only':True}
+        return _advice(place_ids, ctx, chosen_tenant_id)
+
+
+def review_advice(*, revisions, agreement_id, **ctx):
+    """Called inside the authenticated job transaction. Never refresh a stale choice."""
+    _enabled()
+    places.enabled()
+    if not connection.in_atomic_block:
+        raise GeographicError("REVIEW_TRANSACTION_REQUIRED")
+    decision = places.authorize(ctx, access.Capability.READ_PLACES)
+    if decision.agreement_id != agreement_id:
+        raise GeographicError("ACCESS_DENIED")
+    return _advice(list(revisions), ctx, revisions=revisions)
+
+
+def _advice(place_ids, ctx, chosen_tenant_id=None, revisions=None):
+    originals = Place.objects.in_bulk(place_ids)
+    validated = {}
+    rule_set=GeographicTenantRuleSet.objects.filter(sharing_domain_id=ctx['sharing_domain_id'],status='ACTIVE',valid_from__lte=timezone.now()).first()
+    matches={};fallbacks=[]
+    rules=list(rule_set.rules.select_related('tenant'))if rule_set else []
+    for id in dict.fromkeys(place_ids):
+        original = originals.get(id)
+        if revisions is not None and (not original or original.revision != revisions[id] or original.status != "ACTIVE"):
+            original = None
+        place = places.resolve(original) if original else None
+        matched=False
+        if place and place.status=='ACTIVE'and place.verification=='SOURCE':
+            for code in place.administrative_codes:
+                key = code.get("namespace"), code.get("code")
+                if key not in validated:
+                    validated[key] = code_record(*key)
+                record = validated[key]
+                if record is None:continue
+                # Klass versions must be current. SSR territorial observation is revalidated against its separate controlled namespace.
+                if code['namespace'].startswith('SSB_')and code.get('version')!=record['version']:continue
+                for rule in rules:
+                    if (rule.namespace,rule.code,rule.source_version)!=(code['namespace'],code['code'],record['version']):continue
+                    matched=True
+                    value=matches.setdefault(rule.tenant_id,{'tenant_id':rule.tenant_id,'name':rule.tenant.name,'reasons':[]})
+                    reason={'place_id':id,'namespace':rule.namespace,'code':rule.code,'source_version':rule.source_version,'label':rule.label,'ruleset_version':rule_set.version,'geographic':True}
+                    if reason not in value['reasons']:value['reasons'].append(reason)
+        if not matched:
+            reason='NO_ACTIVE_RULESET'if rule_set is None else'FOREIGN'if place and place.country_code not in('NO',)else'UNRESOLVED'
+            fallbacks.append({'place_id':id,'tenant_id':ctx['tenant_id'],'reason':reason,'geographic':False})
+    return {'ruleset_version':rule_set.version if rule_set else None,'suggestions':[matches[k]for k in sorted(matches)],'fallbacks':fallbacks,'override':{'chosen_tenant_id':chosen_tenant_id,'applied_to_assignment':False},'writes':0,'advisory_only':True}

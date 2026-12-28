@@ -1,7 +1,11 @@
 """One server-side queue and one problem projection for an authorized job."""
 
+import re
+
 from collections import Counter, defaultdict
 
+from crm.services import geography, places
+from crm.services.shared_editorial_tags import SharedTagError
 from crm.models import ImportAnalysisResult, ImportReviewRevision
 from . import matching, review, review_basis, rules
 
@@ -27,7 +31,7 @@ def _reviewed(row):
     return row["status"] == "APPROVED" or row["status"] == "SKIPPED" and row["revision"] > 0
 
 
-def snapshot(run, *, tenant_id, domain_id):
+def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
     payload = run.draft.payload
     candidates = rules.effective(payload)
     issues_by_row = defaultdict(list)
@@ -92,7 +96,74 @@ def snapshot(run, *, tenant_id, domain_id):
             "revision": current["revision"],
             "problem_count": sum(problem["severity"] != "ADVISORY" for problem in current["problems"]),
         })
+    if advice is not None:
+        advice.update(_offices(
+            run, candidates, planned, latest, views,
+            user_id=user_id, tenant_id=tenant_id, sharing_domain_id=domain_id,
+        ))
     return views
+
+
+def _offices(run, candidates, planned, latest, views, **ctx):
+    """Count each actor/person once per office. A relation never supplies a person's place."""
+    owners = {}
+    choices = defaultdict(list)
+    revisions = {}
+    for ordinal, candidate in enumerate(candidates):
+        if candidate["type"] in ("actor", "person"):
+            owners[candidate["key"]] = ordinal
+        elif candidate["type"] == "place":
+            record = latest.get(planned[ordinal].pk)
+            value = record.decisions.get("place", {}) if record and views[ordinal]["status"] not in ("STALE", "SKIPPED") else {}
+            owner = review_basis.references(candidate)[0]
+            if views[ordinal]["status"] == "SKIPPED" or value.get("mode") == "OMIT":
+                continue
+            choices[owner].append(value)
+            if value.get("mode") == "SELECT":
+                revisions[value["place_id"]] = max(revisions.get(value["place_id"], 0), value["revision"])
+    if not owners:
+        return {}
+    try:
+        result = geography.review_advice(revisions=revisions, agreement_id=run.agreement_id, **ctx)
+    except (geography.GeographicError, places.PlaceError, SharedTagError):
+        return {"unavailable": True}
+
+    per_place = defaultdict(list)
+    for office in result["suggestions"]:
+        for reason in office["reasons"]:
+            per_place[reason["place_id"]].append((office["tenant_id"], office["name"], reason["label"]))
+    foreign = {item["place_id"] for item in result["fallbacks"] if item["reason"] == "FOREIGN"}
+    groups = {}
+    for owner, ordinal in owners.items():
+        labels = {}
+        uncertain = not choices[owner]
+        for value in choices[owner]:
+            pk = value.get("place_id")
+            valid = pk in revisions and revisions[pk] == value.get("revision")
+            if not valid or not per_place[pk]:
+                if valid and pk in foreign:
+                    labels["FOREIGN"] = ("Utland", {"Utenfor Norge"})
+                else:
+                    uncertain = True
+                continue
+            for tenant, name, label in per_place[pk]:
+                labels.setdefault(str(tenant), (name, set()))[1].add(label)
+        known = [key for key in labels if key.isdecimal()]
+        if uncertain or not result["ruleset_version"]:
+            labels["UNKNOWN"] = ("Uavklart", {"Mangler aktivt regelsett" if not result["ruleset_version"] else "Kontroller sted"})
+        if len(known) > 1:
+            labels["MULTIPLE"] = ("Flere kontorer", {"Ulike geografiske treff"})
+        if any(key != str(ctx["tenant_id"]) for key in known):
+            labels["OTHER"] = ("Annet enn jobbkontoret", {"Avklar tilknytningen"})
+        views[ordinal]["office_filters"] = ["GEO_" + key for key in labels]
+        for key, (name, reasons) in labels.items():
+            item = groups.setdefault(key, {"filter": "GEO_" + key, "name": name, "count": 0, "reasons": set()})
+            item["count"] += 1
+            item["reasons"].update(reasons)
+    return {"version": result["ruleset_version"], "groups": [
+        item | {"reasons": sorted(item["reasons"])}
+        for _, item in sorted(groups.items(), key=lambda pair: (not pair[0].isdecimal(), pair[1]["name"]))
+    ]}
 
 
 def summary(rows):
@@ -105,6 +176,8 @@ def summary(rows):
 
 
 def _matches_filter(row, filter_name):
+    if filter_name.startswith("GEO_"):
+        return filter_name in row.get("office_filters", [])
     if filter_name == "REVIEWED":
         return _reviewed(row)
     if filter_name == "NOT_REVIEWED":
@@ -115,14 +188,17 @@ def _matches_filter(row, filter_name):
 
 
 def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, direction=None, **scope):
-    if (not isinstance(query, str) or len(query) > 120 or filter_name not in FILTERS
+    if (not isinstance(query, str) or len(query) > 120 or not isinstance(filter_name, str)
+            or (filter_name not in FILTERS and not re.fullmatch(r"GEO_(?:[1-9][0-9]{0,18}|MULTIPLE|OTHER|FOREIGN|UNKNOWN)", filter_name))
             or type(offset) is not int or not 0 <= offset <= 20_000
             or direction not in (None, "previous", "next") or direction is not None and anchor is None
             or any(value is not None and (type(value) is not int or not 0 <= value <= 20_000) for value in (anchor, locate))):
         raise review.ReviewError("INVALID_REVIEW_FILTER")
 
     with review._current(**scope) as (state, run):
-        rows = snapshot(run, tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id)
+        advice = {}
+        rows = snapshot(run, tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
+                        user_id=scope["user_id"], advice=advice)
         search = matching.normalized_name(query)
         filtered = [
             row for row in rows
@@ -149,5 +225,6 @@ def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, dir
             "focus": focus,
             "anchor_in_filter": present,
             "rows": filtered[offset:offset + PAGE_SIZE],
+            **({"office_advice": advice} if advice else {}),
             **summary(rows),
         }

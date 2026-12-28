@@ -377,7 +377,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
       return false;
     }
     setSkipReason(null);
-    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || operation.request.command.type === "IDENTITY") {
+    if (operation.advance || previous?.problems.length !== receipt.review.problems.length || previous?.group !== receipt.review.group || previous?.status !== receipt.review.status || ["PLACE","IDENTITY"].includes(operation.request.command.type)) {
       const advance = operation.advance && dependencyOrigin === null;
       const page = await loadQueue({anchor:operation.advance && dependencyOrigin ? dependencyOrigin.ordinal : operation.ordinal, direction:advance?"next":undefined});
       if (operation.advance && dependencyOrigin && page) {
@@ -526,6 +526,8 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
 
   const disabled = loadingCandidate || saveState === "saving" || Boolean(pending) || saveState === "stale";
   const navigationDisabled = disabled || skipReason!==null || draft || choiceDirty || choiceSaving || imageEditing.dirty || imageEditing.saving;
+  const advice=queue?.office_advice;
+  const officeGroups=advice?.groups??[];
   const allCount=queue?Object.values(queue.candidate_groups).reduce((a,b)=>a+b,0):0;
   const necessarySections = active ? [...new Set([...sectionOrder[active.candidate.type], ...required.map(item => item.section)])] : [];
   const userState = saveState === "saving" || choiceSaving ? "Lagrer …" : choiceDirty ? "Ulagret endring"
@@ -553,15 +555,28 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
           <Field label="Søk oppføring" hideLabel><input placeholder="Søk oppføring …" maxLength={120} type="search" value={query} disabled={navigationDisabled} onChange={e => setQuery(e.target.value)} /></Field>
           <Field label="Filter" hideLabel><select value={filter} disabled={navigationDisabled} onChange={e => setFilter(e.target.value as ImportReviewFilter)}>
             {filters.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            {officeGroups.map(group=><option key={group.filter} value={group.filter}>{group.name} ({group.count})</option>)}
+            {filter.startsWith("GEO_")&&!officeGroups.some(group=>group.filter===filter)&&
+              <option value={filter}>Ingen treff i valgt område</option>}
           </select></Field>
           {queue && <p className="meta">{queue.total} i utvalget</p>}
         </div>
         <div className="import-review-scroll" ref={queueList} onScroll={() => { if (queueList.current) position.queueScroll = queueList.current.scrollTop; }}>
+          {advice && <details className="import-office-summary">
+            <summary>Stedsforslag per Musikkontor</summary>
+            <p>Jobbkontor · {office}</p>
+            {advice.unavailable ? <p>Uavklart. Stedsforslag er ikke tilgjengelige.</p> :
+              <><p>Aktører og personer med valgte steder kan ha flere treff. Kontroller også koblingene. Ingen flyttes.</p>
+                {officeGroups.map(group=><p key={group.filter}><strong>{group.name} · {group.count}</strong><br/>{group.reasons.join(", ")}</p>)}
+              </>}
+          </details>}
           {!queue ? <p>Henter kandidater …</p> : !queue.rows.length ? <p>Ingen kandidater i dette utvalget.</p> : queue.rows.map(row =>
             <button type="button" className="ghost-button import-review-row" key={row.ordinal} data-ordinal={row.ordinal} title={row.label}
               disabled={navigationDisabled} aria-current={activeOrdinal === row.ordinal ? "true" : undefined}
               onClick={() => { setDependencyOrigin(null); void select(row.ordinal); }}>
               <strong>{row.label}</strong><small>{kinds[row.kind]} · {row.problem_count ? `${row.problem_count} valg` : states[row.status]}</small>
+              {row.office_filters?.includes("GEO_MULTIPLE") && <small>Flere kontorer</small>}
+              {row.office_filters?.includes("GEO_OTHER") && <small>Avvik fra jobbkontoret</small>}
             </button>)}
         </div>
         {queue&&(queue.previous_offset!==null||queue.next_offset!==null)&&<div className="actions import-review-pages">
