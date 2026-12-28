@@ -350,6 +350,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
   moveRef.current = move;
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
+      if (!shell.current || shell.current.closest("[hidden]")) return;
       if (event.defaultPrevented || event.shiftKey || !event.altKey || event.ctrlKey || event.metaKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input,textarea,select,[contenteditable=true],dialog"))) return;

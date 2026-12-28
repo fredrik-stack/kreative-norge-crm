@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {searchImportSite, getImportImageState, getImportReviewDetail, getImportReviewQueue, saveImportReview,
@@ -53,6 +53,20 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe("Import review workspace",()=>{
+  it("leaves browser navigation alone when a narrow window hides the review",async()=>{
+    mount([detail(0)]);
+    await screen.findByRole("heading",{name:"Saga Lund"});
+    const shell=screen.getByRole("region",{name:"Gjennomgang"});
+    const parent=shell.parentElement!;
+    const calls=vi.mocked(getImportReviewQueue).mock.calls.length;
+    parent.hidden=true;
+    for(const key of ["ArrowLeft","ArrowRight"]) {
+      expect(fireEvent.keyDown(document.body,{key,altKey:true})).toBe(true);
+    }
+    expect(getImportReviewQueue).toHaveBeenCalledTimes(calls);
+    parent.hidden=false;
+    await act(async()=>{expect(fireEvent.keyDown(document.body,{key:"ArrowRight",altKey:true})).toBe(false);});
+  });
   it("shows the saved effective name, planned action and server problems before details",async()=>{
     const row=detail(0);
     row.review.decisions={identity:{mode:"CREATE"},fields:{full_name:{mode:"VALUE",value:"Saga Nytt navn"}}};

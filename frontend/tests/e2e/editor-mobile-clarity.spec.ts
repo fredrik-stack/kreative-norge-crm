@@ -114,3 +114,15 @@ test('direct linked-person card returns to the actor without an external history
  await page.getByRole('dialog').getByRole('button',{name:'Tilbake til aktør',exact:true}).click();
  await expect(page).toHaveURL(new RegExp(`openOrg=${actor.id}$`));await expect(page.getByRole('dialog').getByRole('heading',{name:actor.name,exact:true})).toBeVisible();
 });
+
+test("a mobile reader retains the desktop hint after office load",async({page})=>{
+  const state=await setupMockEditorApi(page,{authenticated:true});
+  state.tenants[0].current_user_role="leser";
+  await page.setViewportSize({width:390,height:844});
+  for(const path of ["/import","/export","/import-export","/IMPORT/"]){
+    await page.goto(path);
+    await expect(page.getByText("Leser i aktivt kontor")).toBeAttached();
+    await expect(page.getByText(/Åpne denne siden på en datamaskin/)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+  }
+});

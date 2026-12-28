@@ -162,10 +162,10 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   }, [location.key, navigationType]);
 
   useEffect(() => {
-    if (editor.tenantDataLoaded && editor.managedMode==="legacy" && !editor.canImportExport && ["/import", "/export", "/import-export"].includes(location.pathname)) {
+    if (!narrow && editor.tenantDataLoaded && editor.managedMode==="legacy" && !editor.canImportExport && ["import","export","import-export"].includes(section)) {
       navigate("/organizations", { replace: true });
     }
-  }, [editor.managedMode, editor.canImportExport, editor.tenantDataLoaded, location.pathname, navigate]);
+  }, [narrow,editor.managedMode, editor.canImportExport, editor.tenantDataLoaded, section, navigate]);
 
   useEffect(() => {
     setOverviewTagQuery("");
