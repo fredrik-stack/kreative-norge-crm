@@ -148,6 +148,10 @@ def read_profile(**ctx):
         if ctx["entity_type"] == "organization":
             from .managed_cards import actor_preview
             structured["preview"] = actor_preview(ctx, entity)
+            _, _, link, field = tags.CASES["organization"]
+            structured["shared_names"] = list(link.objects.filter(
+                **{field:entity.pk}, tag__sharing_domain_id=ctx["sharing_domain_id"]
+            ).order_by("tag_id").values_list("tag__name", flat=True))
             if settings.CONTACT_WRITER_ENABLED:
                 from .actor_contact_form import publication_basis
                 structured["publication"] = publication_basis(ctx, entity)

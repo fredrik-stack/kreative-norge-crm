@@ -144,5 +144,8 @@ def actor_preview(ctx, actor):
                                  dict(type=p.contact.type, value=p.contact.value, comparison_key=p.contact.comparison_key,
                                       normalized_value=p.contact.normalized_value)
                                  for p in selected if p.contact.person_id == edge.person_id]))
-        preview["people"] = contact_public.project_people(actor_published=actor.is_published, rows=rows, ordered=True)
+        if actor.is_published:
+            projected = contact_public.project_people(actor_published=True, rows=rows, ordered=True)
+            preview["people"] = [dict(person_id=edge.person_id, **person)
+                                 for edge, person in zip(edges, projected, strict=True)]
     return preview

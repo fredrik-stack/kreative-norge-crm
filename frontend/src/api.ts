@@ -810,9 +810,9 @@ export type ManagedProfileRow = {id:number; org_number?:string|null; website_url
   categories?:ManagedCardTag[]; subcategories?:ManagedCardTag[]; contacts?:ManagedCardChannel[]; relations?:ManagedCardRelation[]; name?:string; full_name?:string; description?:string|null; email?:string|null; is_published?:boolean; note:string|null; note_state:string; tags:EditorialTag[]; internal_tags:EditorialTag[]; image?:{kind:string;square:{url:string}}|null};
 export type ManagedValues = Record<string,string|boolean|number[]|null>;
 export type ActorPreview = {places:string[]; image:{url:string;alt:string;credit?:string}|null;
-  people:{municipality?:string;full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri?:string|null}[]}[]};
+  people:{person_id?:number;municipality?:string;full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri?:string|null}[]}[]};
 export type ActorContactCommand={person_id:number;revision:string;relation:ContactRelationPatch};
-export type ManagedProfile = {publication?:{revision:string;tag_names?:string[];people:(ActorPreview["people"][number]&{person_id:number;municipality?:string})[]}|null;preview?:ActorPreview;core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
+export type ManagedProfile = {shared_names?:string[];publication?:{revision:string;tag_names?:string[];people:(ActorPreview["people"][number]&{person_id:number;municipality?:string})[]}|null;preview?:ActorPreview;core:ManagedValues; note:{state:string;value:string|null;revision:number}; revision:string; can_write_core:boolean;can_publish:boolean;can_write_private:boolean};
 export function getManagedProfiles(tenant:number,entity:EditorialEntity) {
   return request<ManagedProfileRow[]>(`/api/tenants/${tenant}/managed-profiles/${entity}/`,undefined,{forbiddenIsLocal:true});
 }
@@ -839,7 +839,7 @@ export type ContactDraftRow = {key:string;id:number|null;type:"EMAIL"|"PHONE";va
 export type ContactRelationPatch = {action:"SET"|"DELETE"|"PERSON";preferred_email_keys?:string[];organization_id:number;role?:string|null;title?:string|null;status?:"ACTIVE"|"INACTIVE";publish_person?:boolean;public_contact_keys?:string[]};
 export type PersonPatch=Pick<Parameters<typeof saveManagedProfile>[3],"values"|"note_patch"|"tag_patch"> & {revision:string|null};
 export type ContactPayload = {profile_patch?:PersonPatch;expected_public?:{id:number;name:string}[];place?:{id:number;revision_token:string};revision:string;operation_id:string;full_name:string;contact_patch:{action:"KEEP"}|{action:"EDIT";rows:ContactDraftRow[]};relation_patch:ContactRelationPatch[];confirmed_public:boolean};
-export type ContactPreview = {actor_published:boolean;draft:true;people:{municipality?:string;full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri:string|null}[]}[]};
+export type ContactPreview = {actor_published:boolean;draft:true;people:{person_id?:number;municipality?:string;full_name:string;title?:string;role?:string;public_contacts:{type:string;value:string;dial_uri:string|null}[]}[]};
 const contactPath=(tenant:number,person:number)=>`/api/tenants/${tenant}/contact-profiles/${person}/`;
 export const getContactProfile=(tenant:number,person:number)=>request<ContactProfile>(contactPath(tenant,person),undefined,{forbiddenIsLocal:true});
 export const saveContactProfile=(tenant:number,person:number,payload:ContactPayload)=>request<{saved:true;revision:string}>(contactPath(tenant,person),{method:"PUT",body:JSON.stringify(payload)});

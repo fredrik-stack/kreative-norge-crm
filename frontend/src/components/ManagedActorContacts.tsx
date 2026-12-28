@@ -19,8 +19,8 @@ export function draftPreview(profile:ManagedProfile,changes:ActorContactChange[]
   const saved=profile.preview;
   if(!saved||published===undefined)return saved;
   if(!published)return {...saved,people:[]};
-  const base=profile.publication?.people.filter(p=>!changes.some(e=>e.command.person_id===p.person_id))
-    ??saved.people;
+  const base=(profile.publication?.people??saved.people)
+    .filter(p=>!changes.some(e=>e.command.person_id===p.person_id));
   return {...saved,people:[...base,...changes.flatMap(e=>e.person?[e.person]:[])]
     .sort((a,b)=>a.full_name.localeCompare(b.full_name,"nb"))};
 }

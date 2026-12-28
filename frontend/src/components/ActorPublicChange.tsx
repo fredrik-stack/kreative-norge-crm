@@ -11,7 +11,7 @@ export function ActorPublicChange({before,values,changes,edges,tags}:{
   const labels:Record<string,string>={name:"Navn",org_number:"Org.nr",email:"E-post",description:"Beskrivelse",phone:"Telefon",
     publish_phone:"Vis telefon",phone_normalization_region:"Telefonland",category_ids:"Hovedkategori",
     subcategory_ids:"Underkategori",...Object.fromEntries(linkFields)};
-  const existingTags=before.publication?.tag_names?.join(", ")??"";
+  const existingTags=(before.shared_names??before.publication?.tag_names)?.join(", ")??"";
   const publishing="is_published" in changes;
   const personDetails=before.publication?.people??[];
   function visible(data:ManagedValues,key:string){

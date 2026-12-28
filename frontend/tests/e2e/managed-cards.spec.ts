@@ -405,3 +405,28 @@ test("bounded keyboard search, existing link, cancellation and atomic contact sa
   await dialog.getByText("Bekreft og lagre").click();
   expect((await resent).postDataJSON().revision).toBe("d".repeat(64));
 });
+
+test("limited public preview replaces only the assigned contact without duplicating it",async({page})=>{
+  await setup(page,"/organizations/10");
+  await page.route("**/managed-profiles/organization/10/",r=>r.fulfill({json:{
+    core:{name:"Scene",is_published:true},revision:"a".repeat(64),publication:null,
+    preview:{places:[],image:null,people:[{person_id:23,full_name:"Ada Eksempel",title:"Daglig leder",public_contacts:[]}]},
+    shared_names:["Sommerfestival 0"],can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}
+  }}));
+  await page.reload();await loginAsEditor(page);
+  const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
+  await preview.locator("summary").click();
+  await expect(preview).toContainText("Daglig leder");
+  await page.getByRole("button",{name:"Rediger kobling"}).click();
+  await page.getByLabel("Tittel hos aktøren").fill("Programansvarlig");
+  await expect(preview).toContainText("Programansvarlig");
+  await expect(preview).not.toContainText("Daglig leder");
+  await page.getByRole("button",{name:"Fjern kobling"}).click();
+  await expect(preview).not.toContainText("Ada Eksempel");
+  await page.getByText("Kategorisering og tags",{exact:true}).click();
+  await page.getByPlaceholder("Søk i tags",{exact:true}).fill("Sommerfestival 1");
+  await page.getByPlaceholder("Søk i tags",{exact:true}).press("Enter");
+  await page.getByRole("button",{name:"Lagre aktør"}).last().click();
+  await expect(page.getByRole("dialog")).toContainText("Tags · Sommerfestival 0 → Sommerfestival 1");
+  await expect(page.getByRole("dialog")).not.toContainText("Årlig møte");
+});
