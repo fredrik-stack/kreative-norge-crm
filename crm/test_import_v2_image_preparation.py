@@ -259,6 +259,23 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.api.force_authenticate(self.user)
         return images.current(**self.scope)
 
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_unchecked_official_plan_cannot_trigger_browser_fallback(self, access):
+        current_plan = image_discovery.plan
+        def old_plan(*args, **kwargs):
+            status, data = current_plan(*args, **kwargs)
+            data.pop("brave_name_checked", None)
+            return status, data
+        with patch.object(image_discovery, "plan", side_effect=old_plan):
+            state = self._official_job()
+        self.assertFalse(state["suggestions"]["can_fallback"])
+        self.assertTrue(state["suggestions"]["can_search"])
+        refs = [row["ref"] for row in state["candidates"]]
+        with patch.object(image_discovery, "brave_image_lookup") as network:
+            self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
+            network.assert_not_called()
+
     def _renew(self, **fields):
         body = dict(revision=self.scope["revision"], organization_id=None, operation_id=str(uuid4())) | fields
         return self.api.post(self.route + "renew/", body, format="json")

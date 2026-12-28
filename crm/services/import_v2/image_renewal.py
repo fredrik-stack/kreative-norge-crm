@@ -70,7 +70,7 @@ def suggestions(run, ordinal, reviewer_id, candidates, selection):
                    and status not in {"PENDING", "CONFLICT", "DISABLED"})
     can_search = allowed and brave_allowed and remaining > 0
     can_fallback = bool(
-        can_search and not renewal and 9 not in tasks and 8 in tasks and plan.get("official_root")
+        can_search and plan.get("brave_name_checked") is True and not renewal and 9 not in tasks and 8 in tasks and plan.get("official_root")
         and provider == "OFFICIAL" and status == "FOUND" and candidates
         and prior.data.get("candidate_count") == len(candidates)
         and all(hit.get("provider") == "OFFICIAL" for hit in candidates)
