@@ -41,3 +41,16 @@ Kontaktkommandoen kan også ta et avgrenset `profile_patch` med egen revisjon, s
 `expected_public` binder bekreftelsen til berørte publiserte aktørers ID og navn i stigende ID-rekkefølge. Serveren beregner utvalget på nytt med gjeldende rettigheter. Feil grunnlag krever ny innlesing. Operasjons-ID brukes til å lese kvittering etter tapt svar. Prøvd isolert i `crm.test_contact_writes` med PostgreSQL, inkludert avvist gjentakelse, samme person hos to aktører og oppretting uten kobling.
 
 Ved offentlig effekt krever den nye kombinerte kommandoen listen over ventede publiserte aktører. Uendret profildel får ingen egen kvittering etter revisjonskontrollen. Kontaktkvitteringen beviser hele transaksjonen. En helt uendret forespørsel avvises fortsatt.
+
+### Samlet lagring i Rediger aktør, §§7 og 9
+
+Den eksisterende profilkommandoen tar en valgfri liste `actor_contacts`
+med eksplisitt SET eller DELETE for akkurat den aktive aktøren. Den
+kontrollerer både aktørens profilrevisjon og hver berørt persons
+kontaktrevisjon, også ved endring av bare koblinger. Ingen personfelt
+eller interne e-postvalg kan sendes inn fra dette skjemaet. Den
+autoriserte kontaktskriveren kontrollerer synlighet og alle kanalvalg.
+Samme databasetransaksjon inneholder profil og koblinger. Ved feil
+rulles alt tilbake. Første kontaktkvittering har skjemaets operasjons-ID
+og kan brukes ved tapt svar. Andre koblinger har egne revisjonsspor.
+Ingen ny tabell, ingen endring av offentlig projeksjon.

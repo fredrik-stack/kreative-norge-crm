@@ -2,7 +2,7 @@
 from rest_framework.response import Response
 from rest_framework.exceptions import NotFound, ValidationError
 from crm.sharing_tag_views import PrivateTagsView
-from crm.services import managed_profiles as profiles, canonical_writer as core
+from crm.services import managed_profiles as profiles, canonical_writer as core, contact_writes
 
 class ManagedProfileView(PrivateTagsView):
     http_method_names=["get","put","head","options"]
@@ -12,7 +12,7 @@ class ManagedProfileView(PrivateTagsView):
         except profiles.ManagedProfileError:raise NotFound()
         return ctx
     def handle_exception(self,error):
-        if isinstance(error,(profiles.ManagedProfileError,core.CanonicalWriteError)):
+        if isinstance(error,(profiles.ManagedProfileError,core.CanonicalWriteError,contact_writes.ContactWriteError)):
             code=str(error)
             status=503 if code=='WRITE_OUTCOME_REQUIRES_READBACK' else 409 if code in ('STALE_REVISION','OPERATION_ALREADY_COMMITTED','NO_CHANGES','STALE_AUTHORIZATION_OR_REVISION') else 400 if code.startswith('INVALID_') or code=='GLOBAL_PUBLIC_EFFECT_CONFIRMATION_REQUIRED' else 403
             return Response({'code':code,'detail':'Endringen kunne ikke bekreftes. Utkastet er beholdt.'},status=status)
@@ -22,8 +22,11 @@ class ManagedProfileView(PrivateTagsView):
     def put(self,request,tenant_id,entity_type,entity_id):
         ctx=self.context(request,tenant_id,entity_type,entity_id)
         keys={'revision','operation_id','values','note_patch','tag_patch','confirmed_public'}
-        if not isinstance(request.data,dict) or set(request.data)!=keys:raise ValidationError({'code':'EXPLICIT_PROFILE_PAYLOAD_REQUIRED'})
+        if not isinstance(request.data,dict) or set(request.data)-{'actor_contacts'}!=keys:raise ValidationError({'code':'EXPLICIT_PROFILE_PAYLOAD_REQUIRED'})
         if type(request.data['confirmed_public']) is not bool:raise ValidationError({'code':'EXPLICIT_CONFIRMATION_REQUIRED'})
+        if "actor_contacts" in request.data:
+            from crm.services.actor_contact_form import write
+            return Response(write(ctx, request.data))
         return Response(profiles.write_profile(expected_revision=request.data['revision'],operation_id=request.data['operation_id'],values=request.data['values'],note_patch=request.data['note_patch'],tag_patch=request.data['tag_patch'],confirmed_public=request.data['confirmed_public'],**ctx))
 
 class ManagedProfileListView(ManagedProfileView):

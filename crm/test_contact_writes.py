@@ -138,6 +138,53 @@ class ContactWriteTests(TransactionTestCase):
         self.assertEqual(self.read(**ctx)["contacts"],[])
         self.assertEqual(profiles.read_profile(**ctx)["core"]["website_url"],"https://scene.example")
 
+    def test_actor_form_rejects_foreign_edge_and_rolls_back_all_deltas(self):
+        from crm.services import managed_profiles as profiles
+        actor = self.actors[0]
+        ctx = dict(self.ctx,entity_id=actor.id,entity_type="organization",
+                   assignment_id=OrganizationTenantAssignment.objects.get(organization=actor,tenant=self.tenant).id)
+        api = APIClient()
+        api.force_authenticate(self.user)
+        url = f"/api/tenants/{self.tenant.id}/managed-profiles/organization/{actor.id}/"
+        before = self.read()
+        revision = profiles.read_profile(**ctx)["revision"]
+        op = str(uuid.uuid4())
+        item = {"person_id":self.person.id,"revision":before["revision"],"relation":self.relation(1)}
+        body = dict(revision=revision,operation_id=op,confirmed_public=True,actor_contacts=[item],
+                    values={"name":"Scene"},note_patch=None,tag_patch=None)
+        def send():
+            return api.put(url,body,format="json")
+        self.assertEqual(send().status_code,400)
+        item["relation"] = self.relation(0,status="INACTIVE",publish_person=False)
+        body["confirmed_public"] = False
+        self.assertEqual(send().status_code,400)
+        body["confirmed_public"] = True
+        body["actor_contacts"].append(dict(item, person_id=999999))
+        self.assertEqual(send().status_code,400)
+        self.assertEqual(self.read(),before)
+        body["actor_contacts"].pop()
+        body["values"] = {"name":" "}
+        self.assertEqual(send().status_code,400)
+        self.assertEqual(self.read(),before)
+        body["values"] = {"name":"Scene"}
+        item["revision"] = "stale"
+        self.assertEqual(send().status_code,409)
+        self.assertEqual(profiles.read_profile(**ctx)["revision"],revision)
+        item["revision"] = before["revision"]
+        response = send()
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertTrue(writer.read_back(operation_id=op,before_revision=before["revision"],**self.ctx)["current"])
+        self.assertTrue(profiles.read_back(operation_id=op,before_revision=revision,**ctx)["current"])
+        self.assertEqual(self.read()["relations"][1],before["relations"][1])
+        self.assertEqual(self.read()["contacts"],before["contacts"])
+        self.assertEqual(self.read()["relations"][0]["status"],"INACTIVE")
+        self.assertEqual(profiles.read_profile(**ctx)["core"]["name"],"Scene")
+        body.update(revision=profiles.read_profile(**ctx)["revision"],operation_id=str(uuid.uuid4()),values={})
+        item.update(revision=self.read()["revision"],relation={"action":"DELETE","organization_id":actor.id})
+        self.assertEqual(send().status_code,200)
+        self.assertEqual(self.read()["relations"],[before["relations"][1]])
+        self.assertEqual(self.read()["contacts"],before["contacts"])
+
     def read(self,**kw):return writer.read_contact_profile(**(self.ctx|kw))
     def rows(self):
         return [dict(key=str(c['id']),id=c['id'],type=c['type'],value=c['value'],region=c['normalization_region'],is_primary=c['is_primary'],action='SET') for c in self.read()['contacts']]
