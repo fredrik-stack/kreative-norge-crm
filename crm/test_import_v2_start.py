@@ -39,6 +39,18 @@ class ImportStartTests(TransactionTestCase):
  def create(self,rows=None,**kw):
   return jobs.create(**self.ctx,**(dict(operation_id=str(uuid.uuid4()),content=package(rows or {'AKTØRER':[{'actor_source_id':'a','name':'Synthetic actor'}]}),format='XLSX',branch='PACKAGE',settings_value=self.choices,target_tenant_id=self.tenant.pk)|kw))
  def command(self,state,action,**kw):return jobs.update(job_id=state['id'],**self.ctx,**(dict(expected_revision=state['revision'],operation_id=str(uuid.uuid4()),action=action)|kw))
+ def test_downloaded_guide_and_country_codes_match_the_live_contract(self):
+  api=APIClient()
+  api.force_authenticate(self.user)
+  base=f"/api/tenants/{self.tenant.pk}/import-v2/"
+  response=api.get(base+"download/prompt/")
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(response.content.decode('utf-8'),schema.ai_prompt())
+  self.assertEqual(response["Content-Type"],"text/plain; charset=utf-8")
+  context=api.get(base+"context/").json()
+  self.assertEqual(set(context["calling_codes"]),set(context["countries"]))
+  self.assertEqual(context["calling_codes"]["NL"],31)
+  self.assertEqual(context["calling_codes"]["CA"],context["calling_codes"]["US"])
  def test_preflight_counts_effective_enrichment_per_included_profile(self):
   state=self.create({'AKTØRER':[{'actor_source_id':'a','name':'Act One'},{'actor_source_id':'b','name':'Act Two'}],
                      'PERSONER':[{'person_source_id':'p','full_name':'Person One'}]})
