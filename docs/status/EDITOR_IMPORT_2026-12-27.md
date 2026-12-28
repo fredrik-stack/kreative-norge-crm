@@ -118,7 +118,7 @@ stedstjenesten og laget for delte profiler. Ny aktør opprettes upublisert.
 Bilde kan foldes sammen under arbeidet. Ny aktør bruker bildeutkast fram
 til opprettelsen. På eksisterende profil har bildebytte en egen uttrykkelig
 rettighets- og lagringshandling etter at skjemaet er lagret. Bare ved
-tillatt overføring kan administrator åpne administrasjon inne i Bilde.
+tillatt overføring kan en bruker med overføringsrett åpne administrasjon inne i Bilde.
 
 Grunnlag for neste brukeravtale (§7). Bildeansvarlig Musikkontor skal
 kontrollere kilde, bruksrett, krediteringskrav og utsnitt før bruk,
@@ -140,3 +140,13 @@ med ny innlesing. Egen nettlesertest dekker 2 000 syntetiske personer,
 ingen treff, eksisterende kobling, piltaster, konflikt og forkasting.
 Fire skjemaer ble fanget i tre bygg ved seks bredder og ved 200 %.
 Ingen vannrett sideoverflyt i de 84 målingene av kandidaten.
+
+Funn fra første gjennomgang av §9. Offentlig forhåndsvisning følger
+publiseringsvalget i utkastet. Bekreftelsen inkluderer organisasjonsnummer,
+valgte offentlige steder og revisjonsbundne tags ved publiseringsskifte.
+Nye og endrede koblinger bruker personens offentlige stedsvalg. Et endret
+sted gjør tidligere grunnlag utdatert. Ved konflikt beholdes utkastet til
+brukeren forkaster og får innlest ny revisjon. Ved avbrutt opprettelse
+leses kvitteringen først. Bare ved bekreftet tomt resultat kan samme
+kommando med uendret operasjons-ID og bildevalg sendes igjen. Fokus i
+profilskjemaene flyttes inn i synlig område over den faste lagringslinjen.

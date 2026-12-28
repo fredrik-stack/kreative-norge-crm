@@ -4,10 +4,13 @@ import {createContactPerson, saveContactProfile, saveManagedProfile, readBackCon
 import {makeDraft,type PersonDraft} from "../components/PersonFields";
 import type {EditorialTagForm} from "../editorialTagForms";
 
-export function visibleChannels(rows:PersonDraft["rows"],keys:string[]){
+export function orderedChannels(rows:PersonDraft["rows"],keys:string[]){
   return rows.filter(c=>c.action!=="DELETE"&&keys.includes(c.key))
     .sort((a,b)=>a.type!==b.type?(a.type==="EMAIL"?-1:1):
-      Number(b.is_primary)-Number(a.is_primary)||(a.id??Infinity)-(b.id??Infinity))
+      Number(b.is_primary)-Number(a.is_primary)||(a.id??Infinity)-(b.id??Infinity));
+}
+export function visibleChannels(rows:PersonDraft["rows"],keys:string[]){
+  return orderedChannels(rows,keys)
     .map(c=>c.type==="PHONE"&&c.region&&!c.value.trim().startsWith("+")?c.value+" ("+c.region+")":c.value);
 }
 

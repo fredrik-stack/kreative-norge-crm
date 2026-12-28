@@ -1,16 +1,17 @@
-import type {ManagedProfile,ManagedValues,ManagedProfileRow} from "../api";
+import type {ManagedProfile,ManagedValues} from "../api";
 import {useEditor} from "../context/EditorContext";
 import {linkFields} from "./ManagedCards";
 import type {ActorContactChange} from "./ManagedActorContacts";
 
-export function ActorPublicChange({before,values,changes,edges,tags,row}:{
+export function ActorPublicChange({before,values,changes,edges,tags}:{
   before:ManagedProfile;values:ManagedValues;changes:ManagedValues;edges:ActorContactChange[];
-  tags?:string;row?:ManagedProfileRow;
+  tags?:string;
 }){
   const {categories,subcategories}=useEditor();
-  const labels:Record<string,string>={name:"Navn",email:"E-post",description:"Beskrivelse",phone:"Telefon",
+  const labels:Record<string,string>={name:"Navn",org_number:"Org.nr",email:"E-post",description:"Beskrivelse",phone:"Telefon",
     publish_phone:"Vis telefon",phone_normalization_region:"Telefonland",category_ids:"Hovedkategori",
     subcategory_ids:"Underkategori",...Object.fromEntries(linkFields)};
+  const existingTags=before.publication?.tag_names?.join(", ")??"";
   const publishing="is_published" in changes;
   const personDetails=before.publication?.people??[];
   function visible(data:ManagedValues,key:string){
@@ -29,7 +30,8 @@ export function ActorPublicChange({before,values,changes,edges,tags,row}:{
       const from=visible(before.core,key),to=visible(values,key);
       return from===to?null:<li key={key}>{labels[key]} · {from} → {to}</li>;
     })}
-    {(publishing||tags!==undefined)&&<li>Tags · {before.core.is_published?row?.tags.map(t=>t.name).join(", ")||"–":"–"} → {values.is_published?(tags??row?.tags.map(t=>t.name).join(", "))||"–":"–"}</li>}
+    {publishing&&before.preview?.places.length?<li>Sted · {values.is_published?"Vises":"Fjernes"} · {before.preview.places.join(" · ")}</li>:null}
+    {(publishing||tags!==undefined)&&<li>Tags · {before.core.is_published?existingTags||"–":"–"} → {values.is_published?(tags??existingTags)||"–":"–"}</li>}
     {publishing&&personDetails.filter(p=>!edges.some(e=>e.command.person_id===p.person_id)).map(p=>
       <li key={p.person_id}>{values.is_published?"Vises":"Fjernes"} · {[p.full_name,p.title,p.role,p.municipality,
         ...p.public_contacts.map(c=>c.value)].filter(Boolean).join(" · ")}</li>)}

@@ -1,23 +1,32 @@
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {getManagedProfiles,getActorContacts,getContactProfile,previewContact,
-  type ActorContactCommand,type ContactProfile,type ContactPreview,type ManagedProfileRow} from "../api";
+import {getManagedProfiles,getActorContacts,getContactProfile,
+  type ActorContactCommand,type ContactProfile,type ManagedProfile,type ActorPreview,type ManagedProfileRow} from "../api";
 import {AssignedChannels} from "./ManagedCards";
 import {makeDraft} from "./PersonFields";
-import {visibleChannels} from "../pages/personSave";
+import {visibleChannels,orderedChannels} from "../pages/personSave";
 import {Field} from "./Field";
 
 type Relation={organization_id:number;role:string|null;title:string|null;status:"ACTIVE"|"INACTIVE";publish_person:boolean;public_contact_keys:string[]};
-type Draft={person:number;profile:ContactProfile;old?:Relation;value:Relation;removed:boolean;preview?:ContactPreview};
-export type ActorContactChange={command:ActorContactCommand;before:string;after:string};
+type Draft={person:number;profile:ContactProfile;old?:Relation;value:Relation;removed:boolean;preview?:boolean};
+export type ActorContactChange={command:ActorContactCommand;person?:ActorPreview["people"][number];before:string;after:string};
 export type ActorContactForm={changes:ActorContactChange[];busy:boolean};
 function detail(profile:ContactProfile,r?:Relation){
   if(!r||r.status!=="ACTIVE"||!r.publish_person)return "";
-  return [profile.full_name,r.title,r.role,...visibleChannels(makeDraft(profile).rows,r.public_contact_keys)].filter(Boolean).join(" · ");
+  return [profile.full_name,r.title,r.role,...profile.public_places??[],...visibleChannels(makeDraft(profile).rows,r.public_contact_keys)].filter(Boolean).join(" · ");
+}
+export function draftPreview(profile:ManagedProfile,changes:ActorContactChange[],published:boolean|undefined) {
+  const saved=profile.preview;
+  if(!saved||published===undefined)return saved;
+  if(!published)return {...saved,people:[]};
+  const base=profile.publication?.people.filter(p=>!changes.some(e=>e.command.person_id===p.person_id))
+    ??saved.people;
+  return {...saved,people:[...base,...changes.flatMap(e=>e.person?[e.person]:[])]
+    .sort((a,b)=>a.full_name.localeCompare(b.full_name,"nb"))};
 }
 const clean=(s:string)=>s.normalize("NFC").toLocaleLowerCase("nb").trim();
-export function ManagedActorContacts({tenantId,actorId,disabled=false,register,canPublish=true}:{
-  tenantId:number;actorId:number;disabled?:boolean;canPublish?:boolean;register?:(form:ActorContactForm|null)=>void;
+export function ManagedActorContacts({tenantId,actorId,disabled=false,register,canPublish=true,published=false}:{
+  tenantId:number;actorId:number;disabled?:boolean;canPublish?:boolean;published?:boolean;register?:(form:ActorContactForm|null)=>void;
 }) {
   const [loadedScope,setScope]=useState("");
   const [links,setLinks]=useState<Awaited<ReturnType<typeof getActorContacts>>>([]);
@@ -45,11 +54,17 @@ export function ManagedActorContacts({tenantId,actorId,disabled=false,register,c
     if(!d.removed&&JSON.stringify(d.old)===JSON.stringify(d.value))return [];
     return [{command:{person_id:d.person,revision:d.profile.revision,relation:d.removed?
       {action:"DELETE" as const,organization_id:actorId}:{...d.value,action:"SET" as const}},
+      person:!d.removed&&d.value.status==="ACTIVE"&&d.value.publish_person?{
+        full_name:d.profile.full_name,role:d.value.role??undefined,title:d.value.title??undefined,
+        municipality:d.profile.public_places?.join("; "),
+        public_contacts:orderedChannels(makeDraft(d.profile).rows,d.value.public_contact_keys)
+          .map(c=>({type:c.type,value:c.value})),
+      }:undefined,
       before:detail(d.profile,d.old),after:d.removed?"":detail(d.profile,d.value)}];
   }),[drafts,actorId,ready]);
   useEffect(()=>{register?.({changes,busy});return()=>register?.(null);},[register,changes,busy]);
   const linked=new Set([...links.map(l=>l.person_id),...drafts.map(d=>d.person)]);
-  const matches=ready&&query.trim()?people.filter(p=>clean([p.full_name,p.place_text,
+  const matches=ready&&query.trim()?people.filter(p=>clean([p.full_name,p.place_text,"#"+p.id,
     ...p.contacts?.map(c=>c.value)??[]].join(" ")).includes(clean(query))).slice(0,8):[];
 
   async function begin(person:number,existing:boolean){
@@ -72,15 +87,8 @@ export function ManagedActorContacts({tenantId,actorId,disabled=false,register,c
   function edit(d:Draft,changes:Partial<Relation>,removed=false){
     setDrafts(items=>items.map(item=>item===d?{...d,value:{...d.value,...changes},removed,preview:undefined}:item));
   }
-  async function preview(d:Draft){
-    if(locked)return;
-    const current=generation.current;
-    setBusy(true);setError("");
-    try{
-      const result=await previewContact(tenantId,d.person,{full_name:d.profile.full_name,contact_patch:{action:"KEEP"},relation:d.value});
-      if(current===generation.current)setDrafts(items=>items.map(item=>item===d?{...d,preview:result}:item));
-    }catch{if(current===generation.current)setError("Forhåndsvisningen kunne ikke hentes. Kontroller kanalvalgene.");}
-    finally{if(current===generation.current)setBusy(false);}
+  function preview(d:Draft){
+    setDrafts(items=>items.map(item=>item===d?{...d,preview:true}:item));
   }
 
   return <section aria-label="Kontaktpersoner" className="actor-links">
@@ -111,6 +119,7 @@ export function ManagedActorContacts({tenantId,actorId,disabled=false,register,c
         <label className="inline-check"><input type="checkbox" checked={d.value.publish_person} disabled={!canPublish}
           onChange={e=>edit(d,{publish_person:e.target.checked})}/>Vis personen</label>
         <div className="person-contact-group" role="group" aria-label="Offentlige kontaktkanaler">
+          <strong>Offentlige kontaktkanaler</strong>
           {[...d.profile.contacts].sort((a,b)=>a.type.localeCompare(b.type)).map(c=>{
             const k=String(c.id),keys=d.value.public_contact_keys;
             return <label className="inline-check" key={k}><input type="checkbox" checked={keys.includes(k)}
@@ -119,9 +128,7 @@ export function ManagedActorContacts({tenantId,actorId,disabled=false,register,c
         </div>
         <button type="button" className="table-link" onClick={()=>void preview(d)}>Forhåndsvis denne kontaktpersonen</button>
         {d.preview&&<aside aria-label="Offentlig kontaktforhåndsvisning">
-          {d.preview.people.length?d.preview.people.map((p,i)=><p key={i}>{[p.full_name,p.title,p.role,
-            ...p.public_contacts.map(c=>c.value)].filter(Boolean).join(" · ")}</p>):
-            d.preview.actor_published?"Personen vises ikke offentlig.":"Aktøren er ikke publisert."}
+          <p>{published?(detail(d.profile,d.value)||"Personen vises ikke offentlig."):"Aktøren er ikke publisert."}</p>
         </aside>}
         {d.old&&canPublish&&<button type="button" className="table-link" onClick={()=>edit(d,{},true)}>Fjern kobling</button>}
       </>}

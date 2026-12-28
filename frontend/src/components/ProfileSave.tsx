@@ -37,7 +37,37 @@ export function ProfileSave({form,label,saving,error,dirty,disabled,discard,chil
   form:string;label:string;saving:boolean;error?:string|null;dirty:boolean;
   disabled:boolean;discard:()=>void;children?:ReactNode;
 }){
-  return <div className="contact-save-actions profile-save">
+  const bar=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const node=bar.current;
+    const container=node?.closest(".managed-profiles");
+    if(!node||!container)return;
+    let frame=0;
+    const reveal=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        const active=document.activeElement;
+        if(!(active instanceof HTMLElement)||!container.contains(active)||node.contains(active)
+          ||active.closest("dialog")||!active.matches("input,textarea,select,button,summary,a"))return;
+        const rect=active.getBoundingClientRect(),view=window.visualViewport;
+        const top=view?.offsetTop??0;
+        const bottom=Math.min(node.getBoundingClientRect().top,top+(view?.height??window.innerHeight));
+        if(rect.bottom>bottom-8&&rect.top>top+8){
+          window.scrollBy({top:Math.min(rect.bottom-bottom+12,rect.top-top-8),behavior:"instant"});
+        }
+      });
+    };
+    container.addEventListener("focusin",reveal);
+    window.visualViewport?.addEventListener("resize",reveal);
+    const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(reveal);
+    observer?.observe(node);
+    return ()=>{
+      observer?.disconnect();cancelAnimationFrame(frame);
+      container.removeEventListener("focusin",reveal);
+      window.visualViewport?.removeEventListener("resize",reveal);
+    };
+  },[]);
+  return <div ref={bar} className="contact-save-actions profile-save">
     <span role={error?"alert":"status"} className={error?"field-error":""}>
       {saving?"Lagrer …":error||(dirty?"Ulagrede endringer":"Alt er lagret")}
     </span>

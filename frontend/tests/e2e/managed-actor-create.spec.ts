@@ -2,7 +2,7 @@ import {expect,test} from "@playwright/test";
 import {readFileSync} from "node:fs";
 import {loginAsEditor,setupMockEditorApi} from "./mockEditorApi";
 
-for(const lost of [true,false]) test("shared form selects registry values and private image once"+(lost?" after interrupted reply":""),async({page})=>{
+for(const lost of [true,false,"before"]) test("shared form selects registry values and private image once"+(lost==="before"?" after interrupted request":lost?" after interrupted reply":""),async({page})=>{
   const fixture=await setupMockEditorApi(page);
   Object.assign(fixture.tenants[0],{image_asset_feature_enabled:true});
   const catalog=[{id:500,name:"Felles musikk",slug:"music",kind:"shared_editorial"}];
@@ -32,18 +32,18 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
       draft_preview:"data:image/png;base64,"+image.toString("base64")}});
   });
   await page.route("**/api/tenants/1/managed-profiles/organization/new/",async r=>{
-    const body=r.request().postDataJSON();operation=body.operation_id;
+    const body=r.request().postDataJSON();if(puts)expect(body.operation_id).toBe(operation);operation=body.operation_id;
     expect(body.values).toEqual(profile);
     expect(body.tags).toEqual({shared_ids:[500],internal_names:["Test"]});
     expect(body.note).toBe("Testnotat");
     expect(body.image_draft).toMatchObject({draft_id:draftId,approval_ref:"private-ref",rights_confirmed:true});
     puts++;
-    if(lost){await r.abort("failed");return;}
+    if(lost&&puts===1){await r.abort("failed");return;}
     await r.fulfill({status:201,json:{entity_id:81,operation_id:operation}});
   });
   await page.route("**/api/tenants/1/canonical-assignment-read-back/",async r=>{
     expect(r.request().postDataJSON()).toEqual({operation_id:operation});reads++;
-    await r.fulfill({json:{committed:true,entity_id:81,entity_type:"organization"}});
+    await r.fulfill({json:{committed:lost!=="before",entity_id:81,entity_type:"organization"}});
   });
   await page.route("**/api/tenants/1/managed-profiles/organization/81/",r=>r.fulfill({json:{
     core:{...profile,is_published:false},revision:"a".repeat(64),note:{state:"text",value:"Testnotat",revision:1},
@@ -75,6 +75,7 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
   await expect(page.getByRole("textbox",{name:/Privat notat/})).toHaveValue("Testnotat");
   await expect(page.getByText("Bildevalget er godkjent")).toBeVisible();
   await page.getByRole("button",{name:"Opprett aktør",exact:true}).last().click();
+  if(lost==="before")await page.getByRole("button",{name:"Send samme utkast igjen"}).click();
   await page.getByRole("link",{name:"Åpne lagret aktør"}).click();
   await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue(profile.name);
   await page.locator("summary").filter({hasText:"Lenker og sosiale medier"}).click();
@@ -82,5 +83,5 @@ for(const lost of [true,false]) test("shared form selects registry values and pr
   await page.getByRole("button",{name:"Hent fra BRREG"}).click();
   await expect(page.getByText("Ny scene AS · enhet")).toBeVisible();
   expect(queryIds).toEqual([null,81]);
-  expect([puts,reads]).toEqual([1,lost?1:0]);
+  expect([puts,reads]).toEqual([lost==="before"?2:1,lost?1:0]);
 });

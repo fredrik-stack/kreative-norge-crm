@@ -334,12 +334,14 @@ test("public changes keep keyboard control on top of navigation confirmation",as
 
 test("bounded keyboard search, existing link, cancellation and atomic contact save",async({page})=>{
   const {person,actors}=await setup(page,"/organizations/10");
-  const newPerson={...person,id:42,relations:[],full_name:"Prøve"};
+  const newPerson={...person,id:42,relations:[],public_places:["Synlig personsted"],full_name:"Prøve"};
+  let stale=false;
   const candidates=Array.from({length:2000},(_,i)=>({...newPerson,id:42+i,full_name:"Prøve "+i}));
   await page.route("**/managed-profiles/person/",r=>r.fulfill({json:[person,...candidates]}));
   await page.route("**/managed-profiles/organization/10/",async r=>{
-    if(r.request().method()==="PUT")return r.fulfill({status:409,json:{code:"STALE_REVISION"}});
-    return r.fulfill({json:{core:{name:actors[0].name,is_published:true},revision:"a".repeat(64),
+    if(r.request().method()==="PUT"){stale=true;return r.fulfill({status:409,json:{code:"STALE_REVISION"}});}
+    return r.fulfill({json:{core:{name:stale?"Nytt grunnlag":actors[0].name,is_published:true},revision:(stale?"d":"a").repeat(64),
+      preview:{places:["Synlig sted"],image:null,people:[]},publication:{revision:"e".repeat(64),people:[],tag_names:["Korrekt tag"]},
       can_write_core:true,can_publish:true,can_write_private:true,note:{state:"absent",value:null}}});
   });
   await page.route("**/contact-profiles/42/",r=>r.fulfill({json:{...newPerson,can_write:true,actors,revision:"c".repeat(64)}}));
@@ -356,14 +358,27 @@ test("bounded keyboard search, existing link, cancellation and atomic contact sa
   await search.press("ArrowDown");await search.press("ArrowUp");await search.press("Enter");
   const title=page.getByLabel("Tittel hos aktøren");
   await title.fill("Ny tittel");
+  await expect.poll(async()=>title.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector(".profile-save")!.getBoundingClientRect().top)).toBeTruthy();
   await page.getByLabel("Vis personen",{exact:true}).check();
   await page.getByLabel("en@example.invalid",{exact:true}).check();
+  await page.getByRole("button",{name:"Forhåndsvis denne kontaktpersonen"}).click();
+  const small=page.getByLabel("Offentlig kontaktforhåndsvisning");
+  await expect(small).toContainText("Synlig personsted");
+  const preview=page.locator("details").filter({has:page.locator("summary strong",{hasText:"Forhåndsvisning"})});
+  await preview.locator("summary").click();
+  await expect(preview).toContainText("Ny tittel");
+  const publish=page.getByRole("checkbox",{name:/Publiser aktør/});
+  await publish.uncheck();
+  await expect(small).toContainText("Aktøren er ikke publisert");
+  await expect(preview).not.toContainText("Ny tittel");
+  await publish.check();
   await page.getByLabel("Beskrivelse").fill("Felles endring");
   const save=page.getByRole("button",{name:"Lagre aktør"}).last();
   await save.click();
   const dialog=page.getByRole("dialog");
   await expect(dialog).toContainText("en@example.invalid");
   await expect(dialog).not.toContainText("to@example.invalid");
+  await expect(dialog).toContainText("Synlig personsted");
   await dialog.getByText("Avbryt").click();
   await expect(title).toHaveValue("Ny tittel");
   await save.click();
@@ -375,4 +390,18 @@ test("bounded keyboard search, existing link, cancellation and atomic contact sa
   await expect(title).toHaveValue("Ny tittel");
   await page.getByRole("button",{name:"Forkast endringer"}).click();
   await expect(title).toHaveCount(0);
+  await expect(page.getByRole("textbox",{name:/^Navn/})).toHaveValue("Nytt grunnlag");
+  await page.getByRole("textbox",{name:/Org.nr/}).fill("974760673");
+  await save.click();
+  await expect(dialog).toContainText("974760673");
+  await expect(dialog).toContainText("Nytt grunnlag");
+  await dialog.getByText("Avbryt").click();
+  await publish.uncheck();
+  await save.click();
+  await expect(dialog).toContainText("Synlig sted");
+  await expect(dialog).toContainText("Korrekt tag");
+  await expect(dialog).not.toContainText("Sommerfestival");
+  const resent=page.waitForRequest(r=>r.method()==="PUT");
+  await dialog.getByText("Bekreft og lagre").click();
+  expect((await resent).postDataJSON().revision).toBe("d".repeat(64));
 });

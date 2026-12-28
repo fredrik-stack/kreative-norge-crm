@@ -128,11 +128,11 @@ export function ActorDraftPreview({values,tags,preview}:{values:ManagedValues;ta
     {preview?.people.length ? <section>
       <h4>Kontaktpersoner</h4>
       {preview.people.map((person,i)=><div key={i}>
-        <strong>{person.full_name}</strong> {[person.title,person.role].filter(Boolean).join(" · ")}
+        <strong>{person.full_name}</strong> {[person.title,person.role,person.municipality].filter(Boolean).join(" · ")}
         {person.public_contacts.map((channel,k)=><p key={k}>{channel.type==="EMAIL"?"E-post":"Telefon"} {channel.value}</p>)}
       </div>)}
     </section> : null}
-    <small>Utkast med egne feltvalg og lagrede offentlige steder. Kun allerede publiserte bilder og kontakter vises.</small>
+    <small>Utkast med egne feltvalg og lagrede offentlige steder. Kontaktpersoner følger valgene i utkastet. Bare publiserte bilder vises.</small>
   </ProfileSection>;
 }
 

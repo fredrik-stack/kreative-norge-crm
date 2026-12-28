@@ -46,7 +46,18 @@ def _person_context(ctx, capability):
 
 
 def _snapshot(person, ctx):
-    return {'person': Person.objects.filter(pk=person.pk).values('full_name', 'canonical_write_stamp').get(),
+    # Bind a new or changed actor connection to the same *public* place
+    # labels seen in Editor. Never fall back to the private place search text.
+    projection = {}
+    if settings.STRUCTURED_PLACE_PUBLIC_ENABLED and settings.PLACE_READ_ENABLED:
+        from . import place_public
+        from crm.models import PersonPlace
+        if place_public.authoritative(person):
+            links = place_public.link_query(PersonPlace).filter(
+                person_id=person.pk, sharing_domain_id=ctx["sharing_domain_id"])
+            projection["public_places"] = [p["label"] for p in
+                place_public.project_links(ctx["sharing_domain_id"], links)]
+    return {**projection, 'person': Person.objects.filter(pk=person.pk).values('full_name', 'canonical_write_stamp').get(),
         'contacts': list(PersonContact.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'type', 'value', 'comparison_key', 'normalized_value', 'normalization_region', 'is_primary', 'is_public')),
         'relations': list(OrganizationPerson.objects.filter(person=person).order_by('pk').values('id', 'tenant_id', 'sharing_domain_id', 'organization_id', 'status', 'publish_person', 'role', 'title')),
         'publications': list(Publication.objects.filter(organization_person__person=person).order_by('pk').values_list('id', 'organization_person_id', 'contact_id')),
@@ -107,6 +118,7 @@ def _visible_state(person, ctx):
         r['public_contact_ids'] = [c for _, edge, c in state['publications'] if edge == r['id']]
         r['organization_name'] = Organization.objects.only('name').get(pk=r['organization_id']).name
     return {'full_name': state['person']['full_name'], 'contacts': contacts, 'relations': relations,
+        'public_places': state.get('public_places', []),
         'revision': _token(_snapshot(person, ctx)),
         'actors': list(Organization.objects.filter(pk__in=own_actor_ids).order_by('name','pk').values('id','name','is_published')),
         'can_write': access.assess_access(**ctx, capability=access.Capability.EDIT_SHARED_CORE).allowed}
