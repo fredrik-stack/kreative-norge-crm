@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from crm.models import ImportAnalysisResult, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
 from crm.services import brave_budget
-from . import analysis, image_preparation, image_renewal, jobs, official_site, registry_search, review, rules, site_search
+from . import analysis, image_discovery, image_preparation, image_renewal, jobs, official_site, registry_search, review, rules, site_search
 
 PURPOSES = ("IMAGE", "REGISTRY", "OFFICIAL", "SOCIAL", "PAGE")
 
@@ -142,11 +142,15 @@ def dispatch(*, ordinal, expected_revision, purpose, feedback=None, **scope):
         if purpose == "IMAGE":
             plan = ImportAnalysisResult.objects.filter(task__run=run, task__kind="IMAGE_PLAN",
                 ordinal=ordinal, data__deferred=True).values_list("data", flat=True).first()
-            if not image_basis(run, ordinal, detail, plan):
+            if not image_basis(run, ordinal, detail, plan) or not image_discovery.lookup_operation(plan):
                 return {"status": "NOT_PLANNED"}
             organization_id = detail["review"]["decisions"].get("identity", {}).get("target_id")
             try:
-                image_preparation._scope(**scope, ordinal=ordinal, organization_id=organization_id)
+                _, _, selection, _ = image_preparation._scope(**scope, ordinal=ordinal, organization_id=organization_id)
+                if image_renewal.latest(run, ordinal):
+                    return {"status": "USED"}
+                if image_renewal._protected(run, ordinal, selection):
+                    return {"status": "NOT_PLANNED"}
             except image_preparation.ImagePreparationError as exc:
                 if str(exc) == "IMAGE_HOME_ACCESS_DENIED":
                     return {"status": "NOT_PLANNED"}

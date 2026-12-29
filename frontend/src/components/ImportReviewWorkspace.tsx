@@ -779,7 +779,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
             <button type="button" className="ghost-button import-review-row" key={row.ordinal} data-ordinal={row.ordinal} title={row.label}
               disabled={navigationDisabled} aria-current={activeOrdinal === row.ordinal ? "true" : undefined}
               onClick={() => { setDependencyOrigin(null); void select(row.ordinal); }}>
-              <strong>{row.label}</strong>{!!row.person_count&&<small>{row.person_count} {row.person_count===1?"kontaktperson":"kontaktpersoner"}</small>}{row.match_status&&<small>{matchTitle[row.match_status]}</small>}<small>{kinds[row.kind]} · {row.problem_count ? `${row.problem_count} valg` : states[row.status]}</small>
+              <strong>{row.label}</strong>{!!row.person_count&&<small>{row.person_count} {row.person_count===1?"kontaktperson":"kontaktpersoner"}</small>}{row.match_status&&<small>{matchTitle[row.match_status]}</small>}<small>{kinds[row.kind]} · {activeOrdinal===row.ordinal && openChoices ? `${openChoices} valg` : states[row.status]}</small>
               {row.office_filters?.includes("GEO_MULTIPLE") && <small>Flere kontorer</small>}
               {row.office_filters?.includes("GEO_OTHER") && <small>Avvik fra jobbkontoret</small>}
             </button>)}

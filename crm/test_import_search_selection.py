@@ -112,3 +112,24 @@ class SearchSelectionTests(TransactionTestCase):
             while analysis.run_one(provider_runner=runner):
                 pass
         runner.assert_not_called()
+
+    def test_group_never_schedules_an_external_replacement_during_keep_check(self):
+        original = image_discovery.plan
+        def with_original(*a, **kw):
+            outcome, data = original(*a, **kw)
+            return "CHECK_KEEP", dict(data, organization_id=1, selection_id=1, selection_revision=1)
+        with patch.object(image_discovery, "plan", side_effect=with_original), patch.object(
+                image_discovery, "verify_keep", side_effect=["NO_BASIS", "IMAGE_DENIED"]) as keep:
+            self.grant([0, 1])
+        self.assertEqual(keep.call_count, 2)
+        plans = analysis.Result.objects.filter(task__kind="IMAGE_PLAN", ordinal__in=[0, 1])
+        self.assertEqual(plans.filter(data__deferred=True, data__brave_available=True).count(), 2)
+        self.assertFalse(analysis.Task.objects.filter(kind="PROVIDER", operation__gte=8).exists())
+
+    def test_approved_image_skips_only_its_own_lookup(self):
+        args = self.grant([0])
+        with patch.object(image_renewal, "_protected", return_value=True), patch.object(image_renewal, "_transport") as fetch:
+            self.assertEqual(self.selection.dispatch(**args, purpose="IMAGE")["status"], "NOT_PLANNED")
+            fetch.assert_not_called()
+        with patch.object(editor_brreg, "lookup", return_value=[]):
+            self.assertEqual(self.selection.dispatch(**args, purpose="REGISTRY")["status"], "EMPTY")

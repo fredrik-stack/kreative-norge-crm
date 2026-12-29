@@ -822,6 +822,8 @@ def _run_basis(reservation, work):
                                                      planned_images=planned_images,
                                                      actor_basis=site_search.actor_search_basis(payload, candidate))
                 if outcome == "CHECK_KEEP":
+                    if grouped:
+                        data = dict(data, deferred=True)
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":
                     if grouped:
@@ -927,7 +929,7 @@ def _run_image(reservation, work, runner):
         outcome = image_discovery.verify_keep(plan, work.tenant_id)
         data = {"organization_id": plan["organization_id"]}
         replacement = image_discovery.lookup_operation(plan)
-        if outcome in ("NO_BASIS", "IMAGE_DENIED") and replacement:
+        if outcome in ("NO_BASIS", "IMAGE_DENIED") and replacement and not plan.get("deferred"):
             next_tasks.append(_operation_task(work.ordinal, replacement))
     else:
         provider = enrichment.OPERATIONS[work.operation]
