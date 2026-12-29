@@ -358,3 +358,23 @@ it("offers supported social links by field and leaves music links read-only",asy
     command:expect.objectContaining({type:"SOURCE",source_id:16,field:"instagram_url"}),
   })));
 });
+
+it("sends one actor decision and shows the real private contact values", async()=>{
+  const person=detail(0,{proposed_identity:"CREATE"});
+  const edge=detail(2,{link_preview:{actor_name:"Tilknyttet aktør",person_name:"Saga Lund",title:"Produsent",
+    status:"ACTIVE",actor_published:true,publish_person:true,visible:true,problem:null,existing:false,
+    preferred_keys:[],email_stamp:"current",public_contacts:[],channels:[
+      {key:"opaque",type:"EMAIL",value:"scene@example.org",selected:false,primary:true,preferred:false},
+    ]}});
+  edge.candidate.type=edge.review.kind="link";
+  edge.candidate.fields={title:"Produsent"};
+  const actor=detail(1,{proposed_identity:"CREATE",card:{contacts:[{person,link:edge,also_at:[]}],stamp:"card-v1",image_revision:0}});
+  mount([actor]);
+  fireEvent.click(await screen.findByText(/Offentlig synlighet · Vises/));
+  expect(screen.getByRole("switch",{name:"Vis e-post · scene@example.org"})).not.toBeChecked();
+  expect(screen.queryByText(/Offentlig kanal|opaque/)).toBeNull();
+  vi.mocked(saveImportReview).mockResolvedValueOnce({...actor,review:{...actor.review,revision:2,status:"APPROVED"},committed_revision:2});
+  fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
+  await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0});
+});

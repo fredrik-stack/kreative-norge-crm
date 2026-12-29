@@ -1,5 +1,36 @@
 # Feature: Import
 
+## Gjennomgang etter andre brukertest
+
+Dette gjelder versjonen med «Godkjenn og gå videre». Se [leveransestatus](../status/IMPORT_RUNDE_2_2026-12-29.md).
+
+1. Kontroller kilde, profiltype per fane, kontaktfelt og jobbregler. Ved utvidet
+   berikelse i eierprøven på staging, fjern usikre navn før du bekrefter utvalget.
+   Les oppgitt øvre kostnad. Uten bekreftelse blir disse aktørene behandlet internt.
+2. Åpne gjennomgangen. Søk også på personnavn for å finne aktørkortet.
+   [Kontroller treff](IMPORT_MATCHING.md). Velg «Søk i CRM» når treff mangler.
+   Navnelikhet alene fastslår ingen identitet. Sjekk sted og juridisk virksomhet.
+   Behold gode verdier. Nettsted og sosiale lenker kan legges inn selv uten forslag.
+3. Gå til kontaktpersonene under aktøren. Åpne personopplysninger for treff,
+   kontaktverdier, egne lenker og sted. Se over tittel, aktiv tilknytning og
+   e-post på dette kontoret. De samme personopplysningene brukes hos alle
+   oppførte aktører. Velg hver offentlig kanal på riktig tilknytning.
+4. Kontroller forhåndsvisningen. Et aktivt forhold gjør ikke personen offentlig.
+   Sted med ett entydig forslag kan inngå i samlet godkjenning. Andre steder
+   avklares eller utelates. Bilde er valgfritt og har egen rettighetskontroll.
+   «Hent nye bildeforslag» bruker et nytt forsøk. Gjenåpning fornyer ingenting.
+5. Velg «Godkjenn og gå videre» for å lagre hele kortet i jobben. Bruk
+   «Ta senere» for å la saken stå åpen. «Utelat» viser konsekvensene før du
+   bekrefter. Bruk «Alle» og «Ta med igjen» for utelatte kort og tilknytninger.
+   Ved avbrudd, kontroller serverkvitteringen før du prøver samme lagring igjen.
+6. Kontroller endringer, skjulte valg og faktiske offentlige verdier i sluttkontrollen.
+   Først «Fullfør import» skriver til CRM. Åpne profilene fra kvitteringen.
+
+Eldre analyser har ingen ny gruppegodkjenning for eksterne oppslag. De kan
+fortsatt åpnes med nye interne treff og tidligere feltvalg. Utløpt treffliste
+og lagret bilde behandles separat. Kontroller tidligere utelatte personer og
+tilknytninger. Ikke start en ny analyse bare for å sammenligne med CRM.
+
 ## Import 2.0 etter første brukertest 28. desember 2026
 
 Første brukertest er ikke godkjent. Gjeldende rettelser og teknisk

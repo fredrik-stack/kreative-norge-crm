@@ -1,3 +1,5 @@
+import {SearchApproval,enableWindow} from "./ImportSearchWindow";
+import type {SearchConsent} from "../api";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
   ApiError, getImportAnalysisStatus, readBackImportAnalysis, startImportAnalysis,
@@ -32,6 +34,8 @@ export function ImportAnalysisPanel({
   const [commandError, setCommandError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [consent,setConsent]=useState<SearchConsent>();
+  const selected=useRef<SearchConsent>();
   const [unobserved, setUnobserved] = useState(false);
   const [refreshKey,setRefreshKey]=useState(0);
   const commandInFlight = useRef(false);
@@ -72,6 +76,7 @@ export function ImportAnalysisPanel({
     try {
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
+        if(response.analysis&&selected.current?.ordinals.length)enableWindow(tenantId,jobId,response.analysis.id);
         setResult(response.analysis);
         onAnalysisStarted();
         setPending(null);
@@ -98,7 +103,9 @@ export function ImportAnalysisPanel({
         setUnobserved(false);
         setPending(operation);
         try {
-          const started=await startImportAnalysis(tenantId,jobId,revision,operation);
+          if(!pending)selected.current=consent;
+          const started=await startImportAnalysis(tenantId,jobId,revision,operation,...(selected.current?[selected.current]:[]));
+          if(selected.current?.ordinals.length)enableWindow(tenantId,jobId,started.id);
           setResult(started);onAnalysisStarted();
           setPending(null);
         } catch (error) {
@@ -126,6 +133,8 @@ export function ImportAnalysisPanel({
     ?(dashboard?integratedLabels:statusLabel)[result.status]
     :hasStatus?(dashboard?"Klar til å starte analysen.":"Ingen grunnlagskontroll er startet."):"Henter status …";
   const actions=<>
+    {dashboard&&canStart&&hasStatus&&!currentResult&&candidates.some(row=>row.type==="actor")&&
+      <SearchApproval tenant={tenantId} job={jobId} revision={revision} disabled={busy||!!pending} onSelect={setConsent}/>}
     {commandError&&<p role="alert" className="form-error">{commandError}</p>}
     {pending?<button type="button" className="ghost-button" disabled={busy||(unobserved&&!canStart)} onClick={()=>void submit()}>
       {unobserved?"Prøv samme oppstart igjen":"Kontroller registrert oppstart"}

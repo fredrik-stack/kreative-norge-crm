@@ -141,3 +141,42 @@ it("does not disclose an old source name or offer a report after expiry",async()
   expect(screen.queryByRole("link")).toBeNull();
   expect(deliverImportResult).not.toHaveBeenCalled();
 });
+
+it("distinguishes hidden choices from the values actually visible on the actor page and receipt",async()=>{
+  const contact_settings:ImportFinalPlan["contact_settings"]=[{
+    actor_name:"Spillested",person_name:"Test Person",title:"Produsent",status:"INACTIVE",
+    actor_published:false,publish_person:false,visible:false,selected_contacts:[{type:"EMAIL",value:"demo@example.invalid"}],
+  }];
+  const user=mount({contact_settings});
+  expect(await screen.findByText("Test Person hos Spillested")).toBeVisible();
+  expect(screen.getByText("Upublisert aktør · Inaktiv tilknytning · Skjult person")).toBeVisible();
+  expect(screen.getByText("E-post · demo@example.invalid")).toBeVisible();
+  await user.click(await button(/Kontroller offentlige/));
+  expect(screen.getByText("Skjulte kontaktvalg")).toBeVisible();
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByText("4 offentlige endringer")).toBeVisible();
+  cleanup();
+  render(<MemoryRouter><ImportResult tenant={7} job={1} initial={{...receipt,contact_settings}} onNew={vi.fn()}/></MemoryRouter>);
+  expect(screen.getByText("Nytt navn hos Utenfor filen")).toBeVisible();
+  expect(screen.getByText("Telefon · 00000000")).toBeVisible();
+  expect(screen.getByText("Test Person hos Spillested")).toBeVisible();
+  expect(screen.getByText("Produsent")).toBeVisible();
+  expect(screen.getByText("E-post · demo@example.invalid")).toBeVisible();
+  expect(screen.queryByText(/Offentlig kanal/)).toBeNull();
+});
+
+it("includes hidden selections with no current public change and never shows them after expiry",async()=>{
+  const contact_settings:ImportFinalPlan["contact_settings"]=[{
+    actor_name:"Testscene",person_name:"Prøveperson",title:null,status:"ACTIVE",
+    actor_published:false,publish_person:true,visible:false,selected_contacts:[{type:"PHONE",value:"+12025550100"}],
+  }];
+  mount({contact_settings,public_changes:[]});
+  expect(await screen.findByText("Upublisert aktør")).toBeVisible();
+  expect(screen.getByText("Telefon · +12025550100")).toBeVisible();
+  expect(await button("Fullfør import")).toBeEnabled();
+  cleanup();
+  render(<MemoryRouter><ImportResult tenant={7} job={1} initial={{...receipt,expired:true,contact_settings}} onNew={vi.fn()}/></MemoryRouter>);
+  expect(screen.getByText(/Arbeidsdataene er utløpt/)).toBeVisible();
+  expect(screen.queryByText("Upublisert aktør")).toBeNull();
+  expect(screen.queryByText(/12025550100/)).toBeNull();
+});

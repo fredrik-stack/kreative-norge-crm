@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {searchImportRegistry, type ImportReviewCommand, type ImportReviewDetail, type RegistrySearchHit} from "../api";
-import {lookupScope, usePublicLookup, type PublicLookupProps} from "./ImportSiteSearch";
+import {currentField as current, lookupScope, usePublicLookup, type PublicLookupProps} from "./ImportSiteSearch";
 import "./ImportBrregOffer.css";
 
 type Props=PublicLookupProps & {onChange:(command:ImportReviewCommand)=>unknown};
@@ -20,15 +20,6 @@ const messages:Record<string,string>={
   NO_BASIS:"Kontroller organisasjonsnummeret.",
 };
 const labels={org_number:"Organisasjonsnummer",name:"Aktørnavn",website:"Nettside",category:"Kategori"};
-
-function current(detail:ImportReviewDetail, field:string) {
-  const decision=detail.review.decisions.fields?.[field];
-  const existing=detail.matches.find(row=>row.id===detail.review.decisions.identity?.target_id)?.profile?.[field];
-  if (decision?.mode==="KEEP") return existing;
-  if (decision?.mode==="VALUE") return decision.value;
-  if (decision?.mode==="SOURCE_OPTION") return detail.candidate.conflicts[field]?.[decision.index??-1];
-  return detail.candidate.fields[field] || existing;
-}
 
 function fromSource(source:Source):RegistrySearchHit {
   return {name:source.fields.name,org_number:source.fields.org_number,unit_type:source.unit_type??"enhet",
@@ -50,7 +41,8 @@ function Offer({hit,source,detail,disabled,onChange}:Props & {hit:RegistrySearch
       disabled={disabled} onClick={()=>setExpanded(!expanded)}>Bruk BRREG-data</button> :
       <span className="meta">Feltene samsvarer</span>}
     {expanded && changes.length>0 && <div className="import-brreg-fields">
-      <p>Velg ett felt om gangen. Aktørnavnet beholdes til du selv velger å endre det.</p>
+      <p>Kontroller kommune og enhet. Juridisk navn kan tilhøre arrangøren, mens aktøren er festivalen.
+        Velg ett felt om gangen. Aktørnavnet beholdes til du selv velger å endre det.</p>
       {changes.map(field=>{
         const old=current(detail,field);
         return <button key={field} type="button" className="ghost-button" disabled={disabled}
@@ -81,7 +73,11 @@ function Registry(props:Props) {
     (!number || hit.org_number===number) && (!detail.review.decisions.fields?.name || hit.name===current(detail,"name")))??[]:[];
   const status=sources[sources.length-1]?.outcome??search.status;
   if (source) return <Offer hit={fromSource(source)} source={source} {...props}/>;
-  if (!option && !hits.length && !sources.length) return null;
+  if (!option && !hits.length && !sources.length) {
+    if (!eligible || number || !detail.enrichment_status || detail.enrichment_status==="NOT_REQUESTED")return null;
+    return <p className="meta">Organisasjonsnummer mangler. Navnesøk er utilgjengelig for dette kortet.
+      Kontroller virksomheten og legg inn nummeret selv.</p>;
+  }
   return <div className="import-site-search">
     {search.available && option && <>
       {option.confirmed ? <p className="meta">Offentlig virksomhetsnavn bekreftet · {option.name}</p> :

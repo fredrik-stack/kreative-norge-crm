@@ -1,5 +1,11 @@
 # Project Status Current
 
+## 29. desember 2026 etter andre brukertest
+
+Andre brukertest er ikke godkjent. [Arbeidsflyt og teststatus](IMPORT_RUNDE_2_2026-12-29.md)
+skiller rettingene på arbeidsgrenen fra siste bekreftede staging under.
+Fordeling mellom Musikkontor er utsatt. Ingen ny modelltrafikk.
+
 ## 28. desember 2026 kl. 21.59 – Import 2.0 etter første brukertest
 
 [Stagingprotokoll og resultater](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging)

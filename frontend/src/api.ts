@@ -929,10 +929,19 @@ export type ImportAnalysisStatus = {
 const analysisPath = (tenant: number, job: number) => importV2Path(tenant) + `jobs/${job}/analysis/`;
 export const getImportAnalysisStatus = (tenant: number, job: number, signal?: AbortSignal) =>
   request<{analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job), {signal}, {forbiddenIsLocal: true});
-export const startImportAnalysis = (tenant: number, job: number, revision: number, operation: string) =>
+export type SearchConsent={basis:string;ordinals:number[]};
+export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string}[];remaining:number};
+export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
+export type SearchOffer={status:string;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
+export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>
+  request<SearchOverview>(analysisPath(tenant,job)+"selection/",{signal},{forbiddenIsLocal:true});
+export const importSearchOffer=(tenant:number,job:number,revision:number,ordinal:number,expected_revision:number,purpose:SearchPurpose,feedback?:string)=>
+  request<SearchOffer>(analysisPath(tenant,job)+"selection/",{method:"POST",
+    body:JSON.stringify({ordinal,revision,expected_revision,purpose,feedback})},{forbiddenIsLocal:true});
+export const startImportAnalysis = (tenant: number, job: number, revision: number, operation: string, selection?:SearchConsent) =>
   request<ImportAnalysisStatus>(analysisPath(tenant, job), {
     method: "POST",
-    body: JSON.stringify({expected_revision: revision, operation_id: operation}),
+    body: JSON.stringify({expected_revision: revision, operation_id: operation,selection}),
   }, {forbiddenIsLocal: true});
 export const readBackImportAnalysis = (tenant: number, job: number, operation: string) =>
   request<{committed: boolean; analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job) + "read-back/", {
@@ -959,7 +968,7 @@ export const getImportAnalysisResults = (tenant:number, job:number, revision:num
 export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
 export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
-export type ImportImageState = {image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
+export type ImportImageState = {expires_in_ms?:number|null;keep_preview_url?:string|null;image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
   suggestions?:{status:string;provider:string|null;website:boolean;can_renew:boolean;remaining:number;exhausted:boolean;
     can_fallback?:boolean;can_search?:boolean;svg_only?:boolean};
   candidates:{ref:string;provider:string;domain:string;suggested_kind?:"photo"|"logo"|null}[]};
@@ -1004,41 +1013,62 @@ export type ImportReviewProblem = {
   contact_source_id?: string;
   severity: "BLOCKING" | "REQUIRED" | "ADVISORY";
 };
+export type MatchStatus = "CONFIRMED" | "POSSIBLE" | "MULTIPLE" | "NONE" | "STALE";
 export type ImportReviewRow = {
+  search_approved?:boolean; match_status?:MatchStatus; person_count?:number;
   office_filters?:string[];
   ordinal: number; kind: string; label: string; status: ImportReviewStatus; group: ImportAnalysisGroup;
   revision: number; problem_count: number;
 };
 export type ImportReviewQueue = {
+  actors_only?:boolean;
   office_advice?: {version?: number|null; groups?:OfficeGroup[]; unavailable?:boolean};
   analysis_id: number; analysis_revision: number; total: number; offset: number;
   next_offset: number | null; previous_offset: number | null; previous: number | null; next: number | null; anchor: number | null;
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
-export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number};
-export type SiteResults = {status:string; domains:{domain:string; name_in_title:boolean}[]};
+export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number};
+export type OfficialSiteResult = {status:string;website:string;remaining:number;sources:ImportReviewDetail["sources"]};
+export const readImportOfficialSite = (tenant:number, job:number, revision:number, ordinal:number, website:string, expected_revision:number) =>
+  request<OfficialSiteResult>(`${importReviewPath(tenant,job)}${ordinal}/official-site/`,
+    {method:"POST",body:JSON.stringify({revision,expected_revision,website,confirmed:true})},{forbiddenIsLocal:true});
+export type SiteResults = {status:string; domains:{domain:string; name_in_title:boolean; url?:string}[]; remaining?:number};
 export type RegistrySearchHit = {
   name:string; org_number:string; unit_type:"enhet"|"underenhet"; municipalities?:string; website_url?:string;
 };
 export type RegistryResults = {status:string; hits:RegistrySearchHit[]};
-type PublicSearchOption = {name:string; status:string; confirmed?:boolean};
+export type WebPurpose="OFFICIAL"|"SOCIAL"|"REFINED";
+type PublicSearchOption = {name:string; status:string; confirmed?:boolean;
+  purposes?:Partial<Record<"SOCIAL"|"REFINED",string>>; remaining?:number};
 export const searchImportRegistry = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number) =>
   request<RegistryResults>(`${importReviewPath(tenant,job)}${ordinal}/registry-search/`,
     {method:"POST",body:JSON.stringify({revision,public_name,expected_revision})},{forbiddenIsLocal:true});
-export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number) =>
+export const searchImportSite = (tenant:number, job:number, revision:number, ordinal:number, public_name:string, expected_revision:number, purpose?:WebPurpose) =>
   request<SiteResults>(`${importReviewPath(tenant,job)}${ordinal}/site-search/`,
-    {method:"POST",body:JSON.stringify({revision,public_name,expected_revision})},{forbiddenIsLocal:true});
+    {method:"POST",body:JSON.stringify({revision,public_name,expected_revision,purpose})},{forbiddenIsLocal:true});
 
 export type ImportPlaceDecision = {
   selected?:PlaceRecord; is_public?:boolean; existing?:boolean; problem?:string|null; origin?:"USER"|"RULE";
 };
 export type ImportPlaceRelation = ImportPlaceDecision & {
-  ordinal:number; label:string; revision?:number; status?:ImportReviewStatus; excluded?:boolean;
+  offer?:PlaceRecord|null; ordinal:number; label:string; revision?:number; status?:ImportReviewStatus; excluded?:boolean;
   query?:string; options?:PlaceRecord[]; fields?:Record<string,string>;
 };
 
 export type ImportReviewDetail = {
+  official_site?:OfficialSiteResult|null;
+  match_status?:MatchStatus;
+  matches_truncated?:boolean;
+  enrichment_status?:string|null;
+  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[]};
+  link_preview?:{
+    existing:boolean;email_stamp:string;
+    actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;
+    publish_person:boolean;visible:boolean;problem:string|null;preferred_keys:string[];
+    channels:{key:string;type:"EMAIL"|"PHONE";value:string;selected:boolean;primary:boolean;preferred:boolean}[];
+    public_contacts:{type:string;value:string}[];
+  }|null;
   site_search?: PublicSearchOption | null;
   brreg_search?: PublicSearchOption | null;
   analysis_id: number; analysis_revision: number; source_id: string; candidate: ImportV2Candidate; label:string;
@@ -1054,7 +1084,7 @@ export type ImportReviewDetail = {
   proposed_identity: "CREATE" | null;
   crm_field_stamps: Record<string,string>;
   crm_link: Record<string, unknown>|null;
-  matches: {id: number; stamp: string; signals: string[]; conflicts: string[]; label?: string;
+  matches: {id: number; assigned?:boolean; stamp: string; signals: string[]; conflicts: string[]; label?: string;
     profile?: Record<string, unknown>}[];
   existing_contacts: {id:number;type:string;value:string;is_primary:boolean;normalization_region:string|null;stamp:string}[];
   sources: {id:number;provider:string;outcome?:string;url:string;industry?:string;music?:string[];
@@ -1069,19 +1099,25 @@ export type ImportReviewWrite = {revision: number; expected_revision: number; op
 export type ImportReviewReceipt = ImportReviewDetail & {committed_revision: number | null; committed?: boolean};
 
 const importReviewPath = (tenant: number, job: number) => importV2Path(tenant) + `jobs/${job}/review/`;
+export const findImportProfile = (tenant:number,job:number,detail:ImportReviewDetail,query:string) =>
+  request<{matches:ImportReviewDetail["matches"];truncated:boolean}>(
+    importReviewPath(tenant,job)+detail.review.ordinal+"/crm-search/", {
+      method:"POST",body:JSON.stringify({query,revision:detail.analysis_revision,expected_revision:detail.review.revision})
+    },{forbiddenIsLocal:true});
 export const getImportReviewQueue = (tenant: number, job: number, options: {
   revision: number; filter: ImportReviewFilter; q: string; offset: number; anchor?: number; locate?: number; direction?:"previous"|"next";
 }, signal?: AbortSignal) => {
   const query = new URLSearchParams();
   Object.entries(options).forEach(([key, value]) => { if (value !== undefined) query.set(key, String(value)); });
+  query.set("cards","1");
   return request<ImportReviewQueue>(`${importReviewPath(tenant, job)}?${query}`, {signal}, {forbiddenIsLocal: true});
 };
 export const getImportReviewDetail = (tenant: number, job: number, revision: number, ordinal: number, signal?: AbortSignal) =>
-  request<ImportReviewDetail>(`${importReviewPath(tenant, job)}${ordinal}/?revision=${revision}`, {signal}, {forbiddenIsLocal: true});
+  request<ImportReviewDetail>(`${importReviewPath(tenant, job)}${ordinal}/?card=1&revision=${revision}`, {signal}, {forbiddenIsLocal: true});
 export const saveImportReview = (tenant: number, job: number, ordinal: number, command: ImportReviewWrite) =>
-  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/`, {method: "PUT", body: JSON.stringify(command)}, {forbiddenIsLocal: true});
+  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/?card=1`, {method: "PUT", body: JSON.stringify(command)}, {forbiddenIsLocal: true});
 export const readBackImportReview = (tenant: number, job: number, revision: number, ordinal: number, operationId: string) =>
-  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/read-back/`,
+  request<ImportReviewReceipt>(`${importReviewPath(tenant, job)}${ordinal}/read-back/?card=1`,
     {method: "POST", body: JSON.stringify({revision, operation_id: operationId})}, {forbiddenIsLocal: true});
 
 export type PriorJob = {id:number;name:string;status:string;created_at:string;updated_at:string;committed_at:string|null;
@@ -1104,18 +1140,23 @@ export type ImportPublicView = Record<string,unknown> & {
 export type ImportPublicChange = {
   ordinal:number; kind:"actor"|"person"; actor?:string; before:ImportPublicView|null; after:ImportPublicView|null;
 };
+export type ImportContactSettings = {
+  actor_name:string; person_name:string; title:string|null; status:"ACTIVE"|"INACTIVE";
+  actor_published:boolean; publish_person:boolean; visible:false;
+  selected_contacts:{type:"EMAIL"|"PHONE"; value:string}[];
+};
 export type ImportFinalCounts = {approved:number;unresolved:number;skipped:number;approved_links?:number;approved_places?:number};
 export type ImportFinalRow = ImportReviewRow & {actions:string[]};
 export type ImportFinalPlan = {
   contract:number; job_id:number; revision:number; run_id:number; counts:ImportFinalCounts; rows:ImportFinalRow[];
-  public_changes:ImportPublicChange[]; version:string|null;
+  public_changes:ImportPublicChange[]; contact_settings?:ImportContactSettings[]; version:string|null;
 };
 export type ImportFinishCommand = {
   revision:number; operation_id:string; version:string; public_confirmation:string|null;
 };
 export type ImportCompletionReceipt = {
   committed:true; expired?:boolean; job_id:number; revision?:number; operation_id?:string; version?:string; saved_at:string; counts:ImportFinalCounts;
-  pending:number[]; public_changes:ImportPublicChange[];
+  pending:number[]; public_changes:ImportPublicChange[]; contact_settings?:ImportContactSettings[];
   profiles:{ordinal:number;kind:"actor"|"person";id:number;created:boolean;assignment_id:number;label?:string;actions?:string[]}[];
 };
 const completionPath = (tenant:number,job:number) => importV2Path(tenant)+`jobs/${job}/`;
