@@ -35,6 +35,23 @@ class BraveTrialTests(TransactionTestCase):
     def image(self, transport):
         return brave.search_brave_images("Synthetic scene", actor=self.user, transport=transport)
 
+    def test_targeted_social_request_cannot_bypass_known_website(self):
+        from crm.test_phase6a1_foundation import fixture_bound, fixture_assignment
+        from crm.models import Organization, OrganizationTenantAssignment
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,
+                              name="Known venue", is_published=True, website_url="https://venue.example.org/")
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        _, known = self.ready({"AKTØRER": [dict(actor_source_id="a", name=actor.name, website=actor.website_url)]})
+        transport = Mock()
+        with self.allowed():
+            self.assertIn("SOCIAL", review.detail(**self.scope)["site_search"]["purposes"])
+            self.assertIsNone(review.detail(**known).get("site_search"))
+            with self.assertRaises(review.ReviewError):
+                site_search.search(**known, expected_revision=0, public_name=actor.name, purpose="SOCIAL",
+                                   transport=transport)
+        transport.assert_not_called()
+        self.assertFalse(Debit.objects.exists())
+
     def test_three_server_built_queries_no_paths_or_hits_persisted(self):
         sent = []
 

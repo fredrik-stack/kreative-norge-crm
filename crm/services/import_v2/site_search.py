@@ -119,8 +119,11 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
     if (result.outcome == "SKIPPED" or (latest and latest.status in ("SKIPPED", "APPROVED"))
             or bound & decisions.get("fields", {}).keys()):
         return None
-    if social and (registry or not brave_budget.enabled() or candidate["fields"].get("enrichment") != "EXTENDED"):
+    if social and (registry or not brave_budget.enabled()):
         return None
+    # Targeted, manual social searches retain the ordinary no-site checks.
+    # Only extended enrichment can fill missing profiles with a known site.
+    extended_social = social and candidate["fields"].get("enrichment") == "EXTENDED"
     # A hit is eligible only with a single published, unchanged exact name.
     # All rows for that actor therefore share the same name quota key.
     # A manual supplement or new CRM match cannot inherit the original
@@ -146,7 +149,7 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
             pk=target["id"], is_published=True, sharing_domain_id=run.draft.job.v2_draft.sharing_domain_id,
             canonical_write_stamp=target["stamp"],
         ).values("name", "website_url", "org_number").first()
-        if (not existing or not social and existing["org_number" if registry else "website_url"]
+        if (not existing or not extended_social and existing["org_number" if registry else "website_url"]
                 or matching.normalized_name(existing["name"]) != matching.normalized_name(name)):
             return None
     if _private_overlap(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id), name):
@@ -175,7 +178,8 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
             found.update(proposal.get("fields", {}))
         if {"facebook_url", "instagram_url"} <= found:
             return None
-        return name, latest.revision if latest else 0
+        if extended_social:
+            return name, latest.revision if latest else 0
     if plan.data.get("known_site"):
         return None
     if rows.filter(task__kind="IMAGE_PLAN", data__known_site__isnull=False).exists():

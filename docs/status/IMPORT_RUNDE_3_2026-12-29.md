@@ -96,7 +96,9 @@ Metadata ga fem beskrivelser. I første måling ga avsnittsregelen ingen
 flere. På en godkjent «Om oss»-side sto egenbeskrivelsen i en
 mellomtittel. Den nye regelen godtar også en full setning i h2 eller h3
 når den begynner med nettstedets eget navn og beskriver virksomheten.
-Skjult innhold utelates. Ingen utvidelse av vertsnavn, stier eller kvoter.
+Avsnitt og overskrifter merket med hidden, inert eller aria-hidden
+utelates. Parseren beregner ikke CSS-synlighet. Metadata og lenker
+har egne regler. Ingen utvidelse av vertsnavn, stier eller kvoter.
 
 Ved ny måling, med samme svargrunnlag for metadata og parser, ga dette
 seks mulige beskrivelser mot fem fra metadata alene. Totalt 23 direkte
@@ -112,3 +114,10 @@ i første fane, motstridende tittel avvist med 409 i andre fane og første
 valg bekreftet ved ny åpning. Fortsatt inntasting og 1,1 sekund venting ga
 ingen ny skriving. Etter eksplisitt valg fikk den andre fanen én kvittering
 og den første viste samme verdi ved ny åpning.
+
+Full CI fanget at avgrensningen for kjent nettsted også stengte et
+tidligere tillatt manuelt søk i målrettet berikelse. Målrettet søk
+beholder kravet om manglende bekreftet nettsted. En adresse fra
+importfilen alene er ikke en bekreftelse. Bare utvidet berikelse kan
+søke etter manglende sosiale profiler ved kjent nettsted. Begge
+bruker den samme budsjettgrensen og sperren mot gjentakelse.
