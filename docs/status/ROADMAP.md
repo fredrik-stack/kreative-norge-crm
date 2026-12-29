@@ -1,5 +1,13 @@
 # Roadmap
 
+## Produktbehov fra 29. desember 2026
+
+Andre brukertest av Import 2.0 er ikke godkjent. Prioriter aktørgrupper,
+matching og forslag. Fordeling mellom kontorer venter på ny eierprøve.
+Personbilde med rettighetskontroll og en selvstendig yrkestittel uten
+arbeidsgiver er utsatt til en felles løsning for Editor og Import.
+Ingen automatisk personsøking. Ikke gjenbruk eldre felles tittel som fasit.
+
 ## 28. desember 2026 – neste samlede eierprøve
 
 [Import i staging](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging)
