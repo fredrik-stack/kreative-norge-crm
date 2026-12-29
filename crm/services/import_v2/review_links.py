@@ -33,7 +33,7 @@ def owner(dependencies):
                         if row["key"].startswith(("actor:", "person:"))])
 
 
-def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *, aliases=None):
+def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *, aliases=None, omitted=None):
     """A preview never grants contact access or approves a dependency."""
     if candidate["type"] != "link":
         return None
@@ -97,6 +97,22 @@ def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *,
     preferred_keys, email_stamp, email_problem = completion_contacts.link_emails(
         candidate, decisions, actor_id or 0, person_id, preferred, tokens, parsed)
     problem = problem or channel_problem or email_problem
+    dismissible = []
+    if problem == "CONTACT_CHANNEL_UNAVAILABLE":
+        # The file's publication request can outlive an explicitly omitted
+        # source. Bind dismissal to that omission, not a mutable list index.
+        originals = {row["contact_source_id"]: row for row in source["contacts"]}
+        for choice in candidate["contact_choices"]:
+            identifier = choice["contact_source_id"]
+            edit = person["channel_choices"].get(identifier)
+            publish = decisions.get("channels", {}).get(identifier, choice.get("publish_contact"))
+            if (publish is True and edit and edit[0] == "OMIT" and identifier in originals
+                    and identifier not in sources and identifier not in decisions.get("link_sources", {})):
+                key = review_choices.profile_stamp([state.job_id, state.revision, scope, candidate["key"]],
+                                                   [originals[identifier], edit])
+                dismissible.append(dict(key=key, value=originals[identifier].get("contact_value") or ""))
+                if omitted is not None:
+                    omitted[key] = identifier
     selected = set(edge["public_contact_keys"])
     channels = []
     for token, key in tokens.items():
@@ -107,16 +123,25 @@ def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *,
     return dict(actor_name=actor_name, person_name=person_name, title=edge["title"], status=edge["status"],
                 actor_published=published, publish_person=edge["publish_person"], visible=bool(public),
                 public_contacts=public["public_contacts"] if public else [], channels=channels, problem=problem,
-                preferred_keys=preferred_keys, email_stamp=email_stamp, existing=bool(old))
+                preferred_keys=preferred_keys, email_stamp=email_stamp, existing=bool(old),
+                omitted_publications=dismissible)
 
 
 def apply(command, state, candidate, decisions, dependencies, user_id):
     aliases = {}
-    preview = link_detail(state, candidate, decisions, dependencies, user_id, aliases=aliases)
+    omitted = {}
+    preview = link_detail(state, candidate, decisions, dependencies, user_id, aliases=aliases, omitted=omitted)
     if not preview:
         raise review_choices.invalid()
     key = command.get("key")
     valid = {row["key"]: row["type"] for row in preview["channels"]}
+    if command["type"] == "LINK_DISMISS" and set(command) == {"type", "key"}:
+        if not isinstance(key, str) or key not in omitted:
+            raise jobs.DraftError("CONTACT_CHANNEL_CHANGED")
+        # Ignore this source request. False could unpublish a CRM address
+        # if the source were subsequently restored and matched to it.
+        decisions.setdefault("channels", {})[omitted[key]] = None
+        return
     if command == {"type": "LINK_RESET"} and preview["problem"] == "CONTACT_CHANNEL_CHANGED":
         decisions["link_public"] = {k: v for k, v in decisions.get("link_public", {}).items() if k in valid}
         # Never transfer a positive source override to an address that changed.

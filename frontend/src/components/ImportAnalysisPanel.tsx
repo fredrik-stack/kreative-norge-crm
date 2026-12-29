@@ -1,4 +1,4 @@
-import {SearchApproval,enableWindow} from "./ImportSearchWindow";
+import {SearchApproval,type SearchVisit} from "./ImportSearchWindow";
 import type {SearchConsent} from "../api";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
@@ -19,11 +19,11 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
 };
 
 export function ImportAnalysisPanel({
-  tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
+  searchVisit,tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
   onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,
   reviewStarted=false,onOpenReview,onNewJob,onFinal,
 }: {
-  tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
+  searchVisit?:SearchVisit; tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
   dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:ImportJobSummary[]; onOpenJob?:(id:number)=>void;
   onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void; onFinal?:()=>void;
@@ -38,6 +38,8 @@ export function ImportAnalysisPanel({
   const selected=useRef<SearchConsent>();
   const [unobserved, setUnobserved] = useState(false);
   const [refreshKey,setRefreshKey]=useState(0);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const commandInFlight = useRef(false);
   const sequence = useRef(0);
 
@@ -76,7 +78,8 @@ export function ImportAnalysisPanel({
     try {
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
-        if(response.analysis&&selected.current?.ordinals.length)enableWindow(tenantId,jobId,response.analysis.id);
+        if(!mounted.current)return;
+        if(searchVisit&&response.analysis&&selected.current?.ordinals.length)searchVisit.run=response.analysis.id;
         setResult(response.analysis);
         onAnalysisStarted();
         setPending(null);
@@ -105,7 +108,8 @@ export function ImportAnalysisPanel({
         try {
           if(!pending)selected.current=consent;
           const started=await startImportAnalysis(tenantId,jobId,revision,operation,...(selected.current?[selected.current]:[]));
-          if(selected.current?.ordinals.length)enableWindow(tenantId,jobId,started.id);
+          if(!mounted.current)return;
+          if(searchVisit&&selected.current?.ordinals.length)searchVisit.run=started.id;
           setResult(started);onAnalysisStarted();
           setPending(null);
         } catch (error) {

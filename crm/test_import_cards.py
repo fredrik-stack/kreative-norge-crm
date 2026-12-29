@@ -84,9 +84,56 @@ class CardTests(TransactionTestCase):
         with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
             review.save(**args)
 
+    def test_omit_public_email_and_keep_private_phone(self):
+        from crm.models import OrganizationPersonContactPublication
+
+        person = dict(person_source_id="p", full_name="Demo Eksempel")
+        _, scope = self.ready({
+            "AKTØRER": [dict(actor_source_id="a", name="Prøvescenen")],
+            "PERSONER": [
+                dict(person, contact_source_id="C723", contact_type="EMAIL", contact_value="demo@example.org"),
+                dict(person, contact_source_id="C724", contact_type="PHONE", contact_value="+12025550101"),
+            ],
+            "KOBLINGER": [dict(link_source_id="l", actor_source_id="a", person_source_id="p",
+                               contact_source_id="C723", publish_contact="true")],
+        })
+        scope.pop("ordinal")
+        omit = dict(type="CONTACT", source_id="C723", contact_id=None, mode="OMIT", kind="EMAIL",
+                    value="", country="", primary=False, confirmed=True)
+        review.save(**scope, ordinal=1, operation_id=uuid4(), expected_revision=0, command=omit)
+        preview = review.detail(**scope, ordinal=0, card=True)["card"]["contacts"][0]["link"]["link_preview"]
+        self.assertEqual(preview["problem"], "CONTACT_CHANNEL_UNAVAILABLE")
+        request, = preview["omitted_publications"]
+        self.assertEqual(request["value"], "demo@example.org")
+        self.assertNotEqual(request["key"], "C723")
+        link = dict(scope, ordinal=2, expected_revision=0)
+        with self.assertRaisesMessage(jobs.DraftError, "CONTACT_CHANNEL_CHANGED"):
+            review.save(**link, operation_id=uuid4(), command=dict(type="LINK_DISMISS", key="C723"))
+        dismiss = dict(type="LINK_DISMISS", key=request["key"])
+        review.save(**scope, ordinal=1, operation_id=uuid4(), expected_revision=1,
+                    command=dict(type="CONTACT_CLEAR", key="source:C723"))
+        with self.assertRaisesMessage(jobs.DraftError, "CONTACT_CHANNEL_CHANGED"):
+            review.save(**link, operation_id=uuid4(), command=dismiss)
+        review.save(**scope, ordinal=1, operation_id=uuid4(), expected_revision=2, command=omit)
+        result = review.save(**link, operation_id=uuid4(), command=dismiss)
+        self.assertIsNone(result["link_preview"]["problem"])
+        self.assertEqual(result["link_preview"]["omitted_publications"], [])
+        review.save(**self.args(scope))
+        plan = completion.plan(**scope)
+        self.assertEqual(plan["public_changes"], [])
+        completion.finish(**scope, operation_id=uuid4(), version=plan["version"], public_confirmation=None)
+        edge = OrganizationPerson.objects.get(organization__name="Prøvescenen")
+        self.assertEqual(PersonContact.objects.get(person_id=edge.person_id).type, "PHONE")
+        self.assertFalse(OrganizationPersonContactPublication.objects.filter(organization_person=edge).exists())
+
     def test_group_before_filter_and_page(self):
         scope = self.prepare(26)
         self.assertEqual(review_queue.page(**scope, cards=True)["total"], 26)
+        for member in (51, 77):
+            page = review_queue.page(**scope, cards=True, locate=member)
+            self.assertEqual(page["focus"], 25)
+            self.assertIn(25, [row["ordinal"] for row in page["rows"]])
+        self.assertEqual(review_queue.page(**scope, cards=True, locate=78)["focus"], 0)
         rows = review_queue.page(**scope, cards=True, query="Eksempel 25")
         self.assertEqual([r["ordinal"] for r in rows["rows"]], [25])
         review.save(**self.args(scope, 25, "SKIP"))

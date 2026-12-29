@@ -211,6 +211,8 @@ it("uses exactly one authorized fallback after every official preview failed, in
   vi.mocked(api.renewImportImages).mockClear().mockResolvedValue(fromBrave);
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Hent bilder fra Brave"}));
   const photo=await screen.findByRole("img",{name:/alternative.example/});
   expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},
     expect.any(String),{failed_refs:["a","b","c"]});
@@ -219,7 +221,7 @@ it("uses exactly one authorized fallback after every official preview failed, in
   expect(screen.queryByText(/Bildeforslag hentet/)).toBeNull();
 });
 
-it("leaves an upload and its focus alone if automatic fallback is slow",async()=>{
+it("leaves an upload and its focus alone if explicit fallback is slow",async()=>{
   Object.defineProperty(URL, "createObjectURL", {configurable:true, value:vi.fn(()=>"blob:local")});
   Object.defineProperty(URL, "revokeObjectURL", {configurable:true, value:vi.fn()});
   let complete!:(data:api.ImportImageState)=>void;
@@ -227,6 +229,8 @@ it("leaves an upload and its focus alone if automatic fallback is slow",async()=
   vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Hent bilder fra Brave"}));
   await screen.findByText(/Henter bilder fra Brave/);
   await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["private"],"logo.png",{type:"image/png"}));
   await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
@@ -243,6 +247,8 @@ it("never expands access for failed previews and explains SVG",async()=>{
   vi.mocked(api.renewImportImages).mockClear();
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button",{name:"Hent bilder fra Brave"})).toBeNull();
   expect(screen.queryByText("Endre bildesøk")).toBeNull();
   expect(api.renewImportImages).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Bildefil"),{target:{files:[new File(["x"],"x.svg",{type:"image/svg+xml"})]}});

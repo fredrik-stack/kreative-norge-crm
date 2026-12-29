@@ -193,7 +193,7 @@ feil på Brave-bilder. Å lese status, miste en hurtigbuffer eller åpne
 en utløpt liste gir ingen ny automatisk henting.
 
 `can_fallback` gjelder en aktiv nettstedsliste. Ved feil på alle bildene
-sender panelet `failed_refs` i POST til samme fornyingsrute. Serveren
+velger du «Hent bilder fra Brave». Først da sender panelet `failed_refs` i POST til samme fornyingsrute. Serveren
 sammenligner alle referansene med listen i privat minne, bekrefter
 analysegrunnlag og tilgang og reserverer ett søk. Et nytt forsøk fra en
 annen fane skal avvises. Søk bruker samme budsjett som fornying.

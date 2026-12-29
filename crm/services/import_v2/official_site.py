@@ -26,6 +26,27 @@ def _key(value):
     return salted_hmac("import.official", jobs.digest(value), algorithm="sha256").hexdigest()
 
 
+def _context(run_id, ordinal, identity, website):
+    return _key([run_id, ordinal, identity.get("target_id"), identity.get("stamp"), website])
+
+
+def current_choice(row, ordinal, candidate, decisions, profile, field, value):
+    """Recheck a persisted choice offline at review, approval and completion."""
+    if not row or row.ordinal != ordinal or row.proposal.get("fields", {}).get(field) != value:
+        return False
+    identity = decisions.get("identity", {})
+    choice = decisions.get("fields", {}).get("website", {})
+    website = review_choices.effective_value(candidate, decisions, "website")
+    if identity.get("mode") == "EXISTING":
+        if not profile:
+            return False
+        if choice.get("mode") == "KEEP" or not website and not choice:
+            website = profile.get("website") if profile.get("is_published") else None
+        elif not choice and profile.get("website") and profile["website"] != website:
+            return False
+    return bool(website and row.context_key == _context(row.run_id, ordinal, identity, website))
+
+
 def _basis(state, run, ordinal, candidate, user_id):
     level = candidate["fields"].get("enrichment")
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
@@ -75,7 +96,7 @@ def _basis(state, run, ordinal, candidate, user_id):
     root = enrichment.official_root(website)
     if not root or site_search._private_overlap(run.draft.payload, urlsplit(root).hostname):
         return None
-    context = _key([run.pk, ordinal, identity.get("target_id"), identity.get("stamp"), website])
+    context = _context(run.pk, ordinal, identity, website)
     return Basis(website, root, latest.revision if latest else 0, context,
                  2 if level=="TARGETED" else 4, ordinal, automatic)
 

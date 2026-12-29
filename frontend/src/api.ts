@@ -1066,6 +1066,7 @@ export type ImportReviewDetail = {
     existing:boolean;email_stamp:string;
     actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;
     publish_person:boolean;visible:boolean;problem:string|null;preferred_keys:string[];
+    omitted_publications?:{key:string;value:string}[];
     channels:{key:string;type:"EMAIL"|"PHONE";value:string;selected:boolean;primary:boolean;preferred:boolean}[];
     public_contacts:{type:string;value:string}[];
   }|null;
@@ -1079,7 +1080,7 @@ export type ImportReviewDetail = {
       place?: {mode: "SELECT" | "OMIT"; place_id?: number; revision?: number};
       contacts?: Record<string, {mode: string; source_id: string | null; contact_id: number | null; kind?:string; country?:string|null;
         raw?: string; normalized?: string; primary?: boolean}>;
-      channels?: Record<string, boolean>};
+      channels?: Record<string, boolean|null>};
   };
   proposed_identity: "CREATE" | null;
   crm_field_stamps: Record<string,string>;

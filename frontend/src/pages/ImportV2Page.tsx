@@ -130,6 +130,7 @@ function focusInput(field: ImportInputName) {
 
 export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:number|null;register:(form:ManagedForm|null)=>void}){
  const editor=useEditor();const [params,setParams]=useSearchParams();const jobId=Number(params.get("job"))||null;
+ const searchVisit=useMemo<{run?:number}>(()=>({}),[tenantId,userId,jobId]);
  const routeStep=useRef(params.get("step"));routeStep.current=params.get("step");
  const [context,setContext]=useState<ImportV2Context|null>(null);const [state,setState]=useState<ImportV2State|null>(null);const stateRef=useRef(state);stateRef.current=state;
  const [source,setSource]=useState<ImportV2Source|null>(null);const [jobs,setJobs]=useState<ImportJobSummary[]>([]);
@@ -486,7 +487,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   }
   const position=ordinal!==null&&editPosition.current?editPosition.current.position:
    positions.current[state.id]??(positions.current[state.id]=resumeReviewPosition(tenantId,userId,state.id,state.revision));
-  return <ImportReviewWorkspace key={state.id+":"+state.revision+":"+ordinal} tenantId={tenantId} jobId={state.id}
+  return <ImportReviewWorkspace searchVisit={searchVisit} key={state.id+":"+state.revision+":"+ordinal} tenantId={tenantId} jobId={state.id}
     revision={state.revision} office={tenantName} jobName={state.payload.settings.name} position={position} context={context} register={setReviewForm}
     editingPlan={ordinal!==null} onFinal={finalCheck}
     onRemap={state.payload.branch==="PACKAGE"?undefined:()=>{
@@ -518,7 +519,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   "Feltvalg lagres i jobbutkastet. Kontroller oppsummeringen før du starter analysen.",
  ];
  const saveLabel=statusText[status==="saved"&&(mappingDirty||settingsDirty||Object.keys(pendingTags).length)?"idle":status];
- const analysisPanel=context.analysis_available&&state&&<ImportAnalysisPanel key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
+ const analysisPanel=context.analysis_available&&state&&<ImportAnalysisPanel searchVisit={searchVisit} key={`${state.id}:${state.revision}`} tenantId={tenantId} jobId={state.id}
     revision={state.revision} office={tenantName} source={sourceLabel} jobName={state.payload.settings.name} inline={step===2}
     reviewStarted={Boolean(state.review_started||positions.current[state.id])}
     onNewJob={()=>setParams({})} dashboard={context.analysis_dashboard} candidates={state.payload.candidates} recentJobs={jobs}

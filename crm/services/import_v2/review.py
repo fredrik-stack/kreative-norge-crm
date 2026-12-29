@@ -7,7 +7,7 @@ import json
 from django.conf import settings
 from django.db import connection
 
-from crm.models import (ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportReviewRevision,
+from crm.models import (ImportAnalysisResult, ImportAnalysisRun, ImportAnalysisTask, ImportOfficialLookup, ImportReviewRevision,
                         Organization, OrganizationTenantAssignment, Person, PersonContact, PersonTenantAssignment)
 from crm.services import sharing_access
 from . import live_matches, profile_places, review_links
@@ -234,7 +234,7 @@ def dependency_states(keys, ordinals, basis, matches, latest, changed, people):
             if result.outcome == "SKIPPED" or decision and decision.status == "SKIPPED":
                 problem = "DEPENDENCY_EXCLUDED"
             else:
-                identity = decision.decisions.get("identity", {}) if decision and decision.status != "UNRESOLVED" else {}
+                identity = decision.decisions.get("identity", {}) if decision else {}
                 resolved = ordinal in matches and (
                     identity.get("mode") == "CREATE" and identity.get("comparison") == matches[ordinal].data.get("comparison")
                     or identity.get("mode") == "EXISTING" and (ordinal, identity["target_id"]) not in changed
@@ -374,6 +374,10 @@ def link_pair(dependencies):
 
 def decision_facts(run, records, *, tenant_id, domain_id, pairs=()):
     records = list(records)
+    official = {
+        field["official_id"]
+        for _, _, decisions in records for field in decisions.get("fields", {}).values() if "official_id" in field
+    }
     selected_sources = {
         field["source_id"]: ordinal
         for _, ordinal, decisions in records for field in decisions.get("fields", {}).values() if "source_id" in field
@@ -393,6 +397,7 @@ def decision_facts(run, records, *, tenant_id, domain_id, pairs=()):
         "contacts": review_choices.current_contacts(records, tenant_id=tenant_id, domain_id=domain_id),
         "links": review_choices.current_links(pairs, tenant_id=tenant_id, domain_id=domain_id),
         "sources": source_ids,
+        "official": ImportOfficialLookup.objects.filter(run=run, outcome="FOUND").in_bulk(official) if official else {},
     }
 
 
@@ -586,6 +591,12 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
         _problem(kind, "REVIEW_SOURCE_STALE", field=field) for field, choice in used.items()
         if "source_id" in choice and choice["source_id"] not in facts["sources"]
     )
+    for field, choice in used.items():
+        if "official_id" in choice:
+            from . import official_site
+            if not official_site.current_choice(facts["official"].get(choice["official_id"]), result.ordinal,
+                                                candidate, decisions, profile, field, choice.get("value")):
+                structured.append(_problem(kind, "REVIEW_SOURCE_STALE", field=field))
     person_id = decisions.get("identity", {}).get("target_id")
     for key, choice in decisions.get("contacts", {}).items():
         if choice["contact_id"] is not None and facts["contacts"].get(choice["contact_id"]) != (person_id, choice.get("existing_stamp")):
@@ -1028,7 +1039,7 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
     elif kind == "CHANNEL":
         key, public = review_choices.channel(command, candidate, {item["contact_source_id"] for item in candidate["contact_choices"]})
         decisions.setdefault("channels", {})[key] = public
-    elif kind in ("LINK_CHANNEL", "LINK_EMAIL", "LINK_RESET"):
+    elif kind in ("LINK_CHANNEL", "LINK_EMAIL", "LINK_RESET", "LINK_DISMISS"):
         deps = _dependencies(candidate, run, state, with_link_context=True)
         review_links.apply(command, state, candidate, decisions, deps, scope["user_id"])
     elif kind == "PROFILE_PLACE":

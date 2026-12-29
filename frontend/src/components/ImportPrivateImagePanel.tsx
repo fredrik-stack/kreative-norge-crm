@@ -83,7 +83,6 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const [query,setQuery] = useState("");
   const [searching,setSearching] = useState(false);
   const [searchError,setSearchError] = useState("");
-  const fallbackStarted = useRef("");
   const searchEpoch = useRef(0);
   useEffect(()=>()=>{searchEpoch.current++;},[tenantId,jobId,ordinal,revision,organizationId]);
   const suggestions = state?.suggestions;
@@ -160,8 +159,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
     return ()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",expire);};
   },[state?.deadline,state?.candidates.length,previewRef]);
 
-  // Polling never initiates a search. Only image load errors for the entire
-  // current website result can trigger the original automatic Brave fallback.
+  // Polling and broken previews never authorize paid traffic.
   useEffect(() => {
     const checkExpiry=suggestions?.status==="CHECK_EXPIRY";
     const pending=suggestions?.status==="PENDING"||checkExpiry;
@@ -231,18 +229,6 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
     }
   }
 
-  useEffect(()=>{
-    if (!suggestions?.can_fallback || suggestions.status!=="FOUND" || suggestions.provider!=="OFFICIAL" ||
-        !state?.network_available || !state.candidates.length || state.image || prepared || editedPreparation ||
-        remaining.length || editingLocked || searching || file || previewRef || url || query ||
-        state.candidates.some(item=>item.provider!=="OFFICIAL")) return;
-    const refs=state.candidates.map(item=>item.ref);
-    const key=JSON.stringify(refs);
-    if (fallbackStarted.current===key) return;
-    fallbackStarted.current=key;
-    void alternatives({failed_refs:refs});
-  },[suggestions,state,failedRefs,prepared,editedPreparation,remaining.length,editingLocked,searching,file,previewRef,url,query]);
-
   async function prepare(source: string, extra: Record<string,unknown> = {}) {
     setBusy(true);setError("");setRights(false);setPendingApproval(null);
     const operationId=crypto.randomUUID();
@@ -311,6 +297,11 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
               suggestions.status==="NO_BASIS"&&state.keep_status!=="KEEP_AVAILABLE"?"Mangler grunnlag for automatisk bildesøk.":
               state.keep_status==="KEEP_AVAILABLE"?"Godkjent bilde kan beholdes.":"Ingen egnede treff."}
           </p>
+          {suggestions.can_fallback && suggestions.status==="FOUND" && suggestions.provider==="OFFICIAL" &&
+            state.network_available && state.candidates.length>0 && !state.image && !prepared && !editedPreparation &&
+            !remaining.length && !searching && !file && !previewRef && !url && !query && state.candidates.every(item=>item.provider==="OFFICIAL") &&
+            <button type="button" className="ghost-button" disabled={editingLocked}
+              onClick={()=>void alternatives({failed_refs:state.candidates.map(item=>item.ref)})}>Hent bilder fra Brave</button>}
           {suggestions.exhausted && <p role="status">Søkebudsjettet er brukt opp. {remaining.length>0?"Velg et treff, last opp en fil eller lim inn en bildelenke.":"Last opp en fil eller lim inn en bildelenke."}</p>}
           {suggestions.can_renew && !readbackRequired && !url && !previewRef && <div className="actions">
             <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void alternatives()}>

@@ -228,9 +228,9 @@ export function resumeReviewPosition(tenant:number,user:number|null,job:number,r
   return result;
 }
 
-export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, onRemap, editingPlan}: {
+export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, office, jobName, position, context, register, onBack, onFinal, onRemap, editingPlan}: {
   tenantId: number; jobId: number; revision: number; office: string; jobName?: string; position: ImportReviewPosition;
-  register: (form: ManagedForm | null) => void; onBack: () => void; onRemap?:()=>void; onFinal?:()=>void; editingPlan?:boolean; context:ImportV2Context;
+  searchVisit?:{run?:number}; register: (form: ManagedForm | null) => void; onBack: () => void; onRemap?:()=>void; onFinal?:()=>void; editingPlan?:boolean; context:ImportV2Context;
 }) {
   const [query, setQuery] = useState(position.query);
   const [filter, setFilter] = useState(position.filter);
@@ -379,7 +379,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
         position.ordinal = null;
       }
       if (options.choose && (activeRef.current === null || options.resetActive && !result.anchor_in_filter) && result.rows.length) {
-        await select(result.rows.find(row => row.ordinal === position.ordinal)?.ordinal ?? result.rows[0].ordinal, {rememberOld: false});
+        await select(result.rows.find(row => row.ordinal === (result.focus ?? position.ordinal))?.ordinal ?? result.rows[0].ordinal, {rememberOld: false});
       }
       return result;
     } catch {
@@ -847,7 +847,7 @@ export function ImportReviewWorkspace({tenantId, jobId, revision, office, jobNam
             {queue?.anchor === activeOrdinal && !queue?.anchor_in_filter && activeOrdinal !== null && dependencyOrigin === null &&
               <p role="status">Kandidaten står åpen. Den er utenfor gjeldende utvalg.</p>}
             {queue&&active.candidate.type==="actor"&&
-              <ImportSearchWindow key={tenantId+":"+jobId+":"+active.analysis_id} tenant={tenantId} job={jobId} detail={active} queue={queue} disabled={navigationDisabled}
+              <ImportSearchWindow searchVisit={searchVisit} key={tenantId+":"+jobId+":"+active.analysis_id} tenant={tenantId} job={jobId} detail={active} queue={queue} disabled={navigationDisabled}
                 change={change} onImage={()=>{if(!imageEditing.dirty&&!imageEditing.saving)setImageEpoch(n=>n+1);}}/>}
             {required.length > 0 && <details className="import-review-warnings">
               <summary>Vis alle nødvendige valg</summary>
@@ -1066,9 +1066,12 @@ function ContactVisibility({detail,disabled,change}:{
   const blocked=disabled||!!preview.problem&&preview.problem!=="CONTACT_CHANNEL_CONFLICT";
   const active=preview.status==="ACTIVE";
   return <>
-    {preview.problem&&<p role="alert">{problemNames[preview.problem]??"Kontroller kontaktverdiene."}</p>}
+    {preview.problem&&<p role="alert">{preview.omitted_publications?.length
+      ?"Filen ber om å vise en utelatt kontaktverdi.":problemNames[preview.problem]??"Kontroller kontaktverdiene."}</p>}
     {preview.problem==="CONTACT_CHANNEL_CHANGED"&&<button type="button" className="ghost-button"
       disabled={disabled} onClick={()=>change({type:"LINK_RESET"})}>Fjern utdaterte valg</button>}
+    {preview.omitted_publications?.map(item=><button key={item.key} type="button" className="ghost-button" disabled={disabled}
+      onClick={()=>change({type:"LINK_DISMISS",key:item.key})}>Se bort fra publiseringsvalget{item.value?" · "+item.value:""}</button>)}
     <PublicSwitch label={"Vis "+preview.person_name+" på aktørsiden"} checked={preview.publish_person}
       disabled={blocked} onChange={value=>void change({type:"FIELD",field:"publish_person",mode:"VALUE",value,expected_stamp:detail.crm_field_stamps.publish_person})}/>
     {!preview.actor_published&&<p>Aktøren er upublisert. Valgene kan bli synlige ved publisering.</p>}

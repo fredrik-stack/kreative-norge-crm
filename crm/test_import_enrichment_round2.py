@@ -393,3 +393,157 @@ class ReviewSuggestionTests(TransactionTestCase):
             result = official_site.lookup(**scope, website=website, confirmed=True, expected_revision=1)
             self.assertEqual(result["status"], "USED")
             transport.assert_not_called()
+
+    def actor(self, name, **fields):
+        from crm.models import Organization, OrganizationTenantAssignment
+        from crm.test_phase6a1_foundation import fixture_bound, fixture_assignment
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,
+                              name=name, **fields)
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        return actor
+
+    def save_choice(self, scope, rev, **command):
+        return review.save(**scope, expected_revision=rev, operation_id=uuid4(), command=command)
+
+    def test_official_proposal_must_still_match_website_when_approving(self):
+        from crm.services.import_v2 import official_site
+        original = "https://current.example.org/"
+        chosen = "https://chosen.example.org/"
+        actor = self.actor("Synthetic actor", website_url=original, is_published=True)
+        scope = self.start(self.create(), Mock(return_value=("NO_RESULT", [])))
+        target = review.detail(**scope)["matches"][0]
+        detail = self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=actor.pk,
+                                  target_stamp=target["stamp"])
+        stamps = detail["crm_field_stamps"]
+        self.save_choice(scope, 1, type="FIELD", field="website", mode="VALUE", value=chosen,
+                         expected_stamp=stamps["website"])
+        with patch.object(official_site, "_read", return_value=(
+                "FOUND", dict(url=chosen, fields={"description": "Beskrivelse A"}, music=[]), [])) as transport:
+            source, = official_site.lookup(**scope, expected_revision=2, website=chosen, confirmed=True)["sources"]
+            selected = self.save_choice(scope, 2, type="OFFICIAL_SOURCE", field="description",
+                                        source_id=source["id"], expected_stamp=stamps["description"])
+            self.assertNotIn("REVIEW_SOURCE_STALE", [p["code"] for p in selected["review"]["problems"]])
+            for rev, edit in enumerate([dict(mode="VALUE",value="https://b.example.org/"),
+                                        dict(mode="KEEP",index=None)], 3):
+                result = self.save_choice(scope, rev, type="FIELD", field="website",
+                                          expected_stamp=stamps["website"], **edit)
+                self.assertIn("REVIEW_SOURCE_STALE", [p["code"] for p in result["review"]["problems"]])
+                with self.assertRaises(review.ReviewBlocked) as blocked:
+                    self.save_choice(scope, rev+1, type="APPROVE")
+                self.assertIn("REVIEW_SOURCE_STALE", [p["code"] for p in blocked.exception.problems])
+            fixed = self.save_choice(scope, 5, type="FIELD", field="description", mode="KEEP", index=None,
+                                     expected_stamp=stamps["description"])
+            self.assertNotIn("REVIEW_SOURCE_STALE", [p["code"] for p in fixed["review"]["problems"]])
+            transport.assert_called_once()
+
+    def deferred_scope(self, name, **fields):
+        from crm.services.import_v2 import search_selection
+        state = self.create({"AKTØRER":[dict(actor_source_id="a", name=name, **fields)]})
+        scope = dict(self.ctx, job_id=state["id"])
+        preview = search_selection.preview(**scope)
+        analysis.start(**scope, expected_revision=state["revision"], operation_id=uuid4(),
+                       selection=dict(basis=preview["basis"], ordinals=[0]))
+        while analysis.run_one(provider_runner=Mock(return_value=("NO_RESULT", {}))):
+            pass
+        return dict(scope, revision=state["revision"], ordinal=0)
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True)
+    def test_deferred_image_stops_after_edit_or_change_of_identity(self):
+        from crm.services.import_v2 import search_selection, live_matches
+        for field, value in [("website","https://changed.example.org/"), ("org_number","123456785")]:
+            scope = self.deferred_scope("Arenateltet")
+            self.save_choice(scope, 0, type="FIELD", field=field, mode="VALUE", value=value)
+            self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
+                             "NOT_PLANNED")
+        url = "https://previous.example.org/"
+        self.actor("Sommerfestivalen", is_published=True, website_url=url)
+        self.actor("Annet arrangement", is_published=True)
+        scope = self.deferred_scope("Sommerfestivalen", website=url)
+        target, = live_matches.search(**scope, expected_revision=0, query="Annet arrangement")["matches"]
+        self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=target["id"],
+                         target_stamp=target["stamp"])
+        self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
+                         "NOT_PLANNED")
+        self.save_choice(scope, 1, type="IDENTITY", mode="CREATE", target_id=None, target_stamp=None)
+        self.assertEqual(search_selection.dispatch(**scope, expected_revision=2, purpose="IMAGE")["status"],
+                         "NOT_PLANNED")
+        self.images.assert_not_called()
+        self.assertFalse(ImportImageRenewal.objects.exists())
+
+    def test_approved_proposal_is_rechecked_in_the_completion_plan(self):
+        from crm.models import ImportOfficialLookup
+        from crm.services.import_v2 import completion, official_site
+        url = "https://arena.example.org/"
+        scope = self.website_scope(website=url)
+        job = {key: value for key, value in scope.items() if key != "ordinal"}
+        with patch.object(official_site, "_read", return_value=(
+                "FOUND", dict(url=url, fields={"description": "Beskrivelse A"}, music=[]), [])):
+            source, = official_site.lookup(**scope, expected_revision=0, website=url, confirmed=True)["sources"]
+        self.save_choice(scope, 0, type="OFFICIAL_SOURCE", field="description", source_id=source["id"])
+        self.save_choice(scope, 1, type="APPROVE")
+        self.assertIsNotNone(completion.plan(**job)["version"])
+        # Simulate an earlier, already approved review pointing at a different source.
+        ImportOfficialLookup.objects.filter(pk=source["id"]).update(context_key="0"*64)
+        self.assertIsNone(completion.plan(**job)["version"])
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True)
+    def test_image_without_home_or_publication_skips_only_image(self):
+        from crm.services.import_v2 import search_selection
+        for visible, name in [(True,"Publisert arena"), (False,"Lukket arena")]:
+            actor = self.actor(name, is_published=visible)
+            scope = self.deferred_scope(name)
+            target, = review.detail(**scope)["matches"]
+            self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=actor.pk,
+                             target_stamp=target["stamp"])
+            self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
+                             "NOT_PLANNED")
+            if visible:
+                with patch.object(editor_brreg, "lookup", return_value=[]) as registry:
+                    self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="REGISTRY")["status"],
+                                     "EMPTY")
+                    registry.assert_called_once()
+        self.images.assert_not_called()
+        self.assertFalse(ImportImageRenewal.objects.exists())
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True)
+    def test_revision_changed_between_dispatch_and_image_reservation_has_no_transport(self):
+        from crm.services.import_v2 import search_selection
+        scope = self.deferred_scope("Konsertarena")
+        original = image_renewal.renew
+
+        def edit_before_reservation(**kwargs):
+            self.save_choice(scope, 0, type="FIELD", field="website", mode="VALUE", value="https://edit.example.org/")
+            return original(**kwargs)
+
+        with patch.object(image_renewal, "renew", side_effect=edit_before_reservation):
+            with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
+                search_selection.dispatch(**scope, expected_revision=0, purpose="IMAGE")
+        self.images.assert_not_called()
+        self.assertFalse(ImportImageRenewal.objects.exists())
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True, CANONICAL_WRITER_ENABLED=True)
+    def test_unchanged_public_actor_with_image_home_may_prefetch_once(self):
+        from crm.models import OrganizationTenantAssignment
+        from crm.services import image_home
+        from crm.services.import_v2 import search_selection
+        actor = self.actor("Festivalarena", is_published=True)
+        assignment = OrganizationTenantAssignment.objects.get(organization=actor, tenant=self.tenant)
+        actor.refresh_from_db()
+        self.user.is_superuser = self.user.is_staff = True
+        self.user.save()
+        image_home.establish_legacy_home(expected_stamp=str(actor.canonical_write_stamp), operation_id=str(uuid4()),
+                                         approval_reference="Synthetic only", code_baseline="a"*40,
+                                         sharing_domain_id=self.tenant.sharing_domain_id, entity_type="organization",
+                                         entity_id=actor.pk, assignment_id=assignment.pk, **self.ctx)
+        self.user.is_superuser = self.user.is_staff = False
+        self.user.save()
+        scope = self.deferred_scope(actor.name)
+        target, = review.detail(**scope)["matches"]
+        self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=actor.pk,
+                         target_stamp=target["stamp"])
+        with patch.object(image_renewal, "_transport", return_value=("NO_RESULT", "")) as images:
+            self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
+                             "NO_RESULT")
+            self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
+                             "USED")
+            images.assert_called_once()

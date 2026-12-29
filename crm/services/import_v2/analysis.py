@@ -830,6 +830,12 @@ def _run_basis(reservation, work):
                         next_tasks.append(_operation_task(ordinal, image_discovery.lookup_operation(data)))
             else:
                 outcome, data = enrichment.plan(candidate, matches[ordinal])
+                if grouped and "known_site" in data:
+                    # A file/domain match alone cannot authorize a CRM page request.
+                    # PAGE rechecks the selected identity and publication during review.
+                    data.pop("known_site")
+                    if not data.get("organization_number"):
+                        outcome = "NO_BASIS"
                 if outcome == "PLANNED":
                     next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
             records.append(dict(ordinal=ordinal, candidate_kind=candidate["type"], outcome=outcome, data=data))

@@ -15,6 +15,8 @@ Dette gjelder versjonen med «Godkjenn og gå videre». Se [leveransestatus](../
    kontaktverdier, egne lenker og sted. Se over tittel, aktiv tilknytning og
    e-post på dette kontoret. De samme personopplysningene brukes hos alle
    oppførte aktører. Velg hver offentlig kanal på riktig tilknytning.
+   Hvis filen ber om å publisere en utelatt kontaktverdi, velg «Se bort
+   fra publiseringsvalget» ved riktig verdi.
 4. Kontroller forhåndsvisningen. Et aktivt forhold gjør ikke personen offentlig.
    Sted med ett entydig forslag kan inngå i samlet godkjenning. Andre steder
    avklares eller utelates. Bilde er valgfritt og har egen rettighetskontroll.

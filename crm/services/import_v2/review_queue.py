@@ -222,7 +222,17 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
                         user_id=scope["user_id"], advice=advice)
         if cards:
             from . import review_cards
-            rows = review_cards.queue(rules.effective(run.draft.payload), rows)
+            basis = rules.effective(run.draft.payload)
+            rows = review_cards.queue(basis, rows)
+            if locate is not None and not any(row["ordinal"] == locate for row in rows):
+                # The final check references individual records, including nested places.
+                members, owners, places = review_cards.index(basis)
+                parent = next((i for i, values in places.items() if locate in values), locate)
+                candidates = owners.get(parent) or {i for i, pairs in members.items()
+                                                    if any(link == parent for _, link in pairs)} or {parent}
+                roots = [row for row in rows if row["ordinal"] in candidates]
+                if roots:
+                    locate = min(roots, key=lambda row: row["status"] == "SKIPPED")["ordinal"]
             from . import search_selection
             search_selection.annotate(run, scope["user_id"], rows)
         search = matching.normalized_name(query)

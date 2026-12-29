@@ -79,3 +79,36 @@ class SearchSelectionTests(TransactionTestCase):
         with self.assertRaises(review.ReviewError):
             self.selection.dispatch(**args, purpose="OFFICIAL")
         self.assertFalse(self.selection.Attempt.objects.exists())
+
+    def test_creator_cannot_delegate_automatic_searches_to_the_owners_account(self):
+        from django.contrib.auth import get_user_model
+        starter = get_user_model().objects.create_user(username="separate-starter")
+        fixture.TenantMembership.objects.create(user=starter, tenant=self.tenant, role="redigerer")
+        fixture.SharingAgreementAcceptance.objects.create(user=starter, tenant=self.tenant, agreement=self.agreement)
+        self.ctx["user_id"] = starter.pk
+        state = self.create()
+        analysis.start(**self.ctx, job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4())
+        self.assertEqual(self.selection.Selection.objects.get().ordinals, [])
+        runner = Mock(return_value=("NO_RESULT", []))
+        with patch.object(image_discovery, "invoke") as images:
+            while analysis.run_one(provider_runner=runner):
+                pass
+            images.assert_not_called()
+        runner.assert_not_called()
+
+    def test_worker_does_not_fetch_unpublished_matching_file_site(self):
+        from crm.models import Organization, OrganizationTenantAssignment
+        from crm.test_phase6a1_foundation import fixture_bound, fixture_assignment
+        website = "https://private.example.org/"
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.tenant.sharing_domain,
+                              name="Testgalleriet", website_url=website, is_published=False)
+        fixture_assignment(OrganizationTenantAssignment, organization=actor, tenant=self.tenant)
+        self.state = self.create({"AKTØRER":[dict(actor_source_id="a", name=actor.name, website=website)]})
+        self.scope = dict(self.ctx, job_id=self.state["id"])
+        self.offer = self.selection.preview(**self.scope)
+        self.grant([0])
+        runner = Mock()
+        with patch.object(image_discovery, "invoke", runner):
+            while analysis.run_one(provider_runner=runner):
+                pass
+        runner.assert_not_called()

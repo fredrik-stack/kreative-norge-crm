@@ -103,6 +103,8 @@ class LinkReviewTests(TransactionTestCase):
         self.start(existing=True, title=None, role="Different historical label", status="ACTIVE")
         self.select(0, actor)
         self.select(1, self.person)
+        self.save(0, type="UNRESOLVED")
+        self.assertEqual(self.detail(0)["review"]["status"], "UNRESOLVED")
         preview = self.detail()["link_preview"]
         self.assertTrue(preview["existing"])
         self.assertFalse(preview["visible"])

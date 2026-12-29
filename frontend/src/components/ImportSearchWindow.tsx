@@ -4,10 +4,9 @@ import {
   type SearchConsent,type SearchOffer,type SearchOverview,type SearchPurpose,
 } from "../api";
 
-// The explicit start action arms one visit, not a later page load or a different reviewer.
-let enabledVisit="";
+// Owned by the mounted job view. A late response can only arm its old visit.
+export type SearchVisit={run?:number};
 const visit=(tenant:number,job:number,run:number)=>[tenant,job,run].join("/");
-export function enableWindow(tenant:number,job:number,run:number){enabledVisit=visit(tenant,job,run);}
 
 export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   tenant:number;job:number;revision:number;disabled:boolean;onSelect:(value?:SearchConsent)=>void;
@@ -48,7 +47,7 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   </fieldset>;
 }
 
-type Props={tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+type Props={searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
 type Offer={purpose:SearchPurpose;result:SearchOffer;expires:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
@@ -57,9 +56,9 @@ const messages:Record<string,string>={FOUND:"Treff",EMPTY:"Ingen treff",NO_RESUL
   FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
 const order:SearchPurpose[]=["IMAGE","REGISTRY","PAGE","OFFICIAL","SOCIAL"];
 
-export function ImportSearchWindow({tenant,job,detail,queue,disabled,change,onImage}:Props){
+export function ImportSearchWindow({searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
-  const [enabled,setEnabled]=useState(()=>enabledVisit===id);
+  const [enabled,setEnabled]=useState(()=>searchVisit?.run===detail.analysis_id);
   const [offers,setOffers]=useState<Offer[]>([]);
   const [pending,setPending]=useState(false);
   const [rated,setRated]=useState<Record<string,string>>({});
@@ -73,13 +72,17 @@ export function ImportSearchWindow({tenant,job,detail,queue,disabled,change,onIm
   const nextOrdinal=current>=0&&next?.search_approved&&next.match_status==="NONE"?next.ordinal:undefined;
   const ready=!!(detail.proposed_identity||detail.review.decisions.identity);
   const version=detail.analysis_revision;
-  useEffect(()=>{if(enabledVisit===id)enabledVisit="";},[id]);
+  useEffect(()=>{if(searchVisit)delete searchVisit.run;},[searchVisit]);
+  const visible=useRef<string[]>([]);
+  const visibleRoot=useRef(ordinal);
   useEffect(()=>{
     let closed=false;
     setError("");
     const active=approved&&ready;
     const list=active?[{ordinal,revision}]:[];
     if(next&&nextOrdinal!==undefined)list.push({ordinal:nextOrdinal,revision:next.revision});
+    visible.current=enabled?list.map(row=>row.ordinal+"/"+row.revision):[];
+    visibleRoot.current=ordinal;
     setOffers(old=>old.filter(o=>list.some(row=>row.ordinal===o.ordinal&&row.revision===o.revision)));
     if(!enabled||current<0||!list.length){setPending(false);return;}
     const run=async()=>{
@@ -93,9 +96,10 @@ export function ImportSearchWindow({tenant,job,detail,queue,disabled,change,onIm
         const expires=Date.now()+120000;
         try{
           const result=await importSearchOffer(tenant,job,version,row.ordinal,row.revision,purpose);
-          if(closed)return;
+          // Navigation may have promoted an in-flight prefetch to the active card.
+          if(!visible.current.includes(row.ordinal+"/"+row.revision))return;
           if(result.status==="NOT_PLANNED"||result.status==="USED")continue;
-          if(purpose==="IMAGE"&&row.ordinal===ordinal)image.current();
+          if(purpose==="IMAGE"&&row.ordinal===visibleRoot.current)image.current();
           if(Date.now()<expires)setOffers(old=>[...old,{...row,expires,purpose,result}]);
         }catch{
           if(!closed&&row.ordinal===ordinal)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
@@ -105,7 +109,7 @@ export function ImportSearchWindow({tenant,job,detail,queue,disabled,change,onIm
       if(!closed)setPending(false);
     };
     const timer=window.setTimeout(()=>void run(),150);
-    return ()=>{closed=true;window.clearTimeout(timer);};
+    return ()=>{closed=true;visible.current=[];window.clearTimeout(timer);};
   },[enabled,id,tenant,job,version,ordinal,revision,approved,ready,current,nextOrdinal,next?.revision]);
   useEffect(()=>{
     const deadlines=offers.filter(o=>o.result.status!=="EXPIRED").map(o=>o.expires);

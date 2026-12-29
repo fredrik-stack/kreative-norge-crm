@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from crm.models import ImportAnalysisResult, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
 from crm.services import brave_budget
-from . import analysis, image_renewal, jobs, official_site, registry_search, review, rules, site_search
+from . import analysis, image_preparation, image_renewal, jobs, official_site, registry_search, review, rules, site_search
 
 PURPOSES = ("IMAGE", "REGISTRY", "OFFICIAL", "SOCIAL", "PAGE")
 
@@ -48,7 +48,9 @@ def record(run, payload, basis, selection):
     if not _enabled(run.requested_by_id):
         if selection is not None:
             raise analysis.AnalysisError("ACCESS_DENIED")
-        return
+        # Never let a different starter borrow the reviewer's provider authorization.
+        if not brave_budget.enabled():
+            return
     if selection is None:
         ordinals = []
     else:
@@ -87,6 +89,30 @@ def _checked(state, run, ordinal, user_id, expected_revision):
     return detail
 
 
+def image_basis(run, ordinal, detail, plan):
+    """Only the original public identity can authorize a deferred image search."""
+    decisions = detail["review"]["decisions"]
+    if (not plan or not plan.get("deferred")
+            or {"name", "website", "org_number", "is_published"} & decisions.get("fields", {}).keys()):
+        return False
+    identity = decisions.get("identity", {})
+    _, frozen = review._results(run, ordinal)
+    target = identity.get("target_id")
+    if target is None:
+        return bool(review._proposes_create(frozen) and not identity.get("comparison")
+                    and not plan.get("known_site") and not detail["matches"])
+    original = frozen.data["targets"]
+    if (identity.get("supplement") is not None or len(original) != 1 or frozen.data.get("targets_truncated")
+            or original[0].get("conflicts") or original[0]["id"] != target
+            or original[0]["stamp"] != identity.get("stamp")):
+        return False
+    site = plan.get("known_site")
+    if site and (site["id"] != target or site["stamp"] != identity["stamp"]):
+        return False
+    return any(hit["id"] == target and hit["stamp"] == identity["stamp"]
+               and (hit.get("profile") or {}).get("is_published") for hit in detail["matches"])
+
+
 def annotate(run, user_id, rows):
     if not _enabled(user_id) or run.requested_by_id != user_id:
         return
@@ -114,10 +140,17 @@ def dispatch(*, ordinal, expected_revision, purpose, feedback=None, **scope):
         name = " ".join(detail["candidate"]["fields"]["name"].split())
         opt = detail.get({"REGISTRY": "brreg_search", "PAGE": "official_site"}.get(purpose, "site_search"))
         if purpose == "IMAGE":
-            if (not run.tasks.filter(kind="IMAGE_PLAN").exists() or
-                    not ImportAnalysisResult.objects.filter(task__run=run, task__kind="IMAGE_PLAN",
-                                                                   ordinal=ordinal, data__deferred=True).exists()):
+            plan = ImportAnalysisResult.objects.filter(task__run=run, task__kind="IMAGE_PLAN",
+                ordinal=ordinal, data__deferred=True).values_list("data", flat=True).first()
+            if not image_basis(run, ordinal, detail, plan):
                 return {"status": "NOT_PLANNED"}
+            organization_id = detail["review"]["decisions"].get("identity", {}).get("target_id")
+            try:
+                image_preparation._scope(**scope, ordinal=ordinal, organization_id=organization_id)
+            except image_preparation.ImagePreparationError as exc:
+                if str(exc) == "IMAGE_HOME_ACCESS_DENIED":
+                    return {"status": "NOT_PLANNED"}
+                raise
         elif purpose == "PAGE" and (not opt or not opt.get("automatic")):
             return {"status": "NOT_PLANNED"}
         elif not opt or (opt.get("purposes", {}).get("SOCIAL") if purpose == "SOCIAL" else opt["status"]) != "AVAILABLE":
@@ -132,7 +165,7 @@ def dispatch(*, ordinal, expected_revision, purpose, feedback=None, **scope):
         args = dict(scope, ordinal=ordinal)
         if purpose == "IMAGE":
             image = image_renewal.renew(**args, prefetch=True, operation_id=uuid4(),
-                                       organization_id=detail["review"]["decisions"].get("identity", {}).get("target_id"))
+                                       expected_revision=expected_revision, organization_id=organization_id)
             result = {"status": image["suggestions"]["status"]}
             offered = len(image["candidates"])
         elif purpose == "PAGE":

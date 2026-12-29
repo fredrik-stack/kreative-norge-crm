@@ -17,7 +17,10 @@ En ny virksomhet uten CRM-treff kan få samme valg.
 
 Forhåndsgodkjenning av et navn ved utvidet søk gir ingen fullmakt til å
 følge en adresse fra filen. Gruppeoppslag for selve nettstedet krever
-valgt identitet med uendret offentlig CRM-adresse. Fra HTTPS-roten kan
+valgt identitet med uendret offentlig CRM-adresse. Lik adresse i filen
+og på en upublisert profil gir ingen slik tillatelse. Ved ny åpning av
+jobben må du velge «Fortsett godkjente gruppeoppslag». Heller ikke en
+annen oppretter kan bruke den valgte gjennomgårens søketilgang. Fra HTTPS-roten kan
 systemet følge kjente stier til informasjon, kontakt og musikk på samme
 vert. Det sender ingen personopplysninger fra andre felt, private
 notater, spørringsparametere eller vilkårlige stier til nettstedet.
