@@ -34,10 +34,11 @@ Kontrollsummen for bildebehandling og øvrige integritetskrav er bevart.
   Verifisering av fil, isolert Google-kopi og kontakter er lokal.
 - Ingen modelltilbud eller belastning. Ti andre klarerte virksomheter
   passerte en lokal kontroll av tillatt utgående format, adskilt fra de fem
-  sluttsakene. Ingen forespørsler ble sendt. Ti kall ved de vedtatte
-  grensene er beregnet til høyst 0,04455 USD. Avtalene er bekreftet.
-  Prosjektet er oppgitt som Global. Europeisk behandling må bekreftes
-  for prosjektet og endepunktet. Egen nøkkel mangler i arbeideren.
+  sluttsakene. Ingen forespørsler ble sendt. Den daværende beregningen
+  på høyst 0,04455 USD for ti kall gjaldt én modell med regionalt tillegg.
+  Avtalene var bekreftet. Egen nøkkel manglet i arbeideren.
+  Eieren har senere [godkjent Global](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md)
+  for hele stagingperioden og erstattet den tidligere prisrammen.
   Se [driftsvilkår](../operations/IMPORT_MODEL_TRIAL.md).
 
 Før ny eiertest må den isolerte analysen bestå målet for tekstkvalitet,

@@ -16,8 +16,13 @@ operasjon kan forsøkes på nytt. Den samlede godkjenningen gjelder bare
 kortet i utkastet. Direkte mobilåpning av gjennomgang for tildelt jobb
 inngår i denne avgrensede prøven. Oppstart og sluttkontroll er på desktop.
 
-[ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md) går foran generelle regler om
-modellforsøk og omforsøk ved denne prøven. Gruppeoppslag i Brave og
+[ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md) regulerer hele stagingperioden
+for den klarerte modellprøven med Global. Den går foran de generelle
+startgrensene for modellbruk, tokenmengde, tidsfrister og omforsøk.
+Bare den isolerte sammenligningen på ti virksomheter tillater flere
+modellkall per virksomhet. I den nye stagingjobben kombineres oppgavene
+i høyst ett kall per aktør i analysen. Ingen automatiske omforsøk.
+Gruppeoppslag i Brave og
 modelltillatelse er uavhengige. Et kjent nettsted utelukker ikke
 søk etter manglende sosiale virksomhetsprofiler. Kontroller egne
 direktelenker først. Brave-visning er kortvarig og gir ingen lagringsrett.

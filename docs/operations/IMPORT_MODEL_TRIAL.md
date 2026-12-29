@@ -1,30 +1,27 @@
 # Import 2.0 – drift av en avgrenset modellprøve
 
-**Av som standard. Ingen fullmakt til modelltrafikk følger av denne instruksen.**
-[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) beskriver eierens
-vilkår. [ADR-013 §4](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
-setter grensen til ett modellkall per aktør. [Prøveplanen](../status/IMPORT_KI_PROEVE.md)
-beskriver foreslåtte trinn. Den lokale kontrakten er prøvd med syntetiske data og
-simulert transport. Tilgjengelighet, avtale, pris og regional behandling hos
-leverandøren må verifiseres før eventuell bruk.
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) gjelder hele
+stagingperioden. Standard Global er vedtatt for dette grunnlaget. Nye
+datatyper, endret formål og produksjon krever egne beslutninger.
+[Prøveplanen](../status/IMPORT_KI_PROEVE.md) beskriver kilder, krav og
+Global-priser. Konfigurasjonen er stengt som standard.
 
-## Før en eventuell aktivering
+## Før kjøring
 
-For et prosjekt merket Global må støtte for regional behandling per
-forespørsel være verifisert før bruk av EU-endepunktet. Alternativet
-er et eget prosjekt med Europe for lagring og behandling.
-[Regioninnstillinger](https://developers.openai.com/api/docs/guides/data-residency/)
-og [effektiv Zero Data Retention](https://developers.openai.com/api/docs/guides/your-data/)
-kontrolleres separat for prosjektet. En API-nøkkels navn dokumenterer
-ingen av delene. Den eldre integrasjonens nøkkel brukes ikke.
-
-1. Dokumenter eierens godkjenning av konkret formål, kilder, trinn, behandlingsgrunnlag,
-   eget prosjekt, databehandleravtale, underleverandører, europeisk behandling,
-   oppbevaring, sletting og deaktivering av trening. Kontroller Zero Data Retention
-   og fravær av overføring til andre regioner. `store=false` alene dekker ikke dette.
-2. Bekreft modellversjon, tokenberegning, pris med påslag og kapasitet. Tell
-   integrasjonsprøven innenfor godkjent trinn. Avstem tidligere bruk fra samme
-   prosjekt, også etter gjenoppretting. Stopp ved ukjent pris eller saldo.
+1. Bruk eget Global-prosjekt og egen prosjektnøkkel med tilgang til å lese
+   modellisten og opprette Responses. Kontroller at deling til trening er av.
+   Eier har avklart avtaler, behandling uten regiongaranti og
+   [misbrukslogger](https://developers.openai.com/api/docs/guides/your-data/)
+   i inntil 30 dager med dokumenterte unntak. Lokal sletting og
+   `store=false` endrer ikke disse loggene. Gammel nøkkel røres ikke.
+   Bruk skjult terminalinntasting med ekko avslått og verifisert SSH-vert.
+   Send nøkkelen direkte via standardinn til en ny, eksklusiv fil utenfor
+   repoet. Bare drift leser vertsfilen. Ingen nøkkel i argument, historikk,
+   logger, GitHub, chat, miljøvariabler eller nettleserklienten til CRM.
+2. Kontroller pris og tidligere bruk også etter gjenoppretting. Stopp ved
+   ukjent saldo eller pris. Verifiser tilgjengelige modell-ID-er via
+   `GET /v1/models` med den nye nøkkelen. Logg bare offentlige modellnavn
+   og status. En listet modell må også lykkes i den reelle prøven.
 3. Avklar utvalget separat. Bruk en ny jobb med godkjente offentlige virksomheter.
    Jobb 69 og 73 sperres også i koden. Utelat andre eierjobber, tvetydige
    personnavn og enkeltpersoner. Verifiser rettigheter og opprinnelse for hvert
@@ -38,10 +35,44 @@ ingen av delene. Den eldre integrasjonens nøkkel brukes ikke.
    GitHub eller varige sikkerhetskopier. I isolert prøve må også databasen og
    eventuelle øyeblikksbilder ha avklart sletting. Bare godkjente summer kan beholdes.
    Hold prøven stengt hvis fjerning innen fristen ikke kan sikres ved driftsstans.
-5. Følg [sikkerhetskopi og gjenoppretting](BACKUP_AND_RESTORE.md) for ordinære
-   data. Etter 0075 oppretter 0076 to tomme tabeller. Migrer før ny API- og
-   arbeiderkode startes. Kontroller migrasjonsstatus, uendrede eksisterende
-   jobber og regnskap. Ingen tilbakefylling eller omkjøring av tidligere jobber.
+5. Følg [sikkerhetskopi og gjenoppretting](BACKUP_AND_RESTORE.md).
+   Etter 0076 oppdaterer 0077 bare begrensningen `import_model_tier_cap`.
+   Kontroller plan, regnskap og alle eksisterende jobber før og etter.
+   Ingen tilbakefylling eller omkjøring. Øv på tilbakeføring med tomt
+   prøveregnskap. Ikke reverser med nye reservasjoner.
+
+## Isolert sammenligning
+
+Kjør `crm.services.import_v2.model_comparison.run` i én kortlivet separat
+prosess på staging med verifisert kode, uten CRM-tilgang eller logger
+for innhold. Sett stagingmiljø og stagingopprinnelse som nedenfor, tom
+`IMPORT_MODEL_SCOPE` og debug av. Monter dedikert nøkkel som for arbeideren
+og den samme varige, private katalogen på `/var/lib/import-comparison`.
+Bruk aldri tom erstatningsmappe ved ny start. Verifiser at tidligere
+reservasjoner ikke er tapt. Nettleser og ordinær arbeider starter aldri prøven.
+
+Lever to separate bytefølger fra beskyttet minne. `raw` er en JSON-liste
+med ti forhåndsklarerte virksomheter med fortløpende indeks fra 0 i
+formatet nedenfor, kun utdrag og `require_website=false`.
+`key` er fasiten, en liste med ett objekt per virksomhet hvor alle lokale
+ID-er har forhåndsvurdert karakter. `READY` kan brukes direkte, `EDIT`
+krever redigering, `WRONG` gjelder feil virksomhet og `WEAK` mangler
+tilstrekkelig belegg. Kontroller begge mot separat fryste SHA-256-verdier
+(`digest`, `key_digest`). Bruk opprinnelig innsamlingstid i hele
+Unix-sekunder (`issued`) og listen over verifiserte modell-ID-er
+(`models`). Fasit, kildeadresser og kontekstdata sendes aldri.
+
+Metodene får samme tekstalternativer. Regelsammenligningen bruker
+`OfficialPage` med avsnitt på en om-side. Den måler tekstvalg uten
+nettinnhenting og metabeskrivelse. Modellrekkefølgen stokkes og roteres.
+Den låste fasiten avgjør hvert valg uten kjennskap til modell. Bare
+summer, tid og kostnad føres. Bruk 3 000 inndata, 4 096 utdata inkludert
+resonnering, `medium` og 120 sekunder per kall. Ved feil virksomhet,
+ugyldig svar eller ukjent utfall stanser kjøringen. Bevar den eksklusive
+filen `global-01.jsonl` og siste reservasjon. Ingen automatisk omstart.
+Overvåk feltet `warning` i løpende regnskap. Varsle ved 1,50 USD.
+Bare en komplett sammenligning som oppfyller [kvalitetskravet](../status/IMPORT_KI_PROEVE.md)
+kan begrunne åpning av den separate jobben.
 
 ## Kildepakke og serverinnstillinger
 
@@ -54,15 +85,16 @@ rettigheter, språk, riktighet og fravær av personopplysninger.
 
 | Innstilling | Krav i både API og arbeider |
 |---|---|
-| `IMPORT_MODEL_SCOPE` | Tom verdi stenger. `ISOLATED` tillater bare utdragsvurdering uten feltkommando. `STAGING_JOB` krever at vilkårene for én ny jobb og varig bruk av valgte felt er oppfylt. |
+| `IMPORT_MODEL_SCOPE` | Tom verdi eller eldre `ISOLATED` stenger. `STAGING_JOB` krever at vilkårene for én ny jobb og varig bruk av valgte felt er oppfylt. |
 | `IMPORT_MODEL_STAGING_JOB_ID` | Eksakt numerisk ID for den ene godkjente nye stagingjobben i Nord (`musikkontoretnord`). Tom eller avvikende verdi sperrer `STAGING_JOB`. Ingen adgang til å bytte jobb under prøven. |
 | `IMPORT_MODEL_MANIFEST` | Absolutt sti til filen, maksimalt 1 MiB. |
 | `IMPORT_MODEL_SHA256` | 64 små heksadesimale tegn, bundet til filens godkjente innhold. |
-| `IMPORT_MODEL_TASKS` | Kun `EXCERPT` i isolert prøve. Ved betinget videreføring på én ny jobb er valgene `EXCERPT,IDENTITY` eller `EXCERPT,IDENTITY,CATEGORY`. Høyeste trinn må ha klarert belegg. |
-| `IMPORT_MODEL_TARIFF` | `GPT54_MINI_EU_075_450_110` etter prisbekreftelse. Alle andre verdier stenger. |
+| `IMPORT_MODEL_TASKS` | Ved betinget videreføring på én ny jobb er valgene `EXCERPT,IDENTITY` eller `EXCERPT,IDENTITY,CATEGORY`. Høyeste trinn må ha klarert belegg. |
+| `IMPORT_MODEL_ID` | Valgt modell-ID fra `crm/services/import_v2/model_rates.py`. Ingen standard eller reserveleverandør. |
+| `IMPORT_MODEL_TARIFF` | Nøyaktig resultat av `model_rates.tariff(model_id)` etter separat prisbekreftelse, eksempelvis `GLOBAL_STANDARD_gpt-6.2-sol_2000_100_10000`. Uoverensstemmelse stenger. |
 | Miljø | `IMPORT_WORKER_ENVIRONMENT=staging`, staging som `PUBLIC_SITE_ORIGIN`, debug av og ordinære porter for Import 2.0, analyse, utvidet berikelse og gjennomgang åpne. |
 
-Bare arbeideren kan ha prosjektets servernøkkel montert i
+I ordinær import kan bare arbeideren ha prosjektets servernøkkel montert i
 `/run/secrets/import_model_api_key` som ordinær, privat fil uten symlenke,
 for eksempel modus 0400. Ingen nøkkel i API, nettleser, kildepakke,
 kommandolinje, Django-innstillinger eller repo. Kontroller utgående trafikk
@@ -106,8 +138,8 @@ Identitetstvil og manglende bekreftet nettsted bruker ingen plass.
 Den ordinære arbeideren deler to samtidige plasser med øvrige leverandører.
 Høyst én plass kan tilhøre modellen. Bare det klarerte navnet, lokale
 kandidat-ID-er og de tillatte alternativene går ut. Transporten er låst til
-`eu.api.openai.com/v1/responses`, `gpt-5.4-mini-2026-03-17`, strengt skjema,
-ingen verktøy, ingen historikk, `store=false` og 20 sekunder. Den frosne
+`api.openai.com/v1/responses`, valgt modell, Standard, strengt skjema,
+ingen verktøy, ingen historikk, `store=false` og 60 sekunder. Kø og svar har hver 75 sekunders frist. Den frosne
 analysen endres aldri. Den eldre syntetiske analysestien for modellstrukturering
 får ingen ekstern transport. Råd og avståelser er tillegg til kortet.
 
@@ -126,21 +158,24 @@ Vanlig tilgang, feltkonflikter og [retensjon](IMPORT_V2_RETENTION.md) gjelder.
 
 ## Regnskap og stans
 
-| Aktivt trinn | Maks kall | Inndata / utdata | Reservasjon per kall | Maks USD |
-|---|---:|---:|---:|---:|
-| Utdrag | 100 | 3 000 / 400 | 4 455 mikro-USD | 0,4455 |
-| Med virksomhetsalternativer | 5 | 6 000 / 700 | 8 415 mikro-USD | 0,042075 |
-| Med kategori | 5 | 5 000 / 900 | 8 580 mikro-USD | 0,042900 |
+| Trinn | Kall | Inn / ut | Øvre reservasjon per kall med Astra |
+|---|---:|---:|---:|
+| Separat sammenligning | 10 per modell | 3 000 / 4 096 | 187 840 mikro-USD |
+| Jobb med virksomhetsalternativer | 5 | 6 000 / 4 096 | 211 840 mikro-USD |
+| Jobb også med kategori | 5 | 5 000 / 4 096 | 203 840 mikro-USD |
 
-Hver forespørsel belastes én gang i høyeste aktiverte trinn. Den ene
-stagingpakken kan inneholde høyst fem aktører. Samme kort får aldri et
-nytt kall i samme analyse for å gå videre til en annen oppgave. De tre
-uavhengige regnskapstakene summerer til 0,530475 USD, under samlet grense
-på 10 USD. Første trinn holder seg under 0,50 USD. De øvrige 295 plassene
-i hvert av trinn 2 og 3, bildetrinn og blindprøve er stengt. Prisgrunnlag er
-0,75 og 4,50 USD per million tokens med 10 prosent regionalt påslag.
-Applikasjonen bruker byteantall i hele forespørselen med tillegg for innramming
-som konservativ kontroll. Bekreft faktiske leverandørgrenser før bruk.
+Den isolerte prøven avstemmer mellom hvert kall og reserverer før
+utsending. Hvert trinn har eget tak på 2 USD innenfor 10 USD totalt.
+Den ordinære jobben med fem virksomheter belaster bare høyeste valgte
+trinn og beholder alle reservasjoner. Ingen ny bruk av eldre
+`EXCERPT`-konto. [Prislisten](../status/IMPORT_KI_PROEVE.md) gjelder
+korte forespørsler uten regionpåslag. Bruk `service_tier=default`.
+For GPT-6 velges [eksplisitt hurtigbuffer](https://developers.openai.com/api/docs/guides/prompt-caching/)
+uten skrivepunkter. Rapporter eventuelle lesetreff til riktig sats.
+Uventet skrivetillegg, tjenestenivå, modell eller ugyldig forbruk sperrer
+videre bruk. Inndata avgrenses konservativt etter forespørselens
+UTF-8-lengde og plass til innramming. Modell-ID, pris og kildepakke er
+bundet til godkjenningen. Endring krever ny kontroll av grunnlaget.
 
 `crm_importmodelbudget` reserverer full kostnad i låst transaksjon før kall.
 `accounted` avstemmes med oppgitte tokens, avrundet opp til hele mikro-USD.
@@ -178,7 +213,13 @@ gjenstår. All sletting av jobben beholder det anonyme regnskapet.
 Ved avvik deaktiveres nøkkelen hos leverandøren og fjernes fra arbeideren.
 Stans arbeideren, sett tom `IMPORT_MODEL_SCOPE` i begge prosesser og
 kontroller på nytt etter omstart. Avstem alle tapte svar og bruk etter
-siste sikkerhetskopi før eventuell gjenåpning. Ved tilbakeføring beholdes
-0076 og regnskapet. Sperr tilgang til prøvejobber ved tilbakeføring til kode
+siste sikkerhetskopi før eventuell gjenåpning. Ved tilbakeføring etter bruk beholdes
+0077 og regnskapet. Sperr tilgang til prøvejobber ved tilbakeføring til kode
 som mangler fullføringssperren. Ikke nedmigrer en brukt regnskapstabell.
 Gjenopprett i karantene uten nøkkel, arbeidere eller eksterne oppslag.
+
+
+Før produksjon må [den samlede vurderingen](../development/STAGING_AND_DEPLOYMENT.md#obligatorisk-beslutning-før-produksjonssetting)
+være fullført. Ved fremtidig valg av Europe må prosjekt, behandling,
+ZDR, eget endepunkt, nye satser og blokkerende tester tilpasses samlet.
+Det er ingen automatisk veksling mellom regioner.

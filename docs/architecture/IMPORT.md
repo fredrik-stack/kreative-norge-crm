@@ -4,7 +4,7 @@
 
 V2 er i bruk på staging. De opprinnelige fasene nedenfor er historikk.
 Se [ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
-og [status for andre brukertest](../status/IMPORT_RUNDE_2_2026-12-29.md).
+og [status etter tredje brukertest](../status/IMPORT_RUNDE_3_2026-12-29.md).
 Kilderevisjon og analyseresultat er uforanderlige. Kandidatene og den
 tekniske sluttplanen har fortsatt egne versjoner. En kortvisning grupperer
 referanser før filtrering og sidedeling. Den låste gjennomgangen validerer
@@ -12,6 +12,39 @@ aktør, personer og koblinger, inklusive stedene. Et mislykket valg ruller
 tilbake alle revisjonene i samme godkjenning. Operasjons-ID på rotens
 revisjon gjør det mulig å lese kvitteringen etter tapt svar. CRM oppdateres
 utelukkende av separat fullføring. Autorisert ny sammenligning er lokal.
+
+## Avgrenset modellbehandling i Import 2.0
+
+I [#227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)
+ble modelltilbud og kostnadsregnskap innført med migrasjon 0076.
+Arbeideren var avslått for modelltrafikk ved stagingkontrollen.
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) fastsetter nå
+Global for godkjente offentlige virksomhetskilder i hele stagingperioden.
+Se [driftsveiledningen](../operations/IMPORT_MODEL_TRIAL.md) for
+konfigurasjon og [prosjektstatus](../status/PROJECT_STATUS_CURRENT.md) for faktisk aktivering.
+
+- **Isolert sammenligning.** Kandidatene vurderer samme tillatte
+  kildetekster uten tilgang til eierjobber. Flere modeller per virksomhet
+  er begrenset til denne prøven med eget aggregert regnskap. Arbeideren
+  skal ikke kjøre en ekstra `ISOLATED`-prøve. Resultatene gir ingen
+  feltvalg i CRM.
+- **Ordinær gjennomgang.** Én ny jobb i Nord kan få modelltilbud etter
+  bestått prøve. `model_package` kontrollerer den private kildepakken
+  mot jobb, kontor, bruker, revisjon, utløp og godkjent grunnlag.
+  Egen tillatelse ved analysestart gjelder uavhengig av Brave.
+  `model_trial` kontrollerer tilgangen og feltgrunnlaget på nytt.
+  Arbeideren reserverer kostnad og sender høyst ett samlet kall per
+  aktør i analysen. Gjennomgangen kan lese utfallet på nytt uten nytt kall.
+- **Transport.** Eget prosjekt og egen servernøkkel. Kun tillatte
+  virksomhetsfakta og alternativer via Responses med `store=false`,
+  uten verktøy, historikk eller treningsdeling. Aldri kontakter, interne
+  opplysninger, bilder eller rå og avledede Brave-data. Svaret velger
+  lokale ID-er eller avstår. Ingen modellgenererte verdier skrives direkte.
+- **Lagring.** `ImportModelOffer` holder midlertidige valg adskilt fra
+  den fryste analysen. Eksplisitt valgt verdi og offentlig kilde følger
+  utkastet. Sperren mot fullføring av prøvejobben består når tilbudet
+  utløper. `ImportModelBudget` bevarer aggregerte reservasjoner og
+  avstemt bruk også ved sletting av jobben.
 
 ## Historikk før v2
 

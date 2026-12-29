@@ -1,5 +1,18 @@
 # Roadmap
 
+## 29. desember 2026 – etter avbrutt tredje brukertest
+
+1. Verifiser Global-oppsettet for Import 2.0 under
+   [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md). Kjør
+   [blind sammenligning](IMPORT_KI_PROEVE.md) på ti klarerte
+   virksomheter med reell kontotilgang og avstemt kostnad.
+2. Ved bestått kvalitetskrav skal én ny jobb med fem komplette
+   aktørgrupper i Nord prøves i innlogget staging. Dokumenter automatisk
+   KI-berikelse og samlet arbeidsflyt før neste eiertest.
+   Hold fullføring og publisering sperret. Fordeling mellom kontorer
+   venter til samlet brukertest er godkjent.
+3. Ta [egen beslutning om KI før produksjonssetting](../development/STAGING_AND_DEPLOYMENT.md#obligatorisk-beslutning-før-produksjonssetting).
+
 ## Produktbehov fra 29. desember 2026
 
 Andre brukertest av Import 2.0 er ikke godkjent. Prioriter aktørgrupper,

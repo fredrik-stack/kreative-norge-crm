@@ -2,13 +2,14 @@
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from crm.models import ImportModelOffer as Offer
 from . import analysis, enrichment, jobs, model_package, model_provider as provider, review, review_choices, rules
 
-LEASE = timedelta(seconds=30)
+LEASE = timedelta(seconds=provider.TIMEOUT + 15)
 
 
 def _reply(status, tasks=(), **extra):
@@ -106,7 +107,7 @@ def _found(offer, package, actor):
         tasks[task] = "FOUND"
         sources.append(dict(id=offer.pk*4+index, provider="MODEL", url=actor["url"], fields=fields,
                             reason=choice["reason"], task=task))
-    return dict(status="FOUND" if sources else "ABSTAINED", sources=sources, tasks=tasks,
+    return dict(status="FOUND" if sources else "ABSTAINED", model_id=settings.IMPORT_MODEL_ID, sources=sources, tasks=tasks,
                 selectable=package.selectable, warning=provider.budget(package.tier)["warning"])
 
 
@@ -159,7 +160,7 @@ def _claim(row, scope):
         if not offer:
             return None
         now = analysis.clock()
-        if offer.queued_at + LEASE <= now or offer.expires_at <= now + timedelta(seconds=20):
+        if offer.queued_at + LEASE <= now or offer.expires_at <= now + LEASE:
             offer.status = "EXPIRED"
         else:
             basis, failure = _basis(state, run, offer, scope["user_id"], offer.review_revision)
@@ -194,7 +195,7 @@ def _finish(row, scope, tier, response, elapsed):
         accounted = provider.reconcile(tier, response)
         if failure:
             offer.status = failure["status"]
-        elif not accounted or elapsed > 20000 or analysis.clock() >= offer.started_at + LEASE:
+        elif not accounted or elapsed > provider.TIMEOUT*1000 or analysis.clock() >= offer.started_at + LEASE:
             offer.status = "UNAVAILABLE"
         else:
             choices = provider.validate(response, basis[1]["evidence"])

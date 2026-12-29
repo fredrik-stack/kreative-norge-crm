@@ -8,6 +8,11 @@ import {
 export type SearchVisit={run?:number};
 const visit=(tenant:number,job:number,run:number)=>[tenant,job,run].join("/");
 
+const modelNames:Record<string,string>={
+  "gpt-5.4-mini-2026-03-17":"GPT-5.4 mini","gpt-6-luna":"GPT-6 Luna","gpt-6.1-terra":"GPT-6.1 Terra",
+  "gpt-6.2-sol":"GPT-6.2 Sol","gpt-6.3-astra":"GPT-6.3 Astra",
+};
+
 export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   tenant:number;job:number;revision:number;disabled:boolean;onSelect:(value?:SearchConsent)=>void;
 }){
@@ -49,10 +54,10 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
     <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
       Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label></>}
     {overview.model&&<>
-      <p>OpenAI · GPT-5.4 mini · {actors.length} klarerte virksomheter · inntil {Math.min(overview.model.remaining,actors.length)} kall.
+      <p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter · inntil {Math.min(overview.model.remaining,actors.length)} kall.
         Bare godkjente, uavhengige virksomhetsutdrag og feltalternativer. Ingen personopplysninger, CRM-uttrekk eller Brave-treff.
         {overview.model.selectable?" Du velger forslag før godkjenning.":" Isolert sammenligning uten overføring til felt."}
-        {overview.model.tasks.length===1?" Første prøve har grense 0,50 USD.":""} Samlet ramme 10 USD.</p>
+        {" "}Delramme 2 USD. Samlet ramme 10 USD.</p>
       {overview.model.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
       <label><input type="checkbox" checked={model} disabled={!actors.length||!overview.model.remaining}
         onChange={e=>confirm(checked,e.target.checked)}/> Jeg godkjenner KI-vurdering av det klarerte utvalget.</label>
@@ -155,7 +160,7 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
           await readImportModel(tenant,job,version,i,r,signal);
         if(signal.aborted||i!==ordinal)return;
         setAi({scope,result});
-        if(result.status==="PENDING"&&round<20)
+        if(result.status==="PENDING"&&round<100)
           poll=window.setTimeout(()=>void check(i,r,false,round+1),1500);
       }catch{
         if(!signal.aborted&&i===ordinal)setAi({scope,result:{status:"UNAVAILABLE"}});
