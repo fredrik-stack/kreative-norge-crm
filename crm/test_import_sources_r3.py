@@ -5,6 +5,27 @@ from crm.services.import_v2.enrichment import official_lookup
 
 
 class SourceQualityTests(SimpleTestCase):
+    def test_about_heading_must_describe_this_site_and_pass_text_filters(self):
+        site = "https://www.klangrom.no/om-oss/"
+        text = "Klangrom er tilskuddsordningen for scener og øvingsrom for musikk."
+        def fields(html, url=site):
+            def read(url, **_):
+                return SimpleNamespace(final_url=url, body=html.encode())
+            return official_lookup(url, fetch=read)[1]["values"]
+        self.assertEqual(fields("<h3>"+text+"</h3>"), {"description": text})
+        hidden = "<div hidden><div></div><h3>"+text+"</h3></div>"
+        self.assertEqual(fields(hidden), {})
+        self.assertEqual(fields(hidden+"<h2>"+text+"</h2>"), {"description": text})
+        self.assertEqual(fields("<h2>"+text+"</h2>", site.replace("klangrom", "annet")), {})
+        self.assertEqual(fields("<h2>"+text+"</h2>", site.replace("om-oss", "kontakt")), {})
+        for html in ("<nav><h2>"+text+"</h2></nav>", "<h3 hidden>"+text+"</h3>",
+                     "<h3>"+text.replace("scener","<span aria-hidden='true'>scener</span>")+"</h3>",
+                     "<h3>"+text.replace("musikk.", "Ola Nordmann.")+"</h3>",
+                     "<h2>"+text.replace("musikk.", "musikk i 2027.")+"</h2>",
+                     "<h3>"+text.replace("scener", "sponsorer")+"</h3>",
+                     "<h3>"+text[:-1]+"</h3>"):
+            self.assertEqual(fields(html), {})
+
     def test_about_excludes_ads_contacts_and_hidden_content(self):
         site = "https://scene.example.org/om-oss"
         excerpt = "Festivalen arrangerer konserter og formidler musikk til et lokalt publikum."

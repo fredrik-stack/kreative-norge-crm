@@ -102,29 +102,52 @@ class OfficialPage(HTMLParser):
         self.social = set()
         self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
         self.paragraph = None
+        self.text_tag = None
         self.excerpt = ""
-        self.blocked = 0
+        self.blocked = []
 
     def handle_data(self, data):
         if self.paragraph is not None and not self.blocked and len(self.paragraph) <= MAX_DESCRIPTION:
             self.paragraph += data[:MAX_DESCRIPTION+1]
 
+    def _about_statement(self, text):
+        if not (55 <= len(text) <= MAX_DESCRIPTION and text.endswith(".")):
+            return False
+        if re.search(r"\b[A-ZÆØÅ][a-zæøå]+ [A-ZÆØÅ][a-zæøå]+\b", text):
+            return False
+        if self.text_tag == "p":
+            return bool(re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|musikkontor\w*)\b", text, re.I))
+        # Some sites put the entire introduction in a heading. Require
+        # direct self-description and an exact first-party site label.
+        host = (urlsplit(self.url).hostname or "").removeprefix("www.")
+        if not re.fullmatch(r"[a-z]{4,63}\.[a-z]{2,12}", host):
+            return False
+        label = host.split(".")[0]
+        return bool(re.fullmatch(
+            re.escape(label)+r" er (?:(?:en|et|ei) )?(?:festival|konsertarrangør|kulturhus|musikkscene|"
+            r"jazzklubb|musikkontor|tilskuddsordning)\w* [^.!?]+\.", text, re.I))
+
     def handle_endtag(self, tag):
-        if tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}:
-            self.blocked = max(0, self.blocked-1)
-        if tag == "p" and self.paragraph is not None:
+        if self.blocked and self.blocked[-1] == tag:
+            self.blocked.pop()
+        if tag == self.text_tag and self.paragraph is not None:
             text = _description(self.paragraph)
             self.paragraph = None
-            if (not self.blocked and not self.excerpt and len(text) >= 55 and text.endswith(".")
-                    and re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|musikkontor\w*)\b", text, re.I)
-                    and not re.search(r"\b[A-ZÆØÅ][a-zæøå]+ [A-ZÆØÅ][a-zæøå]+\b", text)):
+            if not self.blocked and not self.excerpt and self._about_statement(text):
                 self.excerpt = text
+            self.text_tag = None
 
     def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}:
-            self.blocked += 1
+        hidden = any(attr in {"hidden", "inert"} or attr == "aria-hidden" and str(value).lower() == "true"
+                     for attr, value in attrs)
+        if (tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}
+                or hidden or self.blocked and tag == self.blocked[-1]):
+            if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+                           "param", "source", "track", "wbr"}:
+                self.blocked.append(tag)
             self.paragraph = None
-        if tag == "p" and self.about and not self.blocked:
+        if tag in {"p", "h2", "h3"} and self.about and not self.blocked:
+            self.text_tag = tag
             self.paragraph = ""
         attributes = dict(attrs)
         if tag == "meta" and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):

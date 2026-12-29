@@ -85,3 +85,30 @@ En separat lokal arbeidsbok med de fem klarerte virksomhetene og
 syntetiske kontakter er lest tilbake. Fem kilder er kontrollert mot
 reglene for virksomhetsgrunnlag. Disse er reservert for sluttprøven
 og inngår ikke i en blind sammenligning.
+
+## Reell kildekontroll uten modell
+
+Eieren klarerte ti andre offentlige virksomhetskilder for isolert
+sammenligning. Ingen av de fem sluttsakene inngår. Direkte lokal
+måling med CRM-kodens sikrede henting og parser på ti forhåndsvalgte
+adresser ga ni lesbare sider og én over grensen på 1 000 000 byte.
+Metadata ga fem beskrivelser. I første måling ga avsnittsregelen ingen
+flere. På en godkjent «Om oss»-side sto egenbeskrivelsen i en
+mellomtittel. Den nye regelen godtar også en full setning i h2 eller h3
+når den begynner med nettstedets eget navn og beskriver virksomheten.
+Skjult innhold utelates. Ingen utvidelse av vertsnavn, stier eller kvoter.
+
+Ved ny måling, med samme svargrunnlag for metadata og parser, ga dette
+seks mulige beskrivelser mot fem fra metadata alene. Totalt 23 direkte
+sosiale profiladresser passerte formatfilteret. Median var 382 ms og
+95-persentilen 1 925 ms for henting og lesing av de ni tilgjengelige
+sidene. Brukbarhet, riktig eier og tiden til et synlig forslag i
+nettleseren må vurderes separat. Ingen modellbruk eller
+redaksjonell godkjenning inngikk. Denne forskjellen teller ikke mot
+terskelen i den blinde modellprøven.
+
+I to samtidige Chromium-faner mot isolert PostgreSQL ble tittel lagret
+i første fane, motstridende tittel avvist med 409 i andre fane og første
+valg bekreftet ved ny åpning. Fortsatt inntasting og 1,1 sekund venting ga
+ingen ny skriving. Etter eksplisitt valg fikk den andre fanen én kvittering
+og den første viste samme verdi ved ny åpning.
