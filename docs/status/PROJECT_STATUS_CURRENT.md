@@ -3,7 +3,9 @@
 ## 29. desember 2026 etter andre brukertest
 
 Andre brukertest er ikke godkjent. [Arbeidsflyt og teststatus](IMPORT_RUNDE_2_2026-12-29.md)
-skiller rettingene på arbeidsgrenen fra siste bekreftede staging under.
+viser godkjent og merget PR #224 på b0c34a9 med grønn CI.
+Staging ble kontrollert tilbakeført til 8cc838b og skjema 0071.
+Ny kontrollsum for arbeiderens bildeforslag venter på godkjenning.
 Fordeling mellom Musikkontor er utsatt. Ingen ny modelltrafikk.
 
 ## 28. desember 2026 kl. 21.59 – Import 2.0 etter første brukertest
