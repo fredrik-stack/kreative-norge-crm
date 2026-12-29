@@ -1,5 +1,20 @@
 # Changelog
 
+## 29. desember 2026 – Import 2.0 etter tredje brukertest
+
+I staging kan redaktøren bekrefte at en rad kobler en person til en
+aktør, også når tittel mangler. Importpakken bruker fortsatt de fire
+arkene og ID-ene. CRM foreslår treff automatisk. Ved tvil velger
+redaktøren riktig profil.
+
+Telefon, e-post og tittel kan redigeres på aktørkortet i gjennomgangen.
+Lenker har egne felt. En lagringskonflikt viser hva som er lagret og
+hva som står i utkastet. «Godkjenn og gå videre» gjelder gruppen i
+utkastet. Skriving til CRM skjer først ved samlet fullføring.
+
+Tidligere jobber er bevart. Modellbehandling er avslått og eiertesten
+avventer reell utprøving. Se [stagingkontroll og åpne punkter](IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging).
+
 ## 28. desember 2026 – Editor og første importprøve
 
 Ny og Rediger for begge profiltypene bruker igjen kompakte felt og
