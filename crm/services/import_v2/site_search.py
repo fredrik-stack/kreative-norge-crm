@@ -3,7 +3,8 @@ import hashlib
 import http.client
 import json
 import re
-from urllib.parse import urlencode
+import time
+from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -11,6 +12,7 @@ from django.db.models import Q
 from django.utils.crypto import salted_hmac
 
 from crm.models import ImportAnalysisResult, ImportDraftRevision, ImportRegistrySearch, ImportSiteSearch, Organization
+from crm.services import brave_budget
 from crm.services.images import brave
 from . import analysis, enrichment, image_renewal, matching, review
 
@@ -119,7 +121,16 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False):
         return None
     # A hit is eligible only with a single published, unchanged exact name.
     # All rows for that actor therefore share the same name quota key.
+    # A manual supplement or new CRM match cannot inherit the original
+    # "no match" permission. A changed comparison requires renewed review.
+    from . import live_matches
+    if (decisions.get("identity", {}).get("supplement") is not None
+            or review._proposes_create(match) and decisions.get("identity", {}).get("mode") == "EXISTING"):
+        return None
+    match = live_matches.current(run.draft.job.v2_draft, run, ordinal, candidate, match, latest)
     targets = match.data["targets"]
+    if match.data.get("comparison"):
+        return None
     if not review._proposes_create(match):
         if len(targets) != 1 or targets[0].get("conflicts") or match.data.get("targets_truncated"):
             return None
@@ -179,20 +190,37 @@ def _status(keys):
     return "AVAILABLE"
 
 
+def _query(name, purpose):
+    # The only variable text is the authorized business name. Never accept
+    # search text, tags, addresses or refinements from the request.
+    return name + {"OFFICIAL": "", "SOCIAL": " (site:instagram.com OR site:facebook.com)",
+                   "REFINED": " offisiell kontakt Norge"}[purpose]
+
+
 def option(run, ordinal, candidate, user_id):
     basis = _basis(run, ordinal, candidate, user_id)
     if basis:
         name, _ = basis
         keys = _keys(run, ordinal, name, candidate)
-        return {"name": name, "status": _status(keys), "confirmed": ImportRegistrySearch.objects.filter(
-            run=run, ordinal=ordinal, name_key=keys["name_key"],
-        ).exists()}
+        confirmed = ImportRegistrySearch.objects.filter(run=run, ordinal=ordinal, name_key=keys["name_key"]).exists()
+        if brave_budget.enabled():
+            terms = sensitive_terms(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id))
+            options = {}
+            for purpose in brave_budget.PURPOSES:
+                query = _query(name, purpose)
+                if not private_overlap(terms, query):
+                    options[purpose] = brave_budget.status(keys, purpose, query)
+            return {"name": name, "confirmed": confirmed, "status": options.pop("OFFICIAL", "DISABLED"),
+                    "purposes": options, "remaining": brave_budget.remaining()}
+        if brave_budget.paused():
+            return {"name": name, "confirmed": confirmed, "status": "DISABLED"}
+        return {"name": name, "status": _status(keys), "confirmed": confirmed}
     return None
 
 
-def _lookup(name, transport):
+def _lookup(name, transport, purpose="OFFICIAL"):
     path = "/res/v1/web/search?" + urlencode({
-        "q": name, "count": 5, "country": "NO", "search_lang": "nb", "safesearch": "strict",
+        "q": _query(name, purpose), "count": 5, "country": "NO", "search_lang": "nb", "safesearch": "strict",
         "spellcheck": "false", "result_filter": "web",
     })
     headers = {"Accept": "application/json", "Accept-Encoding": "identity", "X-Subscription-Token": settings.BRAVE_IMAGE_SEARCH_API_KEY}
@@ -209,42 +237,65 @@ def _lookup(name, transport):
         for hit in results[:5]:
             if not isinstance(hit, dict):
                 continue
-            url = enrichment.official_root(hit.get("url"))
-            host = matching.website_host(url)
-            if not host or host in seen or len(host) > 253:
+            social = ""
+            if purpose == "SOCIAL":
+                url = urlsplit(enrichment._url(hit.get("url")))
+                host = (url.hostname or "").removeprefix("www.")
+                if host not in ("instagram.com", "facebook.com") or not enrichment._profile_path(url.path):
+                    continue
+                social = "https://" + host + url.path
+            else:
+                host = matching.website_host(enrichment.official_root(hit.get("url")))
+            if not host or (social or host) in seen or len(host) > 253:
                 continue
-            seen.add(host)
+            seen.add(social or host)
             title = matching.normalized_name(hit.get("title") if isinstance(hit.get("title"), str) else "")
-            domains.append({"domain": host, "name_in_title": bool(re.search(r"(?<!\w)" + re.escape(matching.normalized_name(name)) + r"(?!\w)", title))})
+            domains.append({"domain": host, **({"url": social} if social else {}),
+                            "name_in_title": bool(re.search(r"(?<!\w)" + re.escape(matching.normalized_name(name)) + r"(?!\w)", title))})
         return ("FOUND" if domains else "EMPTY"), domains
     except (http.client.HTTPException, OSError, ValueError, AttributeError, RecursionError):
         return "FAILED", []
 
 
-def search(*, ordinal, public_name, expected_revision, transport=None, **scope):
+def search(*, ordinal, public_name, expected_revision, purpose="OFFICIAL", transport=None, **scope):
     with review._current(**scope) as (_, run):
         candidate = review._candidate(run, ordinal)
         name = public_name
-        if (type(expected_revision) is not int
+        extended = brave_budget.enabled()
+        if (type(expected_revision) is not int or purpose not in brave_budget.PURPOSES
+                or not extended and (purpose != "OFFICIAL" or brave_budget.paused())
                 or _basis(run, ordinal, candidate, scope["user_id"]) != (name, expected_revision)):
+            raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
+        query = _query(name, purpose)
+        if purpose != "OFFICIAL" and _private_overlap(run.draft.payload, query):
             raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
         keys = _keys(run, ordinal, name, candidate)
         # Same transaction lock and provider accounting as worker and manual image search.
         free = analysis._provider_seat(enrichment.BRAVE)
-        status = _status(keys)
+        status = brave_budget.status(keys, purpose, query) if extended else _status(keys)
         if status != "AVAILABLE" or not free:
             return {"status": status if status != "AVAILABLE" else "BUSY", "domains": []}
-        used = set(ImportSiteSearch.objects.values_list("id", flat=True))
-        seat = ImportSiteSearch.objects.create(id=min(set(range(1, LIMIT+1)) - used),
-                                               lease_until=analysis.clock()+analysis.LEASE, **keys)
+        if extended:
+            status, seat = brave_budget.reserve_web(keys, purpose, query, analysis.clock() + analysis.LEASE)
+            if not seat:
+                return {"status": status, "domains": []}
+        else:
+            used = set(ImportSiteSearch.objects.values_list("id", flat=True))
+            seat = ImportSiteSearch.objects.create(id=min(set(range(1, LIMIT+1)) - used),
+                                                   lease_until=analysis.clock()+analysis.LEASE, **keys)
 
     # Commit before dispatch, never repeat a lost request. No transaction spans the network.
-    if seat.lease_until <= analysis.clock() or not _enabled(scope["user_id"]):
+    if (seat.lease_until <= analysis.clock() or not _enabled(scope["user_id"])
+            or extended != brave_budget.enabled() or brave_budget.paused()):
         raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
-    status, domains = _lookup(name, transport or brave._default_transport)
-    ImportSiteSearch.objects.filter(pk=seat.pk).update(outcome=status)
+    started = time.monotonic()
+    status, domains = _lookup(name, transport or brave._default_transport, purpose)
+    if extended:
+        brave_budget.finish_web(seat, status, started, len(domains))
+    else:
+        ImportSiteSearch.objects.filter(pk=seat.pk).update(outcome=status)
     with review._current(**scope) as (_, current):
         if (current.pk != run.pk or analysis.clock() >= seat.lease_until
                 or _basis(current, ordinal, review._candidate(current, ordinal), scope["user_id"]) != (name, expected_revision)):
             raise review.ReviewError("STALE_REVISION")
-    return {"status": status, "domains": domains}
+    return {"status": status, "domains": domains, **({"remaining": brave_budget.remaining()} if extended else {})}

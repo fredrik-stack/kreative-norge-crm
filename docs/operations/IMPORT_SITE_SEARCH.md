@@ -5,7 +5,81 @@ Bestilling 28. desember 2026 §6, referanse 01 og 02 og
 Se [kontroll med reelle oppslag i staging](../status/IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging).
 De tidligere målingene nederst gjelder den forrige versjonen.
 
+## Bekreftet nettsted og nye forslag i runde 2
+
+[ADR-013 av 29. desember](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+gjelder ved målrettet eller utvidet berikelse. Ved CRM-treff velger
+redaktøren først identitet. Ved konkurrerende nettadresser må valget
+avklares i nettsidefeltet. Et nytt treff etter analysen utløser samme
+kontroll. «Bekreft nettside og hent forslag» viser hvilken adresse som
+skal brukes. Kontroller nettstedet fra en uavhengig kilde før du bekrefter.
+En ny virksomhet uten CRM-treff kan få samme valg.
+
+Forhåndsgodkjenning av et navn ved utvidet søk gir ingen fullmakt til å
+følge en adresse fra filen. Gruppeoppslag for selve nettstedet krever
+valgt identitet med uendret offentlig CRM-adresse. Lik adresse i filen
+og på en upublisert profil gir ingen slik tillatelse. Ved ny åpning av
+jobben må du velge «Fortsett godkjente gruppeoppslag». Heller ikke en
+annen oppretter kan bruke den valgte gjennomgårens søketilgang. Fra HTTPS-roten kan
+systemet følge kjente stier til informasjon, kontakt og musikk på samme
+vert. Det sender ingen personopplysninger fra andre felt, private
+notater, spørringsparametere eller vilkårlige stier til nettstedet.
+Analyse og etterfølgende oppslag deler grensen på to sider ved målrettet
+og fire ved utvidet søk. Manuelt oppslag har fem sekunders tidsbudsjett
+per side. Sene svar forkastes. Venting på nettverk og navneoppslag kan
+gi lengre opplevd ventetid.
+
+Forslag viser kildelenken. «Bruk forslag» velger ett enkelt felt i
+gjennomgangen. «Avvis» skjuler et forslag i det åpne kortet og kan
+angres. Musikklenker er kun til kontroll. Ingen side publiseres av et
+oppslag. Beskrivelse og profillenker kommer fra avgrenset uthenting av
+metadata og lenker. Ingen OpenAI-modell er aktivert eller testet her.
+Eventuell nytte må prøves mot de samme kontrollerte kildene og dagens
+feltforslag før et separat forslag om modellbruk og pris kan vurderes.
+
+### Drift og etterprøving
+
+Migrering 0072 oppretter den tomme tabellen `crm_importofficiallookup`
+uten å skrive om eldre analyser. POST til `review/{ordinal}/official-site/`
+under jobbens API krever `revision`, `expected_revision`, identisk
+`website` og `confirmed=true`. Samme stagingeier må være bestiller og
+gjennomgå jobben. Kontroller tilgang, aktiv revisjon, valgt profil og
+nettside på nytt før hvert oppslag og etter svar. Hver side reserveres i
+en kort transaksjon før henting, med samme samtidighetsgrense som
+arbeideren. Tapt svar bruker også en plass. Gjenåpning og parallelle
+faner skal aldri bestille samme side på nytt.
+
+Tabellen beholder status, tidsgrense, nøkkel for side og identitet,
+kildelenke og avgrensede feltforslag fra den bekreftede siden. Den
+inneholder verken rå HTML eller treffliste fra Brave. Aktiv reservasjon
+sperrer sletting. Ordinær retensjon fjerner radene før analysen.
+Ved feil, stans oppslag med `IMPORT_V2_SITE_SEARCH_ENABLED`, bevar
+reservasjoner og behold skjemaet. Stans eldre retensjonskode som mangler
+støtte for tabellen. Kontroller migreringsplan, sikkerhetskopi, tom
+tabell ved etablering og at tidligere kvotebruk overlever gjenoppretting.
+
+Prøvene i `crm.test_import_enrichment_round2` bruker lokale testsvar.
+De dekker blant annet deltakere i alle filveier, eldre oppgaver, blandet
+fane, sent svar, endret CRM-treff, samtidige faner og skillet mellom
+forhåndsgodkjent navn og bekreftet nettsted. Ekte relevans og tid til et
+brukbart forslag må måles separat på staging.
+
+### Bilder ved gjenåpning
+
+Midlertidige bildeforslag utløper 30 minutter etter henting. Et åpent
+kort følger samme frist som serveren. Et valgt, lagret bilde og
+godkjent bearbeiding har egen levetid. «Hent nye bildeforslag» krever
+et aktivt valg når tidligere forslag har utløpt. To eller ett gjenstående
+forsøk vises i kortet. Ved null gjenstår opplasting eller direkte
+bildelenke der tilgangen tillater det. Statuslesing koster ingen nye
+søk. Bildeprøvene i `crm.test_import_v2_image_preparation` og
+`ImportPrivateImagePanel.test.tsx` kontrollerer utløp etter 31 minutter,
+gjenåpning neste dag, forsinkede svar og gjenværende forsøk.
+
 ## Identitet og matching
+
+Se [CRM-treff](../features/IMPORT_MATCHING.md) om navnevarianter,
+oppdaterte forslag, manuelle valg og kontroll av eldre utkast.
 
 Med gyldig organisasjonsnummer følger arbeideren nummerplanen som før.
 En registerlenke fra et arrangementssted etablerer ingen aktøridentitet.
@@ -49,12 +123,15 @@ personer, kildekonflikt eller kjent bekreftet nettsted. Begge navnesøk
 krever aktørarket i KN_IMPORT/1 eller en eksplisitt aktør- eller blandet
 fane med en virksomhetskolonne som «Aktørnavn». «Navn» alene er tvetydig.
 Navnekontrollen kan gjenbrukes mellom seksjonene for samme kontor,
-jobb, analyse, kandidat og virksomhetsnavn. Begge oppslag krever eget
-knappetrykk. Hvert oppslag kontrolleres på nytt på serveren.
+jobb, analyse, kandidat og virksomhetsnavn. Manuelle oppslag krever eget
+knappetrykk. Ved utvidet analyse kan eieren godkjenne et utvalg på
+forhånd. Hvert oppslag kontrolleres på nytt på serveren.
 
 [Brave Web Search](https://api-dashboard.search.brave.com/api-reference/web/search/get)
-gir inntil fem treff. Editor viser kun domener og om navnet står i
-sidetittelen. De forsvinner ved lukking eller etter to minutter. Nettstedet
+gir inntil fem treff. Editor viser domener og om navnet står i
+sidetittelen. Ved utvidet søk etter sosiale profiler kan også en
+kontrollert profilsti vises som tekst. Treffene forsvinner ved lukking
+eller etter to minutter. Nettstedet
 må kontrolleres separat og fylles inn manuelt. Ingen automatisk
 nettlesing, kildegodkjenning, profilskriving eller publisering.
 Etter [Braves standardvilkår](https://api-dashboard.search.brave.com/terms-of-service)
@@ -73,7 +150,10 @@ aktive tilgangskontroller og samme eier som bildesøk. Brave krever
 dessuten gyldig API-nøkkel. Slå av med
 flagget og behold skjema og kvote. Kontroller gjeldende bruk i
 crm_importsitesearch før drift og ved gjenoppretting. Ved usikker
-kvotestatus må flagget forbli av. Brave-prøven gir høyst 20 nettsøk totalt.
+kvotestatus må flagget forbli av. Den opprinnelige Brave-prøven gir høyst
+20 nettsøk totalt. Se [felles prøvebudsjett for Brave](BRAVE_BUDGET.md)
+om utvidet stagingprøve med tre ulike nettformål, felles tak for
+bilder og nett på 25 USD, og sikker stans.
 
 0069 oppretter én tom tabell. Ingen tilbakefylling. En kort transaksjon
 reserverer før utsending og deler kapasitet med arbeider og manuelle

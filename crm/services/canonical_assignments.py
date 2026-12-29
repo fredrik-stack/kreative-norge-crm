@@ -18,20 +18,27 @@ def _context(ctx,capability):
     return decision
 
 
+def _match_rows(*,entity_type,tenant_id,sharing_domain_id):
+    """Minimal Editor projection. Caller must authorize SHARED_MATCH first."""
+    model=Organization if entity_type=='organization' else Person
+    name='name' if model is Organization else 'full_name'
+    columns=['id',name,'canonical_write_stamp']+(['org_number'] if model is Organization else [])
+    rows=model.objects.filter(sharing_domain_id=sharing_domain_id)
+    if model is Organization:
+        from .organization_archive import unavailable_ids
+        rows=rows.exclude(pk__in=unavailable_ids(tenant_id))
+    return rows.only(*columns).order_by(name,'pk')
+
+
 def match_existing(*,query,entity_type='organization',**ctx):
     if entity_type not in ('organization','person') or not isinstance(query,str) or not 2<=len(query.strip())<=255:raise AssignmentError('INVALID_QUERY')
     with core._boundary():
         _context(ctx,access.Capability.SHARED_MATCH)
-        model=Organization if entity_type=='organization' else Person
-        name='name' if model is Organization else 'full_name'
+        name='name' if entity_type=='organization' else 'full_name'
         # Deliberately no private fields, assignment counts or provider matching.
-        columns=['id',name,'canonical_write_stamp']+(['org_number'] if model is Organization else [])
-        rows=model.objects.filter(sharing_domain_id=ctx['sharing_domain_id'],**{name+'__icontains':query.strip()})
-        if model is Organization:
-            from .organization_archive import unavailable_ids
-            rows = rows.exclude(pk__in=unavailable_ids(ctx['tenant_id']))
-        rows=rows.only(*columns).order_by(name,'pk')[:50]
-        return [{'id':r.pk,'name':getattr(r,name),'org_number':r.org_number if model is Organization else None,'write_stamp':str(r.canonical_write_stamp)} for r in rows]
+        rows=_match_rows(entity_type=entity_type,tenant_id=ctx['tenant_id'],sharing_domain_id=ctx['sharing_domain_id'])
+        rows=rows.filter(**{name+'__icontains':query.strip()})[:50]
+        return [{'id':r.pk,'name':getattr(r,name),'org_number':r.org_number if entity_type=='organization' else None,'write_stamp':str(r.canonical_write_stamp)} for r in rows]
 
 
 def add_to_own_tenant(*,entity_type,entity_id,expected_stamp,operation_id,**ctx):

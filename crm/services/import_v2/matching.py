@@ -30,6 +30,25 @@ def normalized_name(value):
     return " ".join(unicodedata.normalize("NFKC", value or "").casefold().split())
 
 
+def name_variants(kind, name):
+    """Small exact buckets only. A spelling key never establishes identity."""
+    text = normalized_name(name)
+    if kind == "actor":
+        text = re.sub(r"\s+(?:a[./ ]*s|asa|ans|enk|sa|nuf|da)\.?$", "", text)
+    keys = set()
+    for spelling in (text, text.replace("æ", "ae").replace("ø", "oe").replace("å", "aa"),
+                     text.replace("æ", "a").replace("ø", "o")):
+        plain = "".join(c for c in unicodedata.normalize("NFKD", spelling) if not unicodedata.combining(c))
+        words = re.findall(r"[^\W_]+", plain)
+        compact = "".join(words)
+        if len(compact) >= 4:
+            keys.add(("compact", compact))
+        if (kind == "person" and len(words) >= 2 and min(len(words[0]), len(words[-1])) >= 2
+                and words[0].isalpha() and words[-1].isalpha()):
+            keys.add(("ends", words[0], words[-1]))
+    return keys
+
+
 def organization_number(value):
     digits = re.sub(r"[ .]", "", value or "")
     if not re.fullmatch(r"[0-9]{9}", digits):
@@ -64,6 +83,9 @@ def _place_keys(country, region, municipality, locality):
     keys = set()
     if region and municipality:
         keys.add((country, "MUNICIPALITY", region, municipality))
+    for name in (municipality, locality):
+        if region and name:
+            keys.add((country, "AREA", region, name))
     if locality and (municipality or region):
         keys.add((country, "LOCALITY", municipality or region, locality))
     return keys
@@ -97,6 +119,9 @@ def _input_signals(candidate):
 
 def _inputs(basis):
     signals = {c["key"]: _input_signals(c) for c in basis if c["type"] in ("actor", "person") and not c.get("excluded")}
+    for key, values in signals.items():
+        for name in values.get("NAME", ()):
+            values["NAME_VARIANT"] = name_variants(key.split(":", 1)[0], name)
     related_actors = defaultdict(set)
     for candidate in basis:
         fields = candidate["fields"]
@@ -105,7 +130,8 @@ def _inputs(basis):
         if candidate["type"] == "place":
             key = f"{fields.get('entity_type')}:{fields.get('entity_source_id')}"
             if key in signals:
-                places = _place_keys(*(fields.get(k) for k in ("country_code", "region", "municipality", "locality")))
+                places = _place_keys(fields.get("country_code"), fields.get("region"), fields.get("municipality"),
+                                     fields.get("locality") or fields.get("original_place_value"))
                 if places:
                     signals[key].setdefault("PLACE_CONTEXT", set()).update(places)
         elif candidate["type"] == "link":
@@ -119,6 +145,8 @@ def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None
     if actor:
         fields += ["org_number", "website_url"]
     signals, profiles = defaultdict(set), {}
+    if not input_keys:
+        return signals, profiles
     rows = model.objects.filter(sharing_domain_id=domain_id)
     if actor:
         from crm.services.organization_archive import unavailable_ids
@@ -128,7 +156,8 @@ def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None
         if actor:
             org_number, website = actor_fields
             values.update(ORGANIZATION_NUMBER=organization_number(org_number), WEBSITE_DOMAIN=website_host(website))
-        for signal, value in values.items():
+        variants = name_variants("actor" if actor else "person", name) if input_keys.get("NAME_VARIANT") else ()
+        for signal, value in [*values.items(), *(("NAME_VARIANT", key) for key in variants)]:
             if value in input_keys.get(signal, ()) and len(signals[signal, value]) < MATCH_LIMIT:
                 signals[signal, value].add(pk)
                 profiles[pk] = str(stamp)
@@ -138,6 +167,8 @@ def _crm_profiles(model, name_field, domain_id, input_keys, *, registration=None
 
 
 def _stored_contacts(people, signals, *, tenant_id, domain_id, own_people):
+    if not (signals.get("PHONE") or signals.get("EMAIL")):
+        return
     # Do not even query contacts owned by another tenant or a different domain.
     contacts = PersonContact.objects.filter(tenant_id=tenant_id, person__sharing_domain_id=domain_id,
                                             person_id__in=own_people, comparison_key__isnull=False)
@@ -214,6 +245,8 @@ def _evaluate(kind, values, projection, stored_places, linked_people, *, registr
             for pk in sorted(matching)[:MAX_REFERENCES]:
                 hits[pk].add(signal)
     for pk, reasons in hits.items():
+        if "NAME" in reasons:
+            reasons.discard("NAME_VARIANT")
         if values.get("PLACE_CONTEXT", set()) & stored_places[pk]:
             reasons.add("PLACE_CONTEXT")
         if pk in linked_people:
@@ -226,7 +259,7 @@ def _evaluate(kind, values, projection, stored_places, linked_people, *, registr
         if conflicted and outcome == "PROBABLE":
             outcome = "CONFLICT"
     priority = {"ORGANIZATION_NUMBER": 8, "EMAIL": 4, "PHONE": 3, "WEBSITE_DOMAIN": 3,
-                "ACTOR_RELATION": 2, "PLACE_CONTEXT": 1, "NAME": 1}
+                "ACTOR_RELATION": 2, "PLACE_CONTEXT": 1, "NAME": 1, "NAME_VARIANT": 0}
     ordered = sorted(hits, key=lambda pk: (-sum(priority[signal] for signal in hits[pk]), pk))
     targets = []
     for pk in ordered[:MAX_REFERENCES]:
@@ -257,6 +290,9 @@ def _duplicate_references(candidate, ordinal, values, duplicates):
             for other in others[:MAX_REFERENCES + 1]:
                 if other != ordinal:
                     matches[other].add(signal)
+    for reasons in matches.values():
+        if "NAME" in reasons:
+            reasons.discard("NAME_VARIANT")
     return [dict(ordinal=i, signals=sorted(matches[i])) for i in sorted(matches)[:MAX_REFERENCES]], (
         has_more or len(matches) > MAX_REFERENCES
     )
@@ -333,28 +369,31 @@ def _batches(ids):
         yield ids[offset:offset + 2000]
 
 
-def changed_targets(records, *, tenant_id, domain_id):
-    expected = {"actor": {}, "person": {}}
+def changed_targets(records, *, tenant_id, domain_id, per_ordinal=False):
+    expected = {"actor": set(), "person": set()}
     for record in records:
         if record["candidate_kind"] in expected:
             for target in record["data"]["targets"]:
-                expected[record["candidate_kind"]].setdefault(target["id"], set()).add(target["stamp"])
+                expected[record["candidate_kind"]].add(target["id"])
     context = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
-    changed = set()
-    for record in records:
-        kind = record["candidate_kind"]
-        for target in record["data"]["targets"]:
-            key = kind, target["id"]
-            if target.get("context_stamp") != _target_context(context, kind, target):
-                changed.add(key)
+    current_stamps = {}
     for kind, model in (("actor", Organization), ("person", Person)):
         for batch in _batches(expected[kind]):
             current = model.objects.filter(sharing_domain_id=domain_id, pk__in=batch)
             if model is Organization:
                 from crm.services.organization_archive import unavailable_ids
                 current = current.exclude(pk__in=unavailable_ids(tenant_id))
-            current = dict(current.values_list("pk", "canonical_write_stamp"))
-            changed.update((kind, pk) for pk in batch if expected[kind][pk] != {str(current.get(pk))})
+            current_stamps.update({(kind, pk): str(stamp) for pk, stamp in current.values_list("pk", "canonical_write_stamp")})
+    changed = set()
+    for record in records:
+        kind = record["candidate_kind"]
+        for target in record["data"]["targets"]:
+            key = kind, target["id"]
+            if (current_stamps.get(key) != target["stamp"]
+                    or target.get("context_stamp") != _target_context(context, kind, target)):
+                # A fresh choice on one row must not refresh or invalidate a
+                # different row's older contact, place or relationship evidence.
+                changed.add((record["ordinal"], target["id"]) if per_ordinal else key)
     return changed
 
 
@@ -366,14 +405,19 @@ def evaluate(basis, *, tenant_id, domain_id):
         with connection.cursor() as cursor:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             cursor.execute("SET LOCAL statement_timeout='30s'")
-        records = list(_evaluate_basis(basis, tenant_id=tenant_id, domain_id=domain_id))
-        contexts = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
-        for record in records:
-            for target in record["data"]["targets"]:
-                context = _target_context(contexts, record["candidate_kind"], target)
-                if context is not None:
-                    target["context_stamp"] = context
-        return records
+        return compare(basis, tenant_id=tenant_id, domain_id=domain_id)
+
+
+def compare(basis, *, tenant_id, domain_id):
+    """For a worker snapshot or the authorized review transaction already in progress."""
+    records = list(_evaluate_basis(basis, tenant_id=tenant_id, domain_id=domain_id))
+    contexts = _context_stamps(records, tenant_id=tenant_id, domain_id=domain_id)
+    for record in records:
+        for target in record["data"]["targets"]:
+            context = _target_context(contexts, record["candidate_kind"], target)
+            if context is not None:
+                target["context_stamp"] = context
+    return records
 
 
 def _evaluate_basis(basis, *, tenant_id, domain_id):

@@ -4,7 +4,7 @@ import {
   deliverImportResult, getImportResult, importReportUrl, readImportReport,
   type ImportCompletionReceipt, type ImportFinalRow,
 } from "../api";
-import {publicEffect,publicName} from "./ImportPublicCheck";
+import {ContactValues,HiddenContacts,publicEffect,publicName} from "./ImportPublicCheck";
 import {actionLabels} from "./importCompletionLabels";
 import "./ImportCompletion.css";
 
@@ -148,7 +148,13 @@ export function ImportResult({tenant,job,name,initial,onNew}:{
         <h2>Offentlig synlighet</h2>
         <p>{public_changes.length?public_changes.length+" bekreftet i sluttkontrollen":"Ingen offentlige endringer"}</p>
         <ul className="import-result-list">{public_changes.map((change,index)=>
-          <li key={index}><strong>{publicName(change)}</strong><span className="meta">{publicEffect(change)}</span></li>)}</ul>
+          <li key={index}><strong>{publicName(change)}</strong><span className="meta">{publicEffect(change)}</span>
+            {change.kind==="person"&&<div>
+              {typeof change.after?.title==="string"&&<div>{change.after.title}</div>}
+              <ContactValues items={change.after?.public_contacts}/>
+            </div>}
+          </li>)}</ul>
+        <HiddenContacts settings={receipt.contact_settings}/>
       </section></aside>}
     </div>
   </section>;

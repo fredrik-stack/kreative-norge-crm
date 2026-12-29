@@ -95,23 +95,26 @@ def write(run_id, ordinal, records):
     return cache_id, len(payload["candidates"])
 
 
-def _load(path):
+def candidate_window(run_id, ordinal, cache_id):
+    """Return the original absolute deadline with this exact in-memory result."""
+    path = root() / _key(run_id, ordinal, cache_id)
     try:
         fd = os.open(path, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
         with os.fdopen(fd, "rb") as source:
             info = os.fstat(source.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > ENTRY_LIMIT:
-                return []
+                return [], None
             payload = json.loads(source.read(ENTRY_LIMIT + 1))
         remaining = payload["expires_at"] - time.time()
-        return payload["candidates"] if 0 < remaining <= TTL_SECONDS else []
+        if 0 < remaining <= TTL_SECONDS:
+            return payload["candidates"], payload["expires_at"]
     except (OSError, ValueError, KeyError, TypeError):
-        return []
+        pass
+    return [], None
 
 
 def list_candidates(run_id, ordinal, cache_id):
-    path = root() / _key(run_id, ordinal, cache_id)
-    return _load(path)
+    return candidate_window(run_id, ordinal, cache_id)[0]
 
 
 def select(run_id, ordinal, cache_id, ref):

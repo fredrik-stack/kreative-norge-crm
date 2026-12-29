@@ -2678,4 +2678,5 @@ class OrganizationArchiveEvent(SharingRecord):
                                    name="only_archive_can_unpublish"),
         ]
 from .import_v2_models import ImportInactivityNotice, ImportErasureReceipt, ImportOriginal, ImportRenditions
-from .import_v2_models import ImportRegistrySearch, ImportSiteSearch
+from .import_v2_models import ImportSearchSelection, ImportSearchAttempt, ImportOfficialLookup, ImportRegistrySearch, ImportSiteSearch
+from .import_v2_models import BraveTrialReservation

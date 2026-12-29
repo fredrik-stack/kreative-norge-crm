@@ -5,7 +5,7 @@ import {
   type ImportCompletionReceipt, type ImportFinalPlan, type ImportFinishCommand,
 } from "../api";
 import {ImportTip} from "./ImportTip";
-import {ImportPublicCheck} from "./ImportPublicCheck";
+import {HiddenContacts,ImportPublicCheck} from "./ImportPublicCheck";
 import "./ImportCompletion.css";
 
 const kinds: Record<string,string>={actor:"Aktør",person:"Person",link:"Kobling",place:"Sted"};
@@ -14,6 +14,8 @@ const errors:Record<string,string>={
   ACCESS_DENIED:"Du har ikke lenger tilgang til å fullføre denne importen.",
   PUBLIC_CONFIRMATION_REQUIRED:"Den offentlige virkningen må bekreftes på nytt.",
   CONTACT_CHANNEL_CONFLICT:"To kildefelt viser samme kontakt med ulike offentlige valg. Kontroller kanalene på koblingen.",
+  CONTACT_CHANNEL_CHANGED:"Kontakten eller tilknytningen har endret seg. Kontroller valgene hos aktøren på nytt.",
+  CONTACT_CHANNEL_UNAVAILABLE:"En kontakt er ikke lenger tilgjengelig. Kontroller personens kontaktvalg.",
   CONTACT_CONTEXT_CHANGED:"En kontakt er både fjernet og med i kilden. Kontroller personens kontaktvalg.",
   DUPLICATE_CONTACT:"To kontaktvalg er like. Kontroller personens e-post og telefon.",
   UNKNOWN_EDITORIAL_TAG:"Et redaksjonelt merke finnes ikke i felleskatalogen. Åpne Kategorier og tags i gjennomgangen, rett navnet eller velg Ingen endring.",
@@ -68,6 +70,7 @@ function FinalRows({plan,office,disabled,onEdit,onNext}:{
             </tr>;
           })}</tbody>
         </table>
+        <HiddenContacts settings={plan.contact_settings}/>
         <div className="import-step-actions">
           {unresolved?<><span>Avklar eller utelat alle gjenstående oppføringer.</span>
             <button type="button" className="primary-button" disabled={disabled} onClick={()=>onEdit(unresolved.ordinal)}>Åpne første uavklarte</button></>

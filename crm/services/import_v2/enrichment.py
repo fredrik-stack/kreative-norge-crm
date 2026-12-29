@@ -265,6 +265,22 @@ def plan(candidate, match):
     return ("PLANNED" if number or data.get("known_site") else "NO_BASIS"), data
 
 
+def review_status(run, ordinal, candidate):
+    """Describe the frozen enrichment plan, never infer a lookup from a CRM hit."""
+    from crm.models import ImportAnalysisResult
+
+    if candidate["type"] != "actor" or candidate.get("excluded"):
+        return None
+    status = ImportAnalysisResult.objects.filter(
+        task__run=run, task__kind="ENRICH_PLAN", task__status="SUCCEEDED", ordinal=ordinal,
+    ).values_list("outcome", flat=True).first()
+    if not status:
+        return "NOT_PLANNED"
+    if status == "NO_BASIS" and candidate.get("problems"):
+        return "SOURCE_CONFLICT"
+    return status
+
+
 def next_operation(plan_data, completed):
     """One deterministic successor. Only actual, allowed logical lookups are scheduled."""
     level = plan_data["level"]

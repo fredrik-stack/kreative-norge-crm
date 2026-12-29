@@ -57,7 +57,7 @@ for(const size of [100,500]) test(`full import of ${size} synthetic actors with 
   step("workerStart");
   await page.getByRole("button",{name:"Start gjennomgang"}).click({timeout:120000});
   step("reviewStart");
-  const approve=page.getByRole("button",{name:"Godkjenn og neste",exact:true});
+  const approve=page.getByRole("button",{name:"Godkjenn og gå videre",exact:true});
   const heading=page.locator(".import-review-profile h2");
   for(let i=1;i<=size;i++){
     await expect(heading).toHaveText(label(i),{timeout:15000});
@@ -66,12 +66,12 @@ for(const size of [100,500]) test(`full import of ${size} synthetic actors with 
       await approveLogo(page,label(i));
       step("logoAccepted");
     }
-    const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/review/"+(i-1)+"/"));
+    const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname.endsWith("/review/"+(i-1)+"/"));
     await approve.click();
     expect((await saved).status()).toBe(200);
     if(i%50===0||i===1)step("approved"+i);
   }
-  await expect(page.getByText(size+" av "+size+" gjennomgått",{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByText(size+" av "+size+" aktører gjennomgått",{exact:true})).toBeVisible({timeout:30000});
   await page.getByRole("button",{name:/Samlet sluttkontroll/}).click();
   step("finalStart");
   await expect(page.locator(".import-final-rows tbody tr")).toHaveCount(size,{timeout:120000});

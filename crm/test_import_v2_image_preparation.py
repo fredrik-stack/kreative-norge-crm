@@ -356,7 +356,9 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertEqual(self._renew(query=edited).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
             self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
             access.return_value = True
-            self.assertEqual(images.current(**self.scope), state)
+            reread = images.current(**self.scope)
+            self.assertTrue(0 < reread["expires_in_ms"] <= state["expires_in_ms"] <= 1_800_000)
+            self.assertEqual(reread, state | {"expires_in_ms": reread["expires_in_ms"]})
             network.assert_not_called()
             self.assertFalse(ImportImageRenewal.objects.exists())
 
@@ -366,7 +368,9 @@ class PrivateImagePreparationTests(TransactionTestCase):
             self.assertFalse(first.data["suggestions"]["can_fallback"])
             self.assertTrue(first.data["suggestions"]["can_search"])
             self.assertEqual(first.data["suggestions"]["remaining"], 1)
-            self.assertEqual(self._renew(operation_id=operation, failed_refs=refs).data, first.data)
+            replay = self._renew(operation_id=operation, failed_refs=refs).data
+            self.assertTrue(0 < replay["expires_in_ms"] <= first.data["expires_in_ms"] <= 1_800_000)
+            self.assertEqual(replay, first.data | {"expires_in_ms": replay["expires_in_ms"]})
             self.assertEqual(self._renew(failed_refs=refs).data["code"], "IMAGE_RENEWAL_NOT_AVAILABLE")
             network.assert_called_once_with("Synthetic", self.user.pk)
             second = self._renew(query=edited)
@@ -604,8 +608,10 @@ class PrivateImagePreparationTests(TransactionTestCase):
         self.assertEqual(result['image']['outcome'], 'KEEP_CHECK_REQUIRED')
         scope = self.scope|{'organization_id':actor.pk}
         self.assertEqual(images.current(**scope)['keep_status'], 'KEEP_AVAILABLE')
+        self.assertIsNone(images.current(**scope)["keep_preview_url"])  # Waiting for delivery.
         self.deny.side_effect = safety_guards.ImageSourceChecksumDenied('synthetic deny')
         self.assertEqual(images.current(**scope)['keep_status'], 'IMAGE_SOURCE_DENIED')
+        self.assertIsNone(images.current(**scope)["keep_preview_url"])
         self.deny.side_effect = None
         with patch.object(images.processing, 'process_uploaded_image', side_effect=AssertionError('KEEP renders nothing')):
             prepared = images.prepare(operation_id=uuid4(), kind='KEEP', **(self.scope|{'organization_id':actor.pk}))
@@ -684,7 +690,15 @@ class PrivateImagePreparationTests(TransactionTestCase):
                 state = images.current(**scope)
                 self.assertEqual(state['image'], approval)
                 self.assertEqual(state['candidates'], [])
-            with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+1801):
+            with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+86400):
+                status = images.current(**scope)
+                self.assertEqual(status["image"],approval)
+                self.assertIsNone(status["expires_in_ms"])
+                self.assertEqual(status["candidates"],[])
+                self.assertEqual(status["suggestions"]["remaining"],2)
+                self.assertEqual(status["suggestions"]["status"],"EXPIRED")
+                self.assertFalse(ImportImageRenewal.objects.exists())
+            with patch.object(transient_image.time,'time',return_value=transient_image.time.time()+1860):
                 state=images.current(**scope)
                 self.assertEqual(state['image'],approval)
                 self.assertEqual(state['candidates'],[])

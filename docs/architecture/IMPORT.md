@@ -1,5 +1,20 @@
 # Import Architecture
 
+## Aktiv Import 2.0 per 29. desember 2026
+
+V2 er i bruk på staging. De opprinnelige fasene nedenfor er historikk.
+Se [ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+og [status for andre brukertest](../status/IMPORT_RUNDE_2_2026-12-29.md).
+Kilderevisjon og analyseresultat er uforanderlige. Kandidatene og den
+tekniske sluttplanen har fortsatt egne versjoner. En kortvisning grupperer
+referanser før filtrering og sidedeling. Den låste gjennomgangen validerer
+aktør, personer og koblinger, inklusive stedene. Et mislykket valg ruller
+tilbake alle revisjonene i samme godkjenning. Operasjons-ID på rotens
+revisjon gjør det mulig å lese kvitteringen etter tapt svar. CRM oppdateres
+utelukkende av separat fullføring. Autorisert ny sammenligning er lokal.
+
+## Historikk før v2
+
 **Status:** Aktiv legacyimportmotor implementert; fase 4F/4H-telefonkontrakt teknisk stagingverifisert. Import 2.0-UX og Fase 5E-plan er owner-approved; ny v2-runtime er IKKE STARTET.
 
 **Sist verifisert:** 2026-08-26

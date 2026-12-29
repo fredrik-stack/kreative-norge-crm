@@ -6,6 +6,7 @@ import json
 import re
 import socket
 import ssl
+import time
 from typing import Callable
 from urllib.parse import urlencode, urlsplit
 
@@ -90,8 +91,21 @@ def require_brave_user(actor) -> None:
 
 
 def search_brave_images(query, *, actor=None, transport=None):
+    from crm.services import brave_budget
     require_brave_user(actor)
-    return _search_brave_images(query, transport=transport or _default_transport)
+    exact = _validate_query(query)
+    if not str(settings.BRAVE_IMAGE_SEARCH_API_KEY or "").strip():
+        raise BraveImageSearchError("brave_not_configured", "Bildesøk er ikke konfigurert i dette miljøet.")
+    seat = brave_budget.reserve_image()
+    started = time.monotonic()
+    try:
+        hits = _search_brave_images(exact, transport=transport or _default_transport)
+    except BraveImageSearchError as error:
+        outcome = "RATE_LIMITED" if error.code == "provider_rate_limited" else "FAILED"
+        brave_budget.finish_image(seat, outcome, started)
+        raise
+    brave_budget.finish_image(seat, "FOUND" if hits else "EMPTY", started, len(hits))
+    return hits
 
 
 def _default_transport(

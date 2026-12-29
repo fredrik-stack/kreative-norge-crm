@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {importImagePreview, type ImportFinalPlan, type ImportPublicChange, type ImportPublicView} from "../api";
+import {importImagePreview, type ImportContactSettings, type ImportFinalPlan, type ImportPublicChange, type ImportPublicView} from "../api";
 import {ImportTip} from "./ImportTip";
 
 const fieldLabels: Record<string,string> = {
@@ -18,6 +18,30 @@ export function publicName(item: ImportPublicChange) {
 export function publicEffect(item: ImportPublicChange) {
   const subject=item.kind==="actor"?"Aktørside":"Personvisning";
   return subject+(!item.after?" fjernes":!item.before?" blir offentlig":" oppdateres");
+}
+
+export function ContactValues({items}:{items?:ImportPublicView["public_contacts"]}) {
+  return <>{items?.map(({type,value},i)=>
+    <div className="meta" key={i}>{type==="PHONE"?"Telefon":"E-post"} · {value}</div>)}</>;
+}
+
+export function HiddenContacts({settings}:{settings?:ImportContactSettings[]}) {
+  if(!settings?.length)return null;
+  return <>
+    <h3>Skjulte kontaktvalg</h3>
+    <p>De valgte opplysningene kan bli synlige når aktøren er offentlig, tilknytningen er aktiv og personen vises på aktørsiden.</p>
+    <ul className="import-result-list">{settings.map((row,i)=>
+      <li key={i}><div>
+        <strong>{row.person_name} hos {row.actor_name}</strong>
+        {row.title&&<div>{row.title}</div>}
+        <div className="meta">{[
+          !row.actor_published&&"Upublisert aktør",
+          row.status==="INACTIVE"&&"Inaktiv tilknytning",
+          !row.publish_person&&"Skjult person",
+        ].filter(Boolean).join(" · ")}</div>
+        <ContactValues items={row.selected_contacts}/>
+      </div></li>)}</ul>
+  </>;
 }
 
 function text(value:unknown):string {
@@ -107,6 +131,7 @@ export function ImportPublicCheck({plan,tenant,confirmed,disabled,onConfirm,onEd
     <section className="panel">
       <h2>{changes.length} {changes.length===1?"offentlig endring":"offentlige endringer"}</h2>
       <p>Aktørsider og personvisninger hos aktører, samlet før fullføring.</p>
+      <HiddenContacts settings={plan.contact_settings}/>
       <ul className="import-public-list">{changes.map((change,index)=>
         <PublicRow key={index} change={change} context={{tenant,job:plan.job_id,revision:plan.revision}} disabled={disabled} onEdit={onEdit}/>)}</ul>
       <div className="import-step-actions">

@@ -1,5 +1,36 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Eierbeslutning 29. desember 2026 etter andre brukertest
+
+1. Den fryste analysen beholdes. Vis oppdaterte, autoriserte CRM-treff som
+   tillegg uten eksterne kall. Navnevarianter, sted og tilknytning er støtte.
+   Ved tvil velger redaktøren identitet uttrykkelig. Kontroller valget på nytt
+   før fullføring. Endret grunnlag krever ny vurdering av berørte valg.
+2. Grupper aktør, personer, kontaktverdier, koblinger og steder etter
+   kildereferanse før sidedeling. Ett klikk godkjenner vist innhold i samme
+   transaksjon under 7C med revisjonskontroll, operasjons-ID og gjenlesbar
+   kvittering. Ingen CRM-skriving før samlet fullføring etter §5.
+   Følg ADR-011 om rolle, status, foretrukket kontore-post og personlenker.
+3. Eier kan på staging godkjenne et avgrenset utvalg av offentlige
+   virksomhetsnavn samlet ved oppstart av utvidet analyse. Vis navn, omfang,
+   kostnadstak og fravalg. Bind til kilde, revisjon, reviewer og analyse.
+   Usikre eller endrede opplysninger, personrader, private verdier og
+   ugyldig tilgang gir ingen automatiske oppslag. Bruk tillatte register-,
+   nett- og bildekilder. Prioriter aktivt og neste kort. Ingen ny betalt
+   bestilling ved utløp, statuslesing eller gjenåpning alene.
+4. Etter identitetskontroll kan en offentlig CRM-adresse eller manuelt
+   bekreftet adresse gi oppdaterte forslag fra offisiell side for én aktør
+   innen gjenværende kvote. Bevar kilde, individuelle valg og rettigheter.
+   Ingen varig lagring av Brave-treff uten dokumentert lagringsrett.
+5. Eier bekreftet Search for nett og bilder til 5 USD per tusen 29. desember.
+   Avtalen har ingen særskilt lagringsrett.
+   Felles stagingramme inntil 25 USD, tilsvarende 5 000 kall ved 5 USD
+   per tusen. Ingen automatisk nullstilling. Før aktivering består de gamle prøvegrensene.
+   Etter første reservasjon stopper Brave når bryteren slås av. Mål uttak, ventetid, feil og redaksjonell bruk
+   separat. Relevans krever redaksjonell vurdering. Ingen OpenAI-trafikk
+   eller modellaktivering er vedtatt. Ingen omarbeiding av eksisterende
+   eierjobber, produksjonsendring eller fordeling mellom kontorer.
+
 ## Eierbeslutning 28. desember 2026 etter første brukertest
 
 Status er vedtatt. Første brukertest ble ikke godkjent. I en deltakerliste

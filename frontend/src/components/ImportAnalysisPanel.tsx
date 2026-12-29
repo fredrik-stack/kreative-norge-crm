@@ -1,3 +1,5 @@
+import {SearchApproval,type SearchVisit} from "./ImportSearchWindow";
+import type {SearchConsent} from "../api";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {
   ApiError, getImportAnalysisStatus, readBackImportAnalysis, startImportAnalysis,
@@ -17,11 +19,11 @@ const statusLabel: Record<ImportAnalysisStatus["status"], string> = {
 };
 
 export function ImportAnalysisPanel({
-  tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
+  searchVisit,tenantId,jobId,revision,canStart,jobName,office,source,inline=false,dashboard=false,candidates=[],recentJobs=[],
   onOpenJob=()=>{},onAnalysisStarted=()=>{},canOpenJobs=true,canEditImages=false,reviewMode=false,
   reviewStarted=false,onOpenReview,onNewJob,onFinal,
 }: {
-  tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
+  searchVisit?:SearchVisit; tenantId:number; jobId:number; revision:number; canStart:boolean; jobName?:string; office?:string; source?:string; inline?:boolean;
   dashboard?:boolean; candidates?:ImportV2Candidate[];
   recentJobs?:ImportJobSummary[]; onOpenJob?:(id:number)=>void;
   onAnalysisStarted?:()=>void; canOpenJobs?:boolean; canEditImages?:boolean; reviewMode?:boolean; reviewStarted?:boolean; onOpenReview?:(continuePending:boolean)=>void; onNewJob?:()=>void; onFinal?:()=>void;
@@ -32,8 +34,12 @@ export function ImportAnalysisPanel({
   const [commandError, setCommandError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [consent,setConsent]=useState<SearchConsent>();
+  const selected=useRef<SearchConsent>();
   const [unobserved, setUnobserved] = useState(false);
   const [refreshKey,setRefreshKey]=useState(0);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const commandInFlight = useRef(false);
   const sequence = useRef(0);
 
@@ -72,6 +78,8 @@ export function ImportAnalysisPanel({
     try {
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
+        if(!mounted.current)return;
+        if(searchVisit&&response.analysis&&selected.current?.ordinals.length)searchVisit.run=response.analysis.id;
         setResult(response.analysis);
         onAnalysisStarted();
         setPending(null);
@@ -98,7 +106,10 @@ export function ImportAnalysisPanel({
         setUnobserved(false);
         setPending(operation);
         try {
-          const started=await startImportAnalysis(tenantId,jobId,revision,operation);
+          if(!pending)selected.current=consent;
+          const started=await startImportAnalysis(tenantId,jobId,revision,operation,...(selected.current?[selected.current]:[]));
+          if(!mounted.current)return;
+          if(searchVisit&&selected.current?.ordinals.length)searchVisit.run=started.id;
           setResult(started);onAnalysisStarted();
           setPending(null);
         } catch (error) {
@@ -126,6 +137,8 @@ export function ImportAnalysisPanel({
     ?(dashboard?integratedLabels:statusLabel)[result.status]
     :hasStatus?(dashboard?"Klar til å starte analysen.":"Ingen grunnlagskontroll er startet."):"Henter status …";
   const actions=<>
+    {dashboard&&canStart&&hasStatus&&!currentResult&&candidates.some(row=>row.type==="actor")&&
+      <SearchApproval tenant={tenantId} job={jobId} revision={revision} disabled={busy||!!pending} onSelect={setConsent}/>}
     {commandError&&<p role="alert" className="form-error">{commandError}</p>}
     {pending?<button type="button" className="ghost-button" disabled={busy||(unobserved&&!canStart)} onClick={()=>void submit()}>
       {unobserved?"Prøv samme oppstart igjen":"Kontroller registrert oppstart"}

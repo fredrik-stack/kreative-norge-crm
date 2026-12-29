@@ -131,7 +131,7 @@ test("a new logo is previewed in the plan and an interrupted image delivery resu
   await page.locator(".import-image-rights input").check();
   await page.getByRole("button",{name:/Lagre bildevalg|Godkjenn bildevalget/}).click();
   await expect(page.getByRole("img",{name:"Privat godkjent aktørbilde"})).toBeVisible();
-  await page.getByRole("button",{name:"Godkjenn og neste"}).click();
+  await page.getByRole("button",{name:"Godkjenn og gå videre"}).click();
   await page.getByRole("button",{name:/Samlet sluttkontroll/}).click();
   await page.getByRole("button",{name:/Kontroller offentlige endringer/}).click();
   await expect.poll(()=>page.locator("img.import-public-square").evaluate(el=>(el as HTMLImageElement).naturalWidth)).toEqual(512);

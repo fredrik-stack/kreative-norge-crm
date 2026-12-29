@@ -86,7 +86,7 @@ test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagring
   await expect(page.getByLabel("Filter",{exact:true})).toHaveValue("NOT_REVIEWED");
   await expect(page.locator('[data-ordinal="49"]')).toHaveAttribute("aria-current","true");
   let lostResponse=false;
-  await page.route("**/review/49/",async route=>{
+  await page.route("**/review/49/?card=1",async route=>{
     if(route.request().method()!=="PUT") return route.continue();
     const response=await route.fetch();
     expect(response.status()).toBe(200);
@@ -94,7 +94,7 @@ test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagring
     await route.abort("failed");
   },{times:1});
   start=performance.now();
-  await page.getByRole("button",{name:"Godkjenn og neste",exact:true}).click();
+  await page.getByRole("button",{name:"Godkjenn og gå videre",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Syntetisk aktør 048",exact:true})).toBeVisible();
   measurements.approveNextLostResponse=performance.now()-start;
   expect(lostResponse).toBeTruthy();

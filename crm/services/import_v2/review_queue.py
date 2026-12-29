@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from crm.services import geography, places
 from crm.services.shared_editorial_tags import SharedTagError
 from crm.models import ImportAnalysisResult, ImportReviewRevision
-from . import matching, profile_places, review, review_basis, rules
+from . import live_matches, matching, profile_places, review, review_basis, rules
 
 PAGE_SIZE = 50
 FILTERS = ("ALL", "NEEDS_CHOICE", "NOT_REVIEWED", "REVIEWED")
@@ -57,10 +57,8 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
     for ordinal, candidate in enumerate(candidates):
         if candidate["type"] == "place":
             related_places[review_basis.references(candidate)[0]].append((planned[ordinal], candidate))
-    changed = matching.changed_targets(
-        [{"candidate_kind": match.candidate_kind, "data": match.data} for match in matches.values()],
-        tenant_id=tenant_id, domain_id=domain_id,
-    )
+    matches = live_matches.batch(candidates, matches, planned, latest, tenant_id=tenant_id, domain_id=domain_id)
+    changed = live_matches.changed(matches, tenant_id=tenant_id, domain_id=domain_id)
     link_dependencies = {
         ordinal: review.dependency_states(review_basis.references(candidate), ordinals, planned, matches, latest, changed, by_key)
         for ordinal, candidate in enumerate(candidates) if candidate["type"] == "link"
@@ -83,7 +81,7 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
         candidate["source_problems"] = [payload["source_problems"][index] for index in sorted(issue_indices)]
         result, match = planned[ordinal], matches[ordinal]
         active_targets = [
-            target for target in match.data["targets"] if (match.candidate_kind, target["id"]) not in changed
+            target for target in match.data["targets"] if (ordinal, target["id"]) not in changed
         ]
         dependencies = list(link_dependencies[ordinal]) if ordinal in link_dependencies else review.dependency_states(
             review_basis.references(candidate), ordinals, planned, matches, latest, changed, {},
@@ -103,6 +101,8 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
         views.append({
             "ordinal": ordinal,
             "kind": candidate["type"],
+            **live_matches.summary(match, active_targets, len(active_targets) != len(match.data["targets"]),
+                                   selected.get("identity", {})),
             **({"confirmed_from_profile": True} if candidate["type"] == "place" and
                result.pk in latest and latest[result.pk].decisions.get("via_profile") and
                current["status"] in ("APPROVED", "SKIPPED") else {}),
@@ -208,7 +208,7 @@ def _matches_filter(row, filter_name):
     return True
 
 
-def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, direction=None, **scope):
+def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, locate=None, direction=None, **scope):
     if (not isinstance(query, str) or len(query) > 120 or not isinstance(filter_name, str)
             or (filter_name not in FILTERS and not re.fullmatch(r"GEO_(?:[1-9][0-9]{0,18}|MULTIPLE|OTHER|FOREIGN|UNKNOWN)", filter_name))
             or type(offset) is not int or not 0 <= offset <= 20_000
@@ -220,11 +220,28 @@ def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, dir
         advice = {}
         rows = snapshot(run, tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
                         user_id=scope["user_id"], advice=advice)
+        if cards:
+            from . import review_cards
+            basis = rules.effective(run.draft.payload)
+            rows = review_cards.queue(basis, rows)
+            if locate is not None and not any(row["ordinal"] == locate for row in rows):
+                # The final check references individual records, including nested places.
+                members, owners, places = review_cards.index(basis)
+                parent = next((i for i, values in places.items() if locate in values), locate)
+                candidates = owners.get(parent) or {i for i, pairs in members.items()
+                                                    if any(link == parent for _, link in pairs)} or {parent}
+                roots = [row for row in rows if row["ordinal"] in candidates]
+                if roots:
+                    locate = min(roots, key=lambda row: row["status"] == "SKIPPED")["ordinal"]
+            from . import search_selection
+            search_selection.annotate(run, scope["user_id"], rows)
         search = matching.normalized_name(query)
         filtered = [
             row for row in rows
-            if _matches_filter(row, filter_name) and all(term in matching.normalized_name(row["label"]) for term in search.split())
+            if _matches_filter(row, filter_name) and all(term in matching.normalized_name(row.get("_search", row["label"])) for term in search.split())
         ]
+        for row in filtered:
+            row.pop("_search", None)
         previous = next((row["ordinal"] for row in reversed(filtered) if anchor is not None and row["ordinal"] < anchor), None)
         following = next((row["ordinal"] for row in filtered if anchor is not None and row["ordinal"] > anchor and not row.get("confirmed_from_profile")), None)
         focus = previous if direction == "previous" else following if direction == "next" else locate
@@ -236,6 +253,7 @@ def page(*, query="", filter_name="ALL", offset=0, anchor=None, locate=None, dir
         return {
             "analysis_id": run.pk,
             "analysis_revision": state.revision,
+            **({"actors_only": bool(rows) and all(row["kind"]=="actor" for row in rows)} if cards else {}),
             "total": len(filtered),
             "offset": offset,
             "next_offset": offset + PAGE_SIZE if offset + PAGE_SIZE < len(filtered) else None,

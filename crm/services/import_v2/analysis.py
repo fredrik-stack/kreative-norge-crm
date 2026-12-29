@@ -230,12 +230,13 @@ def _version():
     return 5 if settings.IMPORT_V2_DASHBOARD_ENABLED is True else 4
 
 
-def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
+def start(*, job_id, user_id, tenant_id, expected_revision, operation_id, selection=None):
     enabled()
     op = jobs.operation(operation_id)
     if type(expected_revision) is not int or expected_revision < 1:
         raise AnalysisError("INVALID_DRAFT_COMMAND")
-    request_digest = jobs.digest({"expected_revision": expected_revision})
+    request_digest = jobs.digest({"expected_revision": expected_revision,
+                                  **({"selection": selection} if selection is not None else {})})
 
     def validate_start(*, payload):
         state, draft, decision = _scope(job_id, user_id, tenant_id, payload=payload, lock_reviewer=True)
@@ -293,6 +294,8 @@ def start(*, job_id, user_id, tenant_id, expected_revision, operation_id):
             operation_id=op, request_digest=request_digest, basis_digest=basis_digest,
             analysis_version=version, candidate_count=len(basis), source_row_count=source_rows, source_issue_count=source_issues,
         )
+        from . import search_selection
+        search_selection.record(run, draft["payload"], basis, selection)
         due = clock()
         if matching_enabled:
             Task.objects.create(run=run, kind=Task.Kind.MATCH, ordinal=0, candidate_kind="batch", due_at=due)
@@ -578,15 +581,22 @@ def _provider_available(task, synthetic_transport):
 
 
 def _reserved_providers(now):
+    from crm.models import ImportOfficialLookup
     reserved = Attempt.objects.exclude(provider="").filter(lease_until__gt=now).filter(
         Q(outcome=Attempt.Outcome.LEASED) | Q(outcome=Attempt.Outcome.STOPPED, transport_started_at__isnull=False),
     )
-    from crm.models import ImportImageRenewal, ImportSiteSearch, ImportRegistrySearch
+    from crm.models import BraveTrialReservation, ImportImageRenewal, ImportSiteSearch, ImportRegistrySearch
     web = [enrichment.BRAVE] if ImportSiteSearch.objects.filter(outcome="LEASED", lease_until__gt=now).exists() else []
     if ImportRegistrySearch.objects.filter(outcome="LEASED", lease_until__gt=now).exists():
         web.append(enrichment.BRREG)
+    if ImportOfficialLookup.objects.filter(outcome="LEASED", lease_until__gt=now).exists():
+        web.append(enrichment.OFFICIAL)
     manual = ImportImageRenewal.objects.filter(outcome="LEASED", lease_until__gt=now)
-    return web + list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
+    providers = web + list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
+    # A worker or renewal already holds a slot for its own paid image call.
+    if enrichment.BRAVE not in providers and BraveTrialReservation.objects.filter(outcome="LEASED", lease_until__gt=now).exists():
+        providers.append(enrichment.BRAVE)
+    return providers
 
 
 def _provider_seat(provider):
@@ -795,21 +805,39 @@ def _run_basis(reservation, work):
             records = _review_results(work, basis, matches, payload["source_problems"])
             finish(reservation, Attempt.Outcome.SUCCEEDED, records=records)
             return
+        from crm.models import ImportSearchSelection
+        approved = ImportSearchSelection.objects.filter(run_id=work.run_id).values_list("ordinals", flat=True).first()
+        approved = set(approved) if approved is not None else None
         for ordinal, candidate in enumerate(basis):
             if candidate["type"] not in ("actor", "person") or candidate.get("excluded"):
                 continue
-            if work.kind == Task.Kind.IMAGE_PLAN:
+            grouped = (approved is not None and candidate["type"] == "actor" and
+                       candidate["fields"].get("enrichment") == "EXTENDED")
+            if grouped and ordinal not in approved:
+                outcome, data = "DISABLED", {}
+            elif work.kind == Task.Kind.IMAGE_PLAN:
                 if candidate["type"] != "actor":
                     continue
                 outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms,
                                                      planned_images=planned_images,
                                                      actor_basis=site_search.actor_search_basis(payload, candidate))
                 if outcome == "CHECK_KEEP":
+                    if grouped:
+                        data = dict(data, deferred=True)
                     next_tasks.append(dict(kind=Task.Kind.IMAGE_KEEP, candidate_kind="actor", ordinal=ordinal))
                 elif outcome == "PLANNED":
-                    next_tasks.append(_operation_task(ordinal, image_discovery.lookup_operation(data)))
+                    if grouped:
+                        data = dict(data, deferred=True)
+                    else:
+                        next_tasks.append(_operation_task(ordinal, image_discovery.lookup_operation(data)))
             else:
                 outcome, data = enrichment.plan(candidate, matches[ordinal])
+                if grouped and "known_site" in data:
+                    # A file/domain match alone cannot authorize a CRM page request.
+                    # PAGE rechecks the selected identity and publication during review.
+                    data.pop("known_site")
+                    if not data.get("organization_number"):
+                        outcome = "NO_BASIS"
                 if outcome == "PLANNED":
                     next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
             records.append(dict(ordinal=ordinal, candidate_kind=candidate["type"], outcome=outcome, data=data))
@@ -901,7 +929,7 @@ def _run_image(reservation, work, runner):
         outcome = image_discovery.verify_keep(plan, work.tenant_id)
         data = {"organization_id": plan["organization_id"]}
         replacement = image_discovery.lookup_operation(plan)
-        if outcome in ("NO_BASIS", "IMAGE_DENIED") and replacement:
+        if outcome in ("NO_BASIS", "IMAGE_DENIED") and replacement and not plan.get("deferred"):
             next_tasks.append(_operation_task(work.ordinal, replacement))
     else:
         provider = enrichment.OPERATIONS[work.operation]

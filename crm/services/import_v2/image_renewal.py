@@ -111,7 +111,7 @@ def _transport(reservation, plan, name, query=None):
         return "TRANSIENT_UNAVAILABLE", ""
 
 
-def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
+def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, prefetch=False, expected_revision=None, **scope):
     from .image_preparation import _discovery_cache, current
 
     op = jobs.operation(operation_id)
@@ -127,6 +127,14 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
         except brave.BraveImageSearchError:
             raise ImagePreparationError("INVALID_IMAGE_QUERY") from None
     ordinal, user_id = scope["ordinal"], scope["user_id"]
+
+    def check_prefetch(run, plan):
+        from . import search_selection
+        detail = search_selection._checked(run.draft.job.v2_draft, run, ordinal, user_id, expected_revision)
+        if (not search_selection.image_basis(run, ordinal, detail, plan)
+                or detail["review"]["decisions"].get("identity", {}).get("target_id") != scope["organization_id"]):
+            raise ImagePreparationError("STALE_REVISION")
+
     with jobs.boundary():
         source, run, _, initial = _scope(**scope)
     if not analysis._source_available(source):
@@ -151,6 +159,11 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             if fallback and set(failed_refs) != {hit["ref"] for hit in active}:
                 raise ImagePreparationError("IMAGE_CANDIDATE_UNAVAILABLE")
             plan = ImportAnalysisResult.objects.get(task__run=run, ordinal=ordinal, task__kind="IMAGE_PLAN").data
+            if prefetch:
+                if (manual or fallback or not plan.get("deferred") or latest(run, ordinal)
+                        or _protected(run, ordinal, selection) or type(expected_revision) is not int):
+                    raise ImagePreparationError("IMAGE_RENEWAL_NOT_AVAILABLE")
+                check_prefetch(run, plan)
             provider = "BRAVE" if fallback or manual else state["provider"]
             if plan.get("official_root"):
                 _current_provenance(plan, run, ordinal)
@@ -164,7 +177,7 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             last = latest(run, ordinal)
             reservation = Renewal.objects.create(
                 operation_id=op, run=run, ordinal=ordinal, reviewer_id=user_id, scope_digest=digest,
-                provider=provider, number=last.number + 1 if last else 1, lease_until=analysis.clock()+analysis.LEASE,
+                provider=provider, number=last.number + 1 if last else (0 if prefetch else 1), lease_until=analysis.clock()+analysis.LEASE,
             )
     if previous:
         return current(**scope)
@@ -177,6 +190,8 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
         _, run, selection, confirmed = _scope(**scope)
         if confirmed != initial or reservation.lease_until <= analysis.clock():
             raise ImagePreparationError("STALE_REVISION")
+        if prefetch:
+            check_prefetch(run, plan)
         if fallback and _protected(run, ordinal, selection):
             raise ImagePreparationError("STALE_REVISION")
         if plan.get("official_root"):

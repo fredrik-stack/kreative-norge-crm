@@ -83,12 +83,12 @@ it("only explicitly refreshes expired suggestions for actor 500 and offers a fil
   await screen.findByText(/Forslagene er utløpt/);
   first.unmount();
   render(panel);
-  const button=await screen.findByRole("button",{name:"Forny forslag"});
+  const button=await screen.findByRole("button",{name:"Hent nye bildeforslag"});
   expect(api.renewImportImages).not.toHaveBeenCalled();
   await userEvent.click(button);
   expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},expect.any(String));
   expect(await screen.findByText(/Søkebudsjettet er brukt opp/)).toBeVisible();
-  expect(screen.queryByRole("button",{name:"Forny forslag"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Hent nye bildeforslag"})).toBeNull();
   expect(screen.getByLabelText("Bildefil")).toBeEnabled();
   expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
 });
@@ -141,6 +141,63 @@ const fromBrave:api.ImportImageState = {
   candidates:[{ref:"d",provider:"BRAVE",domain:"alternative.example",suggested_kind:"photo"}],
 };
 const panel = <ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null}/>;
+
+it("expires an open preview without another search and retains an approved square",async()=>{
+  vi.useFakeTimers();
+  try {
+    const saved:api.ImportImageState={...original,expires_in_ms:530,
+      image:{id:1,revision:1,status:"APPROVED",preparation:{id:1,ordinal:499,kind:"DISCOVERED",
+        rendition_set_id:33,status:"PREPARED",operation_id:"saved"}},revision:1};
+    const expired={...saved,expires_in_ms:null,candidates:[],suggestions:{...original.suggestions!,
+      status:"EXPIRED",can_renew:true,remaining:2,can_fallback:false}};
+    vi.mocked(api.getImportImageState).mockReset().mockResolvedValueOnce(saved).mockResolvedValue(expired);
+    vi.mocked(api.renewImportImages).mockClear();
+    await act(async()=>{render(panel);});
+    fireEvent.click(screen.getByRole("button",{name:"Vis flere bilder"}));
+    expect(screen.getByRole("img",{name:/brand.example/})).toBeVisible();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(530);});
+    expect(screen.queryByRole("img",{name:/brand.example/})).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(screen.getByRole("button",{name:"Hent nye bildeforslag"})).toBeEnabled();
+    expect(screen.getByText(/2 søk igjen/)).toBeVisible();
+    expect(screen.getByRole("img",{name:/Privat forhåndsvisning/})).toBeVisible();
+    expect(api.getImportImageState).toHaveBeenCalledTimes(2);
+    expect(api.renewImportImages).not.toHaveBeenCalled();
+  } finally {vi.useRealTimers();}
+});
+
+it("reopening the next day with no attempts left still permits file and URL",async()=>{
+  vi.mocked(api.getImportImageState).mockResolvedValue({...original,candidates:[],suggestions:{
+    ...original.suggestions!,status:"EXPIRED",remaining:0,exhausted:true,can_renew:false,can_search:false,
+  }});
+  vi.mocked(api.renewImportImages).mockClear();
+  render(panel);
+  expect(await screen.findByText(/Søkebudsjettet er brukt opp/)).toBeVisible();
+  expect(screen.queryByText("Hent nye bildeforslag")).toBeNull();
+  expect(screen.queryByText("Endre bildesøk")).toBeNull();
+  expect(screen.getByLabelText("Bildefil")).toBeEnabled();
+  expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+});
+
+it("a pending renewal cannot lock the actor card or leak to the next actor",async()=>{
+  let release!:(state:api.ImportImageState)=>void;
+  const editing=vi.fn();
+  const expired={...original,candidates:[],suggestions:{...original.suggestions!,status:"EXPIRED",can_renew:true}};
+  vi.mocked(api.getImportImageState).mockResolvedValue(expired);
+  vi.mocked(api.renewImportImages).mockReset().mockReturnValue(new Promise(resolve=>{release=resolve;}));
+  const view=render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5}
+    ordinal={11} organizationId={null} onEditing={editing}/>);
+  const renew=await screen.findByRole("button",{name:"Hent nye bildeforslag"});
+  fireEvent.click(renew);
+  expect(editing).toHaveBeenLastCalledWith(false,false);
+  view.rerender(panel);
+  await act(async()=>release(original));
+  expect(await screen.findByText(/Forslagene er utløpt/)).toBeVisible();
+  expect(screen.queryByRole("img",{name:/brand.example/})).toBeNull();
+  expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
 async function failOfficial() {
   fireEvent.error(await screen.findByRole("img",{name:/brand.example/}));
   fireEvent.error(screen.getByRole("img",{name:/photo.example/}));
@@ -154,6 +211,8 @@ it("uses exactly one authorized fallback after every official preview failed, in
   vi.mocked(api.renewImportImages).mockClear().mockResolvedValue(fromBrave);
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Hent bilder fra Brave"}));
   const photo=await screen.findByRole("img",{name:/alternative.example/});
   expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},
     expect.any(String),{failed_refs:["a","b","c"]});
@@ -162,7 +221,7 @@ it("uses exactly one authorized fallback after every official preview failed, in
   expect(screen.queryByText(/Bildeforslag hentet/)).toBeNull();
 });
 
-it("leaves an upload and its focus alone if automatic fallback is slow",async()=>{
+it("leaves an upload and its focus alone if explicit fallback is slow",async()=>{
   Object.defineProperty(URL, "createObjectURL", {configurable:true, value:vi.fn(()=>"blob:local")});
   Object.defineProperty(URL, "revokeObjectURL", {configurable:true, value:vi.fn()});
   let complete!:(data:api.ImportImageState)=>void;
@@ -170,6 +229,8 @@ it("leaves an upload and its focus alone if automatic fallback is slow",async()=
   vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Hent bilder fra Brave"}));
   await screen.findByText(/Henter bilder fra Brave/);
   await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["private"],"logo.png",{type:"image/png"}));
   await waitFor(()=>expect(screen.getByLabelText("Valgt bilde")).toHaveFocus());
@@ -186,6 +247,8 @@ it("never expands access for failed previews and explains SVG",async()=>{
   vi.mocked(api.renewImportImages).mockClear();
   render(panel);
   await failOfficial();
+  expect(api.renewImportImages).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button",{name:"Hent bilder fra Brave"})).toBeNull();
   expect(screen.queryByText("Endre bildesøk")).toBeNull();
   expect(api.renewImportImages).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Bildefil"),{target:{files:[new File(["x"],"x.svg",{type:"image/svg+xml"})]}});
@@ -323,7 +386,7 @@ it("renewing an expired list keeps edits and uploads usable, even after a slow r
   vi.mocked(api.renewImportImages).mockClear().mockReturnValue(new Promise(resolve=>{complete=resolve;}));
   const onEditing=vi.fn();
   render(<ImportPrivateImagePanel tenantId={4} jobId={21} revision={5} ordinal={499} organizationId={null} onEditing={onEditing}/>);
-  await userEvent.click(await screen.findByRole("button",{name:"Forny forslag"}));
+  await userEvent.click(await screen.findByRole("button",{name:"Hent nye bildeforslag"}));
   expect(onEditing).toHaveBeenLastCalledWith(false,false);
   await userEvent.upload(screen.getByLabelText("Bildefil"),new File(["x"],"test.png",{type:"image/png"}));
   await act(async()=>complete(fromBrave));

@@ -254,7 +254,7 @@ class ImportImageRenewal(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["run", "operation_id"], name="import_image_renew_operation"),
             models.UniqueConstraint(fields=["run", "ordinal", "number"], name="import_image_renew_budget"),
-            models.CheckConstraint(condition=models.Q(number__range=(1, 2), provider__in=["OFFICIAL", "BRAVE"]),
+            models.CheckConstraint(condition=models.Q(number__range=(0, 2), provider__in=["OFFICIAL", "BRAVE"]),
                                    name="import_image_renew_range"),
         ]
 
@@ -394,4 +394,78 @@ class ImportRegistrySearch(models.Model):
         ]
         indexes = [
             models.Index(fields=["lease_until"], condition=models.Q(outcome="LEASED"), name="import_registry_lease"),
+        ]
+
+
+class ImportOfficialLookup(models.Model):
+    """One spent page on a confirmed site. Only extracted official fields survive."""
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT)
+    ordinal = models.PositiveIntegerField()
+    slot = models.PositiveSmallIntegerField()
+    source_key = models.CharField(max_length=64)
+    context_key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    lease_until = models.DateTimeField()
+    outcome = models.CharField(max_length=24, default="LEASED")
+    proposal = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(slot__gte=1, slot__lte=4), name="import_official_page_limit"),
+            models.UniqueConstraint(fields=["run", "ordinal", "slot"], name="import_official_slot"),
+            models.UniqueConstraint(fields=["run", "ordinal", "source_key"], name="import_official_source"),
+        ]
+        indexes = [
+            models.Index(fields=["lease_until"], condition=models.Q(outcome="LEASED"), name="import_official_lease"),
+        ]
+
+
+class ImportSearchSelection(models.Model):
+    """Explicit reviewer's selection within one immutable analysis. No search text."""
+    run = models.OneToOneField(ImportAnalysisRun, on_delete=models.PROTECT)
+    ordinals = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ImportSearchAttempt(models.Model):
+    """One prefetch attempt per approved candidate and purpose. Results stay transient."""
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT)
+    ordinal = models.PositiveIntegerField()
+    purpose = models.CharField(max_length=16)
+    created_at = models.DateTimeField(auto_now_add=True)
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    outcome = models.CharField(max_length=24, default="STARTED")
+    offered = models.PositiveSmallIntegerField(default=0)
+    feedback = models.CharField(max_length=12, default="")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("run", "ordinal", "purpose"), name="import_one_prefetch")]
+
+
+class BraveTrialReservation(models.Model):
+    """One committed debit per call. No job, user, query, response or result URL."""
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    purpose = models.CharField(max_length=12)
+    candidate = models.CharField(max_length=64, null=True)
+    name_key = models.CharField(max_length=64, null=True)
+    number_key = models.CharField(max_length=64, null=True)
+    query_key = models.CharField(max_length=64, unique=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    lease_until = models.DateTimeField()
+    outcome = models.CharField(max_length=16, default="LEASED")
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    offered = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id__gte=1, id__lte=5000), name="brave_trial_limit"),
+            models.CheckConstraint(condition=(
+                models.Q(purpose="IMAGE", candidate__isnull=True, name_key__isnull=True, number_key__isnull=True,
+                         query_key__isnull=True)
+                | models.Q(purpose__in=("OFFICIAL", "SOCIAL", "REFINED"), candidate__isnull=False,
+                           name_key__isnull=False, query_key__isnull=False)
+            ), name="brave_trial_scope"),
+            models.UniqueConstraint(fields=("candidate", "purpose"), name="brave_trial_candidate"),
+            models.UniqueConstraint(fields=("name_key", "purpose"), name="brave_trial_name"),
+            models.UniqueConstraint(fields=("number_key", "purpose"), name="brave_trial_number"),
         ]

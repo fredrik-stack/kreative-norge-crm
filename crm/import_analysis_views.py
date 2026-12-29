@@ -9,7 +9,8 @@ class AnalysisView(DraftView):
         return Response(analysis.status(job_id=job_id, **self.ctx(request, tenant_id)))
 
     def post(self, request, tenant_id, job_id):
-        command = self.data(request, ("operation_id", "expected_revision"))
+        keys = ("operation_id", "expected_revision")
+        command = self.data(request, keys + (("selection",) if "selection" in request.data else ()))
         return Response(
             analysis.start(job_id=job_id, **self.ctx(request, tenant_id), **command),
             status=202,
@@ -19,6 +20,18 @@ class AnalysisView(DraftView):
         if isinstance(error, analysis.AnalysisError) and str(error) == "ANALYSIS_ALREADY_STARTED":
             return Response({"code": str(error)}, status=409)
         return super().handle_exception(error)
+
+
+class SearchSelectionView(DraftView):
+    def get(self, request, tenant_id, job_id):
+        from crm.services.import_v2 import search_selection
+        return Response(search_selection.preview(job_id=job_id, **self.ctx(request, tenant_id)))
+
+    def post(self, request, tenant_id, job_id):
+        from crm.services.import_v2 import search_selection
+        keys = ("revision", "ordinal", "expected_revision", "purpose")
+        command = self.data(request, keys + (("feedback",) if "feedback" in request.data else ()))
+        return Response(search_selection.dispatch(job_id=job_id, **self.ctx(request, tenant_id), **command))
 
 
 class AnalysisReadBackView(DraftView):

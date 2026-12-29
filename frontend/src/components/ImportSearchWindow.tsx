@@ -1,0 +1,154 @@
+import {useEffect, useRef, useState} from "react";
+import {
+  importSearchOffer,importSearchOverview,type ImportReviewCommand,type ImportReviewDetail,type ImportReviewQueue,
+  type SearchConsent,type SearchOffer,type SearchOverview,type SearchPurpose,
+} from "../api";
+
+// Owned by the mounted job view. A late response can only arm its old visit.
+export type SearchVisit={run?:number};
+const visit=(tenant:number,job:number,run:number)=>[tenant,job,run].join("/");
+
+export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
+  tenant:number;job:number;revision:number;disabled:boolean;onSelect:(value?:SearchConsent)=>void;
+}){
+  const [overview,setOverview]=useState<SearchOverview>();
+  const [chosen,setChosen]=useState<number[]>([]);
+  const [checked,setChecked]=useState(false);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setChecked(false);onSelect(undefined);setFailed(false);setOverview(undefined);
+    void importSearchOverview(tenant,job,controller.signal).then(data=>{
+      if(controller.signal.aborted||!data.available||data.revision!==revision)return;
+      setOverview(data);setChosen(data.rows.map(row=>row.ordinal));
+    }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
+    return ()=>controller.abort();
+  },[tenant,job,revision,onSelect]);
+  if(failed)return <p role="alert">Søkegrunnlaget kunne ikke kontrolleres. Gruppeoppslag er av.</p>;
+  if(!overview?.available||!overview.rows.length)return null;
+  const limit=Math.min(overview.remaining,chosen.length*3);
+  const confirm=(value:boolean)=>{
+    setChecked(value);
+    onSelect(value?{basis:overview.basis,ordinals:chosen}:undefined);
+  };
+  return <fieldset disabled={disabled}>
+    <legend>Utvidet beriket søk</legend>
+    <p>Kontroller virksomhetsnavnene. Fjern private eller usikre oppføringer.</p>
+    {overview.rows.map(({name,ordinal})=><div key={ordinal}><label>
+      <input type="checkbox" checked={chosen.includes(ordinal)} onChange={e=>{
+        confirm(false);
+        setChosen(e.target.checked?[...chosen,ordinal]:chosen.filter(i=>i!==ordinal));
+      }}/> {name}</label></div>)}
+    <p>{chosen.length} aktører · inntil {limit} automatiske Brave-oppslag · maks {(limit*0.005).toFixed(3)} USD.
+      Felles prøvegrense 25 USD. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
+    <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
+      Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label>
+    {!checked&&<p className="meta">Uten godkjenning gjøres bare intern sammenligning for disse aktørene.</p>}
+  </fieldset>;
+}
+
+type Props={searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+  change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
+type Offer={purpose:SearchPurpose;result:SearchOffer;expires:number;ordinal:number;revision:number};
+const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
+const messages:Record<string,string>={FOUND:"Treff",EMPTY:"Ingen treff",NO_RESULT:"Ingen treff",USED:"Oppslag brukt",
+  BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Kvoten er brukt",EXPIRED:"Treffene er utløpt",
+  FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
+const order:SearchPurpose[]=["IMAGE","REGISTRY","PAGE","OFFICIAL","SOCIAL"];
+
+export function ImportSearchWindow({searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
+  const id=visit(tenant,job,detail.analysis_id);
+  const [enabled,setEnabled]=useState(()=>searchVisit?.run===detail.analysis_id);
+  const [offers,setOffers]=useState<Offer[]>([]);
+  const [pending,setPending]=useState(false);
+  const [rated,setRated]=useState<Record<string,string>>({});
+  const [error,setError]=useState("");
+  const {ordinal,revision}=detail.review;
+  const attempted=useRef(new Set<string>());
+  const image=useRef(onImage);image.current=onImage;
+  const current=queue.rows.findIndex(r=>r.ordinal===ordinal);
+  const approved=current>=0&&queue.rows[current].search_approved&&detail.review.status==="OPEN";
+  const next=current<0?undefined:queue.rows[current+1];
+  const nextOrdinal=current>=0&&next?.search_approved&&next.match_status==="NONE"?next.ordinal:undefined;
+  const ready=!!(detail.proposed_identity||detail.review.decisions.identity);
+  const version=detail.analysis_revision;
+  useEffect(()=>{if(searchVisit)delete searchVisit.run;},[searchVisit]);
+  const visible=useRef<string[]>([]);
+  const visibleRoot=useRef(ordinal);
+  useEffect(()=>{
+    let closed=false;
+    setError("");
+    const active=approved&&ready;
+    const list=active?[{ordinal,revision}]:[];
+    if(next&&nextOrdinal!==undefined)list.push({ordinal:nextOrdinal,revision:next.revision});
+    visible.current=enabled?list.map(row=>row.ordinal+"/"+row.revision):[];
+    visibleRoot.current=ordinal;
+    setOffers(old=>old.filter(o=>list.some(row=>row.ordinal===o.ordinal&&row.revision===o.revision)));
+    if(!enabled||current<0||!list.length){setPending(false);return;}
+    const run=async()=>{
+      for(const row of list)for(const purpose of order){
+        if(closed)return;
+        if(document.hidden){setPending(false);setEnabled(false);return;}
+        const key=[id,row.ordinal,row.revision,purpose].join("/");
+        if(attempted.current.has(key))continue;
+        attempted.current.add(key);
+        setPending(true);
+        const expires=Date.now()+120000;
+        try{
+          const result=await importSearchOffer(tenant,job,version,row.ordinal,row.revision,purpose);
+          // Navigation may have promoted an in-flight prefetch to the active card.
+          if(!visible.current.includes(row.ordinal+"/"+row.revision))return;
+          if(result.status==="NOT_PLANNED"||result.status==="USED")continue;
+          if(purpose==="IMAGE"&&row.ordinal===visibleRoot.current)image.current();
+          if(Date.now()<expires)setOffers(old=>[...old,{...row,expires,purpose,result}]);
+        }catch{
+          if(!closed&&row.ordinal===ordinal)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
+          break;
+        }
+      }
+      if(!closed)setPending(false);
+    };
+    const timer=window.setTimeout(()=>void run(),150);
+    return ()=>{closed=true;visible.current=[];window.clearTimeout(timer);};
+  },[enabled,id,tenant,job,version,ordinal,revision,approved,ready,current,nextOrdinal,next?.revision]);
+  useEffect(()=>{
+    const deadlines=offers.filter(o=>o.result.status!=="EXPIRED").map(o=>o.expires);
+    if(!deadlines.length)return;
+    const timer=window.setTimeout(()=>setOffers(old=>old.map(o=>Date.now()>=o.expires?
+      {...o,result:{status:"EXPIRED"}}:o)),Math.max(0,Math.min(...deadlines)-Date.now()));
+    return ()=>window.clearTimeout(timer);
+  },[offers]);
+  if(!approved&&!next?.search_approved)return null;
+  const rate=async(purpose:SearchPurpose,value:string)=>{
+    try{
+      await importSearchOffer(tenant,job,version,ordinal,revision,purpose,value);
+      setRated(old=>({...old,[ordinal+purpose]:value}));
+    }catch{setError("Vurderingen ble ikke lagret.");}
+  };
+  return <div className="import-review-source">
+    <button type="button" className="ghost-button" onClick={()=>setEnabled(value=>!value)}>
+      {enabled?"Pause gruppeoppslag":"Fortsett godkjente gruppeoppslag"}</button>
+    {pending&&<span role="status"> Henter forslag …</span>}
+    {error&&<p role="alert">{error}</p>}
+    {offers.filter(o=>o.ordinal===ordinal&&o.revision===revision).map(({purpose,result})=>
+      <details key={purpose} open={result.status==="FOUND"}>
+        <summary>{services[purpose]} · {messages[result.status]??"Ingen tilgjengelige forslag"}</summary>
+        {result.hits?.map(hit=><div key={hit.org_number}>
+          <strong>{hit.name}</strong> · {hit.municipalities} · {hit.unit_type==="underenhet"?"Underenhet":"Hovedenhet"}
+          {([["org_number",hit.org_number],["website",hit.website_url]] as const).map(([field,value])=>value&&
+            !detail.review.decisions.fields?.[field]&&<button type="button" disabled={disabled} key={field} className="ghost-button"
+              onClick={()=>change({type:"FIELD",field,mode:"VALUE",value,expected_stamp:detail.crm_field_stamps[field]})}>Bruk {value}</button>)}
+        </div>)}
+        {result.domains?.map(d=><p key={d.url||d.domain}>{d.url||d.domain} · kontroller i en uavhengig kilde</p>)}
+        {result.sources?.map(source=><div key={source.id}><p>{source.url}</p>
+          {Object.entries(source.fields).map(([field,value])=>!detail.review.decisions.fields?.[field]&&
+            <button key={field} type="button" disabled={disabled} className="ghost-button"
+              onClick={()=>change({type:"OFFICIAL_SOURCE",field,source_id:source.id,expected_stamp:detail.crm_field_stamps[field]})}>Bruk {value}</button>)}
+        </div>)}
+        {result.status==="FOUND"&&<div className="actions">
+          {(["RELEVANT","WRONG"] as const).map(v=><button key={v} type="button" className="ghost-button"
+            aria-pressed={rated[ordinal+purpose]===v} onClick={()=>rate(purpose,v)}>{v==="RELEVANT"?"Relevant":"Feil treff"}</button>)}
+        </div>}
+      </details>)}
+  </div>;
+}

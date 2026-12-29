@@ -112,8 +112,9 @@ urlpatterns += [
 ]
 
 from crm.import_image_preparation_views import ImageCandidatePreviewView, ImageRenewalView, ImageApprovalView, ImagePreparationView, ImageRenditionView
-from crm.import_analysis_views import AnalysisReadBackView, AnalysisResultView, AnalysisView
-from crm.import_review_views import ReviewCandidateView, ReviewQueueView, ReviewReadBackView, ReviewSiteSearchView, ReviewRegistrySearchView
+from crm.import_analysis_views import SearchSelectionView, AnalysisReadBackView, AnalysisResultView, AnalysisView
+from crm.import_review_views import ReviewOfficialSiteView
+from crm.import_review_views import ReviewProfileSearchView, ReviewCandidateView, ReviewQueueView, ReviewReadBackView, ReviewSiteSearchView, ReviewRegistrySearchView
 from .import_v2_views import DraftContextView,DraftListView,DraftDetailView,DraftSourceView,DraftReadBackView,DraftCreateReadBackView,DraftDownloadView
 urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/context/',DraftContextView.as_view()),
@@ -123,6 +124,7 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/',DraftDetailView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/source/',DraftSourceView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/read-back/',DraftReadBackView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/selection/', SearchSelectionView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/', AnalysisView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/results/', AnalysisResultView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/analysis/images/<int:ordinal>/', ImagePreparationView.as_view()),
@@ -134,10 +136,12 @@ urlpatterns += [
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/final/', FinalView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/result/', ResultView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/report/', ReportView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/crm-search/', ReviewProfileSearchView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/', ReviewQueueView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/', ReviewCandidateView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/site-search/', ReviewSiteSearchView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/registry-search/', ReviewRegistrySearchView.as_view()),
+ path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/official-site/', ReviewOfficialSiteView.as_view()),
  path('tenants/<int:tenant_id>/import-v2/jobs/<int:job_id>/review/<int:ordinal>/read-back/', ReviewReadBackView.as_view()),
 ]
 

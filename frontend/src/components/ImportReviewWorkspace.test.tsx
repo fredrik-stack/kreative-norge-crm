@@ -54,6 +54,15 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe("Import review workspace",()=>{
+  it("opens the parent selected by final check even for an ordinal nested on the second card",async()=>{
+    const position={...emptyReviewPosition(),ordinal:4};
+    const first=detail(1),second=detail(2,{label:"Andre scene"});
+    vi.mocked(getImportReviewQueue).mockResolvedValueOnce(queue(first,{
+      total:2,focus:2,rows:[...queue(first).rows,...queue(second).rows],
+    }));
+    mount([first,second],position);
+    await waitFor(()=>expect(vi.mocked(getImportReviewDetail).mock.calls[0]?.[3]).toBe(2));
+  });
   async function openWebsite(row:ImportReviewDetail) {
     mount([row]);
     await userEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
@@ -357,4 +366,47 @@ it("offers supported social links by field and leaves music links read-only",asy
   await waitFor(()=>expect(saveImportReview).toHaveBeenCalledWith(2,13,1,expect.objectContaining({
     command:expect.objectContaining({type:"SOURCE",source_id:16,field:"instagram_url"}),
   })));
+});
+
+it("dismisses only the omitted source publication on its own link",async()=>{
+  const person=detail(0,{proposed_identity:"CREATE"});
+  const edge=detail(2,{link_preview:{actor_name:"Tilknyttet aktør",person_name:"Saga Lund",title:"Produsent",
+    status:"ACTIVE",actor_published:true,publish_person:true,visible:false,problem:"CONTACT_CHANNEL_UNAVAILABLE",existing:false,
+    omitted_publications:[{key:"opaque",value:"demo@example.org"}],
+    preferred_keys:[],email_stamp:"current",public_contacts:[],channels:[
+      {key:"other",type:"PHONE",value:"+12025550101",selected:false,primary:true,preferred:false},
+    ]}});
+  edge.candidate.type=edge.review.kind="link";
+  edge.candidate.contact_choices=[{contact_source_id:"C723",publish_contact:true}];
+  edge.review.problems=[problem({code:"CONTACT_CHANNEL_UNAVAILABLE",field:"publish_contact",dependency:null})];
+  const actor=detail(1,{proposed_identity:"CREATE",card:{contacts:[{person,link:edge,also_at:[]}],stamp:"card-v1",image_revision:0}});
+  mount([actor]);
+  const dismiss=await screen.findByRole("button",{name:"Se bort fra publiseringsvalget · demo@example.org"});
+  expect(screen.queryByText(/C723|opaque/)).toBeNull();
+  expect(screen.getByRole("switch",{name:"Vis telefon · +12025550101"})).not.toBeChecked();
+  vi.mocked(saveImportReview).mockResolvedValueOnce({...edge,review:{...edge.review,revision:2},committed_revision:2});
+  fireEvent.click(dismiss);
+  await waitFor(()=>expect(saveImportReview).toHaveBeenCalledWith(2,13,2,expect.objectContaining({
+    command:{type:"LINK_DISMISS",key:"opaque"},expected_revision:1,
+  })));
+});
+
+it("sends one actor decision and shows the real private contact values", async()=>{
+  const person=detail(0,{proposed_identity:"CREATE"});
+  const edge=detail(2,{link_preview:{actor_name:"Tilknyttet aktør",person_name:"Saga Lund",title:"Produsent",
+    status:"ACTIVE",actor_published:true,publish_person:true,visible:true,problem:null,existing:false,
+    preferred_keys:[],email_stamp:"current",public_contacts:[],channels:[
+      {key:"opaque",type:"EMAIL",value:"scene@example.org",selected:false,primary:true,preferred:false},
+    ]}});
+  edge.candidate.type=edge.review.kind="link";
+  edge.candidate.fields={title:"Produsent"};
+  const actor=detail(1,{proposed_identity:"CREATE",card:{contacts:[{person,link:edge,also_at:[]}],stamp:"card-v1",image_revision:0}});
+  mount([actor]);
+  fireEvent.click(await screen.findByText(/Offentlig synlighet · Vises/));
+  expect(screen.getByRole("switch",{name:"Vis e-post · scene@example.org"})).not.toBeChecked();
+  expect(screen.queryByText(/Offentlig kanal|opaque/)).toBeNull();
+  vi.mocked(saveImportReview).mockResolvedValueOnce({...actor,review:{...actor.review,revision:2,status:"APPROVED"},committed_revision:2});
+  fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
+  await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0});
 });

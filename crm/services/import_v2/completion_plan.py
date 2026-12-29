@@ -9,7 +9,7 @@ from crm.models import (ImportReviewRevision, ImportPreparedImageApproval, Organ
 from crm.services import contact_writes, managed_profiles, place_public, place_relations, sharing_access
 from crm.services.domain_backfill import _hash
 from crm.services.images import projection as image_projection, selections
-from . import completion_taxonomy, image_preparation, jobs, matching, review_basis, review_queue, rules
+from . import completion_taxonomy, image_preparation, jobs, live_matches, matching, review_basis, review_queue, rules
 from .review_choices import SOCIAL_FIELDS, TAG_FIELDS, comparison_value, current_profiles
 from .completion_contacts import aggregate, fields_for, projection
 
@@ -86,6 +86,8 @@ def _profiles(state, run, user_id, rows):
         assigned = None
         if key > 0:
             entity = model.objects.select_for_update().get(pk=key, sharing_domain_id=state.sharing_domain_id)
+            if str(entity.canonical_write_stamp) != decisions["identity"]["stamp"]:
+                raise jobs.DraftError("STALE_MATCH_CONTEXT")
             assigned = assignment.objects.select_for_update().filter(
                 tenant_id=ctx["tenant_id"], **{name: entity}).values_list("id", flat=True).first()
         profile_ctx = dict(ctx, entity_type=name, entity_id=key, assignment_id=assigned)
@@ -242,7 +244,7 @@ def _actor_fields(profile, will_publish, stamp):
 
 def _effects(profiles, state, run, user_id, rows):
     actors = {key: p.key for key, p in profiles.items() if p.candidate["type"] == "actor"}
-    public, stamps, actor_states = [], {}, {}
+    public, stamps, actor_states, settings_preview = [], {}, {}, []
     for p in profiles.values():
         actions = ["CREATE" if p.create else "ASSIGN" if p.attach else "EXISTING"]
         core = p.values.keys() - {"internal_tags", "tenant_note", "phone_country"}
@@ -288,7 +290,7 @@ def _effects(profiles, state, run, user_id, rows):
                                   "organization_id": p.entity.pk if p.entity else None,
                                   "alt": p.approval.alt_text, "credit": p.approval.credit}
         before, after = before if old else None, after if new else None
-        actor_states[p.key] = (old, new, p.ordinal, (after or before or {}).get("name", ""))
+        actor_states[p.key] = (old, new, p.ordinal, rows[p.ordinal]["label"])
         if before != after:
             public.append(dict(kind="actor", ordinal=p.ordinal, before=before, after=after))
 
@@ -310,12 +312,15 @@ def _effects(profiles, state, run, user_id, rows):
                   sharing_domain_id=state.sharing_domain_id, entity_id=person_id, assignment_id=None))
                   if entity else dict(contacts=[], relations=[], publications=[]))
         original = {str(row["id"]): row for row in source["contacts"]}
+        preferred = contact_writes.office_emails(p.ctx, [entity.pk]) if (
+            p and entity and not p.attach and any("link_email" in choice for _, choice, _ in p.links)
+        ) else {}
         aggregate_data = aggregate(p.candidate if p else {"contacts": []}, p.decisions if p else {},
-                                   source, p.links if p else [], actors)
-        patch, updates, before, after, contacts = aggregate_data
+                                   source, p.links if p else [], actors, preferred_by_edge=preferred)
+        patch, updates, before, after, contacts, preferences = aggregate_data
         stamps[f"person-{person_id}"] = _hash(source)
         if p:
-            p.contacts = patch, updates
+            p.contacts = patch, updates, preferences
             if patch["action"] != "KEEP":
                 rows[p.ordinal]["actions"].append("CONTACT")
         for actor_id in sorted(before.keys() | after.keys()):
@@ -327,16 +332,32 @@ def _effects(profiles, state, run, user_id, rows):
             was, will, ordinal, label = actor_states[actor_id]
             old = projection(before.get(actor_id), was, old_name, original, prior_text)
             new = projection(after.get(actor_id), will, new_name, contacts, resulting_text)
+            linked = next((n for link, _, n in p.links if actors[review_basis.references(link)[0]] == actor_id),
+                          None) if p else None
+            if linked is not None:
+                rows[linked]["label"] = f"{label} · {new_name}"
+                if actor_id in preferences:
+                    rows[linked]["actions"].append("PRIVATE")
+                edge = after[actor_id]
+                if not new and (edge["publish_person"] or edge["public_contact_keys"]):
+                    # Hidden settings are shown separately from the PUBLIC projection.
+                    # Never include an unrelated profile's private channels here.
+                    allowed_ids = {str(c["id"]) for c in source["contacts"] if c["tenant_id"] == state.job.tenant_id}
+                    settings_preview.append(dict(
+                        actor_name=label, person_name=new_name, title=edge["title"], status=edge["status"],
+                        actor_published=will, publish_person=edge["publish_person"], visible=False,
+                        selected_contacts=[dict(type=c["type"], value=c["value"]) for key, c in contacts.items()
+                                           if key in edge["public_contact_keys"] and (not c["id"] or key in allowed_ids)],
+                    ))
             if settings.STRUCTURED_PLACE_PUBLIC_ENABLED is True:
                 if old is not None:
                     old["structured_places"] = prior_places
                 if new is not None:
                     new["structured_places"] = resulting_places
             if old != new:
-                link_ordinal = next((n for link, _, n in p.links if actors[review_basis.references(link)[0]] == actor_id),
-                                    p.ordinal if p else ordinal) if p else ordinal
+                link_ordinal = linked if linked is not None else p.ordinal if p else ordinal
                 public.append(dict(kind="person", ordinal=link_ordinal, actor=label, before=old, after=new))
-    return public, stamps
+    return public, stamps, settings_preview
 
 
 def build(state, run, user_id):
@@ -353,14 +374,15 @@ def build(state, run, user_id):
     if counts["unresolved"]:
         return plan, {}
     profiles, candidates = _profiles(state, run, user_id, rows)
-    public, stamps = _effects(profiles, state, run, user_id, rows)
+    public, stamps, plan["contact_settings"] = _effects(profiles, state, run, user_id, rows)
     # A new match appearing after approval also invalidates creation, including
     # an insert on a previously empty target list.
-    targets = {r.ordinal: r.data["targets"] for r in run.tasks.get(kind="MATCH").results.all()}
+    targets = {r.ordinal: r.data for r in run.tasks.get(kind="MATCH").results.all()}
     for record in matching._evaluate_basis(candidates, tenant_id=tenant, domain_id=state.sharing_domain_id):
         if rows[record["ordinal"]]["status"] == "APPROVED" and record["candidate_kind"] in ("actor", "person"):
-            ids = lambda rows: sorted((t["id"], t["stamp"]) for t in rows)
-            if ids(record["data"]["targets"]) != ids(targets[record["ordinal"]]):
+            profile = profiles[candidates[record["ordinal"]]["key"]]
+            if profile.create and profile.decisions["identity"].get("comparison") != live_matches.comparison(
+                    targets[record["ordinal"]], record["data"]):
                 raise jobs.DraftError("STALE_MATCH_CONTEXT")
     counts["approved_links"] = sum(row["status"] == "APPROVED" and row["kind"] == "link" for row in rows)
     counts["approved_places"] = sum(len(profile.places) for profile in profiles.values())

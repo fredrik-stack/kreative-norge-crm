@@ -1,5 +1,15 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
 
+## Eierbeslutning 29. desember 2026 om kontaktpersoner i Import
+
+En person kan ha flere aktørkoblinger. Tittel og foretrukne e-poster på eget
+kontor følger koblingen. Offentlige kanaler og primæradresse velges separat.
+Import ber aldri om rolle. Nye roller forblir tomme og historiske verdier bevares.
+Eksisterende status beholdes uten uttrykkelig valg. Aktiv status foreslås synlig
+på nye koblinger og godkjennes sammen med gruppen. Personlige nettadresser og
+sosiale lenker følger personprofilen med eksisterende tilgangsgrenser.
+Ingen automatisk reaktivering eller publisering.
+
 ## Supplerende eierbeslutning 28. desember 2026 – foretrukket e-post
 
 Fredrik Forssman godkjente en additiv kontorprivat liste over foretrukne
