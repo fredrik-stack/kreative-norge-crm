@@ -2,6 +2,13 @@
 
 ## 29. desember 2026 etter avbrutt tredje brukertest
 
+Staging kjører [#227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)
+på `dbdc5a7` med skjema 0076. Begge CI-kjøringene var grønne.
+[Etterkontrollen](IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging)
+bekreftet bevarte eierjobber, uendret offentlig visning og to vellykkede
+gjenopprettinger. KI er teknisk integrert og avslått. Ingen modellkall,
+ny innlogget nettleserprøve eller ny Google-kopi på denne stagingversjonen.
+
 Samlet arbeidsflyt er ikke eiergodkjent. [Runde 3](IMPORT_RUNDE_3_2026-12-29.md)
 skiller gjenskapte feil fra den ubekreftede årsaken i eldre jobb og
 viser testgrunnlaget. Ny eiertest holdes tilbake til reell godkjent
@@ -13,7 +20,7 @@ personbilder og selvstendige yrkestitler er fortsatt utsatt.
 
 Andre brukertest er ikke godkjent. [Arbeidsflyt og teststatus](IMPORT_RUNDE_2_2026-12-29.md)
 viser godkjent og merget PR #224 på b0c34a9 med grønn CI.
-Eier godkjente versjonsbundet kontrollsum. Staging kjører nå b0c34a9
+Eier godkjente versjonsbundet kontrollsum. Staging kjørte da b0c34a9
 med skjema 0075. [Separat prøve hos Nord](IMPORT_RUNDE_2_2026-12-29.md#aktiv-staging)
 bekreftet gruppeoppslag, forhåndshenting og vern av eksisterende bilde.
 Tredje brukertest anbefales med eget grunnlag og manuell kvalitetskontroll.

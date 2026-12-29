@@ -3,7 +3,47 @@
 **Eier har ikke godkjent arbeidsflyten.** Utgangspunkt 29. desember
 var main 1dc126c etter #226 og staging b0c34a9 med skjema 0075.
 Ikke start ny eiertest før hele kjeden er prøvd med lovlig aktiv modell.
-Hverken utprøving eller en eventuell deploy er en eiergodkjenning.
+Staging er oppdatert. Eiertesten avventer verifisert modellbruk.
+
+## Aktiv staging
+
+29. desember 2026. [PR #227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)
+ble godkjent i separat gjennomgang av `1dc126c` til `32c08b2`.
+Seks kontroller besto både [før merge](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/52576882723)
+og [på main](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/52581015212).
+Staging kjører `dbdc5a7322fd95d997c60735e1ff01e8ba1c1fee`.
+Arbeiderkommandoen ble kontrollert mot begge godkjente GitHub-versjoner.
+Kontrollsummen for bildebehandling og øvrige integritetskrav er bevart.
+
+- Skrivepause fra 19.29 til 19.35 norsk tid, 376 sekunder. Verifiserte
+  sikkerhetskopier med isolert gjenoppretting både før og etter endringen.
+  Alle tidsstyrte oppgaver startet igjen. Ingen produksjonsendring.
+- Migrering 0076 opprettet to tomme tabeller. Antall rader steg fra
+  11 620 til 11 621 med én migreringsregistrering. Alle eksisterende rader
+  og mediefiler var uendret. 130 aktører, 178 personer, 201 tilknytninger,
+  53 historiske og 11 nyere importjobber. Begge undersøkte eierjobber
+  står fortsatt som utkast. Ingen konvertering, omkjøring eller nye søk.
+- HTTP- og HTTPS-kontroll, 123 offentlige aktørsider, 181 synlige personkort,
+  offentlig API og bilder besto. Alle fem JS- og CSS-filer stemte byte for
+  byte. Inngangssiden hadde i tillegg nettleverandørens nettleserkontroll.
+  API og arbeider var i drift, køen var tom og utlogget tilgang til
+  importdata ble avvist. Ingen innlogget nettlesertilgang til denne
+  stagingversjonen under kontrollen.
+- Brave er aktiv med 4 989 av 5 000 oppslag igjen. Ingen nye Brave- eller
+  registeroppslag i staging under denne kontrollen. Google er konfigurert.
+  Verifisering av fil, isolert Google-kopi og kontakter er lokal.
+- Ingen modelltilbud eller belastning. Ti andre klarerte virksomheter
+  passerte en lokal kontroll av tillatt utgående format, adskilt fra de fem
+  sluttsakene. Ingen forespørsler ble sendt. Ti kall ved de vedtatte
+  grensene er beregnet til høyst 0,04455 USD. Avtalene er bekreftet.
+  Prosjektet er oppgitt som Global. Europeisk behandling må bekreftes
+  for prosjektet og endepunktet. Egen nøkkel mangler i arbeideren.
+  Se [driftsvilkår](../operations/IMPORT_MODEL_TRIAL.md).
+
+Før ny eiertest må den isolerte analysen bestå målet for tekstkvalitet,
+og den avgrensede femaktørjobben må være prøvd på innlogget staging med
+reelle tjenester. Ikke gjenbruk eldre jobber for dette. Hold fullføring
+av prøvejobben sperret.
 
 ## Hva stoppet redigering?
 
