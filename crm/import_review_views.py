@@ -16,7 +16,7 @@ class ReviewQueueView(DraftView):
         except ValueError:
             return Response({"code": "INVALID_REVIEW_FILTER"}, status=400)
         return Response(review_queue.page(
-            job_id=job_id, revision=revision, offset=offset, anchor=anchor, locate=locate,
+            job_id=job_id, revision=revision, cards=params.get("cards") == "1", offset=offset, anchor=anchor, locate=locate,
             direction=params.get("direction"), query=params.get("q", ""), filter_name=params.get("filter", "ALL"),
             **self.ctx(request, tenant_id),
         ))
@@ -28,11 +28,11 @@ class ReviewCandidateView(DraftView):
             revision = int(request.query_params.get("revision", ""))
         except ValueError:
             return Response({"code": "INVALID_REVIEW_COMMAND"}, status=400)
-        return Response(review.detail(job_id=job_id, ordinal=ordinal, revision=revision, **self.ctx(request, tenant_id)))
+        return Response(review.detail(job_id=job_id, ordinal=ordinal, revision=revision, card=request.query_params.get("card")=="1", **self.ctx(request, tenant_id)))
 
     def put(self, request, tenant_id, job_id, ordinal):
         command = self.data(request, ("revision", "expected_revision", "operation_id", "command"))
-        return Response(review.save(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+        return Response(review.save(job_id=job_id, ordinal=ordinal, card=request.query_params.get("card")=="1", **self.ctx(request, tenant_id), **command))
 
     def handle_exception(self, error):
         if isinstance(error, NotAuthenticated):
@@ -49,7 +49,17 @@ class ReviewReadBackView(ReviewCandidateView):
 
     def post(self, request, tenant_id, job_id, ordinal):
         command = self.data(request, ("revision", "operation_id"))
-        return Response(review.read_back(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+        return Response(review.read_back(job_id=job_id, ordinal=ordinal, card=request.query_params.get("card")=="1", **self.ctx(request, tenant_id), **command))
+
+
+class ReviewProfileSearchView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import live_matches
+
+        command = self.data(request, ("revision", "expected_revision", "query"))
+        return Response(live_matches.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
 
 
 class ReviewSiteSearchView(ReviewCandidateView):
@@ -57,8 +67,20 @@ class ReviewSiteSearchView(ReviewCandidateView):
 
     def post(self, request, tenant_id, job_id, ordinal):
         from crm.services.import_v2 import site_search
-        command = self.data(request, ("revision", "public_name", "expected_revision"))
+        keys = ("revision", "public_name", "expected_revision")
+        if isinstance(request.data, dict) and "purpose" in request.data:
+            keys += ("purpose",)
+        command = self.data(request, keys)
         return Response(site_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+
+
+class ReviewOfficialSiteView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import official_site
+        command = self.data(request, ("revision", "expected_revision", "website", "confirmed"))
+        return Response(official_site.lookup(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
 
 
 class ReviewRegistrySearchView(ReviewCandidateView):

@@ -119,6 +119,9 @@ def _profile(profile):
             phone = prepare_phone_write(values["phone"], region=values.get("phone_country") or None)
             patch.update(phone=phone.raw_value, phone_normalized=phone.normalized_value,
                          phone_normalization_region=phone.normalization_region)
+    else:
+        patch.update({"website_url" if field == "website" else field: values[field]
+                      for field in ("website", *SOCIAL_FIELDS) if field in values})
     state = managed_profiles._snapshot(profile.entity, profile.ctx)
     note = {"action": "set", "value": values["tenant_note"]} if "tenant_note" in values else None
     tag_patch = _tags(profile, state)
@@ -148,7 +151,7 @@ def _person(profile, ids):
         ctx.update(entity_id=person.pk, assignment_id=assignment.pk)
     person = profile.entity
     person.refresh_from_db()
-    patch, updates = profile.contacts
+    patch, updates, preferences = profile.contacts
     changes = [dict(row, organization_id=ids[row["organization_id"]]) for row in updates]
     name = profile.values.get("full_name", person.full_name)
     if profile.create or changes or patch["action"] != "KEEP" or name != person.full_name:
@@ -158,6 +161,22 @@ def _person(profile, ids):
             created_person=profile.create, **ctx)
         _defer()
         person.refresh_from_db()
+    if preferences:
+        # Resolve persisted IDs only after the profile and edges have been
+        # written. The office-only editor command shares the same transaction.
+        current = contact_writes._snapshot(person, ctx)
+        by_value = {r["comparison_key"]: str(r["id"]) for r in current["contacts"] if r["type"] == "EMAIL"}
+        edges = {r["organization_id"]: r for r in current["relations"]}
+        local = []
+        for actor, emails in preferences.items():
+            if ids[actor] not in edges or any(value not in by_value for value in emails):
+                raise jobs.DraftError("CONTACT_CHANNEL_CHANGED")
+            local.append(dict(action="PERSON", organization_id=ids[actor], title=edges[ids[actor]]["title"],
+                              preferred_email_keys=[by_value[value] for value in emails]))
+        contact_writes._write_locked(
+            expected_revision=contact_writes._token(current), operation_id=uuid4(), full_name=name,
+            contact_patch={"action": "KEEP"}, relation_patch=local, confirmed_public=False, **ctx)
+        _defer()
 
 
 def apply(profiles):

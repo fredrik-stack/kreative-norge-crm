@@ -89,6 +89,8 @@ def finish(*, revision, operation_id, version, public_confirmation, **scope):
             raise CompletionError("IMPORT_FILE_UNAVAILABLE")
         frozen, profiles = completion_plan.build(state, run, scope["user_id"])
         if frozen["version"] != version:
+            if any(row.get("match_status") == "STALE" and row["status"] == "STALE" for row in frozen["rows"]):
+                raise CompletionError("STALE_MATCH_CONTEXT")
             raise CompletionError("STALE_REVISION")
         if public_confirmation != (version if frozen["public_changes"] else None):
             raise CompletionError("PUBLIC_CONFIRMATION_REQUIRED")
@@ -101,7 +103,7 @@ def finish(*, revision, operation_id, version, public_confirmation, **scope):
         if decision.agreement_id != run.agreement_id:
             raise CompletionError("ACCESS_DENIED")
         payload = dict(job_id=state.job_id, revision=revision, counts=frozen["counts"], public_changes=frozen["public_changes"],
-                       profiles=saved, version=version)
+                       contact_settings=frozen["contact_settings"], profiles=saved, version=version)
         receipt = ImportCompletion.objects.create(
             job_id=state.job_id, run=run, actor_id=scope["user_id"], operation_id=operation,
             request_digest=digest, plan=frozen, result=payload)

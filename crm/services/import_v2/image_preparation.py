@@ -51,11 +51,17 @@ def _scope(*, job_id, tenant_id, user_id, revision, ordinal, organization_id):
         from crm.models import ImportReviewRevision
         review = ImportReviewRevision.objects.filter(
             candidate__task__run=run, candidate__ordinal=ordinal,
-        ).order_by("-revision").values("decisions", "status").first()
+        ).order_by("-revision").only("decisions", "status").first()
         if review is not None:
-            identity = review["decisions"].get("identity")
-            if review["status"] == "SKIPPED" or identity and identity.get("target_id") != organization_id:
+            identity = review.decisions.get("identity")
+            if review.status == "SKIPPED" or identity and identity.get("target_id") != organization_id:
                 raise ImagePreparationError("STALE_REVISION")
+            if identity and organization_id is not None:
+                from . import live_matches
+                match = live_matches.selected(match, review)
+                changed = live_matches.changed({ordinal: match}, tenant_id=tenant_id, domain_id=state.sharing_domain_id)
+                if (ordinal, organization_id) in changed:
+                    raise ImagePreparationError("STALE_REVISION")
     context = dict(user_id=user_id, tenant_id=tenant_id, sharing_domain_id=state.sharing_domain_id)
     if organization_id is None:
         allowed = access.assess_access(**context, capability=access.Capability.CREATE_SHARED_ORGANIZATION)
@@ -64,7 +70,7 @@ def _scope(*, job_id, tenant_id, user_id, revision, ordinal, organization_id):
         home = {"tenant_id": tenant_id}
         selection = None
     else:
-        reviewed_registration = review and review["decisions"].get("fields", {}).get("org_number", {}).get("mode") == "KEEP"
+        reviewed_registration = review and review.decisions.get("fields", {}).get("org_number", {}).get("mode") == "KEEP"
         visible = next((target for target in match.data["targets"] if target["id"] == organization_id
                         and (not target.get("conflicts") or reviewed_registration)), None)
         if visible is None:
@@ -370,6 +376,8 @@ def approve(*, preparation_id, operation_id, expected_revision, rights, alt_text
 
 
 def current(**scope):
+    import time
+    from django.urls import reverse
     from urllib.parse import urlsplit
     from . import transient_image
 
@@ -416,10 +424,11 @@ def current(**scope):
             keep_status = "KEEP_AVAILABLE"
         except ImagePreparationError as error:
             keep_status = str(error)
-    binding = None
+    candidates, expires_at = [], None
     try:
         cache_id, binding = _discovery_cache(run, scope["ordinal"], reviewer_id=scope["user_id"], scope_digest=scope_digest)
-        candidates = transient_image.list_candidates(run.pk, scope["ordinal"], cache_id) if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED else []
+        if cache_id and settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True:
+            candidates, expires_at = transient_image.candidate_window(run.pk, scope["ordinal"], cache_id)
     except ImagePreparationError:
         candidates = []
     with jobs.boundary():
@@ -432,9 +441,22 @@ def current(**scope):
                 _current_provenance(binding, run, scope["ordinal"])
             except ImagePreparationError:
                 candidates = []
+        expires_in_ms = max(0, int((expires_at - time.time()) * 1000)) if candidates else 0
+        if not expires_in_ms:
+            candidates = []
         from .image_renewal import suggestions
         discovery = suggestions(run, scope["ordinal"], scope["user_id"], candidates, selection)
+    # The existing Editor endpoint rechecks the active home, revision, release
+    # and delivery authorization. Never hand out a raw storage or provider URL.
+    keep_preview_url = None
+    if (keep_status == "KEEP_AVAILABLE" and publication.publication_enabled()
+            and selection.public_releases.filter(renditions__variant="square").exists()):
+        keep_preview_url = reverse("managed-organization-image-active-preview", kwargs={
+            "tenant_id": scope["tenant_id"], "entity_id": selection.organization_id,
+            "revision": selection.revision, "variant": "square",
+        })
     return {"image": _approved(row) if row and not row_error else None, "revision": revision, "suggestions": discovery,
+            "keep_preview_url": keep_preview_url, "expires_in_ms": expires_in_ms or None,
             "prepared": _receipt(prepared) if prepared and not prepared_error else None,
             "stale_image": stale_image, "image_error": prepared_error or row_error,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=c.get("domain") or urlsplit(c["url"]).hostname,

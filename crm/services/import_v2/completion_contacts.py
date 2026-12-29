@@ -93,7 +93,69 @@ def channels(candidate, choices, state):
     return patch, source, {row["key"]: row for row in parsed}
 
 
-def aggregate(candidate, decisions, state, links, actors):
+def link_channels(link, choice, actor_id, person_id, old, sources, parsed):
+    """One visible control per final value, including manual and CRM-only contacts.
+
+    The token binds a proposed contact to this pair and its current publication
+    basis. Neither a mutable array position nor a source ID conveys permission.
+    """
+    selected = set(old.get("public_contact_keys", []))
+    context = [link["key"], actor_id if actor_id > 0 else None, person_id,
+               old.get("status"), old.get("publish_person")]
+    tokens = {
+        review_choices.profile_stamp(context, [row["id"], row["type"], row["value"],
+                                              row["comparison_key"], key in selected]): key
+        for key, row in parsed.items()
+    }
+    explicit = choice.get("link_public", {})
+    changed = {tokens[token]: value for token, value in explicit.items() if token in tokens}
+    problem = "CONTACT_CHANNEL_CHANGED" if explicit.keys() - tokens.keys() else None
+    values = {}
+    for row in link["contact_choices"]:
+        source_id = row["contact_source_id"]
+        key = sources.get(source_id)
+        bound = choice.get("link_sources", {}).get(source_id)
+        if bound and (key is None or tokens.get(bound) != key):
+            problem = "CONTACT_CHANNEL_CHANGED"
+            continue
+        if key in changed:
+            continue
+        publish = choice.get("channels", {}).get(source_id, row.get("publish_contact"))
+        if publish is None:
+            continue
+        if key is None:
+            if publish:
+                problem = "CONTACT_CHANNEL_UNAVAILABLE"
+        elif values.setdefault(key, publish) != publish:
+            problem = "CONTACT_CHANNEL_CONFLICT"
+    for key, value in (values | changed).items():
+        if value:
+            selected.add(key)
+        else:
+            selected.discard(key)
+    edge = {"organization_id": actor_id, "title": None, "role": None, "publish_person": False,
+            "status": "ACTIVE", **old, **fields_for(link, choice), "public_contact_keys": sorted(selected)}
+    # The historical source column is retained for provenance only.
+    edge["role"] = old.get("role")
+    if old and "status" not in choice.get("fields", {}):
+        edge["status"] = old["status"]
+    return edge, tokens, problem
+
+
+def link_emails(link, choice, actor_id, person_id, preferred, tokens, parsed):
+    emails = {token: parsed[key] for token, key in tokens.items() if parsed[key]["type"] == "EMAIL"}
+    by_id = {row["id"]: token for token, row in emails.items() if row["id"] is not None}
+    original = [by_id[pk] for pk in preferred if pk in by_id]
+    stamp = review_choices.profile_stamp([link["key"], actor_id if actor_id > 0 else None, person_id], original)
+    changed = choice.get("link_email")
+    if changed is None:
+        return original, stamp, None
+    if changed["stamp"] != stamp or set(changed["keys"]) - emails.keys():
+        return original, stamp, "CONTACT_CHANNEL_CHANGED"
+    return changed["keys"], stamp, None
+
+
+def aggregate(candidate, decisions, state, links, actors, *, preferred_by_edge):
     patch, sources, parsed = channels(candidate, decisions, state)
     existing = {row["organization_id"]: row for row in state["relations"]}
     before = {}
@@ -101,28 +163,24 @@ def aggregate(candidate, decisions, state, links, actors):
         selected = [str(cid) for _, link_id, cid in state["publications"] if link_id == edge["id"]]
         before[actor_id] = dict(organization_id=actor_id, role=edge["role"], title=edge["title"],
                                 status=edge["status"], publish_person=edge["publish_person"],
-                                public_contact_keys=selected)
+                                public_contact_keys=sorted(selected))
     after = dict(before)
-    updates = []
+    updates, preferences = [], {}
     for link, choice, ordinal in links:
         actor_id = actors[review_basis.references(link)[0]]
         old = before.get(actor_id, {})
-        selected = set(old.get("public_contact_keys", []))
-        public_choices = {}
-        for row in link["contact_choices"]:
-            key = row["contact_source_id"]
-            publish = choice.get("channels", {}).get(key, row.get("publish_contact"))
-            if publish is not None and key in sources:
-                if public_choices.setdefault(sources[key], publish) != publish:
-                    raise jobs.DraftError("CONTACT_CHANNEL_CONFLICT")
-            if publish is True:
-                if key not in sources:
-                    raise jobs.DraftError("CONTACT_CHANNEL_UNAVAILABLE")
-                selected.add(sources[key])
-            if publish is False and key in sources:
-                selected.discard(sources[key])
-        edge = {"organization_id": actor_id, "title": None, "role": None, "publish_person": False,
-                "status": "ACTIVE", **old, **fields_for(link, choice), "public_contact_keys": sorted(selected)}
+        person_id = decisions.get("identity", {}).get("target_id")
+        edge, tokens, problem = link_channels(link, choice, actor_id, person_id, old, sources, parsed)
+        if problem:
+            raise jobs.DraftError(problem)
+        if "link_email" in choice:
+            old_emails = preferred_by_edge.get(existing.get(actor_id, {}).get("id"), [])
+            preferred, _, problem = link_emails(link, choice, actor_id, person_id, old_emails, tokens, parsed)
+            if problem:
+                raise jobs.DraftError(problem)
+            chosen = [parsed[tokens[token]] for token in preferred]
+            if [row["id"] for row in chosen] != old_emails:
+                preferences[actor_id] = [row["comparison_key"] for row in chosen]
         if actor_id in after and after[actor_id] != old:
             raise jobs.DraftError("DUPLICATE_LINK")
         after[actor_id] = edge
@@ -130,7 +188,7 @@ def aggregate(candidate, decisions, state, links, actors):
             updates.append(dict(edge, action="SET"))
     if any(key not in parsed for row in after.values() for key in row["public_contact_keys"]):
         raise jobs.DraftError("CONTACT_IN_USE")
-    return patch, updates, before, after, parsed
+    return patch, updates, before, after, parsed, preferences
 
 
 def projection(edge, published, name, contacts, municipality):

@@ -575,11 +575,10 @@ class ImportReviewTests(TransactionTestCase):
         shown = review.detail(**link)
         self.assertEqual(shown["crm_link"], {"role": "Existing role", "title": None, "status": "ACTIVE", "publish_person": True})
         self.assertEqual({p["field"] for p in shown["review"]["problems"] if p["code"] == "CRM_FIELD_CONFLICT"},
-                         {"role", "publish_person"})
-        for revision, field in enumerate(("role", "publish_person")):
-            review.save(expected_revision=revision, operation_id=uuid4(), command={"type": "FIELD", "mode": "KEEP",
-                        "index": None, "field": field, "expected_stamp": shown["crm_field_stamps"][field]}, **link)
-        approved = review.save(expected_revision=2, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
+                         {"publish_person"})
+        review.save(expected_revision=0, operation_id=uuid4(), command={"type": "FIELD", "mode": "KEEP",
+                    "index": None, "field": "publish_person", "expected_stamp": shown["crm_field_stamps"]["publish_person"]}, **link)
+        approved = review.save(expected_revision=1, operation_id=uuid4(), command={"type": "APPROVE"}, **link)
         self.assertEqual(approved["review"]["status"], "APPROVED")
         edge.refresh_from_db()
         self.assertEqual((edge.role, edge.status, edge.publish_person), ("Existing role", "ACTIVE", True))

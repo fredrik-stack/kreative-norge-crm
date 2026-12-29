@@ -10,7 +10,7 @@ from crm.models import (
     Category, InternalTag, Organization, OrganizationPerson, OrganizationTenantAssignment, Person, PersonContact,
     PersonTenantAssignment, Place, SharedOrganizationTag, SharedPersonTag, Subcategory, Tag,
 )
-from crm.services import places, sharing_access
+from crm.services import managed_profiles, places, sharing_access
 from crm.services.contact_identity import contact_identity
 from crm.services.phone_normalization import PhoneNormalizationStatus, normalize_phone
 from crm.services.phone_writes import PhoneWriteValidationError
@@ -23,15 +23,16 @@ EDITABLE = {
         "name", "org_number", "email", "phone", "phone_country", "category", "subcategory", "editorial_tags",
         "internal_tags", "tenant_note", "description", "website", *SOCIAL_FIELDS, "is_published", "publish_phone",
     }),
-    "person": frozenset({"full_name", "category", "subcategory", "editorial_tags", "internal_tags", "tenant_note"}),
-    "link": frozenset({"role", "title", "status", "publish_person"}),
+    "person": frozenset({"full_name", "category", "subcategory", "editorial_tags", "internal_tags", "tenant_note",
+                          "website", *SOCIAL_FIELDS}),
+    "link": frozenset({"title", "status", "publish_person"}),
     "place": frozenset({"is_primary", "is_public"}),
 }
 TAG_FIELDS = frozenset({"editorial_tags", "internal_tags"})
 PROFILE_MODELS = {
     "actor": (Organization, OrganizationTenantAssignment, SharedOrganizationTag, "organization_id",
               ("name", "org_number", "email", "phone", "description", "website_url", *SOCIAL_FIELDS, "is_published", "publish_phone")),
-    "person": (Person, PersonTenantAssignment, SharedPersonTag, "person_id", ("full_name",)),
+    "person": (Person, PersonTenantAssignment, SharedPersonTag, "person_id", ("full_name", "website_url", *SOCIAL_FIELDS)),
 }
 
 
@@ -45,7 +46,7 @@ def _text(value, max_length):
     return value.strip()
 
 
-def validated_value(field, value):
+def validated_value(field, value, *, kind=None):
     if field in schema.BOOLS or field == "publish_phone":
         if type(value) is not bool:
             raise invalid()
@@ -70,6 +71,8 @@ def validated_value(field, value):
     if field == "subcategory" and value not in {name for names in schema.SUBCATEGORIES.values() for name in names}:
         raise invalid()
     try:
+        if kind == "person" and field in ("website", *SOCIAL_FIELDS):
+            managed_profiles.validate_person_links({"website_url" if field == "website" else field: value})
         if field in SOCIAL_FIELDS:
             if len(value) > 200:
                 raise invalid()
@@ -80,7 +83,7 @@ def validated_value(field, value):
             URLValidator(schemes=["http", "https"])(value)
         elif field == "email":
             validate_email(value)
-    except ValidationError:
+    except (ValidationError, managed_profiles.ManagedProfileError):
         raise invalid() from None
     return value
 
@@ -106,7 +109,7 @@ def invalid_effective_values(candidate, decisions):
         if field in TAG_FIELDS and isinstance(value, str):
             value = [tag.strip() for tag in value.split(";") if tag.strip()]
         try:
-            validated_value(field, value)
+            validated_value(field, value, kind=candidate["type"])
         except jobs.DraftError:
             yield field
 

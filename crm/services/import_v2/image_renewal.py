@@ -111,7 +111,7 @@ def _transport(reservation, plan, name, query=None):
         return "TRANSIENT_UNAVAILABLE", ""
 
 
-def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
+def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, prefetch=False, **scope):
     from .image_preparation import _discovery_cache, current
 
     op = jobs.operation(operation_id)
@@ -151,6 +151,12 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             if fallback and set(failed_refs) != {hit["ref"] for hit in active}:
                 raise ImagePreparationError("IMAGE_CANDIDATE_UNAVAILABLE")
             plan = ImportAnalysisResult.objects.get(task__run=run, ordinal=ordinal, task__kind="IMAGE_PLAN").data
+            if prefetch:
+                from . import search_selection
+                if (manual or fallback or not plan.get("deferred") or latest(run, ordinal)
+                        or _protected(run, ordinal, selection)
+                        or not search_selection.permitted(run, ordinal, user_id)):
+                    raise ImagePreparationError("IMAGE_RENEWAL_NOT_AVAILABLE")
             provider = "BRAVE" if fallback or manual else state["provider"]
             if plan.get("official_root"):
                 _current_provenance(plan, run, ordinal)
@@ -164,7 +170,7 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, **scope):
             last = latest(run, ordinal)
             reservation = Renewal.objects.create(
                 operation_id=op, run=run, ordinal=ordinal, reviewer_id=user_id, scope_digest=digest,
-                provider=provider, number=last.number + 1 if last else 1, lease_until=analysis.clock()+analysis.LEASE,
+                provider=provider, number=last.number + 1 if last else (0 if prefetch else 1), lease_until=analysis.clock()+analysis.LEASE,
             )
     if previous:
         return current(**scope)
