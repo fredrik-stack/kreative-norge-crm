@@ -117,6 +117,10 @@ it("never rebases another person's pending edit on a revision written by a diffe
   expect(await screen.findByText(/annen fane har endret/)).toBeVisible();
   expect(screen.getByRole("button",{name:"Bruk mitt utkast på ny revisjon"})).toBeEnabled();
   expect(b.getByRole("textbox",{name:"Telefon"})).toHaveValue("41234568");
+  fireEvent.change(b.getByRole("textbox",{name:"Telefon"}),{target:{value:"41234569"}});
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,550));});
+  expect(screen.getByRole("button",{name:"Bruk mitt utkast på ny revisjon"})).toBeEnabled();
+  expect(b.getByRole("textbox",{name:"Telefon"})).toHaveValue("41234569");
   expect(saveImportReview).toHaveBeenCalledTimes(1);
   fireEvent.click(b.getByRole("button",{name:"Angre endringen"}));
   await waitFor(()=>expect(screen.getByRole("button",{name:"Ta senere"})).toBeEnabled());

@@ -704,18 +704,27 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     const timer=window.setTimeout(()=>void draftSaver.current(),450);
     return ()=>clearTimeout(timer);
   },[draft,drafts,saveState]);
-  function stage(field:string, entry:Omit<FieldDraft,"ordinal">|null,ordinal=activeOrdinal) {
+  function stage(field:string, entry:Omit<FieldDraft,"ordinal">|null,ordinal=activeOrdinal,confirmedRevision?:number) {
     if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
     setAfterSave(null);
     const next = {...draftBuffer.current};
     const member=memberOf(activeRef.current,ordinal??activeOrdinal);
     if(entry&&!member)return;
-    if (entry&&member) next[field] = {...entry,ordinal:member.review.ordinal,observed:member.review.revision};
+    if (entry&&member) {
+      // Continuing to type is not consent to overwrite a newer revision.
+      const observed=confirmedRevision??next[field]?.observed??member.review.revision;
+      next[field] = {...entry,ordinal:member.review.ordinal,observed};
+    }
     else delete next[field];
     updateDrafts(next);
     if(saving.current)return;
     setFieldError(undefined);
     setDiagnostic("");
+    if(Object.values(next).some(item=>memberOf(activeRef.current!,item.ordinal)?.review.revision!==item.observed)){
+      setSaveState("failed");
+      setError("En annen fane har endret kortet. Kontroller lagret verdi og ditt utkast før du fortsetter.");
+      return;
+    }
     setError("");
     setSaveState(Object.keys(next).length ? "draft" : "ready");
   }
@@ -910,7 +919,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
             const saved=field?display(selectedValue(row,field)):contact?.raw;
             return <div key={key}>
               <p>{candidateName(row)} · {fields[field]??"Kontakt"} · Lagret verdi {saved||"ikke angitt"} · Ditt utkast {entry.text}</p>
-              <button type="button" className="ghost-button" onClick={()=>stage(key,entry,entry.ordinal)}>Bruk mitt utkast på ny revisjon</button>
+              <button type="button" className="ghost-button" onClick={()=>stage(key,entry,entry.ordinal,row.review.revision)}>Bruk mitt utkast på ny revisjon</button>
             </div>;
           })}
           {Object.entries(drafts).map(([key,entry])=><button key={key} type="button" className="ghost-button"
