@@ -4,14 +4,17 @@
 
 Andre brukertest er ikke godkjent. [Arbeidsflyt og teststatus](IMPORT_RUNDE_2_2026-12-29.md)
 viser godkjent og merget PR #224 på b0c34a9 med grønn CI.
-Staging ble kontrollert tilbakeført til 8cc838b og skjema 0071.
-Ny kontrollsum for arbeiderens bildeforslag venter på godkjenning.
-Fordeling mellom Musikkontor er utsatt. Ingen ny modelltrafikk.
+Eier godkjente versjonsbundet kontrollsum. Staging kjører nå b0c34a9
+med skjema 0075. [Separat prøve hos Nord](IMPORT_RUNDE_2_2026-12-29.md#aktiv-staging)
+bekreftet gruppeoppslag, forhåndshenting og vern av eksisterende bilde.
+Tredje brukertest anbefales med eget grunnlag og manuell kvalitetskontroll.
+Fordeling mellom Musikkontor er utsatt. [KI-prøven](IMPORT_KI_PROEVE.md)
+er foreslått. Ingen ny modelltrafikk.
 
 ## 28. desember 2026 kl. 21.59 – Import 2.0 etter første brukertest
 
 [Stagingprotokoll og resultater](IMPORT_BRUKERTEST_2026-12-28.md#innlogget-kontroll-i-staging)
-og [veiledning](../features/IMPORT.md). Aktiv staging er `8cc838bbc262`,
+og [veiledning](../features/IMPORT.md). Staging var `8cc838bbc262`,
 skjema 0071, etter #221 og #222. Begge sikkerhetskopier ble verifisert
 med isolert gjenoppretting. Alle eksisterende jobber, profiler, medier
 og PUBLIC ble bevart. Navnesøk i BRREG, nettsøk og bildeforslag med

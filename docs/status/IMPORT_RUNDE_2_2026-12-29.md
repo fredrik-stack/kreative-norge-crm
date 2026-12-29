@@ -1,7 +1,86 @@
 # Import 2.0 etter andre brukertest
 
 **Status 29. desember 2026** · Brukertest 2 er ikke godkjent. Ny eierprøve gjenstår.
-Utgangspunktet er main 61c4d82 og staging 8cc838b med skjema 0071.
+Utgangspunktet var main 61c4d82 og staging 8cc838b med skjema 0071.
+
+## Aktiv staging
+
+29. desember kl. 13.00.53–13.07.05 norsk tid ble [#224](https://github.com/fredrik-stack/kreative-norge-crm/pull/224)
+rullet ut til staging. Web, API og arbeider kjører b0c34a9 med skjema
+0075. #225 endret bare dokumentasjon. Eier godkjente ny SHA-256 for
+`crm/services/import_v2/transient_image.py` kun ved samsvar med GitHub.
+PR-versjon 459b550 og merge b0c34a9 ga begge
+`ccafb35aad78ed51ac7b2e809ea0fe34fd03174d78c07ae224397f1b325abda9`.
+Gammel kontrollsum gjelder fortsatt for gammel versjon. Øvrige
+integritetskontroller ble beholdt.
+
+Begge sikkerhetskopier besto isolert gjenoppretting. Alle 11 433
+opprinnelige rader i 105 tabeller ble bevart gjennom overgangen.
+Etter separat prøve var ingen tidligere rader endret eller borte.
+139 private, 420 offentlige og 379 leverte mediefiler var uendret.
+123 offentlige aktørsider med 181 personkort besto sammenligning.
+130 aktører, 178 personer og 201 koblinger ble stående. Kontroll av
+HTTPS, tilgang, kjørende versjoner, arbeider og backup-timer besto.
+
+### Egen innlogget prøve
+
+Én ny CSV-jobb hos Nord med fire offentlige aktørnavn og steder, ingen
+personer, nettadresser eller numre i filen. Ett bekreftet utvalg i
+«Utvidet beriket søk». Null Brave-reservasjoner etter analysen før
+gjennomgang. Første kort startet oppslag for seg selv og neste kort.
+Det tredje ble hentet ved overgang til det andre. Forslagene var klare
+ved åpning av kort to og tre i denne prøven med tid til lesing.
+Hurtig navigasjon kan gi venting.
+
+| Formål | Forsøk | Tilbudte forslag | Målt tid per forsøk |
+|---|---:|---:|---:|
+| BRREG-navnesøk | 3 | 0, 0 og 10 | 730–788 ms |
+| Nettside | 4 | 13 | 1 192–1 394 ms |
+| Sosiale medier | 4 | 18 | 1 029–1 181 ms |
+| Bildesøk | 3 | 18 | 1 977–2 135 ms |
+
+Tidene gjelder de enkelte oppslagene på serveren. Alle 11 Brave-kall
+ga treff. Beregnet reservasjon var 0,055 USD av 25 USD (0,22 %).
+Ingen avstemming mot faktura. Terskel og stopp er beskrevet i
+[driftsrutinen](../operations/BRAVE_BUDGET.md).
+
+- Første domene stemte med uavhengig kjent nettsted for alle tre
+  festivaler. Ett registersøk ga flere mulige enheter, også med
+  samme nettsted. Navn og nettsted alene avgjør ikke juridisk identitet.
+- Første bildepar ble sett for tre festivaler. Alle tre hadde relevante
+  arrangementsmotiver. To hadde gjenkjennelige logoer, hvorav én
+  fremsto uskarp i miniatyr. Én «Logo» var datert kampanjegrafikk.
+  Utvidelse til seks bilder fungerte. Ingen bruksrett eller egnethet
+  etter beskjæring ble godkjent. Sosiale treff krever kildekontroll.
+- Fjerde kort med mulig CRM-treff utløste ingen forhåndssøk før
+  identiteten ble valgt i prøveutkastet. Deretter kom nett- og sosiale
+  treff. Eksisterende organisasjonsnummer og beskyttet godkjent bilde
+  forklarer fraværet av nytt navne- og bildesøk. Ingen bekreftet
+  nettside ble fastsatt for dette kortet. Nettleservinduet ble
+  utilgjengelig etter identitetsvalget. Etterkontroll på server bekreftet
+  utfall og bildevern. Ingen gjenbruk av råtreff eller automatisk publisering.
+- Prøven står som utkast. Ingen gruppe ble godkjent eller fullført.
+  Kvalitetsvurderingen er visuell og utvalget lite. Den gir ingen målt
+  akseptrate, fullføringstid eller ny bekreftelse av alle tre importveier.
+
+### Anbefalt tredje brukertest
+
+1. Start en ny liten jobb med offentlig godkjente virksomheter, både
+   kjente og nye, én navnekollisjon og én uten nettsted. Bruk syntetiske
+   kontaktopplysninger og et rettighetsklarert bilde. Kontroller
+   søkeradene i Jobbregler. Eldre analyser har ingen gruppegodkjenning.
+2. Kontroller ett samlet kort med to kontaktpersoner, tittel, foretrukket
+   e-post, lenker, bilde og synlighet. Bruk «Godkjenn og gå videre»
+   én gang på en konfliktfri gruppe. Kontroller avvik separat.
+3. Gjenåpne utkastet. Kontroller bevarte valg og offentlig virkning i
+   sluttkontrollen. Stopp før skriving til CRM med reelle treff.
+   Bruk isolerte kopier for fullføring og sammenligning med manuell føring.
+4. Mål aktiv tid på fem like grupper og ventetid separat. Mål andel
+   anvendelige forslag, forventede CRM-treff og faktiske rettelser.
+   Målet er minst 30 % mindre aktiv tid uten tap, dubletter, feil
+   identitet eller utilsiktet publisering. Eiers godkjenning gjenstår.
+
+[Utvidet KI-prøve](IMPORT_KI_PROEVE.md) er et eget forslag før aktivering.
 
 ## Mandat
 
@@ -49,10 +128,10 @@ offentlige aktørsidene var uendret mellom første og tredje førmåling.
    ble sammenlignet med GitHub og kontrollert uavhengig. En ny kontroll må
    fortsatt binde samtlige avhengigheter til riktig versjon.
 
-**Status etter tredje forsøk** · Staging kjører 8cc838b og 0071.
+**Historikk etter tredje forsøk, før godkjent utrulling** · Staging kjørte 8cc838b og 0071.
 Arbeideren er frisk. HTTPS-kontroll av webpakke, 123 offentlige profiler,
 mediefiler og avvist anonym API-tilgang besto. Import fra redaktørens
-nettverk svarte HTTP 200. Aktivering av ny versjon venter på uttrykkelig
+nettverk svarte HTTP 200. Aktivering av ny versjon ventet på uttrykkelig
 godkjenning av endret kontrollsum i utrullingskontrollen. Ingen ny
 innlogget prøve av den endrede løsningen eller betalte oppslag i denne runden.
 Antall relevante eller brukte eksterne forslag og tid til første relevante
