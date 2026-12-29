@@ -1,9 +1,10 @@
-import type {ImportContactMapping, ImportPhoneOwner, ImportProfileType, ImportV2Mapping, ImportV2Source} from "../api";
+import type {ImportContactMapping, ImportPhoneOwner, ImportProfileType, ImportRowMeaning, ImportV2Mapping, ImportV2Source} from "../api";
 
 export type MappingChoices = Record<string,Record<string,string>>;
 export type RowOwners = Record<string,Record<string,ImportPhoneOwner>>;
 export type PlaceOwners = Record<string,"actor"|"person"|undefined>;
 export type ProfileTypes = Record<string,ImportProfileType|undefined>;
+export type RowMeanings = Record<string,ImportRowMeaning>;
 export type MappingRow = ImportV2Source["suggestions"][string][number];
 
 export const ownerKey = (sheet:string,column:string) => JSON.stringify([sheet,column]);
@@ -19,7 +20,7 @@ export function suggest(row:MappingRow, profile?:ImportProfileType) {
     if(profile==="mixed")return "";
     return (profile==="person"?"PERSONER.":"AKTØRER.")+(row.channel??"PHONE").toLowerCase();
   }
-  if(!target||!row.target||technical(row.target[1]))return "";
+  if(!target||!row.target||technical(row.target[1])&&profile!=="mixed")return "";
   if(profile==="person"&&(target.startsWith("AKTØRER.")||target.startsWith("KOBLINGER.")))return "";
   if(profile==="actor"&&(target.startsWith("PERSONER.")||target.startsWith("KOBLINGER.")))return "";
   return target;
@@ -30,10 +31,13 @@ export function mappedSheets(source:ImportV2Source, saved:ImportV2Mapping) {
   const phones:RowOwners=Object.create(null);
   const places:PlaceOwners=Object.create(null);
   const profiles:ProfileTypes=Object.create(null);
+  const meanings:RowMeanings=Object.create(null);
   for (const [sheet, rows] of Object.entries(source.suggestions)){
     const previous=Object.prototype.hasOwnProperty.call(saved,sheet)?saved[sheet]:undefined;
     const type=previous?previous.profile_type:source.sheets[sheet].suggested_profile??undefined;
     profiles[sheet]=type;
+    meanings[sheet]=previous?.link_rows===undefined?{}:{link_rows:previous.link_rows,
+      ...(previous.row_groups?{row_groups:previous.row_groups}:{})};
     choices[sheet]=Object.fromEntries(rows.map(row=>[row.column,suggest(row,type)]));
     if(!previous)continue;
     for(const [target,fields] of Object.entries(previous.entities))
@@ -49,7 +53,7 @@ export function mappedSheets(source:ImportV2Source, saved:ImportV2Mapping) {
     if(previous.phone)restore({...previous.phone,kind:"PHONE"});
     places[sheet]=previous.place_owner;
   }
-  return {choices,phones,places,profiles};
+  return {choices,phones,places,profiles,meanings};
 }
 
 export function placeChoice(choices:Record<string,string>,profile?:ImportProfileType){
@@ -59,7 +63,7 @@ export function placeChoice(choices:Record<string,string>,profile?:ImportProfile
 }
 
 export function buildMapping(source:ImportV2Source|null,sheets:string[],mapping:MappingChoices,phones:RowOwners,places:PlaceOwners,
-  profiles:ProfileTypes,loadedRows:Record<string,{row:number;value:string}[]>) {
+  profiles:ProfileTypes,loadedRows:Record<string,{row:number;value:string}[]>,meanings:RowMeanings={}) {
   const result:ImportV2Mapping=Object.create(null);
   const issues:MappingChoices=Object.create(null);
   let total=0;
@@ -72,6 +76,10 @@ export function buildMapping(source:ImportV2Source|null,sheets:string[],mapping:
     const targets=Object.values(choices);
     const place=placeChoice(choices,profile);
     if(!profile)total++;
+    if(profile==="mixed"){
+      if(meanings[sheet]?.link_rows===undefined)total++;
+      else Object.assign(fields,meanings[sheet]);
+    }
     for(const row of source?.suggestions[sheet]??[]){
       const {column}=row;
       const choice=choices[column];
@@ -91,6 +99,7 @@ export function buildMapping(source:ImportV2Source|null,sheets:string[],mapping:
         used=used||owners==="person"||Object.values(owners).some(owner=>owner!=="omit");
       }else{
         const [target,field]=choice.split(".");
+        if(target==="KOBLINGER"&&fields.link_rows===false)errors[column]="Velg et annet felt eller utelat kolonnen";
         if(targets.filter(value=>value===choice).length>1)errors[column]="Dobbelt felt";
         if(column===place){
           if(!places[sheet])errors[column]="Velg profil";

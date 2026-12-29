@@ -118,6 +118,43 @@ describe("Import review workspace",()=>{
     expect(readBackImportReview).toHaveBeenCalledTimes(2);
     expect(readBackImportReview).toHaveBeenLastCalledWith(2,13,4,1,op);
   });
+  it.each([401,403,409])("retains uncommitted text on HTTP %i until an explicit retry",async status=>{
+    const row=detail(1);
+    const site="https://example.org/ny";
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(status,"",{})).mockResolvedValueOnce(receiptFor(row,site));
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:site}});
+    await screen.findByRole("alert");
+    expect(input).toHaveValue(site);
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+    expect(readBackImportReview).not.toHaveBeenCalled();
+    if(status===409){
+      const updated=detail(1,{review:{...row.review,revision:2}});
+      vi.mocked(getImportReviewDetail).mockResolvedValueOnce(updated);
+      vi.mocked(saveImportReview).mockReset().mockResolvedValueOnce(receiptFor(row,site,3));
+      fireEvent.click(screen.getByRole("button",{name:"Hent lagret revisjon"}));
+    }
+    fireEvent.click(await screen.findByRole("button",{name:status===409?"Bruk mitt utkast på ny revisjon":"Prøv å lagre feltvalg"}));
+    expect(await screen.findByText("Lagret")).toBeVisible();
+    expect(saveImportReview).toHaveBeenLastCalledWith(2,13,1,expect.objectContaining({expected_revision:status===409?2:1}));
+  });
+  it.each([false,true])("reconciles a 503 before any retry, committed %s",async committed=>{
+    const row=detail(1);
+    const site="https://example.org/ny";
+    const result=receiptFor(row,site);
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(503,"",{})).mockResolvedValue(result);
+    vi.mocked(readBackImportReview).mockResolvedValueOnce({...result,committed});
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:site}});
+    await waitFor(()=>expect(readBackImportReview).toHaveBeenCalledTimes(1));
+    if(!committed)fireEvent.click(await screen.findByRole("button",{name:"Prøv samme lagring"}));
+    expect(await screen.findByText("Lagret")).toBeVisible();
+    const writes=vi.mocked(saveImportReview).mock.calls;
+    expect(writes).toHaveLength(committed?1:2);
+    expect(writes[writes.length-1][3]).toEqual(writes[0][3]);
+    expect(readBackImportReview).toHaveBeenCalledWith(2,13,4,1,writes[0][3].operation_id);
+    expect(input).toHaveValue(site);
+  });
   it("keeps an untouched public switch undecided and writes only the keyboard choice",async()=>{
     const row=detail(1);
     mount([row]);
@@ -409,4 +446,15 @@ it("sends one actor decision and shows the real private contact values", async()
   fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
   await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
   expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0});
+});
+
+it("retains the documented business source after transient choices have expired",async()=>{
+  const row=detail(1);
+  row.review.decisions.fields={description:{mode:"VALUE",value:"Kulturhus",model_id:4,model_url:"https://scene.example/om"}};
+  mount([row]);
+  const section=await screen.findByRole("button",{name:"Kjerneopplysninger"});
+  if(section.getAttribute("aria-expanded")!=="true")fireEvent.click(section);
+  expect(screen.getByRole("link",{name:"Se kilde"})).toHaveAttribute("href","https://scene.example/om");
+  expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("Kulturhus");
+  expect(saveImportReview).not.toHaveBeenCalled();
 });

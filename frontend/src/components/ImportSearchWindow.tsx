@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {
-  importSearchOffer,importSearchOverview,type ImportReviewCommand,type ImportReviewDetail,type ImportReviewQueue,
+  importSearchOffer,importSearchOverview,readImportModel,type ImportReviewCommand,type ImportReviewDetail,type ImportReviewQueue,
   type SearchConsent,type SearchOffer,type SearchOverview,type SearchPurpose,
 } from "../api";
 
@@ -13,11 +13,12 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
 }){
   const [overview,setOverview]=useState<SearchOverview>();
   const [chosen,setChosen]=useState<number[]>([]);
+  const [model,setModel]=useState(false);
   const [checked,setChecked]=useState(false);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
-    setChecked(false);onSelect(undefined);setFailed(false);setOverview(undefined);
+    setModel(false);setChecked(false);onSelect(undefined);setFailed(false);setOverview(undefined);
     void importSearchOverview(tenant,job,controller.signal).then(data=>{
       if(controller.signal.aborted||!data.available||data.revision!==revision)return;
       setOverview(data);setChosen(data.rows.map(row=>row.ordinal));
@@ -27,36 +28,53 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   if(failed)return <p role="alert">Søkegrunnlaget kunne ikke kontrolleres. Gruppeoppslag er av.</p>;
   if(!overview?.available||!overview.rows.length)return null;
   const limit=Math.min(overview.remaining,chosen.length*3);
-  const confirm=(value:boolean)=>{
+  const actors=chosen.filter(i=>overview.model?.ordinals.includes(i));
+  const confirm=(value:boolean,ai=model)=>{
+    setModel(ai);
     setChecked(value);
-    onSelect(value?{basis:overview.basis,ordinals:chosen}:undefined);
+    onSelect(value||ai?{basis:overview.basis,ordinals:value?chosen:[],
+      ...(ai&&overview.model?{model:{basis:overview.model.basis,ordinals:actors}}:{})}:undefined);
   };
   return <fieldset disabled={disabled}>
     <legend>Utvidet beriket søk</legend>
     <p>Kontroller virksomhetsnavnene. Fjern private eller usikre oppføringer.</p>
     {overview.rows.map(({name,ordinal})=><div key={ordinal}><label>
       <input type="checkbox" checked={chosen.includes(ordinal)} onChange={e=>{
-        confirm(false);
+        confirm(false,false);
         setChosen(e.target.checked?[...chosen,ordinal]:chosen.filter(i=>i!==ordinal));
-      }}/> {name}</label></div>)}
+      }}/> {name}</label>{overview.model?.ordinals.includes(ordinal)&&<small> · Klarert KI-grunnlag</small>}</div>)}
+    {overview.brave_available!==false&&<>
     <p>{chosen.length} aktører · inntil {limit} automatiske Brave-oppslag · maks {(limit*0.005).toFixed(3)} USD.
       Felles prøvegrense 25 USD. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
     <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
-      Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label>
-    {!checked&&<p className="meta">Uten godkjenning gjøres bare intern sammenligning for disse aktørene.</p>}
+      Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label></>}
+    {overview.model&&<>
+      <p>OpenAI · GPT-5.4 mini · {actors.length} klarerte virksomheter · inntil {Math.min(overview.model.remaining,actors.length)} kall.
+        Bare godkjente, uavhengige virksomhetsutdrag og feltalternativer. Ingen personopplysninger, CRM-uttrekk eller Brave-treff.
+        {overview.model.selectable?" Du velger forslag før godkjenning.":" Isolert sammenligning uten overføring til felt."}
+        {overview.model.tasks.length===1?" Første prøve har grense 0,50 USD.":""} Samlet ramme 10 USD.</p>
+      {overview.model.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
+      <label><input type="checkbox" checked={model} disabled={!actors.length||!overview.model.remaining}
+        onChange={e=>confirm(checked,e.target.checked)}/> Jeg godkjenner KI-vurdering av det klarerte utvalget.</label>
+    </>}
+    {!model&&!checked&&<p className="meta">Uten godkjenning gjøres bare intern sammenligning for disse aktørene.</p>}
   </fieldset>;
 }
 
-type Props={searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+export type FieldOffers={scope:string;results:SearchOffer[]};
+export const offerScope=(detail:ImportReviewDetail)=>[detail.analysis_id,detail.review.ordinal,detail.review.revision].join("/");
+type Props={onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
 type Offer={purpose:SearchPurpose;result:SearchOffer;expires:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
 const messages:Record<string,string>={FOUND:"Treff",EMPTY:"Ingen treff",NO_RESULT:"Ingen treff",USED:"Oppslag brukt",
   BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Kvoten er brukt",EXPIRED:"Treffene er utløpt",
-  FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
+  IDENTITY_REQUIRED:"Venter på identitetsvalg",UNAVAILABLE:"Tjenesten er utilgjengelig",
+  AVAILABLE:"Klar for behandling",PENDING:"Vurderer godkjente kilder …",ABSTAINED:"Ingen sikre forslag",
+  NO_BASIS:"Ingen sikker kilde",FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
 const order:SearchPurpose[]=["IMAGE","REGISTRY","PAGE","OFFICIAL","SOCIAL"];
 
-export function ImportSearchWindow({searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
+export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
   const [enabled,setEnabled]=useState(()=>searchVisit?.run===detail.analysis_id);
   const [offers,setOffers]=useState<Offer[]>([]);
@@ -118,7 +136,49 @@ export function ImportSearchWindow({searchVisit,tenant,job,detail,queue,disabled
       {...o,result:{status:"EXPIRED"}}:o)),Math.max(0,Math.min(...deadlines)-Date.now()));
     return ()=>window.clearTimeout(timer);
   },[offers]);
-  if(!approved&&!next?.search_approved)return null;
+  const scope=offerScope(detail);
+  const aiApproved=!!queue.rows[current]?.model_approved&&detail.review.status==="OPEN";
+  const aiNext=next?.model_approved&&next.match_status==="NONE"?next.ordinal:undefined;
+  const [ai,setAi]=useState<{scope:string;result:SearchOffer}>();
+  useEffect(()=>{
+    if(!aiApproved&&(!enabled||aiNext===undefined))return;
+    const controller=new AbortController();
+    const signal=controller.signal;
+    let poll=0;
+    async function check(i:number,r:number,start:boolean,round=0){
+      if(signal.aborted||document.hidden)return;
+      const key=[id,i,r,"MODEL"].join("/");
+      const send=start&&!attempted.current.has(key);
+      if(send)attempted.current.add(key);
+      try{
+        const result=send?await importSearchOffer(tenant,job,version,i,r,"MODEL"):
+          await readImportModel(tenant,job,version,i,r,signal);
+        if(signal.aborted||i!==ordinal)return;
+        setAi({scope,result});
+        if(result.status==="PENDING"&&round<20)
+          poll=window.setTimeout(()=>void check(i,r,false,round+1),1500);
+      }catch{
+        if(!signal.aborted&&i===ordinal)setAi({scope,result:{status:"UNAVAILABLE"}});
+      }
+    }
+    function resume(){
+      if(document.hidden)return;
+      window.clearTimeout(poll);
+      if(aiApproved&&ready)void check(ordinal,revision,enabled);
+      if(enabled&&aiNext!==undefined&&next)void check(aiNext,next.revision,true);
+    }
+    const timer=window.setTimeout(resume,150);
+    document.addEventListener("visibilitychange",resume);
+    return ()=>{controller.abort();window.clearTimeout(timer);window.clearTimeout(poll);
+      document.removeEventListener("visibilitychange",resume);};
+  },[scope,tenant,job,version,ordinal,revision,id,enabled,aiApproved,ready,aiNext,next?.revision]);
+  const model=aiApproved&&ready&&ai?.scope===scope?ai.result:undefined;
+  useEffect(()=>{
+    const results=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision&&o.result.status==="FOUND").map(o=>o.result);
+    if(model?.selectable)results.unshift(model);
+    onFields?.({scope,results});
+  },[offers,ordinal,revision,model,scope,onFields]);
+  if(!approved&&!next?.search_approved&&!aiApproved&&aiNext===undefined)return null;
   const rate=async(purpose:SearchPurpose,value:string)=>{
     try{
       await importSearchOffer(tenant,job,version,ordinal,revision,purpose,value);
@@ -128,6 +188,9 @@ export function ImportSearchWindow({searchVisit,tenant,job,detail,queue,disabled
   return <div className="import-review-source">
     <button type="button" className="ghost-button" onClick={()=>setEnabled(value=>!value)}>
       {enabled?"Pause gruppeoppslag":"Fortsett godkjente gruppeoppslag"}</button>
+    {aiApproved&&<p className="meta" role="status">OpenAI · {!ready?messages.IDENTITY_REQUIRED:
+      model?messages[model.status]??messages.UNAVAILABLE:"Kontrollerer grunnlaget …"}
+      {model?.warning?" · Minst 75 % av prøvekvoten er brukt":""}</p>}
     {pending&&<span role="status"> Henter forslag …</span>}
     {error&&<p role="alert">{error}</p>}
     {offers.filter(o=>o.ordinal===ordinal&&o.revision===revision).map(({purpose,result})=>

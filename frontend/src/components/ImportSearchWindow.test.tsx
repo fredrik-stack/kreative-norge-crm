@@ -1,9 +1,9 @@
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {ImportSearchWindow,SearchApproval} from "./ImportSearchWindow";
-import {importSearchOffer,importSearchOverview,type ImportReviewDetail,type ImportReviewQueue} from "../api";
+import {readImportModel,importSearchOffer,importSearchOverview,type ImportReviewDetail,type ImportReviewQueue} from "../api";
 
-vi.mock("../api",()=>({importSearchOffer:vi.fn(),importSearchOverview:vi.fn()}));
+vi.mock("../api",()=>({readImportModel:vi.fn(),importSearchOffer:vi.fn(),importSearchOverview:vi.fn()}));
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 
 it("requires another confirmation after removing a name and never starts a provider in the overview",async()=>{
@@ -62,4 +62,43 @@ it("keeps a paid response when moving to the prefetched card and drops abandoned
   deliver();
   expect(await screen.findByText(/scene.example/)).toBeVisible();
   expect(vi.mocked(importSearchOffer).mock.calls.filter(c=>c[3]===1&&c[5]==="OFFICIAL")).toHaveLength(1);
+});
+
+it("binds the model grant separately and excludes actors outside its approved scope",async()=>{
+  vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:8,basis:"web",revision:1,
+    rows:[{name:"Scene",ordinal:0},{name:"Festival",ordinal:1}],
+    model:{basis:"independent",ordinals:[1],remaining:1,tasks:["EXCERPT"],selectable:false,warning:false}});
+  const onSelect=vi.fn();
+  render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
+  const model=await screen.findByLabelText(/Jeg godkjenner KI/);
+  const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
+  fireEvent.click(model);
+  const approval={basis:"independent",ordinals:[1]};
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[],model:approval});
+  fireEvent.click(web);
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[0,1],model:approval});
+  fireEvent.click(screen.getByLabelText("Festival"));
+  expect(onSelect).toHaveBeenLastCalledWith(undefined);
+  expect(model).toBeDisabled();
+  expect(web).not.toBeChecked();
+});
+
+it("keeps isolated model results out of fields and reads without requesting another operation on reopen",async()=>{
+  const row={ordinal:0,revision:2,status:"OPEN",model_approved:true};
+  const props={tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),onFields:vi.fn(),
+    detail:{analysis_id:23,analysis_revision:1,review:{...row,decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
+    queue:{rows:[row]} as ImportReviewQueue};
+  const hit={status:"FOUND",sources:[{id:1,provider:"MODEL",url:"https://example.org/",fields:{description:"Scene"}}]};
+  vi.mocked(importSearchOffer).mockResolvedValue({...hit,selectable:false});
+  const searchVisit={run:23};
+  const view=render(<ImportSearchWindow {...props} searchVisit={searchVisit}/>);
+  await screen.findByText(/OpenAI · Treff/);
+  expect(props.onFields).toHaveBeenLastCalledWith({scope:"23/0/2",results:[]});
+  expect(importSearchOffer).toHaveBeenCalledWith(2,7,1,0,2,"MODEL");
+  view.unmount();
+  vi.mocked(readImportModel).mockResolvedValue({...hit,selectable:true});
+  render(<ImportSearchWindow {...props} searchVisit={searchVisit}/>);
+  await waitFor(()=>expect(props.onFields).toHaveBeenCalledWith({scope:"23/0/2",results:[{...hit,selectable:true}]}));
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  expect(props.change).not.toHaveBeenCalled();
 });

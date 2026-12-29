@@ -182,9 +182,9 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   const phone = page.locator("[data-section=contacts]");
   await phone.getByLabel("Telefonland",{exact:true}).selectOption("NO");
   await expect(page.getByLabel("Søk oppføring",{exact:true})).toBeDisabled();
-  await phone.getByRole("checkbox",{name:/nummeret tilhører denne personen/}).check();
-  await phone.getByRole("button",{name:"Bruk kontakt",exact:true}).first().click();
-  await expect(phone.getByText(/41234567.*\+4741234567/)).toBeVisible();
+  await expect(phone.getByRole("checkbox",{name:/nummeret tilhører denne personen/})).toHaveCount(0);
+  await expect(phone.getByRole("textbox",{name:"Telefon",exact:true})).toHaveValue("41234567");
+  await expect(phone.getByText("+4741234567",{exact:true})).toBeVisible();
   await expect(page.getByLabel("Søk oppføring",{exact:true})).toBeEnabled();
   await screenshot(page,"7c-person-kontakter.png");
 

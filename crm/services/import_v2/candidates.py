@@ -76,12 +76,80 @@ def _channels(selection, table, mapped, profile):
     return rows
 
 
-def _custom_entries(source, mapping, issues):
+def _row_groups(sheet, table, entities, selection, questions):
+    """A repeated name is only a question. Require a decision for each physical group."""
+    answers = selection.get("row_groups", {})
+    if not isinstance(answers, dict) or any(type(value) is not bool for value in answers.values()):
+        raise SourceError("INVALID_ROW_GROUP")
+    groups = {}
+    for target, field in (("AKTØRER", "name"), ("PERSONER", "full_name")):
+        fields = entities.get(target, {})
+        if field not in fields:
+            continue
+        key = schema.IDENTITIES[target]
+        for row in table["rows"]:
+            values = row["values"]
+            if any(values.get(column, "").strip() for column in
+                   (fields.get(key), entities.get("KOBLINGER", {}).get(key))):
+                continue
+            name = values[fields[field]].strip()
+            if name:
+                groups.setdefault((schema.TYPES[target], name), []).append(row["row"])
+    aliases, known = {}, set()
+    for (kind, name), numbers in groups.items():
+        if len(numbers) < 2:
+            continue
+        key = f"{kind}:{numbers[0]}"
+        known.add(key)
+        if questions is not None:
+            questions.append(dict(sheet=sheet, key=key, name=name, kind=kind, rows=numbers))
+        if answers.get(key):
+            for number in numbers:
+                aliases[kind, number] = numbers[0]
+    if set(answers) - known:
+        raise SourceError("INVALID_ROW_GROUP")
+    return aliases
+
+
+def _custom_entries(source, mapping, issues, questions=None):
+    """Prefer a supplied link ID even if only the last channel row has it."""
+    def supplies_ids(selection):
+        if not isinstance(selection, dict) or not selection.get("link_rows"):
+            return False
+        entities = selection.get("entities")
+        links = entities.get("KOBLINGER") if isinstance(entities, dict) else None
+        return isinstance(links, dict) and "link_source_id" in links
+
+    pairs, references = {}, {}
+    entries = _mapped_entries(source, mapping, issues, questions)
+    # Ordinary flat lists have no link IDs. Keep those and legacy imports streaming.
+    if isinstance(mapping, dict) and any(map(supplies_ids, mapping.values())):
+        entries = list(entries)
+        for target, values, ref in entries:
+            if target != "KOBLINGER" or not mapping[ref["sheet"]].get("link_rows"):
+                continue
+            pair = values["actor_source_id"], values["person_source_id"]
+            identity = values.get("link_source_id")
+            if identity and (pairs.setdefault(pair, identity) != identity or references.setdefault(identity, pair) != pair):
+                raise SourceError("ROW_REFERENCE_CONFLICT", sheet=ref["sheet"], row=ref["row"])
+    for target, values, ref in entries:
+        if target == "KOBLINGER" and not values.get("link_source_id") and mapping[ref["sheet"]].get("link_rows"):
+            pair = values["actor_source_id"], values["person_source_id"]
+            identity = pairs.setdefault(pair, f'{ref["sheet"]}:{ref["row"]}:link')
+            if references.setdefault(identity, pair) != pair:
+                raise SourceError("ROW_REFERENCE_CONFLICT", sheet=ref["sheet"], row=ref["row"])
+            values["link_source_id"] = identity
+        yield target, values, ref
+
+
+def _mapped_entries(source, mapping, issues, questions):
     if not isinstance(mapping, dict) or not mapping:
         raise SourceError("MAPPING_REQUIRED")
+    profile_ids, channel_ids = {}, {}
     for sheet, selection in mapping.items():
         if (sheet not in source["sheets"] or not isinstance(selection, dict)
-                or set(selection) - {"entities", "ignored", "deferred", "phone", "place_owner", "contacts", "profile_type"}):
+                or set(selection) - {"entities", "ignored", "deferred", "phone", "place_owner", "contacts",
+                                    "profile_type", "link_rows", "row_groups"}):
             raise SourceError("INVALID_MAPPING_SHEET")
         table = source["sheets"][sheet]
         mapped = set()
@@ -90,6 +158,10 @@ def _custom_entries(source, mapping, issues):
         profile = selection.get("profile_type")
         if "profile_type" in selection and profile not in ("actor", "person", "mixed"):
             raise SourceError("PROFILE_TYPE_REQUIRED")
+        linked = selection.get("link_rows")
+        if ("link_rows" in selection and (type(linked) is not bool or profile != "mixed")
+                or "row_groups" in selection and not linked):
+            raise SourceError("INVALID_ROW_GROUP")
         if (not isinstance(entities, dict) or set(entities) - set(schema.SHEETS)
                 or not isinstance(ignored, list) or not isinstance(deferred, list)):
             raise SourceError("INVALID_MAPPING")
@@ -120,6 +192,9 @@ def _custom_entries(source, mapping, issues):
             raise SourceError("INVALID_PLACE_OWNER")
         if mapped | set(ignored) | set(deferred) != set(table["headers"]) or set(ignored+deferred) & mapped:
             raise SourceError("MAPPING_REQUIRES_EXPLICIT_COLUMN_CHOICE")
+        if linked is False and entities.get("KOBLINGER"):
+            raise SourceError("INDEPENDENT_LINK_FIELDS")
+        aliases = _row_groups(sheet, table, entities, selection, questions) if linked else {}
         for row in table["rows"]:
             at = dict(sheet=sheet, row=row["row"])
             for column in deferred:
@@ -136,7 +211,8 @@ def _custom_entries(source, mapping, issues):
                         fields[channel.lower()] = column
                     if owner == "person" and target == "PERSONER":
                         person_cells.append((channel, column))
-                if not fields and not person_cells:
+                same_row = linked and target == "KOBLINGER" and actor_id and person_id
+                if not fields and not person_cells and not same_row:
                     continue
                 values = {field: _value(field, row["values"][column], issues, dict(at, column=column))
                           for field, column in fields.items()}
@@ -148,26 +224,43 @@ def _custom_entries(source, mapping, issues):
                     person_cells = []
                 identity = schema.IDENTITIES[target]
                 data = {key for key, value in values.items() if value != ""}
-                if not data and not person_cells:
+                if not data and not person_cells and not same_row:
                     continue
+                kind = schema.TYPES[target]
+                if linked and kind in schema.PROFILES:
+                    column = entities.get("KOBLINGER", {}).get(identity)
+                    explicit = row["values"].get(column, "").strip()
+                    if explicit:
+                        if values.get(identity) and values[identity] != explicit:
+                            raise SourceError("ROW_REFERENCE_CONFLICT", **at)
+                        values[identity] = explicit
                 # The same safeguard applies to old clients without a sheet type.
                 if target == "AKTØRER" and not data & {"name", "org_number", "website"}:
                     if data - {identity}:
                         raise SourceError("ACTOR_OWNER_MISSING", **at)
+                    if linked:
+                        actor_id = values.get(identity)
                     continue
                 if profile and target == "PERSONER" and not person_cells and not data - {identity}:
+                    if linked:
+                        person_id = values.get(identity)
                     continue
-                if identity not in values or profile and not values[identity]:
-                    values[identity] = f'{sheet}:{row["row"]}:{schema.TYPES[target]}'
+                supplied = bool(values.get(identity))
+                if (identity not in values or profile and not values[identity]) and not (linked and kind == "link"):
+                    number = aliases.get((kind, row["row"]), row["row"])
+                    values[identity] = f'{sheet}:{number}:{kind}'
+                if kind in schema.PROFILES and profile_ids.setdefault((kind, values[identity]), supplied) != supplied:
+                    raise SourceError("ROW_REFERENCE_CONFLICT", **at)
                 if target == "AKTØRER":
                     actor_id = values[identity]
                 if target == "PERSONER":
                     person_id = values[identity]
                 if target == "KOBLINGER":
-                    if actor_id:
-                        values.setdefault("actor_source_id", actor_id)
-                    if person_id:
-                        values.setdefault("person_source_id", person_id)
+                    for key, owner in (("actor_source_id", actor_id), ("person_source_id", person_id)):
+                        if owner and (key not in values or linked and not values[key]):
+                            values[key] = owner
+                    if linked and not (values.get("actor_source_id") and values.get("person_source_id")):
+                        raise SourceError("ROW_REFERENCE_REQUIRED", **at)
                 if target == "STEDER" and place_owner:
                     owner_id = actor_id if place_owner == "actor" else person_id
                     if not owner_id:
@@ -185,10 +278,13 @@ def _custom_entries(source, mapping, issues):
                     contact = dict(person_source_id=person_id, contact_type=channel,
                                    contact_source_id=f'{sheet}:{row["row"]}:{number}:{channel}',
                                    contact_value=row["values"][column])
+                    if linked:
+                        contact["contact_source_id"] = channel_ids.setdefault(
+                            (person_id, channel, contact["contact_value"]), contact["contact_source_id"])
                     yield target, contact, dict(at, mapping={"contact_value": column}, column=column)
 
 
-def build(source,branch,mapping):
+def build(source,branch,mapping,*,questions=None):
  issues=[];entries=[]
  if branch=='PACKAGE':
   if source['format'] not in ('XLSX','GOOGLE_SHEET') or source['contract']!=schema.VERSION or set(source['sheets'])!=set(schema.SHEETS):raise SourceError('KN_IMPORT_VERSION_AND_FOUR_SHEETS_REQUIRED')
@@ -199,7 +295,7 @@ def build(source,branch,mapping):
     values={k:_value(k,v,issues,dict(sheet=sheet,row=row['row'],column=k)) for k,v in row['values'].items()}
     entries.append((sheet,values,dict(sheet=sheet,row=row['row'])))
  elif branch in ('CUSTOM','CHECKIN'):
-  entries=_custom_entries(source,mapping,issues)
+  entries=_custom_entries(source,mapping,issues,questions)
  else:raise SourceError('INVALID_SOURCE_BRANCH')
  candidates={};contact_owners={};contact_values={};link_pairs={}
  for sheet,values,ref in entries:
@@ -301,16 +397,26 @@ def mapping_suggestions(source):
     """Generic names and contact columns need the editor's choice of profile."""
     result = {}
     aliases = {"org.nr": ("AKTØRER","org_number"), "nettside": ("AKTØRER","website"),
+               "tittel": ("KOBLINGER","title"), "rolle": ("KOBLINGER","role"),
                "organisasjonsnummer": ("AKTØRER","org_number"),
                "sted": ("STEDER","original_place_value"), "fylke": ("STEDER","region"),
                **{name: ("AKTØRER","name") for name in ACTOR_NAMES},
                **{name: ("PERSONER","full_name") for name in PERSON_NAMES}}
     for sheet, table in source["sheets"].items():
         rows = []
+        # Distinguish the profile's own source key from an explicitly named link reference.
+        mixed = suggested_profile(table) == "mixed"
+        profile_keys = {"actor_source_id": ("AKTØRER", "actor_source_id"),
+                        "person_source_id": ("PERSONER", "person_source_id"),
+                        "Koblet kontakt": ("KOBLINGER", "contact_source_id")}
+        if {"contact_type", "contact_value"} <= set(table["headers"]):
+            profile_keys["contact_source_id"] = ("PERSONER", "contact_source_id")
         for column in table["headers"]:
             label = column.casefold()
             targets = [(name, column) for name, fields in schema.SHEETS.items() if column in fields]
             target = aliases.get(label, targets[0] if len(targets) == 1 else None)
+            if mixed:
+                target = profile_keys.get(column, target)
             channel = CHANNELS.get(re.sub(r"[-\s]+|[0-9]+$", "", label))
             if label in ("navn", "name") or channel or mixed_phone(column):
                 target = None

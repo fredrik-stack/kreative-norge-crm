@@ -36,6 +36,7 @@ export function ImportPreflight({state,office}:{state:ImportV2State;office:strin
   return <div className="import-preflight-summary">
     <div><strong>Omfang nå</strong>
       <span>{scope.length} av {all.length} kandidater i jobben</span>
+      {state.summary.main_cards!==undefined&&<span>{state.summary.main_cards} hovedkort i hele jobben</span>}
       <span>{[["actor","aktør","aktører"],["person","person","personer"],["link","kobling","koblinger"],["place","sted","steder"]]
         .map(([kind,one,many])=>{const count=scope.filter(candidate=>candidate.type===kind).length;return count+" "+(count===1?one:many);}).join(" · ")}</span>
     </div>

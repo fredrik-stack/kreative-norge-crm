@@ -180,3 +180,11 @@ it("includes hidden selections with no current public change and never shows the
   expect(screen.queryByText("Upublisert aktør")).toBeNull();
   expect(screen.queryByText(/12025550100/)).toBeNull();
 });
+
+it("keeps a model trial open for review without offering a CRM commit",async()=>{
+  mount({model_trial:true,version:null,public_changes:[]});
+  expect(await screen.findByText(/Fullføring er sperret/)).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Fullfør import"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Åpne Alfa"})).toBeEnabled();
+  expect(finishImport).not.toHaveBeenCalled();
+});

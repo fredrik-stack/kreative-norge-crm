@@ -1,5 +1,14 @@
 # Project Status Current
 
+## 29. desember 2026 etter avbrutt tredje brukertest
+
+Samlet arbeidsflyt er ikke eiergodkjent. [Runde 3](IMPORT_RUNDE_3_2026-12-29.md)
+skiller gjenskapte feil fra den ubekreftede årsaken i eldre jobb og
+viser testgrunnlaget. Ny eiertest holdes tilbake til reell godkjent
+KI-berikelse og samlet prøve er verifisert. Se [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).
+Ikke konverter tidligere jobber eller start nye søk i dem. Fordeling,
+personbilder og selvstendige yrkestitler er fortsatt utsatt.
+
 ## 29. desember 2026 etter andre brukertest
 
 Andre brukertest er ikke godkjent. [Arbeidsflyt og teststatus](IMPORT_RUNDE_2_2026-12-29.md)

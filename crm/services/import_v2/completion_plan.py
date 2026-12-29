@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 
-from crm.models import (ImportReviewRevision, ImportPreparedImageApproval, Organization, Person,
+from crm.models import (ImportModelOffer, ImportReviewRevision, ImportPreparedImageApproval, Organization, Person,
                         OrganizationTenantAssignment, PersonTenantAssignment, OrganizationPerson,
                         OrganizationImageSelection, SharedOrganizationTag, Place, OrganizationPlace, PersonPlace)
 from crm.services import contact_writes, managed_profiles, place_public, place_relations, sharing_access
@@ -360,6 +360,11 @@ def _effects(profiles, state, run, user_id, rows):
     return public, stamps, settings_preview
 
 
+def model_trial(job_id):
+    from . import model_package
+    return model_package.staging_job(job_id) or ImportModelOffer.objects.filter(run__draft__job_id=job_id).exists()
+
+
 def build(state, run, user_id):
     tenant = state.job.tenant_id
     rows = review_queue.snapshot(run, tenant_id=tenant, domain_id=state.sharing_domain_id)
@@ -371,6 +376,10 @@ def build(state, run, user_id):
                           if status == "APPROVED" else [])
     plan = dict(contract=1, job_id=state.job_id, revision=state.revision, run_id=run.pk, counts=counts,
                 rows=rows, public_changes=[], version=None)
+    # ADR-014 excludes transfer to CRM for the entire trial job, including
+    # later draft revisions and after expiry or removal of the worker key.
+    if model_trial(state.job_id):
+        return dict(plan, model_trial=True), {}
     if counts["unresolved"]:
         return plan, {}
     profiles, candidates = _profiles(state, run, user_id, rows)
@@ -378,7 +387,9 @@ def build(state, run, user_id):
     # A new match appearing after approval also invalidates creation, including
     # an insert on a previously empty target list.
     targets = {r.ordinal: r.data for r in run.tasks.get(kind="MATCH").results.all()}
-    for record in matching._evaluate_basis(candidates, tenant_id=tenant, domain_id=state.sharing_domain_id):
+    projected = [live_matches.effective(c, profiles[c["key"]].decisions) if c["key"] in profiles else c
+                 for c in candidates]
+    for record in matching._evaluate_basis(projected, tenant_id=tenant, domain_id=state.sharing_domain_id):
         if rows[record["ordinal"]]["status"] == "APPROVED" and record["candidate_kind"] in ("actor", "person"):
             profile = profiles[candidates[record["ordinal"]]["key"]]
             if profile.create and profile.decisions["identity"].get("comparison") != live_matches.comparison(

@@ -115,6 +115,31 @@ class LiveMatchesTests(TransactionTestCase):
             values={"name": name}, tenant_ids=[self.tenant.pk], home_tenant_id=self.tenant.pk,
             sharing_domain_id=self.domain.pk, operation_id=str(uuid4()), **self.ctx)["entity_id"]
 
+    def test_corrected_actor_name_rechecks_creation_and_final_plan(self):
+        _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": "Different venue"}]})
+        self.save(scope, 0, type="APPROVE")
+        updated = self.save(scope, 1, type="FIELD", field="name", mode="VALUE", value=self.actors[0].name)
+        self.assertEqual(updated["match_status"], "STALE")
+        self.assertEqual(updated["matches"][0]["id"], self.actors[0].pk)
+        with self.assertRaises(review.ReviewBlocked):
+            self.save(scope, 2, type="APPROVE")
+        self.save(scope, 2, type="IDENTITY", mode="CREATE", target_id=None, target_stamp=None)
+        self.save(scope, 3, type="APPROVE")
+        self.assertTrue(completion.plan(**{k:v for k,v in scope.items() if k != "ordinal"})["version"])
+
+    def test_new_contact_suggests_authorized_person_and_never_auto_merges(self):
+        _, scope = self.ready({"PERSONER": [{"person_source_id": "p", "full_name": "Unrelated Test"}]})
+        frozen = ImportAnalysisResult.objects.get(task__kind="MATCH")
+        shown = self.save(scope, 0, type="CONTACT", kind="EMAIL", value=self.contacts[0].value,
+                          mode="USE", primary=False, country="", confirmed=True, source_id=None, contact_id=None)
+        self.assertEqual(shown["match_status"], "POSSIBLE")
+        self.assertIn("EMAIL", shown["matches"][0]["signals"])
+        self.assertIsNone(shown["proposed_identity"])
+        with self.assertRaises(review.ReviewBlocked):
+            self.save(scope, 1, type="APPROVE")
+        frozen.refresh_from_db()
+        self.assertEqual(frozen.data["targets"], [])
+
     def test_search_outside_analysis_choice_reaches_image_context_and_completion(self):
         pk = self.new_actor("Previous name")
         _, scope = self.ready({"AKTØRER": [{"actor_source_id": "a", "name": "Changed name"}]})

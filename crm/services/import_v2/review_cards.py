@@ -23,11 +23,30 @@ def index(basis):
     return members, owners, places
 
 
+def _nested(members, owners, places, skipped):
+    nested = {person for person, ids in owners.items()
+              if any(i not in skipped for i in ids) or person in skipped} | {link for links in members.values() for _, link in links}
+    nested.update(i for group in places.values() for i in group)
+    return nested
+
+
+def source_summary(payload):
+    """Initial main cards, before the reviewer has made any per-card decisions."""
+    excluded = set(payload.get("excluded_candidate_keys", []))
+    basis = [dict(row, excluded=True) if row["key"] in excluded else row for row in payload["candidates"]]
+    members, owners, places = index(basis)
+    nested = _nested(members, owners, places, {i for i, row in enumerate(basis) if row.get("excluded")})
+    example = next(((actor, people[0][0]) for actor, people in members.items() if people), None)
+    return {
+        "main_cards": len(basis) - len(nested),
+        "link_example": (dict(actor=basis[example[0]]["fields"].get("name"),
+                              person=basis[example[1]]["fields"].get("full_name")) if example else None),
+    }
+
+
 def queue(basis, rows):
     members, owners, places = index(basis)
-    nested = {person for person, ids in owners.items()
-              if any(rows[i]["status"] != "SKIPPED" for i in ids) or rows[person]["status"] == "SKIPPED"} | {link for links in members.values() for _, link in links}
-    nested.update(i for group in places.values() for i in group)
+    nested = _nested(members, owners, places, {r["ordinal"] for r in rows if r["status"] == "SKIPPED"})
     cards = []
     for row in rows:
         i = row["ordinal"]

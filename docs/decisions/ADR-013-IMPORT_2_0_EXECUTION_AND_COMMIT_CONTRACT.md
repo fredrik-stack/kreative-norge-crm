@@ -1,5 +1,29 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## Eierbeslutning 29. desember 2026 etter avbrutt tredje brukertest
+
+Velg betydning én gang per blandet ark. Ved bekreftet par opprettes
+kildekobling også med tom tittel. Uavhengige rader holdes adskilt.
+Avklar tvetydige navn og motstridende referanser før analyse.
+Ingen arv fra forrige rad. KN_IMPORT/1 beholder fire ark og eksplisitte
+referanser. Korrigering krever vist konsekvens og ny godkjent revisjon.
+
+Gjennomgangen sammenligner automatisk relevante felt mot tillatte
+CRM-profiler før visning og før fullføring. Original analyse og eldre
+valg bevares. Direkte kontaktredigering og synlig godkjenning følger
+ADR-010 og ADR-011. Avbrutt svar krever lesing av kvittering før samme
+operasjon kan forsøkes på nytt. Den samlede godkjenningen gjelder bare
+kortet i utkastet. Direkte mobilåpning av gjennomgang for tildelt jobb
+inngår i denne avgrensede prøven. Oppstart og sluttkontroll er på desktop.
+
+[ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md) går foran generelle regler om
+modellforsøk og omforsøk ved denne prøven. Gruppeoppslag i Brave og
+modelltillatelse er uavhengige. Et kjent nettsted utelukker ikke
+søk etter manglende sosiale virksomhetsprofiler. Kontroller egne
+direktelenker først. Brave-visning er kortvarig og gir ingen lagringsrett.
+
+
+
 ## Eierbeslutning 29. desember 2026 etter andre brukertest
 
 1. Den fryste analysen beholdes. Vis oppdaterte, autoriserte CRM-treff som

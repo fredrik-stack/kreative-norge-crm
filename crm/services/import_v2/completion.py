@@ -84,6 +84,8 @@ def finish(*, revision, operation_id, version, public_confirmation, **scope):
         if ImportCompletion.objects.filter(operation_id=operation).exists():
             raise CompletionError("OPERATION_CONTENT_CONFLICT")
         state, run = review._scope(revision=revision, **scope)
+        if completion_plan.model_trial(state.job_id):
+            raise CompletionError("MODEL_TRIAL_ONLY")
         managed_profiles.enabled(state.sharing_domain_id)
         if not storage.verify_worker_source(state.source):
             raise CompletionError("IMPORT_FILE_UNAVAILABLE")

@@ -47,6 +47,7 @@ class WorkerRuntimeTests(SimpleTestCase):
 
     def test_heartbeat_only_after_successful_iteration(self):
         with (patch.object(worker, "database_identity", return_value=PIN),
+              patch.object(worker.model_trial, "sweep"),
               patch.object(worker.analysis, "run_one") as claim,
               patch.object(worker.transient_image, "root") as root):
             claim.side_effect = worker.DatabaseError()

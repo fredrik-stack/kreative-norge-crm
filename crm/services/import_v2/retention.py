@@ -151,6 +151,7 @@ def _clear_job(job, sets, assets):
     _delete(m.ImportPreparedImageApproval.objects.filter(run__in=runs))
     _delete(m.ImportImagePreparation.objects.filter(run__in=runs))
     _delete(m.ImportImageRenewal.objects.filter(run__in=runs))
+    _delete(m.ImportModelOffer.objects.filter(run__in=runs))
     _delete(m.ImportSearchAttempt.objects.filter(run__in=runs))
     _delete(m.ImportSearchSelection.objects.filter(run__in=runs))
     _delete(m.ImportRegistrySearch.objects.filter(run__in=runs))

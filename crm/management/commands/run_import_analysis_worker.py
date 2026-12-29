@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError, close_old_connections
 
 from crm.services.domain_backfill import database_identity
-from crm.services.import_v2 import analysis, jobs, transient_image
+from crm.services.import_v2 import analysis, jobs, model_trial, transient_image
 
 
 def validate_runtime(*, synthetic, staging, expected):
@@ -73,7 +73,9 @@ class Command(BaseCommand):
                         heartbeat = transient_image.root() / (".worker-" + str(os.getpid()))
                     else:
                         heartbeat = None
-                    processed = analysis.run_one()
+                    if staging and heartbeat:
+                        model_trial.sweep()
+                    processed = (staging and model_trial.run_one()) or analysis.run_one()
                     failures = 0
                     if heartbeat:
                         heartbeat.touch(mode=0o600)

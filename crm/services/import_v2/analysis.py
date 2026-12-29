@@ -581,7 +581,7 @@ def _provider_available(task, synthetic_transport):
 
 
 def _reserved_providers(now):
-    from crm.models import ImportOfficialLookup
+    from crm.models import ImportModelOffer, ImportOfficialLookup
     reserved = Attempt.objects.exclude(provider="").filter(lease_until__gt=now).filter(
         Q(outcome=Attempt.Outcome.LEASED) | Q(outcome=Attempt.Outcome.STOPPED, transport_started_at__isnull=False),
     )
@@ -593,6 +593,8 @@ def _reserved_providers(now):
         web.append(enrichment.OFFICIAL)
     manual = ImportImageRenewal.objects.filter(outcome="LEASED", lease_until__gt=now)
     providers = web + list(reserved.values_list("provider", flat=True)[:2]) + list(manual.values_list("provider", flat=True)[:2])
+    if ImportModelOffer.objects.filter(status="SENT", started_at__gt=now-timedelta(seconds=30)).exists():
+        providers.append(enrichment.MODEL)
     # A worker or renewal already holds a slot for its own paid image call.
     if enrichment.BRAVE not in providers and BraveTrialReservation.objects.filter(outcome="LEASED", lease_until__gt=now).exists():
         providers.append(enrichment.BRAVE)

@@ -260,6 +260,63 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     expect((await storedJob(page, name)).revision).toBe(job.revision);
   });
 
+  test('titleless rows stay separate until the editor confirms a linked revision', async ({page}) => {
+    const name = await ready(page);
+    const rows = Array.from({length:5}, (_, i) => `Scene ${i};Person ${i}`);
+    await fileField(page).setInputFiles({name:'titleless.csv',mimeType:'text/csv',
+      buffer:Buffer.from(['Aktør;Kontaktperson', ...rows].join('\n'))});
+    await submit(page).click();
+    const meaning = page.getByLabel(/Hva betyr hver rad/);
+    const panel = page.locator('.import-mapping-columns');
+    const next = page.getByRole('button', {name:'Bekreft mapping og fortsett'});
+    await expect(meaning).toHaveValue('');
+    await expect(next).toBeDisabled();
+    await expect(panel).toContainText('Person 0 blir kontaktperson hos Scene 0.');
+    await meaning.selectOption('independent');
+    await expect(panel).toContainText('10 hovedkort');
+    await expect(panel.getByRole('alert')).toContainText('Ingen koblinger');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    const before = await storedJob(page, name);
+    await page.reload();
+    await expect(meaning).toHaveValue('independent');
+    await meaning.selectOption('linked');
+    await expect(panel).toContainText('5 koblinger');
+    await expect(panel).toContainText('5 hovedkort');
+    await expect(panel).toContainText('Lagret nå');
+    await page.getByRole('button', {name:'Bekreft ny revisjon og fortsett'}).click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    const after = await storedJob(page, name);
+    expect(after.source_id).toBe(before.source_id);
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.summary.main_cards).toBe(5);
+    await page.reload();
+    await expect(meaning).toHaveValue('linked');
+    await expect(panel).toContainText('5 hovedkort');
+  });
+
+  test('one actor can have two distinct contacts with the same name', async ({page}) => {
+    const name = await ready(page);
+    await fileField(page).setInputFiles({name:'names.csv',mimeType:'text/csv',
+      buffer:Buffer.from('Aktør;Kontaktperson;Tittel\nScene;Ola;Leder\nScene;Ola;\n')});
+    await submit(page).click();
+    await page.getByLabel(/Hva betyr hver rad/).selectOption('linked');
+    const next = page.getByRole('button', {name:'Bekreft mapping og fortsett'});
+    const actor = page.getByLabel(/Scene · CSV · rad 2, 3/);
+    const person = page.getByLabel(/Ola · CSV · rad 2, 3/);
+    await actor.selectOption('same');
+    await expect(next).toBeDisabled();
+    await person.selectOption('different');
+    await expect(page.locator('.import-mapping-columns')).toContainText('2 personer · 1 aktør · 2 koblinger');
+    await next.click();
+    await expect(page.locator('.import-rule-group')).toHaveCount(4);
+    const job = await storedJob(page, name);
+    expect(job.summary.main_cards).toBe(1);
+    await page.reload();
+    await expect(actor).toHaveValue('same');
+    await expect(person).toHaveValue('different');
+  });
+
   test('mixed phones and ambiguous places require explicit owners and reopen on the same rows', async ({page}) => {
     const name = await ready(page);
     await fileField(page).setInputFiles({name:'mixed.csv',mimeType:'text/csv',
@@ -268,6 +325,7 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     const next = page.getByRole('button',{name:'Bekreft mapping og fortsett'});
     await expect(next).toBeDisabled();
     const mobile = page.locator('.import-mapping-row summary').filter({hasText:'Mobil / kontor'});
+    await page.getByLabel(/Hva betyr hver rad/).selectOption('linked');
     await mobile.click();
     await page.getByLabel('Tolk Mobil / kontor').selectOption('each');
     await page.getByLabel('Rad 2 · 12345678').selectOption('actor');
@@ -282,8 +340,11 @@ test.describe('Import start regressions / actual local API and isolated PG16', (
     const job = await storedJob(page, name);
     expect(job.payload.mapping.CSV.phone.owners).toEqual({2:'actor',3:'person'});
     expect(job.payload.mapping.CSV.place_owner).toBe('actor');
+    expect(job.payload.mapping.CSV.link_rows).toBe(true);
+    expect(job.summary.main_cards).toBe(2);
     await page.reload();
     await mobile.click();
+    await expect(page.getByLabel(/Hva betyr hver rad/)).toHaveValue('linked');
     await expect(page.getByLabel('Rad 3 · 22345678')).toHaveValue('person');
     await next.click();
     await expect(page.locator('.import-rule-group')).toHaveCount(4);

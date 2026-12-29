@@ -18,6 +18,8 @@ ADR-er dokumenterer viktige valg som påvirker arkitektur, data eller arbeidsfly
 | [ADR-010](ADR-010-INTERNATIONAL_PHONE_IDENTITY_AND_NORMALIZATION.md) | Internasjonal telefonidentitet og normalisering | Godkjent og implementert gjennom 4A–4H; `CLOSED / VERIFIED` etter owner-godkjenning 2026-08-29 |
 | [ADR-011](ADR-011-SHARING_DOMAIN_CANONICAL_IDENTITY_AND_TENANT_ASSIGNMENTS.md) | SharingDomain, canonical Organization/Person og tenantassignments | Godkjent målarkitektur – ikke implementert |
 | [ADR-012](ADR-012-PLACE_IDENTITY_GEOGRAPHIC_CLASSIFICATION_AND_ACTOR_ONLY_MAPS.md) | Place identity, geografisk klassifikasjon og actor-only kart | Godkjent målarkitektur – ikke implementert |
+| [ADR-013](ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md) | Import 2.0 | Godkjent arbeidsflyt og fullføring |
+| [ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md) | Modellprøve i Import | Teknisk godkjent, aktivering betinget |
 
 Detaljstatusen i hvert ADR er autoritativ dersom kortstatusen her ikke har alle nyanser.
 

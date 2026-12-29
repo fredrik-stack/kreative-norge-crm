@@ -150,7 +150,7 @@ def verify_keep(data, tenant_id):
 def official_image_lookup(url, name=""):
     page = fetch.fetch_external_resource(url, expected="html", max_bytes=candidates.MAX_DISCOVERY_HTML_BYTES,
                                          max_redirects=1, canonical_site_only=True)
-    ranked, has_svg = website_candidates(page.final_url, page.body, name)
+    ranked, has_svg = website_candidates(page.final_url, page.body, name, import_review=True)
     if has_svg and not ranked:
         raise SvgOnly
     hits = []
@@ -168,7 +168,7 @@ def brave_image_lookup(query, leader_id, actor_name=None):
         return None
     images = brave.search_brave_images(query, actor=actor)
     name = actor_name or query
-    ranked = brave.rank_for_actor(images, name)
+    ranked = brave.rank_for_actor(images, name, import_review=True)
     return [dict(url=image.image_url, preview=image.thumbnail_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH,
                  provider="BRAVE", suggested_kind=brave.suggestion(image, name), domain=image.source_domain)
             for image in ranked[:6]]

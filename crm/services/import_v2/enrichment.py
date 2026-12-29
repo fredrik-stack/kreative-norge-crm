@@ -82,6 +82,17 @@ def _profile_path(path):
                 })
 
 
+def _description(text):
+    value = " ".join(text.split())
+    if (len(value) > MAX_DESCRIPTION or re.search(
+            r"[@<>]|https?://|(?:\d[ .()+-]*){6}|\b(?:cookies?|samtykke|godta|personvern|"
+            r"kjøp|bestill|billetter?\w*|abonner|sponsor\w*|tilbud|kampanje|nyhetsbrev|"
+            r"direktør|daglig leder|ansatte|booking|kontakt|telefon|e-post|i kveld|konsert med|"
+            r"programmet|20[0-9]{2}|ignorer|instruks\w*|ignore|prompt|system)\b", value, re.I)):
+        return ""
+    return value
+
+
 class OfficialPage(HTMLParser):
     def __init__(self, url):
         super().__init__(convert_charrefs=True)
@@ -89,12 +100,59 @@ class OfficialPage(HTMLParser):
         self.description = ""
         self.links = {}
         self.social = set()
+        self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
+        self.paragraph = None
+        self.text_tag = None
+        self.excerpt = ""
+        self.blocked = []
+
+    def handle_data(self, data):
+        if self.paragraph is not None and not self.blocked and len(self.paragraph) <= MAX_DESCRIPTION:
+            self.paragraph += data[:MAX_DESCRIPTION+1]
+
+    def _about_statement(self, text):
+        if not (55 <= len(text) <= MAX_DESCRIPTION and text.endswith(".")):
+            return False
+        if re.search(r"\b[A-ZÆØÅ][a-zæøå]+ [A-ZÆØÅ][a-zæøå]+\b", text):
+            return False
+        if self.text_tag == "p":
+            return bool(re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|musikkontor\w*)\b", text, re.I))
+        # Some sites put the entire introduction in a heading. Require
+        # direct self-description and an exact first-party site label.
+        host = (urlsplit(self.url).hostname or "").removeprefix("www.")
+        if not re.fullmatch(r"[a-z]{4,63}\.[a-z]{2,12}", host):
+            return False
+        label = host.split(".")[0]
+        return bool(re.fullmatch(
+            re.escape(label)+r" er (?:(?:en|et|ei) )?(?:festival|konsertarrangør|kulturhus|musikkscene|"
+            r"jazzklubb|musikkontor|tilskuddsordning)\w* [^.!?]+\.", text, re.I))
+
+    def handle_endtag(self, tag):
+        if self.blocked and self.blocked[-1] == tag:
+            self.blocked.pop()
+        if tag == self.text_tag and self.paragraph is not None:
+            text = _description(self.paragraph)
+            self.paragraph = None
+            if not self.blocked and not self.excerpt and self._about_statement(text):
+                self.excerpt = text
+            self.text_tag = None
 
     def handle_starttag(self, tag, attrs):
+        hidden = any(attr in {"hidden", "inert"} or attr == "aria-hidden" and str(value).lower() == "true"
+                     for attr, value in attrs)
+        if (tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}
+                or hidden or self.blocked and tag == self.blocked[-1]):
+            if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+                           "param", "source", "track", "wbr"}:
+                self.blocked.append(tag)
+            self.paragraph = None
+        if tag in {"p", "h2", "h3"} and self.about and not self.blocked:
+            self.text_tag = tag
+            self.paragraph = ""
         attributes = dict(attrs)
         if tag == "meta" and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
             if not self.description:
-                self.description = _safe_text(attributes.get("content"), MAX_DESCRIPTION)
+                self.description = _description(attributes.get("content") or "")
         if tag != "a" or not attributes.get("href"):
             return
         target = _url(urljoin(self.url, attributes["href"]))
@@ -150,8 +208,8 @@ def official_lookup(url, *, fetch=fetch_external_resource):
     parser = OfficialPage(response.final_url)
     parser.feed(response.body.decode("utf-8", errors="replace"))
     values = {}
-    if parser.description:
-        values["description"] = parser.description
+    if parser.excerpt or parser.description:
+        values["description"] = parser.excerpt or parser.description
     if parser.social:
         values["social_links"] = sorted(parser.social)
     data = {"source": _provenance(response), "values": values, "official_links": parser.links}

@@ -1,5 +1,7 @@
 """Typed review input. These decisions describe a plan without calling CRM writers."""
 
+import re
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator, validate_email
@@ -7,7 +9,8 @@ from django.db.models import Prefetch, Q
 from django.utils.crypto import salted_hmac
 
 from crm.models import (
-    Category, InternalTag, Organization, OrganizationPerson, OrganizationTenantAssignment, Person, PersonContact,
+    Category, InternalTag, Organization, OrganizationPerson, OrganizationPersonContactPublication,
+    OrganizationTenantAssignment, Person, PersonContact,
     PersonTenantAssignment, Place, SharedOrganizationTag, SharedPersonTag, Subcategory, Tag,
 )
 from crm.services import managed_profiles, places, sharing_access
@@ -124,6 +127,18 @@ def invalid_source_contacts(candidate, resolved):
             yield item
 
 
+def match_candidate(candidate, decisions):
+    """Use the draft's current values for the local supplement only."""
+    if candidate["type"] != "person" or not decisions.get("contacts"):
+        return candidate
+    choices = decisions["contacts"].values()
+    edited = {row["source_id"] for row in choices if row["source_id"] is not None}
+    contacts = [row for row in candidate["contacts"] if row["contact_source_id"] not in edited]
+    contacts.extend(dict(contact_type=row["kind"], contact_value=row["raw"], contact_country=row.get("country"))
+                    for row in choices if row["mode"] == "USE")
+    return candidate | {"contacts": contacts}
+
+
 def channel_choices(candidate, decisions):
     edited = {item["source_id"]: (item["mode"], jobs.digest(item))
               for item in decisions.get("contacts", {}).values() if item["source_id"]}
@@ -155,11 +170,13 @@ def ambiguous_primary_contacts(candidate, decisions):
     return [items for items in by_kind.values() if len(items) > 1]
 
 
-def contact(command, candidate, known_contacts):
-    required = {"type", "source_id", "contact_id", "mode", "kind", "value", "country", "primary", "confirmed"}
-    if candidate["type"] != "person" or not required <= command.keys() <= required | {"expected_stamp"}:
+def contact(command, candidate, known_contacts, previous=None):
+    required = {"type", "source_id", "contact_id", "mode", "kind", "value", "country", "primary"}
+    if candidate["type"] != "person" or not required <= command.keys() <= required | {"expected_stamp", "draft_key", "confirmed", "remove_confirmed"}:
         raise invalid()
     source_id, contact_id = command["source_id"], command["contact_id"]
+    if contact_id is not None and type(contact_id) is not int:
+        raise invalid()
     source = next((item for item in candidate["contacts"] if item["contact_source_id"] == source_id), None)
     existing = next((item for item in known_contacts if item["id"] == contact_id), None)
     if source_id is not None and source is None:
@@ -169,13 +186,35 @@ def contact(command, candidate, known_contacts):
     if contact_id is None and command.get("expected_stamp") is not None:
         raise invalid()
     mode = command["mode"]
-    if not isinstance(mode, str) or mode not in ("USE", "OMIT", "KEEP", "REMOVE") or command["confirmed"] is not True:
+    draft_key = command.get("draft_key")
+    if "draft_key" in command:
+        # One key per manual row. Editing its value must replace the same
+        # decision, including legacy digest-based rows, never add a duplicate.
+        if (not isinstance(draft_key, str) or mode != "USE" or source_id is not None or contact_id is not None
+                or not (re.fullmatch("new:[a-f0-9]{32}", draft_key)
+                        or draft_key.startswith("new:") and draft_key in (previous or {}))):
+            raise invalid()
+    if not isinstance(mode, str) or mode not in ("USE", "OMIT", "KEEP", "REMOVE"):
+        raise invalid()
+    # Old clients must still honour the explicit confirmation they send.
+    # A new draft is a registration choice, never proof of number ownership.
+    if "confirmed" in command and command["confirmed"] is not True:
+        raise invalid()
+    if "remove_confirmed" in command and (mode != "REMOVE" or command["remove_confirmed"] is not True):
+        raise invalid()
+    if mode == "REMOVE" and not ("remove_confirmed" in command or "confirmed" in command):
         raise invalid()
     if (mode in ("KEEP", "REMOVE") and existing is None) or (mode == "OMIT" and source is None):
         raise invalid()
+    # Like the writer's PROTECT check, only after authorizing the contact
+    # and checking its stamp. Never return any relationship or office details.
+    if mode == "REMOVE" and OrganizationPersonContactPublication.objects.filter(contact_id=contact_id).exists():
+        raise jobs.DraftError("CONTACT_IN_USE")
 
     if mode == "USE":
         if type(command["primary"]) is not bool or command["kind"] not in ("EMAIL", "PHONE"):
+            raise invalid()
+        if existing and command["kind"] != existing["type"]:
             raise invalid()
         country = command["country"]
         if type(country) is not str or country and country not in rules.SUPPORTED_REGIONS:
@@ -191,7 +230,8 @@ def contact(command, candidate, known_contacts):
         }
     else:
         choice = {"mode": mode}
-    key = f"existing:{contact_id}" if existing is not None else f"source:{source_id}" if source is not None else f"new:{jobs.digest(choice)}"
+    key = draft_key or (f"existing:{contact_id}" if existing is not None else f"source:{source_id}" if source is not None
+                        else f"new:{jobs.digest(choice)}")
     return key, choice | {"source_id": source_id, "contact_id": contact_id, "existing_stamp": existing["stamp"] if existing else None}
 
 

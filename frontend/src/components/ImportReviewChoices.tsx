@@ -8,7 +8,6 @@ import {ImportTip} from "./ImportTip";
 import {Field} from "./Field";
 
 const placeKinds: Record<string, string> = {LOCALITY:"Tettsted/sted", CITY:"By", MUNICIPALITY:"Kommune", REGION:"Region/fylke", COUNTRY:"Land", TERRITORY:"Territorium", OTHER:"Annet sted"};
-const existingLabels: Record<string, string> = {KEEP:"Behold", REMOVE:"Fjern"};
 type Change = (command:ImportReviewCommand)=>Promise<boolean>;
 type Editing = (key:string,dirty:boolean,saving:boolean)=>void;
 
@@ -153,109 +152,183 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
   </div>;
 }
 
-export function ReviewContactChoices({detail, context, disabled, change, onEditing}: {
-  detail:ImportReviewDetail; context:ImportV2Context; disabled:boolean; change:Change; onEditing:Editing;
-}) {
-  const [adding,setAdding]=useState(false);
-  const [expanded,setExpanded]=useState(false);
-  const channels=detail.candidate.contacts;
-  const simple=!detail.existing_contacts.length&&!detail.matches.length&&channels.length>0
-    &&!Object.keys(detail.review.decisions.contacts??{}).length
-    &&new Set(channels.map(c=>c.contact_type)).size===channels.length
-    &&channels.every(c=>["EMAIL","PHONE"].includes(String(c.contact_type))&&c.contact_value&&!c.conflicts)
-    &&!detail.review.problems.some(p=>p.section==="contacts"||p.contact_source_id);
-  if(simple&&!expanded)return <div className="import-review-fields">
-    {["EMAIL","PHONE"].map(kind=>{
-      const contact=channels.find(item=>item.contact_type===kind);
-      return contact&&<div key={kind} className="import-review-field">
-        <button type="button" className="table-link" disabled={disabled} onClick={()=>setExpanded(true)}
-          aria-label={"Rediger "+(kind==="EMAIL"?"e-post":"telefon")}>
-          <strong>{kind==="EMAIL"?"E-post":"Telefon"}</strong> {String(contact.contact_value)}
-        </button>
-      </div>;
-    })}
-  </div>;
-  return <div className="import-review-fields">
-    {detail.candidate.contacts.map(contact=><ReviewContact key={String(contact.contact_source_id)}
-      defaultCountry={String(detail.candidate.fields.phone_country??"")}
-      source={contact} context={context} disabled={disabled} change={change} onEditing={onEditing}
-      decision={detail.review.decisions.contacts?.[`source:${String(contact.contact_source_id)}`]}/>)}
-    {detail.existing_contacts.map(contact=><ReviewContact key={contact.id} existing={contact} context={context} disabled={disabled}
-      change={change} onEditing={onEditing} decision={detail.review.decisions.contacts?.[`existing:${contact.id}`]}/>)}
-    {Object.entries(detail.review.decisions.contacts??{}).filter(([key])=>key.startsWith("new:")).map(([key,choice])=>
-      <div className="import-review-field" key={key}>
-        <p>Ny kontakt · {choice.raw}{choice.primary?" · Primær":""}</p>
-        <button className="ghost-button" type="button" disabled={disabled}
-          onClick={()=>change({type:"CONTACT_CLEAR",key})}>Fjern ny kontakt fra planen</button>
+type ContactDraft={text:string;command:ImportReviewCommand};
+type ContactProps={
+  detail:ImportReviewDetail;context:ImportV2Context;disabled:boolean;locked:boolean;change:Change;
+  drafts:Record<string,ContactDraft>;writing?:string;
+  stage:(key:string,entry:ContactDraft|null,ordinal:number)=>void;
+};
+type ContactKind="EMAIL"|"PHONE";
+type ContactRow={
+  key:string;kind:ContactKind;
+  source?:Record<string,unknown>;
+  existing?:ImportReviewDetail["existing_contacts"][number];
+};
+const newRow=(kind:ContactKind):ContactRow=>({key:"new:"+crypto.randomUUID().replace(/-/g,""),kind});
+const kindOf=(value:unknown):ContactKind=>value==="PHONE"?"PHONE":"EMAIL";
+const contactLabel=(kind:ContactKind)=>kind==="PHONE"?"Telefon":"E-post";
+
+export function ReviewContactChoices(props:ContactProps){
+  // A shared profile can also occur on another actor card. Only the parent
+  // draft buffer holds typed values. Remount the blank slots for each person.
+  return <ContactRows key={props.detail.analysis_id+":"+props.detail.review.ordinal} {...props}/>;
+}
+
+function ContactRows(props:ContactProps){
+  const {detail,drafts,disabled}=props;
+  const saved=detail.review.decisions.contacts??{};
+  const prefix=detail.review.ordinal+":contact:";
+  const [defaults]=useState(()=>[newRow("EMAIL"),newRow("PHONE")]);
+  const [extra,setExtra]=useState<ContactRow[]>([]);
+  const [initial]=useState(()=>Object.keys(saved).filter(key=>key.startsWith("new:")));
+  const [emptyKinds,setEmptyKinds]=useState<Record<string,ContactKind|undefined>>({});
+  const rows:ContactRow[]=[
+    ...detail.candidate.contacts.map(source=>{
+      const key="source:"+source.contact_source_id;
+      const kind=kindOf(drafts[prefix+key]?.command.kind??emptyKinds[key]??saved[key]?.kind??source.contact_type);
+      return {key,kind,source};
+    }),
+    ...detail.existing_contacts.map(existing=>({key:"existing:"+existing.id,kind:kindOf(existing.type),existing})),
+  ];
+  const manual=new Map<string,ContactRow>();
+  for(const [key,choice] of Object.entries(saved)){
+    if(key.startsWith("new:"))manual.set(key,{key,kind:kindOf(choice.kind)});
+  }
+  for(const [key,draft] of Object.entries(drafts)){
+    if(key.startsWith(prefix+"new:"))manual.set(key.slice(prefix.length),{key:key.slice(prefix.length),kind:kindOf(draft.command.kind)});
+  }
+  for(const row of extra)manual.set(row.key,row);
+  // JSON object order can change after a round trip. Keep the current
+  // input in place even if the server sorts the new keys differently.
+  const order=new Set([...initial,...defaults.map(row=>row.key),...extra.map(row=>row.key),...manual.keys()]);
+  for(const key of order){
+    const row=manual.get(key);
+    if(row)rows.push(row);
+  }
+  const visible=(r:ContactRow)=>!["OMIT","REMOVE"].includes(saved[r.key]?.mode??"");
+  for(const row of defaults){
+    if(!rows.some(r=>visible(r)&&r.kind===row.kind))rows.push(row);
+  }
+  const activePrimary=(kind:ContactKind)=>rows.find(r=>visible(r)&&r.kind===kind&&saved[r.key]?.primary)
+    ??rows.find(r=>r.kind===kind&&visible(r)&&r.existing?.is_primary&&!saved[r.key]);
+  const groups=defaults.map(({kind})=>{
+    const items=rows.filter(row=>row.kind===kind);
+    return {kind,items,active:items.filter(visible),primary:activePrimary(kind)?.key};
+  });
+  // A different tab may remove a CRM contact while this tab is editing
+  // it. Do not show its old value or let a hidden draft lock the card.
+  const present=new Set(rows.map(row=>row.key));
+  const editable=new Set(rows.filter(visible).map(row=>prefix+row.key));
+  const hiddenDrafts=Object.keys(drafts).filter(k=>k.startsWith(prefix)&&!editable.has(k));
+  const missing=Object.keys(saved).filter(k=>k.startsWith("existing:")&&!present.has(k));
+  return <div className="import-review-core">
+    {groups.map(({kind,items,active,primary})=><div key={kind}>
+      {items.map((row,index)=><ContactInput key={row.key} {...props} row={row} draftKey={prefix+row.key}
+        label={contactLabel(kind)+(index?" "+(index+1):"")} multiple={active.length>1}
+        setEmptyKind={kind=>setEmptyKinds(old=>({...old,[row.key]:kind}))}
+        selectedPrimary={primary}
+        removeBlank={()=>setExtra(previous=>previous.filter(item=>item.key!==row.key))}/>)}
+    </div>)}
+    <div className="actions">
+      {hiddenDrafts.map(k=><div key={k} data-contact-draft={k}>
+        <p role="alert">Kontakten er ikke lenger tilgjengelig. Endringen kan ikke lagres.</p>
+        <button type="button" className="ghost-button" disabled={disabled||props.writing===k}
+          onClick={()=>props.stage(k,null,detail.review.ordinal)}>Forkast endringen for den fjernede kontakten</button>
       </div>)}
-    <button className="ghost-button" type="button" disabled={disabled} onClick={()=>setAdding(!adding)}>{adding?"Lukk nytt kontaktvalg":"Legg til kontakt"}</button>
-    {adding&&<ReviewContact context={context} disabled={disabled} change={change} onEditing={onEditing} onSaved={()=>setAdding(false)}/>}
+      {missing.map(key=><button key={key} type="button" className="ghost-button" disabled={props.locked}
+        onClick={()=>props.change({type:"CONTACT_CLEAR",key})}>Fjern valget for en utilgjengelig kontakt</button>)}
+      {groups.map(({kind,active})=>active.length>0&&active.every(r=>r.source||r.existing||saved[r.key]||drafts[prefix+r.key])&&
+        <button key={kind} type="button" className="ghost-button" disabled={disabled}
+          onClick={()=>{const row=newRow(kind);setExtra(old=>[...old,row]);}}>
+          {kind==="PHONE"?"Legg til telefon":"Legg til e-post"}
+        </button>)}
+    </div>
   </div>;
 }
 
-function ReviewContact({source,existing,context,disabled,decision,change,onEditing,onSaved,defaultCountry}: {
-  defaultCountry?:string;
-  source?:Record<string,unknown>; existing?:ImportReviewDetail["existing_contacts"][number]; context:ImportV2Context;
-  decision?:NonNullable<ImportReviewDetail["review"]["decisions"]["contacts"]>[string];
-  disabled:boolean; change:Change; onEditing:Editing; onSaved?:()=>void;
-}) {
-  const sourceId=source ? String(source.contact_source_id) : null;
-  const contactId=existing?.id??null;
-  const choiceKey=sourceId!==null?`source:${sourceId}`:contactId!==null?`existing:${contactId}`:"new";
-  const savedKind=String(decision?.kind??source?.contact_type??existing?.type??"EMAIL");
-  const savedValue=String(decision?.raw??source?.contact_value??existing?.value??"");
-  const savedCountry=String(decision?.country??source?.contact_country??existing?.normalization_region??(savedKind==="PHONE"?defaultCountry??"":""));
-  const savedPrimary=Boolean(decision?.primary??source?.contact_primary??existing?.is_primary);
-  const [kind,setKind]=useState(savedKind);
-  const [value,setValue]=useState(savedValue);
-  const [country,setCountry]=useState(savedCountry);
-  const [primary,setPrimary]=useState(savedPrimary);
-  const [confirmed,setConfirmed]=useState(false);
-  const [editing,setEditing]=useState(!existing);
-  const dirty=editing&&(kind!==savedKind||value!==savedValue||country!==savedCountry||primary!==savedPrimary||confirmed);
-  useEffect(()=>()=>onEditing(choiceKey,false,false),[onEditing,choiceKey]);
-  useEffect(()=>onEditing(choiceKey,dirty,false),[choiceKey,dirty,onEditing]);
-  function reset() {
-    setKind(savedKind);setValue(savedValue);setCountry(savedCountry);setPrimary(savedPrimary);setConfirmed(false);
+function ContactInput({row,draftKey,label,multiple,selectedPrimary,removeBlank,setEmptyKind,detail,context,disabled,locked,change,drafts,stage,writing}:ContactProps&{
+  row:ContactRow;draftKey:string;label:string;multiple:boolean;selectedPrimary?:string;removeBlank:()=>void;
+  setEmptyKind:(kind?:ContactKind)=>void;
+}){
+  const {source,existing,key}=row;
+  const saved=detail.review.decisions.contacts?.[key];
+  const pending=drafts[draftKey]?.command;
+  const [confirmRemove,setConfirmRemove]=useState(false);
+  const [blank,setBlank]=useState(false);
+  const sourceId=source?String(source.contact_source_id):null;
+  const original=String(source?.contact_value??existing?.value??"");
+  const stored=String(saved?.raw??original);
+  const kind=row.kind;
+  const value=blank?"":String(pending?.value??stored);
+  const needsCountry=kind==="PHONE"&&!!value.trim()&&!value.trim().startsWith("+");
+  const fallback=String(source?.contact_country||existing?.normalization_region||detail.candidate.fields.phone_country||"");
+  const country=String(pending?.country??saved?.country??fallback);
+  const primary=Boolean(pending?.primary??(selectedPrimary?selectedPrimary===key:saved?.primary??source?.contact_primary??existing?.is_primary));
+  const conflict=!!source&&(!!source.conflicts||!["EMAIL","PHONE"].includes(String(source.contact_type)));
+  const ordinal=detail.review.ordinal;
+  function edit(update:{value?:string;country?:string;primary?:boolean;kind?:ContactKind}){
+    const next={kind,value,country,primary,...update};
+    if(conflict)setEmptyKind(!next.value.trim()?next.kind:undefined);
+    const national=next.kind==="PHONE"&&!next.value.trim().startsWith("+");
+    setBlank(!next.value.trim()&&!!stored);
+    const command:ImportReviewCommand={
+      type:"CONTACT",source_id:sourceId,contact_id:existing?.id??null,mode:"USE",
+      ...next,country:national?next.country:"",
+      ...(existing?{expected_stamp:existing.stamp}:{}),
+      ...(!source&&!existing?{draft_key:key}:{}),
+    };
+    stage(draftKey,next.value.trim()?{text:next.value,command}:null,ordinal);
   }
-  useEffect(()=>{
-    setKind(savedKind);setValue(savedValue);setCountry(savedCountry);setPrimary(savedPrimary);setConfirmed(false);
-  },[savedKind,savedValue,savedCountry,savedPrimary,decision?.mode]);
-  async function decide(mode:string) {
-    const saved=await change({type:"CONTACT",source_id:sourceId,contact_id:contactId,mode,kind,
-      expected_stamp:existing?.stamp,
-      value:mode==="USE"?value:"",country:mode==="USE"?country:"",primary:mode==="USE"&&primary,confirmed:mode!=="USE"||kind!=="PHONE"||confirmed});
-    if(saved){
-      setConfirmed(false);
-      if(mode!=="USE") reset();
-      onSaved?.();
-    }
+  function clear(){
+    setBlank(false);
+    setEmptyKind(undefined);
+    stage(draftKey,null,ordinal);
   }
-  return <div className="import-review-field" data-contact-source={sourceId??undefined}>
-    {existing&&<p>{existing.value}{existing.is_primary?" · Primær":""}</p>}
-    {decision&&<p role="status">{decision.mode==="USE" ? `Valgt · ${decision.raw}${decision.normalized ? ` · ${decision.normalized}` : ""}` : existingLabels[decision.mode]??"Utelatt"}</p>}
-    {editing&&<>
-      <Field label="Kontakttype"><select value={kind} disabled={disabled} onChange={e=>{setKind(e.target.value);setConfirmed(false);}}>
-        <option value="EMAIL">E-post</option><option value="PHONE">Telefon</option>
-      </select></Field>
-      <Field label={kind==="PHONE"?"Telefonnummer":"E-postadresse"}><input value={value} maxLength={255} disabled={disabled}
-        data-review-field={kind==="PHONE"?"phone":undefined} onChange={e=>{setValue(e.target.value);setConfirmed(false);}}/></Field>
-      {kind==="PHONE"&&<>
-        <ImportCountry review label="Telefonland" context={context} value={country} disabled={disabled}
-          onChange={region=>{setCountry(region);setConfirmed(false);}}/>
-        <label><input type="checkbox" checked={confirmed} disabled={disabled} onChange={e=>setConfirmed(e.target.checked)}/> Bekreft at nummeret tilhører denne personen</label>
+  function restore(){
+    void change({type:"CONTACT_CLEAR",key});
+  }
+  function exclude(mode:"OMIT"|"REMOVE"){
+    void change({type:"CONTACT",mode,source_id:sourceId,contact_id:existing?.id??null,
+      kind,value:"",country:"",primary:false,...(existing?{expected_stamp:existing.stamp,remove_confirmed:true}:{})});
+  }
+  if(saved?.mode==="OMIT"||saved?.mode==="REMOVE")return <div className="import-review-field">
+    <p>{saved.mode==="REMOVE"?"Fjernes ved fullføring":"Utelatt"} · {original}</p>
+    <button type="button" className="ghost-button" disabled={locked} onClick={restore}>Ta med igjen</button>
+  </div>;
+  return <div className="import-review-field" data-contact-source={sourceId??undefined} data-contact-draft={draftKey}>
+    {conflict&&<Field label="Kontakttype"><select value={kind} disabled={disabled}
+      onChange={e=>edit({kind:kindOf(e.target.value)})}><option value="EMAIL">E-post</option><option value="PHONE">Telefon</option></select></Field>}
+    <Field label={label}>
+      <input type={kind==="PHONE"?"tel":"email"} value={value} maxLength={255} disabled={disabled}
+        autoComplete="off" data-review-field={kind==="PHONE"?"phone":"contact_value"}
+        onChange={e=>edit({value:e.target.value})} onBlur={()=>setBlank(false)}/>
+    </Field>
+    {multiple&&existing&&<p className="meta">Fra CRM</p>}
+    {multiple&&source&&<p className="meta">Fra kilden</p>}
+    {blank&&<p className="meta">En tom verdi beholder den lagrede opplysningen.</p>}
+    {needsCountry&&<ImportCountry review label="Telefonland" context={context} value={country} disabled={disabled}
+      onChange={region=>edit({country:region})}/>}
+    {needsCountry&&!country&&<p className="form-error">Velg telefonland eller skriv nummeret med landskode.</p>}
+    {!pending&&saved?.normalized&&saved.normalized!==value&&<p className="meta">{saved.normalized}</p>}
+    {multiple&&!!value&&<label><input type="checkbox" data-review-field="contact_primary" checked={primary}
+      disabled={disabled} onChange={e=>edit({primary:e.target.checked})}/> Primær intern kontakt</label>}
+    <div className="actions">
+      {pending&&<button type="button" className="ghost-button" disabled={disabled||writing===draftKey}
+        onClick={clear}>Angre endringen</button>}
+      {source&&<button type="button" className="ghost-button" disabled={locked}
+        onClick={()=>exclude("OMIT")}>Utelat kontakt</button>}
+      {!pending&&saved?.mode==="USE"&&(source||existing)&&<button type="button" className="ghost-button"
+        disabled={locked} onClick={restore}>Angre kontaktvalg</button>}
+      {existing&&!confirmRemove&&<button type="button" className="ghost-button" disabled={locked}
+        onClick={()=>setConfirmRemove(true)}>Fjern fra CRM</button>}
+      {existing&&confirmRemove&&<>
+        <p>Fjern {original} fra personen ved fullføring?</p>
+        <button type="button" className="ghost-button" disabled={locked}
+          onClick={()=>{setConfirmRemove(false);exclude("REMOVE");}}>Bekreft fjerning</button>
+        <button type="button" className="ghost-button" onClick={()=>setConfirmRemove(false)}>Avbryt</button>
       </>}
-      <label><input type="checkbox" data-review-field="contact_primary" checked={primary} disabled={disabled} onChange={e=>setPrimary(e.target.checked)}/> Primær intern kontakt</label>
-      <button type="button" className="ghost-button" disabled={disabled||!value.trim()||kind==="PHONE"&&!confirmed} onClick={()=>decide("USE")}>
-        {existing?"Erstatt kontakt":"Bruk kontakt"}
-      </button>
-      {dirty&&<button type="button" className="ghost-button" disabled={disabled} onClick={reset}>Forkast ulagret kontaktendring</button>}
-    </>}
-    {existing&&<div className="actions">
-      <button type="button" className="ghost-button" disabled={disabled} onClick={()=>setEditing(!editing)}>Endre kontakt</button>
-      <button type="button" className="ghost-button" disabled={disabled} onClick={()=>decide("KEEP")}>Behold</button>
-      <button type="button" className="ghost-button" disabled={disabled} onClick={()=>decide("REMOVE")}>Fjern</button>
-    </div>}
-    {source&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>decide("OMIT")}>Utelat kontakt</button>}
+      {!existing&&!source&&saved&&<button type="button" className="ghost-button" disabled={locked}
+        onClick={async()=>{if(await change({type:"CONTACT_CLEAR",key}))removeBlank();}}>Fjern fra utkastet</button>}
+    </div>
   </div>;
 }

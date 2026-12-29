@@ -547,3 +547,20 @@ class ReviewSuggestionTests(TransactionTestCase):
             self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="IMAGE")["status"],
                              "USED")
             images.assert_called_once()
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True)
+    def test_approved_known_site_can_fill_missing_social_without_repeating_domain(self):
+        from crm.services.import_v2 import search_selection, enrichment
+        actor = self.actor("Lydfestivalen", is_published=True, website_url="https://example.org/")
+        scope = self.deferred_scope(actor.name)
+        selected = self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=actor.pk,
+                                    target_stamp=review.detail(**scope)["matches"][0]["stamp"])
+        self.assertEqual(selected["site_search"]["status"], "DISABLED")
+        self.assertEqual(selected["site_search"]["purposes"]["SOCIAL"], "AVAILABLE")
+        with patch.object(enrichment,"official_lookup",return_value=("FOUND",{
+            "source":{"url":actor.website_url},"values":{"social_links":[
+                "https://www.facebook.com/lydfest/","https://www.instagram.com/lydfest/"]},
+        })):
+            self.assertEqual(search_selection.dispatch(**scope,expected_revision=1,purpose="PAGE")["status"],"FOUND")
+        with patch.object(site_search, "_lookup",side_effect=AssertionError):
+            self.assertEqual(search_selection.dispatch(**scope,expected_revision=1,purpose="SOCIAL")["status"],"NOT_PLANNED")

@@ -166,7 +166,18 @@ def best_pair_first(ranked, kind):
     return groups["logo"] + groups["photo"] + others
 
 
-def website_candidates(page, body, name=""):
+def suitability(text, width, height):
+    """Tie-breaker on source hints. Dimensions are not a measure of focus."""
+    hints = _tokens(text)
+    score = -4 if re.search(r"\b(?:19\d{2}|20\d{2}|poster|flyer|plakat\w*|kampanje\w*|campaign|lineup|line up|tickets?)\b", hints) else 0
+    if re.search(r"\b(?:blur\w*|lowres|low res|thumb\w*)\b", hints):
+        score -= 2
+    if width and height and (min(width, height) < 180 or max(width, height) > min(width, height)*3):
+        score -= 1
+    return score
+
+
+def website_candidates(page, body, name="", *, import_review=False):
     parser = WebsiteImages(page)
     try:
         parser.feed(body.decode("utf-8", errors="replace"))
@@ -192,6 +203,8 @@ def website_candidates(page, body, name=""):
             score += 90
         if domain == urlsplit(image.url).hostname:
             score += 20
+        if import_review:
+            score += 50 * suitability(hints, image.width, image.height)
         return score
 
     seen = set()
