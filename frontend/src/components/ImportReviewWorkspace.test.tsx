@@ -134,7 +134,7 @@ describe("Import review workspace",()=>{
       vi.mocked(saveImportReview).mockReset().mockResolvedValueOnce(receiptFor(row,site,3));
       fireEvent.click(screen.getByRole("button",{name:"Hent lagret revisjon"}));
     }
-    fireEvent.click(await screen.findByRole("button",{name:"Prøv å lagre feltvalg"}));
+    fireEvent.click(await screen.findByRole("button",{name:status===409?"Bruk mitt utkast på ny revisjon":"Prøv å lagre feltvalg"}));
     expect(await screen.findByText("Lagret")).toBeVisible();
     expect(saveImportReview).toHaveBeenLastCalledWith(2,13,1,expect.objectContaining({expected_revision:status===409?2:1}));
   });
@@ -446,4 +446,15 @@ it("sends one actor decision and shows the real private contact values", async()
   fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
   await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
   expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0});
+});
+
+it("retains the documented business source after transient choices have expired",async()=>{
+  const row=detail(1);
+  row.review.decisions.fields={description:{mode:"VALUE",value:"Kulturhus",model_id:4,model_url:"https://scene.example/om"}};
+  mount([row]);
+  const section=await screen.findByRole("button",{name:"Kjerneopplysninger"});
+  if(section.getAttribute("aria-expanded")!=="true")fireEvent.click(section);
+  expect(screen.getByRole("link",{name:"Se kilde"})).toHaveAttribute("href","https://scene.example/om");
+  expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("Kulturhus");
+  expect(saveImportReview).not.toHaveBeenCalled();
 });

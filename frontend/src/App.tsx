@@ -107,7 +107,8 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   const canExport=editor.canImportExport||(managed&&editor.canWrite);
   const importRoute=section==="import-v2"||(managed&&section==="import");
   const importWorkspace=importEnabled&&editor.tenantId?<Suspense fallback={<p role="status">Henter Import …</p>}>
-    <ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} userId={user?.id??null} register={setManagedForm}/>
+    <ImportV2Page key={`import:${editor.tenantId}`} tenantId={editor.tenantId} userId={user?.id??null} register={setManagedForm}
+      reviewOnly={narrow&&reviewLink}/>
   </Suspense>:<p role="status">Import er ikke aktivert eller tilgangen er uavklart.</p>;
   const importRedirect=<Navigate replace to={{pathname:"/import",search:location.search,hash:location.hash}}/>;
   const formManaged=managed||placeRoute||importRoute;

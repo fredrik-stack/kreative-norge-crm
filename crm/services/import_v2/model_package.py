@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.utils import timezone
 
-from crm.models import Tenant
+from crm.models import ImportJob
 from . import enrichment, jobs, model_provider as provider, review_choices, schema, site_search
 
 BAD_TEXT = re.compile(
@@ -93,7 +93,7 @@ def _actor(item, allowed, private, tasks):
         raise ValueError()
     ordinal, name, url = item["ordinal"], item["name"], item["url"]
     host = enrichment.website_host(url)
-    if (type(ordinal) is not int or allowed.get(ordinal) != name or not name or not host
+    if (type(ordinal) is not int or not 0 <= ordinal < 20000 or allowed.get(ordinal) != name or not name or not host
             or host == "brave.com" or host.endswith(".brave.com")
             or (PERSON.search(name) and not BUSINESS.search(name))
             or item["provenance"] != "INDEPENDENT_PUBLIC_BUSINESS" or type(item["require_website"]) is not bool
@@ -117,12 +117,19 @@ def _actor(item, allowed, private, tasks):
     return dict(name=name, url=url, require_website=item["require_website"], evidence=evidence)
 
 
+def staging_job(job_id):
+    # The job designation survives missing or expired material and a disabled
+    # provider. It grants no read or transport rights.
+    return (settings.IMPORT_MODEL_STAGING_JOB_ID == str(job_id) and job_id not in (69, 73)
+            and settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
+            and ImportJob.objects.filter(pk=job_id, tenant__slug="musikkontoretnord").exists())
+
+
 def load(scope, payload, basis):
     if not enabled() or scope["job_id"] in (69, 73) or payload["settings"]["reviewer_id"] != scope["user_id"]:
         return None
     integration = settings.IMPORT_MODEL_SCOPE == "STAGING_JOB"
-    if integration and (settings.IMPORT_MODEL_STAGING_JOB_ID != str(scope["job_id"])
-                        or not Tenant.objects.filter(pk=scope["tenant_id"], slug="musikkontoretnord").exists()):
+    if integration and not staging_job(scope["job_id"]):
         return None
     from .search_selection import _eligible
     try:

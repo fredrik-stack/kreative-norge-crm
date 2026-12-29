@@ -79,11 +79,12 @@ class ModelTrialTests(TransactionTestCase):
         identity = dict(fields=dict(website="https://scene.example.org/"), evidence=TEXT)
         self.configure(tasks=["EXCERPT", "IDENTITY"], actors=[actor(require_website=require_website, identity=[identity])])
 
-    def start(self, selected=True):
+    def start(self, selected=True, *, ordinals=None):
         overview = search_selection.preview(**self.scope)
         grant = None
         if selected:
-            grant = dict(basis=overview["basis"], ordinals=[], model=dict(basis=overview["model"]["basis"], ordinals=[0]))
+            grant = dict(basis=overview["basis"], ordinals=[],
+                         model=dict(basis=overview["model"]["basis"], ordinals=[0] if ordinals is None else ordinals))
         analysis.start(**self.scope, expected_revision=self.args["revision"], operation_id=uuid4(), selection=grant)
         while analysis.run_one(provider_runner=Mock(side_effect=AssertionError("unapproved analysis traffic"))):
             pass
@@ -225,6 +226,29 @@ class ModelTrialTests(TransactionTestCase):
         self.assertIn("REVIEW_SOURCE_STALE", [p["code"] for p in updated["problems"]])
         self.assertEqual(self.queue()["status"], "STALE")
         self.worker().assert_not_called()
+
+    def test_only_selected_field_keeps_its_trusted_source_after_cleanup(self):
+        from crm.models import ImportModelOffer
+        from crm.services.import_v2 import model_trial
+        self.integrated()
+        self.start()
+        self.queue()
+        self.worker(completed(identity_id="I1", identity_reason="SUPPORTED"))
+        description, website = self.poll()["sources"]
+        command = dict(type="MODEL_SOURCE", field="description", source_id=description["id"])
+        with self.assertRaises(jobs.DraftError):
+            self.save(command | {"model_url": "https://changed.example.org/"})
+        self.save(command)
+        ImportModelOffer.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
+        model_trial.sweep()
+        with self.settings(IMPORT_MODEL_SCOPE="", IMPORT_MODEL_MANIFEST=""):
+            detail = review.detail(**self.scope, revision=self.args["revision"], ordinal=0)
+        fields = detail["review"]["decisions"]["fields"]
+        self.assertEqual(set(fields), {"description"})
+        self.assertEqual(fields["description"]["model_url"], URL)
+        self.assertEqual(set(fields["description"]), {"mode", "value", "model_id", "model_url", "model_context"})
+        with self.assertRaises(jobs.DraftError):
+            self.save(dict(type="MODEL_SOURCE", field="website", source_id=website["id"]))
 
     def test_discard_inflight_review_change(self):
         self.start()
@@ -379,7 +403,12 @@ class ModelTrialTests(TransactionTestCase):
         self.assertTrue(completion.plan(**scope)["model_trial"])
         ImportModelOffer.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
         model_trial.sweep()
-        with self.settings(IMPORT_MODEL_SCOPE=""):
+        self.assert_trial_locked_after_disable_and_new_revision()
+
+    def assert_trial_locked_after_disable_and_new_revision(self):
+        from crm.services.import_v2 import completion
+        scope = dict(self.scope, revision=self.args["revision"])
+        with self.settings(IMPORT_MODEL_SCOPE="", IMPORT_MODEL_STAGING_JOB_ID=""):
             plan = completion.plan(**scope)
             self.assertTrue(plan["model_trial"])
             self.assertIsNone(plan["version"])
@@ -392,6 +421,51 @@ class ModelTrialTests(TransactionTestCase):
             self.assertTrue(completion.plan(**scope)["model_trial"])
             with self.assertRaisesMessage(completion.CompletionError, "MODEL_TRIAL_ONLY"):
                 completion.finish(**scope, operation_id=uuid4(), version="a"*64, public_confirmation=None)
+
+    def test_trial_without_consent_is_not_a_live_import(self):
+        from crm.models import ImportModelBudget, ImportModelOffer
+        self.integrated()
+        self.start(selected=False)
+        self.assertEqual(ImportModelOffer.objects.get().status, "CLOSED")
+        hidden = self.client.get(self.base + "review/20000/model/", {"revision": self.args["revision"], "expected_revision": 0})
+        self.assertEqual(hidden.status_code, 403)
+        with self.assertRaises(review.ReviewError):
+            self.queue()
+        self.worker().assert_not_called()
+        self.assertFalse(ImportModelBudget.objects.exists())
+        self.assert_trial_locked_after_disable_and_new_revision()
+
+    def test_trial_empty_selection_is_not_a_live_import(self):
+        self.integrated()
+        self.start(ordinals=[])
+        self.worker().assert_not_called()
+        self.assert_trial_locked_after_disable_and_new_revision()
+
+    def test_trial_lock_survives_a_missing_package_at_analysis_start(self):
+        self.integrated()
+        with self.settings(IMPORT_MODEL_MANIFEST=""):
+            self.start(selected=False)
+        self.assert_trial_locked_after_disable_and_new_revision()
+
+    def test_staggered_cleanup_keeps_one_marker_until_job_erasure(self):
+        from crm import test_import_retention as cleanup
+        from crm.models import ImportModelOffer
+        from crm.services.import_v2 import model_trial, retention
+        self.integrated()
+        self.start()
+        offer = ImportModelOffer.objects.get()
+        later = ImportModelOffer.objects.create(run_id=offer.run_id, ordinal=1, grant=offer.grant,
+                                                expires_at=offer.expires_at)
+        for row in (offer, later):
+            ImportModelOffer.objects.filter(pk=row.pk).update(expires_at=timezone.now()-timedelta(seconds=1))
+            model_trial.sweep()
+            self.assertEqual(ImportModelOffer.objects.filter(status="CLOSED").count(), 1)
+        model_trial.sweep()
+        self.assertEqual(ImportModelOffer.objects.get().ordinal, 20000)
+        cleanup.history(self)
+        cleanup.old_cancel(self.scope["job_id"])
+        retention.erase(self.scope["job_id"], self.ledger)
+        self.assertFalse(ImportModelOffer.objects.exists())
 
     def test_two_tabs_do_not_create_two_requests(self):
         from crm.models import ImportModelOffer

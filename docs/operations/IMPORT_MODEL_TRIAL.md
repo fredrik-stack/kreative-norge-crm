@@ -105,10 +105,14 @@ får ingen ekstern transport. Råd og avståelser er tillegg til kortet.
 
 I `STAGING_JOB` kan `MODEL_SOURCE` hente en verdi fra det konkrete
 tilbudet etter ny kontroll. Serveren godtar bare kilde-ID og felt med
-gjeldende revisjon og eventuelt CRM-feltstempel. Valgt verdi lagres i
-utkastets gjennomgangshistorikk. Modellen velger aldri CRM-identitet,
+gjeldende revisjon og eventuelt CRM-feltstempel. For valgte felt beholder
+utkastets gjennomgangshistorikk verdien og den godkjente offentlige
+kildeadressen (`model_url`) etter at forslagene utløper. Serveren henter
+adressen fra pakken. Modellen velger aldri CRM-identitet,
 kontakt, publisering eller godkjenning. Hele prøvejobben er sperret for
-fullføring til CRM og publisering, også etter ny revisjon, utløp og avstenging.
+fullføring til CRM og publisering. Ved analysestart gjelder sperren også
+når redaktøren velger bort KI eller utvalget er tomt. Den består ved ny
+revisjon, utløp og avstenging.
 Sluttplanen viser `model_trial=true` uten godkjennbar versjon.
 Vanlig tilgang, feltkonflikter og [retensjon](IMPORT_V2_RETENTION.md) gjelder.
 

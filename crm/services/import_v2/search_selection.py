@@ -55,6 +55,8 @@ def preview(*, job_id, user_id, tenant_id):
 
 def record(run, payload, basis, selection):
     brave = _enabled(run.requested_by_id)
+    package = model_package.for_run(run, basis) if model_package.enabled() else None
+    approved = []
     if selection is None:
         ordinals = []
     else:
@@ -69,18 +71,22 @@ def record(run, payload, basis, selection):
             raise analysis.AnalysisError("ACCESS_DENIED")
         if "model" in selection:
             model = selection["model"]
-            package = model_package.for_run(run, basis)
             if (not package or not isinstance(model, dict) or set(model) != {"ordinals", "basis"}
                     or model["basis"] != package.grant or not isinstance(model["ordinals"], list)
                     or any(type(i) is not int or i not in package.actors for i in model["ordinals"])
                     or len(set(model["ordinals"])) != len(model["ordinals"])):
                 raise analysis.AnalysisError("ACCESS_DENIED")
-            ImportModelOffer.objects.bulk_create([
-                ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires)
-                for i in model["ordinals"]
-            ])
-    if (brave_budget.enabled() or selection is not None
-            or model_package.enabled() and model_package.for_run(run, basis)):
+            approved = model["ordinals"]
+    trial = package is not None or model_package.staging_job(run.draft.job_id)
+    if approved:
+        ImportModelOffer.objects.bulk_create([
+            ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires)
+            for i in approved
+        ])
+    elif trial:
+        from . import model_trial
+        model_trial.mark_trial(run.pk)
+    if brave_budget.enabled() or selection is not None or trial:
         Selection.objects.create(run=run, ordinals=ordinals)
 
 
@@ -135,7 +141,7 @@ def image_basis(run, ordinal, detail, plan):
 
 def annotate(run, user_id, rows):
     if run.requested_by_id == user_id and model_package.enabled():
-        approved = set(ImportModelOffer.objects.filter(run=run).values_list("ordinal", flat=True))
+        approved = set(ImportModelOffer.objects.filter(run=run).exclude(status="CLOSED").values_list("ordinal", flat=True))
         for row in rows:
             if row["ordinal"] in approved and row["status"] == "OPEN":
                 row["model_approved"] = True

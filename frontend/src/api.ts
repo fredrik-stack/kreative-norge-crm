@@ -1036,7 +1036,7 @@ export type ImportReviewQueue = {
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
-export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number};
+export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string};
 export type OfficialSiteResult = {status:string;website:string;remaining:number;sources:ImportReviewDetail["sources"]};
 export const readImportOfficialSite = (tenant:number, job:number, revision:number, ordinal:number, website:string, expected_revision:number) =>
   request<OfficialSiteResult>(`${importReviewPath(tenant,job)}${ordinal}/official-site/`,

@@ -190,6 +190,7 @@ function remaining(detail:ImportReviewDetail){
 type SaveState = "ready" | "draft" | "saving" | "saved" | "failed" | "unknown" | "stale";
 type Pending = {owner?:number;ordinal: number; request: ImportReviewWrite; advance: boolean; draftField?: string};
 type FieldDraft = {ordinal: number; text: string; command: ImportReviewCommand};
+type BufferedDraft = FieldDraft & {observed:number};
 export type ImportReviewPosition = {
   query: string; filter: ImportReviewFilter; offset: number; ordinal: number | null;
   bookmark?:string; queueScroll: number; candidates: Record<number, {sections: string[]; scroll: number; field?: string}>;
@@ -246,10 +247,10 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   },[saveState,loadingCandidate]);
   const [diagnostic,setDiagnostic]=useState("");
   const [pending, setPending] = useState<Pending | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, FieldDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, BufferedDraft>>({});
   const draftBuffer = useRef(drafts);
   const draft = Object.keys(drafts).length > 0;
-  const updateDrafts = (next: Record<string, FieldDraft>) => {
+  const updateDrafts = (next: Record<string, BufferedDraft>) => {
     draftBuffer.current = next;
     setDrafts(next);
   };
@@ -470,6 +471,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   }, []);
 
   async function confirmed(receipt: ImportReviewReceipt, operation: Pending) {
+    const committedMember=operation.ordinal;
+    const written=receipt.committed_revision;
     if(operation.owner!==undefined){
       if(receipt.committed_revision!==receipt.review.revision||receipt.review.ordinal!==operation.ordinal){
         setPending(null);setSaveState("stale");setError("Tilknytningen er endret. Hent kortet på nytt.");return false;
@@ -498,10 +501,23 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     activeRef.current = receipt;
     setActive(receipt);
     setPending(null);
-    if (operation.draftField && draftBuffer.current[operation.draftField]?.command === operation.request.command) {
-      const next = {...draftBuffer.current};
-      delete next[operation.draftField];
+    if(operation.draftField){
+      const next={...draftBuffer.current};
+      if(next[operation.draftField]?.command===operation.request.command)delete next[operation.draftField];
+      // Only our acknowledged write can rebase edits made on the same
+      // member. A sibling revision returned by the refresh belongs to
+      // somebody else, even if it came back in our own HTTP response.
+      for(const [key,entry] of Object.entries(next)){
+        if(written!==null&&entry.ordinal===committedMember&&entry.observed===operation.request.expected_revision)
+          next[key]={...entry,observed:written};
+      }
       updateDrafts(next);
+      if(Object.values(next).some(entry=>memberOf(receipt,entry.ordinal)?.review.revision!==entry.observed)){
+        setAfterSave(null);
+        setSaveState("failed");
+        setError("En annen fane har endret kortet. Kontroller lagret verdi og ditt utkast før du fortsetter.");
+        return false;
+      }
     }
     if (receipt.committed_revision !== receipt.review.revision) {
       setSaveState("stale");
@@ -665,7 +681,12 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       if(draftBuffer.current[field]!==entry)continue;
       const root=activeRef.current;
       const current=root&&memberOf(root,entry.ordinal);
-      if (!current || !root || entry.ordinal !== current.review.ordinal || saving.current || pending || saveState === "stale") return false;
+      if(saving.current||pending||saveState==="stale")return false;
+      if(!current||!root||entry.observed!==current.review.revision){
+        setSaveState("failed");
+        setError("Oppføringen er endret. Kontroller utkastet før ny lagring.");
+        return false;
+      }
       if (entry.command.type==="FIELD" && entry.command.expected_stamp !== current.crm_field_stamps[String(entry.command.field)]) {
         setSaveState("failed");
         setError("Feltgrunnlaget er endret. Kontroller den viste CRM-verdien og bekreft feltvalget.");
@@ -687,7 +708,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
     setAfterSave(null);
     const next = {...draftBuffer.current};
-    if (entry) next[field] = {...entry,ordinal:ordinal??activeOrdinal};
+    const member=memberOf(activeRef.current,ordinal??activeOrdinal);
+    if(entry&&!member)return;
+    if (entry&&member) next[field] = {...entry,ordinal:member.review.ordinal,observed:member.review.revision};
     else delete next[field];
     updateDrafts(next);
     if(saving.current)return;
@@ -740,6 +763,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   const [afterSave,setAfterSave]=useState<{ordinal:number;action:"APPROVE"|"LATER";basis:string}|null>(null);
   const canWait=!!active?.card&&draft&&!!(saveState==="draft"||saveState==="saving"&&pending?.draftField)
     &&!choiceDirty&&!choiceSaving&&!imageEditing.dirty&&!imageEditing.saving&&skipReason===null&&!loadingCandidate;
+  const conflicts=Object.entries(drafts).filter(([,entry])=>
+    !active||memberOf(active,entry.ordinal)?.review.revision!==entry.observed);
   const advice=queue?.office_advice;
   const officeGroups=advice?.groups??[];
   const allCount=queue?Object.values(queue.candidate_groups).reduce((a,b)=>a+b,0):0;
@@ -876,7 +901,18 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         {saveState === "stale" && activeOrdinal !== null && <button type="button" className="ghost-button"
           onClick={() => void select(activeOrdinal,{reload:true})}>Hent lagret revisjon</button>}
         {draft && saveState === "failed" && !pending && <div className="actions">
-          <button type="button" className="ghost-button" onClick={() => void draftSaver.current()}>Prøv å lagre feltvalg</button>
+          {!conflicts.length&&<button type="button" className="ghost-button" onClick={() => void draftSaver.current()}>Prøv å lagre feltvalg</button>}
+          {conflicts.map(([key,entry])=>{
+            const row=active&&memberOf(active,entry.ordinal);
+            if(!row)return <p key={key}>Oppføringen er borte. Utkastet «{entry.text}» kan ikke brukes her.</p>;
+            const field=String(entry.command.field??"");
+            const contact=row.review.decisions.contacts?.[key.slice((entry.ordinal+":contact:").length)];
+            const saved=field?display(selectedValue(row,field)):contact?.raw;
+            return <div key={key}>
+              <p>{candidateName(row)} · {fields[field]??"Kontakt"} · Lagret verdi {saved||"ikke angitt"} · Ditt utkast {entry.text}</p>
+              <button type="button" className="ghost-button" onClick={()=>stage(key,entry,entry.ordinal)}>Bruk mitt utkast på ny revisjon</button>
+            </div>;
+          })}
           {Object.entries(drafts).map(([key,entry])=><button key={key} type="button" className="ghost-button"
             onClick={()=>stage(key,null)}>Angre endring i {fields[String(entry.command.field)]??"kontakt"} · {active&&candidateName(memberOf(active,entry.ordinal)??active)}</button>)}
         </div>}
@@ -1310,7 +1346,9 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
       <button type="button" className="ghost-button" disabled={choosingDisabled}
         onClick={()=>change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}>Avvis forslag</button>
     </div>}
-    {decision?.model_id!==undefined&&<span className="meta">Valgt fra KI-vurdert kilde</span>}
+    {decision?.model_id!==undefined&&<span className="meta">Valgt fra KI-vurdert kilde
+      {decision.model_url?.startsWith("https://")&&<> · <a href={decision.model_url} target="_blank" rel="noreferrer">Se kilde</a></>}
+    </span>}
     {!draft&&detail.candidate.type==="actor"&&<FieldSuggestions detail={detail} field={field} offers={offers}
       disabled={choosingDisabled} change={change}/>}
     {isTag&&draft&&!parseTagInput(draft.text).length&&<small>Fjerner valgte merker ved fullføring.</small>}

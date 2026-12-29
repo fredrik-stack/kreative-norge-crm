@@ -113,7 +113,7 @@ def _found(offer, package, actor):
 def result(state, run, ordinal, user_id, expected, *, enqueue=False):
     if run.requested_by_id != user_id:
         raise review.ReviewError("ACCESS_DENIED")
-    offer = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal).first()
+    offer = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal).exclude(status="CLOSED").first()
     if not offer:
         raise review.ReviewError("ACCESS_DENIED")
     basis, failure = _basis(state, run, offer, user_id, expected)
@@ -149,7 +149,7 @@ def select(state, run, ordinal, user_id, expected, command, candidate, decisions
     value = review_choices.validated_value(field, source["fields"][field])
     context = Offer.objects.get(run=run, ordinal=ordinal).context_key
     return review._bind_field(state, run, candidate, decisions, field, {
-        "mode": "VALUE", "value": value, "model_id": source["id"], "model_context": context,
+        "mode": "VALUE", "value": value, "model_id": source["id"], "model_context": context, "model_url": source["url"],
     }, command.get("expected_stamp"))
 
 
@@ -229,21 +229,21 @@ def run_one():
     return True
 
 
+def mark_trial(run_id):
+    # Keep only an irreversible trial flag until job erasure. The out-of-range
+    # ordinal cannot identify an actor or be used to request a new proposal.
+    Offer.objects.get_or_create(
+        run_id=run_id, ordinal=20000,
+        defaults=dict(status="CLOSED", expires_at=datetime(1970, 1, 1, tzinfo=UTC), grant=""),
+    )
+
+
 @transaction.atomic
 def sweep():
     now = analysis.clock()
     Offer.objects.filter(status="SENT", started_at__lte=now-LEASE).update(status="UNAVAILABLE")
     expired = Offer.objects.select_for_update().filter(expires_at__lte=now).exclude(status="CLOSED").order_by("pk")
-    # Keep only an irreversible trial flag until job erasure. The out-of-range
-    # ordinal cannot identify an actor or be used to request a new proposal.
-    locks, remove = {}, []
-    for pk, run_id in expired.values_list("pk", "run_id"):
-        if run_id in locks:
-            remove.append(pk)
-        else:
-            locks[run_id] = pk
-    Offer.objects.filter(pk__in=remove).delete()
-    Offer.objects.filter(pk__in=locks.values()).update(
-        status="CLOSED", ordinal=20000, expires_at=datetime(1970, 1, 1, tzinfo=UTC),
-        choices={}, context_key="", grant="", queued_at=None, started_at=None, elapsed_ms=None, review_revision=None,
-    )
+    rows = dict(expired.values_list("pk", "run_id"))
+    for run_id in set(rows.values()):
+        mark_trial(run_id)
+    Offer.objects.filter(pk__in=rows).delete()

@@ -70,3 +70,18 @@ redigerbare kort. Ikke rapporter simulert kvalitet som observert nytte.
 Eldre måling av 11 Brave-kall tilsvarer 0,055 USD av 25 USD, ikke nye
 kall i denne prøven. Reelle nye kjeder fra kjent nettsted og fra navn
 alene, samt verifisert effekt av KI, gjenstår.
+
+## Etter uavhengig gjennomgang
+
+Utkast til ulike personer bindes til revisjonen som var synlig ved
+redigering. Et nyere svar for en annen person må sammenlignes før
+overskriving. Prøvejobben sperres også ved tomt utvalg og fravalg.
+Kildeadressen følger et eksplisitt valgt felt i utkastet etter fjerning av
+tilbudet. Direkte mobilinngang begrenses til gjennomgangen for riktig
+ansvarlig. I isolert Chromium viste fullført jobb, simulert annen ansvarlig
+og uferdig feltkobling skrivebordsbeskjed. Eget kort ble åpnet på 390 px.
+
+En separat lokal arbeidsbok med de fem klarerte virksomhetene og
+syntetiske kontakter er lest tilbake. Fem kilder er kontrollert mot
+reglene for virksomhetsgrunnlag. Disse er reservert for sluttprøven
+og inngår ikke i en blind sammenligning.

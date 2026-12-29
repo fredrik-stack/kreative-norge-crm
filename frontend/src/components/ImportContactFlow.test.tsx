@@ -94,3 +94,31 @@ it("focuses the failed field and releases navigation after undo",async()=>{
   await waitFor(()=>expect(screen.getByRole("button",{name:"Ta senere"})).toBeEnabled());
   expect(saveImportReview).toHaveBeenCalledTimes(1);
 });
+
+it("never rebases another person's pending edit on a revision written by a different tab",async()=>{
+  const {actor,person}=mount();
+  const other=actor.card!.contacts[1].person;
+  let release!:()=>void;
+  const pause=new Promise<void>(ok=>{release=ok;});
+  vi.mocked(saveImportReview).mockImplementationOnce(async()=>{
+    await pause;
+    person.review.revision=2;
+    other.review.revision=2;
+    actor.card!.stamp="changed";
+    return {...structuredClone(person),committed_revision:2} as ImportReviewReceipt;
+  });
+  const a=within(await screen.findByRole("region",{name:"Eksempel Sør"}));
+  const b=within(screen.getByRole("region",{name:"Eksempel Nord"}));
+  fireEvent.change(a.getByRole("textbox",{name:"Telefon"}),{target:{value:"41234567"}});
+  await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+  fireEvent.change(b.getByRole("textbox",{name:"Telefon"}),{target:{value:"41234568"}});
+  fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
+  await act(async()=>release());
+  expect(await screen.findByText(/annen fane har endret/)).toBeVisible();
+  expect(screen.getByRole("button",{name:"Bruk mitt utkast på ny revisjon"})).toBeEnabled();
+  expect(b.getByRole("textbox",{name:"Telefon"})).toHaveValue("41234568");
+  expect(saveImportReview).toHaveBeenCalledTimes(1);
+  fireEvent.click(b.getByRole("button",{name:"Angre endringen"}));
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Ta senere"})).toBeEnabled());
+  expect(saveImportReview).toHaveBeenCalledTimes(1);
+});

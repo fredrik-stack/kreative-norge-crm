@@ -134,7 +134,7 @@ function focusInput(field: ImportInputName) {
  requestAnimationFrame(()=>document.getElementById(fieldIds[field])?.focus());
 }
 
-export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:number|null;register:(form:ManagedForm|null)=>void}){
+export function ImportV2Page({tenantId,userId,register,reviewOnly=false}:{tenantId:number;userId:number|null;register:(form:ManagedForm|null)=>void;reviewOnly?:boolean}){
  const editor=useEditor();const [params,setParams]=useSearchParams();const jobId=Number(params.get("job"))||null;
  const searchVisit=useMemo<{run?:number}>(()=>({}),[tenantId,userId,jobId]);
  const routeStep=useRef(params.get("step"));routeStep.current=params.get("step");
@@ -448,8 +448,17 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    state?.summary.missing_place_scope?.missing?state.summary.missing_place_scope.missing+" mangler sted":
    placeCount===1?"1 stedsverdi":placeCount+" ulike stedsverdier"],
  };
-  if(context?.enabled===false)return <p role="status">Import 2.0 er ikke aktivert. Legacyimporten er fortsatt tilgjengelig fra Import.</p>;
- if(jobId&&(cancelled===jobId||jobs.some(job=>job.id===jobId&&job.status==="CANCELLED"))){
+ const canReview=Boolean(context?.review_available&&state&&state.id===jobId&&state.payload.settings.reviewer_id===userId);
+ const stopped=jobId&&(cancelled===jobId||jobs.some(job=>job.id===jobId&&job.status==="CANCELLED"));
+ if(reviewOnly){
+  if(stopped||context?.enabled===false||state?.id===jobId&&
+    (!canReview||state.status!=="DRAFT"||!state.payload.mapping_complete)){
+   return <section className="access-invitation" role="status">Åpne denne siden på en datamaskin for å fortsette.</section>;
+  }
+  if(!state||state.id!==jobId||step!==4)return <p role="status">{error??"Kontrollerer importtilgang …"}</p>;
+ }
+ if(context?.enabled===false)return <p role="status">Import 2.0 er ikke aktivert. Legacyimporten er fortsatt tilgjengelig fra Import.</p>;
+ if(stopped){
   return <section className="import-v2 import-flow"><h1>Importjobben er avbrutt</h1>
    <p>En avbrutt jobb kan ikke gjenopptas. Eksisterende CRM-profiler er uendret.</p>
    <button type="button" className="primary-button" onClick={()=>setParams({})}>Ny importjobb</button>
@@ -463,7 +472,6 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  if(jobId&&!state&&error)return <section className="panel"><p role="alert">Kunne ikke åpne valgt importjobb. {error}</p>
   <button type="button" className="ghost-button" onClick={()=>setParams({})}>Ny importjobb</button></section>;
  if(!context)return <p role="status">{error??"Kontrollerer importtilgang …"}</p>;
- const canReview=Boolean(context.review_available&&state&&state.id===jobId&&state.payload.settings.reviewer_id===userId);
  function finalCheck(){
   setStep(3);
   setParams({job:String(jobId),step:"finalcheck"});
