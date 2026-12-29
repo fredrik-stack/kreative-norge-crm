@@ -12,6 +12,7 @@ const kinds: Record<string,string>={actor:"Aktør",person:"Person",link:"Kobling
 const statuses: Record<string,string>={APPROVED:"Godkjent",UNRESOLVED:"Uavklart",OPEN:"Gjenstår",STALE:"Kontroller på nytt",SKIPPED:"Utelatt"};
 const errors:Record<string,string>={
   ACCESS_DENIED:"Du har ikke lenger tilgang til å fullføre denne importen.",
+  MODEL_TRIAL_ONLY:"Dette er en prøvejobb. Fullføring er sperret.",
   PUBLIC_CONFIRMATION_REQUIRED:"Den offentlige virkningen må bekreftes på nytt.",
   CONTACT_CHANNEL_CONFLICT:"To kildefelt viser samme kontakt med ulike offentlige valg. Kontroller kanalene på koblingen.",
   CONTACT_CHANNEL_CHANGED:"Kontakten eller tilknytningen har endret seg. Kontroller valgene hos aktøren på nytt.",
@@ -53,7 +54,8 @@ function FinalRows({plan,office,disabled,onEdit,onNext}:{
     <div className="import-final-layout">
       <section className="panel">
         <h2>Planlagte handlinger</h2>
-        <p>Du kan åpne og rette hver oppføring før du fullfører.</p>
+        {plan.model_trial?<p>Prøvejobb · Du kan kontrollere og rette utkastet.</p>:
+          <p>Du kan åpne og rette hver oppføring før du fullfører.</p>}
         <table className="import-final-rows">
           <thead><tr><th>Oppføring</th><th>Handling og endring</th><th>Status</th><th><span className="sr-only">Åpne</span></th></tr></thead>
           <tbody>{rows.map(row=>{
@@ -74,17 +76,19 @@ function FinalRows({plan,office,disabled,onEdit,onNext}:{
         <div className="import-step-actions">
           {unresolved?<><span>Avklar eller utelat alle gjenstående oppføringer.</span>
             <button type="button" className="primary-button" disabled={disabled} onClick={()=>onEdit(unresolved.ordinal)}>Åpne første uavklarte</button></>
+            :plan.model_trial?<span>Prøven er gjennomgått. Ingen profiler skrives til CRM.</span>
             :<><span className="meta">{plan.public_changes.length?"Kontroller offentlig synlighet før lagring.":"Ingen offentlige endringer."}</span>
             <button type="button" className="primary-button" disabled={disabled||!plan.version||counts.unresolved!==0} onClick={onNext}>
               {plan.public_changes.length?"Kontroller offentlige endringer →":"Fullfør import"}</button></>}
         </div>
       </section>
       <aside className="panel">
+        {plan.model_trial?<ImportTip>Fullføring er sperret i denne prøvejobben. Ingen opplysninger blir publisert.</ImportTip>:<>
         <h2>Før du fullfører</h2>
         <p><strong>{office}</strong> gjelder hele jobben. Profilene knyttes til kontoret ved fullføring.</p>
         {counts.unresolved>0?<ImportTip>Den samlede virkningen beregnes når siste oppføring er godkjent eller utelatt.</ImportTip>
           :plan.public_changes.length>0?<ImportTip>Offentlige endringer krever én felles bekreftelse i neste steg.</ImportTip>
-          :<p>Fullføring lagrer alle godkjente endringer i CRM.</p>}
+          :<p>Fullføring lagrer alle godkjente endringer i CRM.</p>}</>}
       </aside>
     </div>
   </>;

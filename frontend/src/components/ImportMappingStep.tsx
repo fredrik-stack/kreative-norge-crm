@@ -1,5 +1,5 @@
 import {useState,useEffect,type Dispatch,type SetStateAction} from "react";
-import {importMappingColumn,type ImportPhoneOwner,type ImportV2Context,type ImportV2Source,type ImportProfileType,type ImportMappingPreview} from "../api";
+import {importMappingColumn,type ImportPhoneOwner,type ImportV2Context,type ImportV2Source,type ImportProfileType,type ImportMappingPreview,type ImportCardSummary,type ImportRowMeaning} from "../api";
 import {Field} from "./Field";
 import {ImportTip} from "./ImportTip";
 import {attendance, ownerKey, placeChoice, suggest, technical, type MappingChoices, type ProfileTypes,type RowOwners,type PlaceOwners} from "./importMapping";
@@ -26,10 +26,19 @@ function counts(data:Record<string,number>){
   return [data.person+(data.person===1?" person":" personer"),data.actor+(data.actor===1?" aktør":" aktører"),
     data.link+(data.link===1?" kobling":" koblinger"),data.place+(data.place===1?" stedstilknytning":" stedstilknytninger")].join(" · ");
 }
+export function GroupPreview({summary}:{summary:ImportCardSummary & {counts:Record<string,number>;contacts?:number}}){
+  const {main_cards,counts:data,link_example:example}=summary;
+  return <>
+    <p><strong>{counts(data)}</strong>{summary.contacts!==undefined&&<> · {summary.contacts} personkontakter</>}
+      {main_cards!==undefined&&<> · {main_cards} hovedkort</>}</p>
+    {example?.person&&example.actor&&<p className="meta">{example.person} er kontaktperson hos {example.actor}.</p>}
+    {data.actor>0&&data.person>0&&!data.link&&<p role="alert">Ingen koblinger mellom aktører og personer. Kontroller at profilene skal stå hver for seg.</p>}
+  </>;
+}
 function Consequences({preview}:{preview:ImportMappingPreview}){
   return <div aria-live="polite">
     {preview.correction&&!preview.unchanged&&<p className="meta">Lagret nå · {counts(preview.before)}</p>}
-    <p><strong>{counts(preview.counts)}</strong> · {preview.contacts} personkontakter</p>
+    <GroupPreview summary={preview}/>
     {preview.correction&&!preview.unchanged&&<ImportTip title="Ny revisjon i samme jobb">
       <span>Kilden og tidligere valg blir i historikken. {preview.retained_rules} jobbregler videreføres.</span>
       {preview.removed_rules.length>0&&<span> Kontroller på nytt — {preview.removed_rules.map(field=>ruleNames[field]??field).join(", ")}.</span>}
@@ -83,12 +92,13 @@ function ContactRows({tenant,job,sheet,column,rows,owners,disabled,onOwner,email
   </div>;
 }
 
-export function ImportMappingStep({source,context,mapping,selectedSheets,disabled,complete,status,issues,total,
+export function ImportMappingStep({source,context,mapping,selectedSheets,disabled,complete,status,issues,total,meanings,onMeaning,
   phones,places,onPhone,onPlace,onSheets,onChoice,onSave,tenant,job,profiles,onProfile,preview,problem,
   retry,loadedRows,setLoaded,onCancel,checking}:{
   source:ImportV2Source; context:ImportV2Context; mapping:MappingChoices; selectedSheets:string[];
   disabled:boolean; complete:boolean; checking:boolean; status:string; issues:MappingChoices; total:number;
   phones:RowOwners; places:PlaceOwners;
+  meanings:Record<string,ImportRowMeaning>;onMeaning:(sheet:string,value:ImportRowMeaning)=>void;
   tenant:number;job:number;profiles:ProfileTypes;onProfile:(sheet:string,profile:ImportProfileType)=>void;
   preview?:ImportMappingPreview;problem?:string;retry:()=>void;loadedRows:LoadedRows;setLoaded:SetLoaded;onCancel?:()=>void;
   onPhone:(key:string,row:number,owner:ImportPhoneOwner|"")=>void;
@@ -117,6 +127,8 @@ export function ImportMappingStep({source,context,mapping,selectedSheets,disable
       const place=placeChoice(choices,profile);
       const actor=rows.find(row=>choices[row.column]==="AKTØRER.name");
       const person=rows.find(row=>choices[row.column]==="PERSONER.full_name");
+      const pair=actor?.samples.findIndex((name,index)=>name.trim()&&person?.samples[index]?.trim())??-1;
+      const linked=meanings[sheet]?.link_rows;
       return <section className="import-mapping-sheet" key={sheet}>
         {multiple&&<label className="import-mapping-sheet-toggle">
           <input type="checkbox" checked={selected} disabled={disabled} onChange={event=>{
@@ -128,11 +140,23 @@ export function ImportMappingStep({source,context,mapping,selectedSheets,disable
         {selected&&<Field label={"Hva inneholder fanen "+sheet+"?"}>
           <select value={profile??""} disabled={disabled} onChange={event=>onProfile(sheet,event.target.value as ImportProfileType)}>
             <option value="" disabled>Velg profiltype</option>
-            <option value="person">Personer</option><option value="actor">Aktører</option><option value="mixed">Både aktører og personer</option>
+            <option value="person">Bare personer</option><option value="actor">Bare aktører</option><option value="mixed">Både aktører og personer</option>
           </select>
           <span className="meta">{profile&&profile===source.sheets[sheet].suggested_profile?"Foreslått ut fra kolonnenavn. ":""}
             {!profile?"Navn eller kontakt alene viser ikke hvem listen gjelder.":profile==="mixed"?
               "Velg hvem telefon, e-post og sted tilhører.":profile==="person"?"Telefon, e-post og sted følger personen.":"Telefon, e-post og sted følger aktøren."}</span>
+        </Field>}
+        {selected&&profile==="mixed"&&<Field label={"Hva betyr hver rad i "+sheet+"?"}>
+          <select value={linked===undefined?"":linked?"linked":"independent"} disabled={disabled}
+            onChange={event=>onMeaning(sheet,{link_rows:event.target.value==="linked"})}>
+            <option value="" disabled>Velg hvordan raden skal tolkes</option>
+            <option value="linked">Aktører med kontaktpersoner</option>
+            <option value="independent">Uavhengige aktører og personer</option>
+          </select>
+          {linked===false?<span className="meta">Aktører og personer får separate kort. Ingen koblinger opprettes.</span>:
+            <span className="meta">{linked===undefined&&actor&&person?"Forslag · Aktører med kontaktpersoner. ":""}
+              Hver rad knytter kontaktpersonen til aktøren på samme rad.
+              {pair>=0&&<> {person?.samples[pair]} blir kontaktperson hos {actor?.samples[pair]}.</>}</span>}
         </Field>}
         {selected&&rows.map(row=>{
           const value=choices[row.column]??"";
@@ -182,6 +206,7 @@ export function ImportMappingStep({source,context,mapping,selectedSheets,disable
                   <option value="IGNORE">Ignorer kolonnen</option>
                   {!ownerChoice&&mixed&&<><option value="each">Telefon · avklar per rad</option><option value="eachEmail">E-post · avklar per rad</option></>}
                   {!ownerChoice&&Object.entries(context.contract?.sheets??{}).map(([target,fields])=>{
+                    if(target==="KOBLINGER"&&mixed&&linked===false&&!value.startsWith("KOBLINGER."))return null;
                     if(profile==="actor"&&["PERSONER","KOBLINGER"].includes(target)||profile==="person"&&["AKTØRER","KOBLINGER"].includes(target))return null;
                     const basic=fields.filter(field=>(more||!technical(field))&&(!region||field!=="original_place_value"));
                     if(target==="PERSONER")basic.push("email","phone");
@@ -209,6 +234,22 @@ export function ImportMappingStep({source,context,mapping,selectedSheets,disable
       </section>;
     })}
     {total>0&&<ImportTip>{suggested>0&&"Sikre forslag følger med. "}Åpne de gule radene og avklar feltene før du bekrefter mappingen samlet.</ImportTip>}
+    {!!preview?.row_groups?.length&&<fieldset disabled={disabled}>
+      <legend>Flere rader med samme navn uten kilde-ID</legend>
+      <p className="meta">Kontroller navn og rader før du samler opplysningene. Behold navnebrødre hver for seg.</p>
+      {preview.row_groups.map(group=>{
+        const meaning=meanings[group.sheet];
+        const answer=meaning.row_groups?.[group.key];
+        return <Field key={ownerKey(group.sheet,group.key)} label={group.name+" · "+group.sheet+" · rad "+group.rows.join(", ")}>
+          <select value={answer===undefined?"":answer?"same":"different"} onChange={event=>onMeaning(group.sheet,{
+            link_rows:true,row_groups:{...meaning.row_groups,[group.key]:event.target.value==="same"}})}>
+            <option value="" disabled>Velg om radene hører sammen</option>
+            <option value="different">Behold som separate profiler</option>
+            <option value="same">{group.kind==="actor"?"Samme aktør":"Samme person"}</option>
+          </select>
+        </Field>;
+      })}
+    </fieldset>}
     {preview&&<Consequences preview={preview}/>}
     {problem&&<p role="alert" className="form-error">{problem} <button className="ghost-button" type="button" onClick={retry}>Kontroller igjen</button></p>}
     <div className="import-step-actions">

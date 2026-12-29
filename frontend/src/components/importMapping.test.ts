@@ -34,7 +34,7 @@ describe("valg per fane",()=>{
 
   it("holder blandede kolonner hver for seg og krever en eier for hver utfylt rad",()=>{
     const mapping:ImportV2Mapping={
-      Liste:{profile_type:"mixed",ignored:["Adresse","Hvor vil du delta?","Mobil","Epostadresse"],deferred:[],
+      Liste:{profile_type:"mixed",link_rows:true,ignored:["Adresse","Hvor vil du delta?","Mobil","Epostadresse"],deferred:[],
         entities:{PERSONER:{full_name:"Navn"}},contacts:[
           {column:"E-post",kind:"EMAIL",owners:{2:"actor",12:"person"}},
           {column:"Telefon",kind:"PHONE",owners:{2:"person",3:"omit"}},
@@ -45,7 +45,7 @@ describe("valg per fane",()=>{
       [ownerKey("Liste","E-post")]:[{row:2,value:"scene@example.org"},{row:12,value:"person@example.org"}],
       [ownerKey("Liste","Telefon")]:[{row:2,value:"+12025550145"},{row:3,value:"123"}],
     };
-    const build=(values:typeof loaded)=>buildMapping(source,["Liste"],state.choices,state.phones,{},state.profiles,values);
+    const build=(values:typeof loaded)=>buildMapping(source,["Liste"],state.choices,state.phones,{},state.profiles,values,state.meanings);
     expect(build({}).complete).toBe(false);
     expect(build(loaded).complete).toBe(true);
     expect(build(loaded).result.Liste.contacts).toEqual(mapping.Liste.contacts);

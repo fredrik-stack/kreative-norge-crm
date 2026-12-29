@@ -118,6 +118,43 @@ describe("Import review workspace",()=>{
     expect(readBackImportReview).toHaveBeenCalledTimes(2);
     expect(readBackImportReview).toHaveBeenLastCalledWith(2,13,4,1,op);
   });
+  it.each([401,403,409])("retains uncommitted text on HTTP %i until an explicit retry",async status=>{
+    const row=detail(1);
+    const site="https://example.org/ny";
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(status,"",{})).mockResolvedValueOnce(receiptFor(row,site));
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:site}});
+    await screen.findByRole("alert");
+    expect(input).toHaveValue(site);
+    expect(saveImportReview).toHaveBeenCalledTimes(1);
+    expect(readBackImportReview).not.toHaveBeenCalled();
+    if(status===409){
+      const updated=detail(1,{review:{...row.review,revision:2}});
+      vi.mocked(getImportReviewDetail).mockResolvedValueOnce(updated);
+      vi.mocked(saveImportReview).mockReset().mockResolvedValueOnce(receiptFor(row,site,3));
+      fireEvent.click(screen.getByRole("button",{name:"Hent lagret revisjon"}));
+    }
+    fireEvent.click(await screen.findByRole("button",{name:"Prøv å lagre feltvalg"}));
+    expect(await screen.findByText("Lagret")).toBeVisible();
+    expect(saveImportReview).toHaveBeenLastCalledWith(2,13,1,expect.objectContaining({expected_revision:status===409?2:1}));
+  });
+  it.each([false,true])("reconciles a 503 before any retry, committed %s",async committed=>{
+    const row=detail(1);
+    const site="https://example.org/ny";
+    const result=receiptFor(row,site);
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(503,"",{})).mockResolvedValue(result);
+    vi.mocked(readBackImportReview).mockResolvedValueOnce({...result,committed});
+    const input=await openWebsite(row);
+    fireEvent.change(input,{target:{value:site}});
+    await waitFor(()=>expect(readBackImportReview).toHaveBeenCalledTimes(1));
+    if(!committed)fireEvent.click(await screen.findByRole("button",{name:"Prøv samme lagring"}));
+    expect(await screen.findByText("Lagret")).toBeVisible();
+    const writes=vi.mocked(saveImportReview).mock.calls;
+    expect(writes).toHaveLength(committed?1:2);
+    expect(writes[writes.length-1][3]).toEqual(writes[0][3]);
+    expect(readBackImportReview).toHaveBeenCalledWith(2,13,4,1,writes[0][3].operation_id);
+    expect(input).toHaveValue(site);
+  });
   it("keeps an untouched public switch undecided and writes only the keyboard choice",async()=>{
     const row=detail(1);
     mount([row]);

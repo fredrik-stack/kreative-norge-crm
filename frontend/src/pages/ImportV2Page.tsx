@@ -11,7 +11,7 @@ import {
   type ImportFileFormat, type ImportInputErrors, type ImportInputName, type ImportSourceBranch,
 } from "../components/ImportSourceStep";
 import "./ImportV2Page.css";
-import {buildMapping, mappedSheets, suggest, type ProfileTypes, type PlaceOwners, type RowOwners} from "../components/importMapping";
+import {buildMapping, mappedSheets, suggest, type ProfileTypes, type PlaceOwners, type RowOwners, type RowMeanings} from "../components/importMapping";
 import {ImportFinalCheck} from "../components/ImportFinalCheck";
 import {ImportResult} from "../components/ImportResult";
 import {previewImportMapping,type ImportMappingPreview,type ImportCompletionReceipt} from "../api";
@@ -19,7 +19,7 @@ import {EnrichmentCards,ImportPreflight} from "../components/ImportRuleCards";
 import {ImportSheets} from "../components/ImportSheets";
 import type {SheetSnapshot} from "../components/importSheetsClient";
 import {ImportTip} from "../components/ImportTip";
-import {ImportMappingStep} from "../components/ImportMappingStep";
+import {GroupPreview,ImportMappingStep} from "../components/ImportMappingStep";
 import {ImportAnalysisPanel} from "../components/ImportAnalysisPanel";
 import {Field} from "../components/Field";
 import {useEditor} from "../context/EditorContext";
@@ -56,6 +56,12 @@ const actionMessages:Record<string,string>={
  ACTOR_OWNER_MISSING:"Aktøren mangler navn eller annen identifikasjon. Kontroller hvem kontakten gjelder.",
  DUPLICATE_ACTOR_CONTACT:"Velg høyst én offisiell e-post og én telefon for aktøren på hver rad.",
  PROFILE_TYPE_REQUIRED:"Velg profiltype for hver fane før du fortsetter.",
+ ROW_MEANING_REQUIRED:"Velg hvordan aktører og personer på samme rad hører sammen.",
+ ROW_REFERENCE_CONFLICT:"Kilde-ID for koblingen stemmer ikke med profilen eller en annen kobling. Kontroller ID-kolonnene.",
+ ROW_REFERENCE_REQUIRED:"Koblingen mangler aktør eller person. Kontroller feltvalg og kilderad.",
+ ROW_GROUP_REQUIRED:"Avklar om radene med samme navn gjelder samme profil.",
+ INVALID_ROW_GROUP:"Kontroller profilene som skal samles på samme kort.",
+ INDEPENDENT_LINK_FIELDS:"Utelat koblingsfeltene for å beholde profilene hver for seg.",
  PROFILE_TYPE_CONFLICT:"Feltet passer ikke til valgt profiltype. Kontroller valgene for fanen.",
  CONTACT_OWNER_REQUIRED:"Avklar eier for hver kontaktopplysning.",
  INVALID_CONTACT_MAPPING:"Kontroller hvordan e-post og telefon er fordelt mellom kolonnene.",
@@ -152,6 +158,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const [listFailed,setListFailed]=useState(false);
  const [cancelled,setCancelled]=useState<number>();
  const [profiles,setProfiles]=useState<ProfileTypes>({});
+ const [meanings,setMeanings]=useState<RowMeanings>({});
  const [loadedRows,setLoadedRows]=useState<Record<string,{row:number;value:string}[]>>({});
  const [previewAttempt,setPreviewAttempt]=useState(0);
  const [phoneOwners,setPhoneOwners]=useState<RowOwners>({});
@@ -201,7 +208,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
   const details=await importV2Source(tenantId,id);
   if(gen===generation.current){accept(value);setSource(details);setSelectedSheets(Object.keys(details.sheets));setMappingDirty(false);setStep(routeStep.current==="mapping"?1:value.payload.mapping_complete&&routeStep.current==="review"?3:(routeStep.current==="analysis"||value.review_started)&&value.payload.mapping_complete?3:1);setPage(0);
   const restored=mappedSheets(details,value.payload.mapping);
-  setMapping(restored.choices);setPhoneOwners(restored.phones);setPlaceOwners(restored.places);setProfiles(restored.profiles);setLoadedRows({});
+  setMapping(restored.choices);setPhoneOwners(restored.phones);setPlaceOwners(restored.places);setProfiles(restored.profiles);setMeanings(restored.meanings);setLoadedRows({});
   setManual(value.payload.selection.scope==="MANUAL"?value.payload.selection.target_keys??[]:[]);if(Object.keys(value.payload.mapping).length)setSelectedSheets(Object.keys(value.payload.mapping));
  }}catch(e){if(gen===generation.current){setError(actionMessages[errorText(e)]??"Kontroller kilden, tilgangen og forbindelsen. Prøv igjen.");setStatus("failed");}}finally{if(gen===generation.current)setBusy(false);}},[tenantId,accept]);
  function resetSource() {
@@ -393,12 +400,12 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
  const flushTagsRef=useRef(flushTags);flushTagsRef.current=flushTags;
  useEffect(()=>{if(!Object.keys(pendingTags).length||busy||!["idle","saved"].includes(status))return;const timer=setTimeout(()=>void flushTagsRef.current(),400);return()=>clearTimeout(timer);},[pendingTags,busy,status]);
  const parent=currentRule("category")?.value as string|undefined;
- const checked=useMemo(()=>buildMapping(source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows),
-   [source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows]);
+ const checked=useMemo(()=>buildMapping(source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows,meanings),
+   [source,selectedSheets,mapping,phoneOwners,placeOwners,profiles,loadedRows,meanings]);
  const [check,setCheck]=useState<{selection:typeof checked;revision:number;attempt:number;preview?:ImportMappingPreview;problem?:string}>();
  const currentCheck=check?.selection===checked&&check.revision===state?.revision&&check.attempt===previewAttempt?check:undefined;
  const preview=currentCheck?.preview;
- const mappingComplete=Boolean(checked.complete&&preview);
+ const mappingComplete=Boolean(checked.complete&&preview&&!preview.groups_pending);
  useEffect(()=>{
   if(step!==1||!state||state.payload.branch==="PACKAGE"||!checked.complete||state.id!==jobId)return;
   const controller=new AbortController();
@@ -419,8 +426,8 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
    setError("Kontroller profiltype og alle feltvalg før du fortsetter.");return false;
   }
   if(preview.unchanged){setMappingDirty(false);return true;}
-  if(!explicit&&preview.correction){
-   setError("Kontroller konsekvensene og bekreft ny revisjon i feltvalget.");return false;
+  if(!explicit&&(preview.correction||Object.values(checked.result).some(s=>s.profile_type==="mixed"))){
+   setError(preview.correction?"Kontroller konsekvensene og bekreft ny revisjon i feltvalget.":"Kontroller hva hver rad betyr og bekreft feltvalgene.");return false;
   }
   const saved=await command(preview.correction?{kind:"REMAP",basis:preview.basis,mapping:checked.result}:{kind:"MAPPING",mapping:checked.result});
   if(!saved||stateRef.current?.id!==state.id){setPreviewAttempt(i=>i+1);return false;}
@@ -605,6 +612,7 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     <ul className="import-package-sheets">{Object.entries(source.sheets).map(([name,sheet])=><li key={name}>
      <div><strong>✓ {name}</strong><p className="meta">{{AKTØRER:"Aktørprofiler",PERSONER:"Personprofiler",KOBLINGER:"Koblinger mellom personer og aktører",STEDER:"Stedsopplysninger"}[name]}</p></div><span>{sheet.rows_count} rader</span>
     </li>)}</ul>
+    <GroupPreview summary={state.summary}/>
     <ImportTip>Pakken er ferdig mappet. {state.summary.candidate_problems>0?`${state.summary.candidate_problems} kildeavklaringer følger med til gjennomgangen.`:"Kontroller antallet før du går videre."}</ImportTip>
     <div className="import-step-actions"><span role="status" className="save-status">{saveLabel}</span>
      <button className="primary-button" disabled={disabled||locked} onClick={()=>setStep(2)}>Fortsett til jobbregler</button></div>
@@ -612,13 +620,16 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     disabled={disabled} complete={mappingComplete&&!(locked&&preview?.unchanged)}
     tenant={tenantId} job={state.id} loadedRows={loadedRows} setLoaded={setLoadedRows}
     preview={preview} checking={checked.complete&&!currentCheck} problem={currentCheck?.problem} retry={()=>setPreviewAttempt(i=>i+1)}
+    meanings={meanings} onMeaning={(sheet,value)=>{setMeanings(values=>({...values,[sheet]:value}));setMappingDirty(true);}}
     profiles={profiles} onProfile={(sheet,profile)=>{
+     setMeanings(values=>({...values,[sheet]:{}}));
      setProfiles(values=>({...values,[sheet]:profile}));
      setMapping(values=>({...values,[sheet]:Object.fromEntries(source.suggestions[sheet].map(row=>[row.column,suggest(row,profile)]))}));
      setPlaceOwners(values=>({...values,[sheet]:undefined}));setMappingDirty(true);
     }}
     onCancel={locked?()=>{
      const saved=mappedSheets(source,state.payload.mapping);
+     setMeanings(saved.meanings);
      setProfiles(saved.profiles);setMapping(saved.choices);setSelectedSheets(Object.keys(state.payload.mapping));
      setPhoneOwners(saved.phones);setPlaceOwners(saved.places);setMappingDirty(false);setError(null);setStatus("saved");
      setStep(4);setParams({job:String(state.id),step:"review"},{replace:true});
@@ -631,7 +642,10 @@ export function ImportV2Page({tenantId,userId,register}:{tenantId:number;userId:
     }}
     onPlace={(sheet,owner)=>{setPlaceOwners({...placeOwners,[sheet]:owner});setMappingDirty(true);}} status={saveLabel}
     onSheets={sheets=>{setSelectedSheets(sheets);setMappingDirty(true);}}
-    onChoice={(sheet,column,value)=>{setMapping(current=>({...current,[sheet]:{...current[sheet],[column]:value}}));setMappingDirty(true);}}
+    onChoice={(sheet,column,value)=>{
+     if(meanings[sheet]?.row_groups)setMeanings(values=>({...values,[sheet]:{link_rows:values[sheet].link_rows}}));
+     setMapping(current=>({...current,[sheet]:{...current[sheet],[column]:value}}));setMappingDirty(true);
+    }}
     onSave={()=>void saveMapping(true).then(ok=>{if(ok){setStep(2);setParams({job:String(state.id)},{replace:true});window.scrollTo(0,0);}})}/>)}
   {step===2&&state?<><div className="panel"><h2>Hvem skal reglene gjelde?</h2>
    <fieldset className="import-scope-options" disabled={disabled||Object.keys(pendingTags).length>0}>

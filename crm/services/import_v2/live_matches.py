@@ -7,7 +7,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from crm.models import (ImportReviewRevision, OrganizationPerson, OrganizationTenantAssignment,
                         PersonTenantAssignment)
 from crm.services import canonical_assignments
-from . import jobs, matching, schema
+from . import jobs, matching, review_choices, schema
 
 
 def comparison(frozen, fresh):
@@ -42,8 +42,24 @@ def _combine(match, fresh, latest):
     return selected(value, latest)
 
 
+def effective(candidate, decisions):
+    """Compare authorized corrections, without editing the analysis or its source."""
+    if candidate["type"] not in schema.PROFILES or not decisions:
+        return candidate
+    keys = ("full_name",) if candidate["type"] == "person" else ("name", "org_number", "website")
+    fields = dict(candidate["fields"])
+    for key in keys:
+        if key in decisions.get("fields", {}):
+            value = review_choices.effective_value(candidate, decisions, key)
+            if isinstance(value, str) and value.strip():
+                fields[key] = value
+    return review_choices.match_candidate(candidate | {"fields": fields}, decisions)
+
+
 def batch(candidates, matches, planned, latest, *, tenant_id, domain_id):
-    records = matching.compare(candidates, tenant_id=tenant_id, domain_id=domain_id)
+    projected = [effective(c, saved.decisions) if (saved := latest.get(planned[i].pk)) else c
+                 for i, c in enumerate(candidates)]
+    records = matching.compare(projected, tenant_id=tenant_id, domain_id=domain_id)
     return {i: _combine(match, records[i]["data"], latest.get(planned[i].pk))
             if match.candidate_kind in schema.PROFILES else match for i, match in matches.items()}
 
@@ -99,6 +115,7 @@ def current(state, run, ordinal, candidate, match, latest):
         return match
     related = _related(run, candidate)
     tenant, domain = state.job.tenant_id, state.sharing_domain_id
+    candidate = effective(candidate, latest.decisions if latest else {})
     fresh = matching.compare([candidate, *[r for r in related if r["type"] == "place"]],
                              tenant_id=tenant, domain_id=domain)[0]["data"]
     value = _combine(match, fresh, latest)
@@ -121,7 +138,7 @@ def summary(match, targets, changed, identity):
         status = "CONFIRMED" if confirmed else "STALE"
     elif identity.get("mode") == "CREATE" and identity.get("comparison") != match.data.get("comparison"):
         status = "STALE"
-    elif changed and not identity:
+    elif changed and not identity or not targets and match.data.get("targets_truncated"):
         status = "STALE"
     elif targets:
         status = "MULTIPLE" if len(targets) > 1 or match.data["targets_truncated"] else "POSSIBLE"

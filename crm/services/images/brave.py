@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
-from .discovery import UNRELATED, _tokens, best_pair_first, classify
+from .discovery import UNRELATED, _tokens, best_pair_first, classify, suitability
 from crm.services.open_graph import ImageCandidate
 
 
@@ -548,7 +548,7 @@ def suggestion(result, name, official_domain=""):
     return brave_kind(result) if _identity(result, name, official_domain) else None
 
 
-def rank_for_actor(results, name, official_domain="", prepared_query=None):
+def rank_for_actor(results, name, official_domain="", prepared_query=None, *, import_review=False):
     refinements = () if prepared_query is None else tuple(
         value.casefold() for value in (
             prepared_query.selected_municipality, prepared_query.selected_category,
@@ -560,6 +560,8 @@ def rank_for_actor(results, name, official_domain="", prepared_query=None):
         return (
             _identity(result, name, official_domain),
             sum(1 for refinement in refinements if refinement in searchable),
+            suitability(searchable + " " + urlsplit(result.image_url or "").path,
+                        result.width, result.height) if import_review else 0,
             -result.provider_index,
         )
 

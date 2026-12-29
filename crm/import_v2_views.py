@@ -63,6 +63,8 @@ def _explicit_profiles(mapping):
   for value in mapping.values()
  ):
   raise ValidationError({'code':'PROFILE_TYPE_REQUIRED'})
+ if any(value['profile_type']=='mixed' and type(value.get('link_rows')) is not bool for value in mapping.values()):
+  raise ValidationError({'code':'ROW_MEANING_REQUIRED'})
 
 
 class DraftDetailView(DraftView):

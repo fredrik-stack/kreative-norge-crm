@@ -1,5 +1,13 @@
 # ADR-010: Internasjonal telefonidentitet og normalisering
 
+## Presisering for Import 2.0 godkjent 29. desember 2026
+
+Direkte redigering av telefon mellomlagres i utkastet. Synlig
+gruppegodkjenning dokumenterer registrering. Det er ingen bekreftelse
+av hvem som eier nummeret. Tidligere gyldige valg bevares. Uavklart
+telefonland, kollisjon, eksplisitt fjerning og offentlig bruk må fortsatt
+avklares. Normalisering, tilgang og regler utenfor import er uendret.
+
 ## Status
 
 Godkjent av prosjekteier 2026-08-25 etter uavhengig frozen-head-review uten funn og merget til `main` med PR #56 som `e0c38162a7e0b0c8b90daf7387a1682e44370f33`.

@@ -135,3 +135,20 @@
 }
 .import-identity-actions .ghost-button[aria-pressed=true] {background:var(--accent-soft); border-color:var(--accent)}
 .import-identity-actions .ghost-button span {color:var(--muted)}
+
+/* Existing assigned review only. Retain one set of controls and one draft. */
+@media (max-width:900px) {
+  .import-v2.import-review { height:auto; grid-template-rows:auto; min-width:0; }
+  .import-review .import-review-grid { display:flex; flex-direction:column; }
+  .import-review .import-review-desktop-note {display:block; margin:0}
+  .import-review .import-review-grid > article { order:-1; height:88dvh; min-height:540px; }
+  .import-review .import-review-grid > aside { max-height:62dvh; }
+  .import-review .import-review-header {flex-wrap:wrap}
+  .import-review .import-review-header button, .import-review .import-review-final,
+  .import-review .import-review-actions > small {display:none}
+  .import-review .import-review-title > div {flex-wrap:wrap;gap:4px}
+  .import-review .import-review-core {grid-template-columns:minmax(0,1fr)}
+  .import-review .import-review-actions .actions {display:flex;gap:5px;flex-wrap:wrap}
+  .import-review .import-review-actions button {flex:auto;white-space:normal}
+  .import-review .import-review-column :is(input,select,button,fieldset,.field) {max-width:100%;min-width:0}
+}

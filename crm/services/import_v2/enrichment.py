@@ -82,6 +82,17 @@ def _profile_path(path):
                 })
 
 
+def _description(text):
+    value = " ".join(text.split())
+    if (len(value) > MAX_DESCRIPTION or re.search(
+            r"[@<>]|https?://|(?:\d[ .()+-]*){6}|\b(?:cookies?|samtykke|godta|personvern|"
+            r"kjøp|bestill|billetter?\w*|abonner|sponsor\w*|tilbud|kampanje|nyhetsbrev|"
+            r"direktør|daglig leder|ansatte|booking|kontakt|telefon|e-post|i kveld|konsert med|"
+            r"programmet|20[0-9]{2}|ignorer|instruks\w*|ignore|prompt|system)\b", value, re.I)):
+        return ""
+    return value
+
+
 class OfficialPage(HTMLParser):
     def __init__(self, url):
         super().__init__(convert_charrefs=True)
@@ -89,12 +100,36 @@ class OfficialPage(HTMLParser):
         self.description = ""
         self.links = {}
         self.social = set()
+        self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
+        self.paragraph = None
+        self.excerpt = ""
+        self.blocked = 0
+
+    def handle_data(self, data):
+        if self.paragraph is not None and not self.blocked and len(self.paragraph) <= MAX_DESCRIPTION:
+            self.paragraph += data[:MAX_DESCRIPTION+1]
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}:
+            self.blocked = max(0, self.blocked-1)
+        if tag == "p" and self.paragraph is not None:
+            text = _description(self.paragraph)
+            self.paragraph = None
+            if (not self.blocked and not self.excerpt and len(text) >= 55 and text.endswith(".")
+                    and re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|musikkontor\w*)\b", text, re.I)
+                    and not re.search(r"\b[A-ZÆØÅ][a-zæøå]+ [A-ZÆØÅ][a-zæøå]+\b", text)):
+                self.excerpt = text
 
     def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}:
+            self.blocked += 1
+            self.paragraph = None
+        if tag == "p" and self.about and not self.blocked:
+            self.paragraph = ""
         attributes = dict(attrs)
         if tag == "meta" and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
             if not self.description:
-                self.description = _safe_text(attributes.get("content"), MAX_DESCRIPTION)
+                self.description = _description(attributes.get("content") or "")
         if tag != "a" or not attributes.get("href"):
             return
         target = _url(urljoin(self.url, attributes["href"]))
@@ -150,8 +185,8 @@ def official_lookup(url, *, fetch=fetch_external_resource):
     parser = OfficialPage(response.final_url)
     parser.feed(response.body.decode("utf-8", errors="replace"))
     values = {}
-    if parser.description:
-        values["description"] = parser.description
+    if parser.excerpt or parser.description:
+        values["description"] = parser.excerpt or parser.description
     if parser.social:
         values["social_links"] = sorted(parser.social)
     data = {"source": _provenance(response), "values": values, "official_links": parser.links}

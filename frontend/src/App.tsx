@@ -74,7 +74,12 @@ function EditorShell({ username, user, onLogout }: { username: string; user: Aut
   },[]);
   const section=useMatch("/:page")?.params.page?.toLowerCase() ?? "";
   const accessRoute = section==="access";
-  const desktopRoute = ["access","forvaltning","import","import-export","import-v2","export"].includes(section);
+  const query=new URLSearchParams(location.search);
+  // Only an assigned review can open by direct link on mobile. All authorization
+  // and agreement checks still run. Other import stages remain desktop-only.
+  const reviewLink=managed&&section==="import"&&query.get("step")==="review"&&
+    /^[1-9]\d*$/.test(query.get("job")??"")&&!query.has("edit");
+  const desktopRoute = !reviewLink&&["access","forvaltning","import","import-export","import-v2","export"].includes(section);
   // Keep mounted drafts on resize. A direct link must never start the desktop workflow.
   const visibleDesktop = useRef<string|null>(null);
   const routeKey = location.key+":"+editor.tenantId;

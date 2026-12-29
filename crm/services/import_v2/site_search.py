@@ -98,7 +98,7 @@ def _private_overlap(draft, name):
     return private_overlap(sensitive_terms(draft), name)
 
 
-def _basis(run, ordinal, candidate, user_id, *, registry=False):
+def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
             or user_id != run.requested_by_id or not _enabled(user_id, registry=registry)):
@@ -118,6 +118,8 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False):
     bound = {"name", "org_number"} if registry else {"name", "website", "org_number"}
     if (result.outcome == "SKIPPED" or (latest and latest.status in ("SKIPPED", "APPROVED"))
             or bound & decisions.get("fields", {}).keys()):
+        return None
+    if social and (registry or not brave_budget.enabled() or candidate["fields"].get("enrichment") != "EXTENDED"):
         return None
     # A hit is eligible only with a single published, unchanged exact name.
     # All rows for that actor therefore share the same name quota key.
@@ -144,7 +146,7 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False):
             pk=target["id"], is_published=True, sharing_domain_id=run.draft.job.v2_draft.sharing_domain_id,
             canonical_write_stamp=target["stamp"],
         ).values("name", "website_url", "org_number").first()
-        if (not existing or existing["org_number" if registry else "website_url"]
+        if (not existing or not social and existing["org_number" if registry else "website_url"]
                 or matching.normalized_name(existing["name"]) != matching.normalized_name(name)):
             return None
     if _private_overlap(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id), name):
@@ -157,6 +159,21 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False):
         if (plan.data.get("organization_number") or match.data.get("source_duplicates")
                 or match.data.get("source_duplicates_truncated")
                 or run.tasks.filter(ordinal=ordinal, kind="PROVIDER", operation__in=(1, 2)).exists()):
+            return None
+        return name, latest.revision if latest else 0
+    if social:
+        # The query is still only the approved public name, never a URL or a handle.
+        # Prefer direct profiles. Do not widen the domain or registry search.
+        if rows.filter(task__kind="PROVIDER", outcome="CONFLICT").exists():
+            return None
+        from crm.models import ImportOfficialLookup
+        found = set(decisions.get("fields", {}))
+        found.update(k for k, v in candidate["fields"].items() if v)
+        for data in rows.filter(task__kind="PROVIDER", outcome="FOUND").values_list("data", flat=True):
+            found.update(enrichment.supported_links(data.get("values", {}))[0])
+        for proposal in ImportOfficialLookup.objects.filter(run=run, ordinal=ordinal).values_list("proposal", flat=True):
+            found.update(proposal.get("fields", {}))
+        if {"facebook_url", "instagram_url"} <= found:
             return None
         return name, latest.revision if latest else 0
     if plan.data.get("known_site"):
@@ -199,14 +216,17 @@ def _query(name, purpose):
 
 def option(run, ordinal, candidate, user_id):
     basis = _basis(run, ordinal, candidate, user_id)
-    if basis:
-        name, _ = basis
+    social = _basis(run, ordinal, candidate, user_id, social=True) if brave_budget.enabled() else None
+    if basis or social:
+        name, _ = basis or social
         keys = _keys(run, ordinal, name, candidate)
         confirmed = ImportRegistrySearch.objects.filter(run=run, ordinal=ordinal, name_key=keys["name_key"]).exists()
         if brave_budget.enabled():
             terms = sensitive_terms(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id))
             options = {}
             for purpose in brave_budget.PURPOSES:
+                if (purpose == "SOCIAL" and not social) or (purpose != "SOCIAL" and not basis):
+                    continue
                 query = _query(name, purpose)
                 if not private_overlap(terms, query):
                     options[purpose] = brave_budget.status(keys, purpose, query)
@@ -264,7 +284,7 @@ def search(*, ordinal, public_name, expected_revision, purpose="OFFICIAL", trans
         extended = brave_budget.enabled()
         if (type(expected_revision) is not int or purpose not in brave_budget.PURPOSES
                 or not extended and (purpose != "OFFICIAL" or brave_budget.paused())
-                or _basis(run, ordinal, candidate, scope["user_id"]) != (name, expected_revision)):
+                or _basis(run, ordinal, candidate, scope["user_id"], social=purpose == "SOCIAL") != (name, expected_revision)):
             raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
         query = _query(name, purpose)
         if purpose != "OFFICIAL" and _private_overlap(run.draft.payload, query):
@@ -296,6 +316,6 @@ def search(*, ordinal, public_name, expected_revision, purpose="OFFICIAL", trans
         ImportSiteSearch.objects.filter(pk=seat.pk).update(outcome=status)
     with review._current(**scope) as (_, current):
         if (current.pk != run.pk or analysis.clock() >= seat.lease_until
-                or _basis(current, ordinal, review._candidate(current, ordinal), scope["user_id"]) != (name, expected_revision)):
+                or _basis(current, ordinal, review._candidate(current, ordinal), scope["user_id"], social=purpose == "SOCIAL") != (name, expected_revision)):
             raise review.ReviewError("STALE_REVISION")
     return {"status": status, "domains": domains, **({"remaining": brave_budget.remaining()} if extended else {})}

@@ -1,18 +1,39 @@
 # Feature: Import
 
-## Gjennomgang etter andre brukertest
+## Hurtigveiledning for kortet
 
-Dette gjelder versjonen med «Godkjenn og gå videre». Se [leveransestatus](../status/IMPORT_RUNDE_2_2026-12-29.md).
+Velg riktig profil ved tvil. Skriv kontaktverdier og tittel hos aktøren.
+Legg inn egne lenker under personen. Offentlig synlighet følger
+tilknytningen. Kontroller eksisterende verdier før du bruker et forslag.
+Velg «Godkjenn og gå videre» én gang. «Ta senere» beholder lagrede
+valg i utkastet. Åpne lagret jobb igjen fra importoversikten.
+Ved ukjent utfall bruker du «Kontroller serverkvittering» før nytt forsøk.
+Ved utløpt økt kan du logge inn i en annen fane og komme tilbake.
 
-1. Kontroller kilde, profiltype per fane, kontaktfelt og jobbregler. Ved utvidet
+En tildelt gjennomgang kan åpnes med direktelenke på mobil. Kø og
+kilder ligger under kortet. Oppstart og sluttkontroll krever datamaskin.
+Modellvalg er bare tilgjengelige for særskilt åpnet prøve.
+En midlertidig Brave-adresse må bekreftes fra uavhengig kilde.
+
+## Gjennomgang etter tredje brukertest
+
+Dette gjelder versjonen med «Godkjenn og gå videre». Se [leveransestatus](../status/IMPORT_RUNDE_3_2026-12-29.md).
+
+1. For blandede lister, velg «Aktører med kontaktpersoner» når hver
+   rad knytter personen til aktøren. Kontroller hovedkort, personer og
+   koblinger, også der tittelen er tom. Bekreft kun entydige par.
+   Kontroller kilde, profiltype per fane, kontaktfelt og jobbregler. Ved utvidet
    berikelse i eierprøven på staging, fjern usikre navn før du bekrefter utvalget.
    Les oppgitt øvre kostnad. Uten bekreftelse blir disse aktørene behandlet internt.
 2. Åpne gjennomgangen. Søk også på personnavn for å finne aktørkortet.
-   [Kontroller treff](IMPORT_MATCHING.md). Velg «Søk i CRM» når treff mangler.
+   [Kontroller treff](IMPORT_MATCHING.md). Treff oppdateres automatisk.
    Navnelikhet alene fastslår ingen identitet. Sjekk sted og juridisk virksomhet.
    Behold gode verdier. Nettsted og sosiale lenker kan legges inn selv uten forslag.
 3. Gå til kontaktpersonene under aktøren. Åpne personopplysninger for treff,
-   kontaktverdier, egne lenker og sted. Se over tittel, aktiv tilknytning og
+   egne lenker og sted. Telefonnummer og e-post kan skrives direkte.
+   Bruk landskode ved tvil. Tab flytter fokus. Vent på «Lagret» eller
+   rett den markerte verdien. Utelatelse fra kilden og eksplisitt
+   fjerning av en eksisterende verdi er ulike valg. Se over tittel, aktiv tilknytning og
    e-post på dette kontoret. De samme personopplysningene brukes hos alle
    oppførte aktører. Velg hver offentlig kanal på riktig tilknytning.
    Hvis filen ber om å publisere en utelatt kontaktverdi, velg «Se bort

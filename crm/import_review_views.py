@@ -83,6 +83,22 @@ class ReviewOfficialSiteView(ReviewCandidateView):
         return Response(official_site.lookup(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
 
 
+class ReviewModelView(ReviewCandidateView):
+    http_method_names = ["get", "options"]
+
+    def get(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import model_trial
+        try:
+            revision = int(request.query_params.get("revision", ""))
+            expected = int(request.query_params.get("expected_revision", ""))
+        except ValueError:
+            return Response({"code": "INVALID_REVIEW_COMMAND"}, status=400)
+        scope = self.ctx(request, tenant_id)
+        with review._current(job_id=job_id, revision=revision, **scope) as (state, run):
+            result = model_trial.result(state, run, ordinal, scope["user_id"], expected)
+        return Response(result, headers={"Cache-Control": "private, no-store"})
+
+
 class ReviewRegistrySearchView(ReviewCandidateView):
     http_method_names = ["post", "options"]
 

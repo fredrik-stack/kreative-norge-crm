@@ -79,7 +79,7 @@ export function ImportAnalysisPanel({
       const response = await readBackImportAnalysis(tenantId, jobId, operation);
       if (response.committed) {
         if(!mounted.current)return;
-        if(searchVisit&&response.analysis&&selected.current?.ordinals.length)searchVisit.run=response.analysis.id;
+        if(searchVisit&&response.analysis&&(selected.current?.ordinals.length||selected.current?.model?.ordinals.length))searchVisit.run=response.analysis.id;
         setResult(response.analysis);
         onAnalysisStarted();
         setPending(null);
@@ -109,7 +109,7 @@ export function ImportAnalysisPanel({
           if(!pending)selected.current=consent;
           const started=await startImportAnalysis(tenantId,jobId,revision,operation,...(selected.current?[selected.current]:[]));
           if(!mounted.current)return;
-          if(searchVisit&&selected.current?.ordinals.length)searchVisit.run=started.id;
+          if(searchVisit&&(selected.current?.ordinals.length||selected.current?.model?.ordinals.length))searchVisit.run=started.id;
           setResult(started);onAnalysisStarted();
           setPending(null);
         } catch (error) {

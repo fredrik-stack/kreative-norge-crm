@@ -592,6 +592,10 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
         if "source_id" in choice and choice["source_id"] not in facts["sources"]
     )
     for field, choice in used.items():
+        if "model_id" in choice:
+            from . import model_trial
+            if not model_trial.current_choice(candidate, decisions, profile, choice):
+                structured.append(_problem(kind, "REVIEW_SOURCE_STALE", field=field))
         if "official_id" in choice:
             from . import official_site
             if not official_site.current_choice(facts["official"].get(choice["official_id"]), result.ordinal,
@@ -765,7 +769,7 @@ def _recoverable_fields(state, run, candidate, user_id):
     earlier = ImportReviewRevision.objects.get(pk=review_id)
     eligible = {
         field: choice for field, choice in earlier.decisions.get("fields", {}).items()
-        if choice["mode"] != "KEEP" and "source_id" not in choice and "official_id" not in choice and "crm_stamp" not in choice
+        if choice["mode"] != "KEEP" and not {"source_id", "official_id", "model_id", "crm_stamp"} & choice.keys()
     }
     if not eligible:
         return None
@@ -990,7 +994,7 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
                 decisions["fields"] = {
                     field: choice for field, choice in decisions["fields"].items()
                     if choice["mode"] != "KEEP" and "crm_stamp" not in choice
-                    and ("official_id" not in choice or identity["mode"] == "CREATE" and "identity" not in decisions)
+                    and (not {"official_id", "model_id"} & choice.keys() or identity["mode"] == "CREATE" and "identity" not in decisions)
                 }
             if "contacts" in decisions:
                 decisions["contacts"] = {
@@ -1003,6 +1007,11 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
             if decision["mode"] != "KEEP" and not (decision["mode"] == "VALUE" and decision["value"] is False):
                 raise ReviewError("INVALID_REVIEW_COMMAND")
         decisions.setdefault("fields", {})[field] = _bind_field(state, run, candidate, decisions, field, decision, command.get("expected_stamp"))
+    elif (kind == "MODEL_SOURCE" and {"type", "source_id", "field"} <= command.keys() <= {"type", "source_id", "field", "expected_stamp"}
+          and candidate["type"] == "actor" and type(command["source_id"]) is int):
+        from . import model_trial
+        decision = model_trial.select(state, run, ordinal, scope["user_id"], expected_revision, command, candidate, decisions)
+        decisions.setdefault("fields", {})[command["field"]] = decision
     elif (kind == "OFFICIAL_SOURCE" and {"type", "source_id", "field"} <= command.keys() <= {"type", "source_id", "field", "expected_stamp"}
           and candidate["type"] == "actor" and type(command["source_id"]) is int):
         from . import official_site
@@ -1026,7 +1035,8 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
             state, run, candidate, decisions, field, {"mode": "VALUE", "value": value, "source_id": source["id"]}, command.get("expected_stamp"),
         )
     elif kind == "CONTACT":
-        key, decision = review_choices.contact(command, candidate, _known_contacts(candidate, decisions, state, scope["user_id"]))
+        key, decision = review_choices.contact(command, candidate, _known_contacts(candidate, decisions, state, scope["user_id"]),
+                                               decisions.get("contacts"))
         contact_choices = decisions.setdefault("contacts", {})
         if decision.get("primary"):
             for other in contact_choices.values():

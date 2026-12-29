@@ -570,3 +570,11 @@ EDITOR_DEFAULT_OFFICES = {
 # ADR-013. Restricted to the owner and the staging origin in site_search.
 IMPORT_V2_SITE_SEARCH_ENABLED = _read_fail_closed_bool("IMPORT_V2_SITE_SEARCH_ENABLED")
 BRAVE_SHARED_BUDGET_ENABLED = _read_fail_closed_bool("BRAVE_SHARED_BUDGET_ENABLED")
+
+# Off by default. The API never reads the worker's secret.
+IMPORT_MODEL_SCOPE = os.getenv("IMPORT_MODEL_SCOPE", "")
+IMPORT_MODEL_STAGING_JOB_ID = os.getenv("IMPORT_MODEL_STAGING_JOB_ID", "")
+IMPORT_MODEL_MANIFEST = os.getenv("IMPORT_MODEL_MANIFEST", "")
+IMPORT_MODEL_SHA256 = os.getenv("IMPORT_MODEL_SHA256", "")
+IMPORT_MODEL_TASKS = os.getenv("IMPORT_MODEL_TASKS", "")
+IMPORT_MODEL_TARIFF = os.getenv("IMPORT_MODEL_TARIFF", "")

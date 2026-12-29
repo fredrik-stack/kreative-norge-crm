@@ -3,11 +3,11 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from crm.models import ImportAnalysisResult, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
+from crm.models import ImportAnalysisResult, ImportModelOffer, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
 from crm.services import brave_budget
-from . import analysis, image_discovery, image_preparation, image_renewal, jobs, official_site, registry_search, review, rules, site_search
+from . import analysis, image_discovery, image_preparation, image_renewal, jobs, model_package, official_site, registry_search, review, rules, site_search
 
-PURPOSES = ("IMAGE", "REGISTRY", "OFFICIAL", "SOCIAL", "PAGE")
+PURPOSES = ("IMAGE", "REGISTRY", "OFFICIAL", "SOCIAL", "PAGE", "MODEL")
 
 
 def _eligible(payload, basis):
@@ -29,7 +29,8 @@ def _enabled(user_id):
 
 
 def preview(*, job_id, user_id, tenant_id):
-    if not _enabled(user_id):
+    brave = _enabled(user_id)
+    if not brave and not model_package.enabled():
         return {"available": False}
     with jobs.boundary():
         state, draft, decision = analysis._scope(job_id, user_id, tenant_id, payload=True, lock_reviewer=True)
@@ -40,28 +41,47 @@ def preview(*, job_id, user_id, tenant_id):
         payload = draft["payload"]
         basis = rules.effective(payload)
         rows = [dict(ordinal=i, name=name) for i, name in _eligible(payload, basis)]
+        digest = jobs.digest(basis)
+        package = model_package.load(dict(job_id=job_id, user_id=user_id, tenant_id=tenant_id,
+                                          revision=state.revision, basis=digest), payload, basis)
+        if not brave and not package:
+            return {"available": False}
+        if not brave:
+            rows = [row for row in rows if row["ordinal"] in package.actors]
         return {"available": True, "revision": state.revision, "rows": rows,
-                "remaining": brave_budget.remaining(), "basis": jobs.digest(basis)}
+                "remaining": brave_budget.remaining() if brave else 0, "basis": digest,
+                **(dict(model=package.preview(), brave_available=brave) if package else {})}
 
 
 def record(run, payload, basis, selection):
-    if not _enabled(run.requested_by_id):
-        if selection is not None:
-            raise analysis.AnalysisError("ACCESS_DENIED")
-        # Never let a different starter borrow the reviewer's provider authorization.
-        if not brave_budget.enabled():
-            return
+    brave = _enabled(run.requested_by_id)
     if selection is None:
         ordinals = []
     else:
-        if (not isinstance(selection, dict) or set(selection) != {"basis", "ordinals"}
+        if (not isinstance(selection, dict) or set(selection) not in ({"basis", "ordinals"}, {"basis", "ordinals", "model"})
                 or selection["basis"] != run.basis_digest or run.requested_by_id != payload["settings"]["reviewer_id"]):
             raise analysis.AnalysisError("STALE_REVISION")
         ordinals = selection["ordinals"]
         if (not isinstance(ordinals, list) or any(type(i) is not int for i in ordinals)
                 or len(set(ordinals)) != len(ordinals) or not set(ordinals) <= dict(_eligible(payload, basis)).keys()):
             raise analysis.AnalysisError("INVALID_DRAFT_COMMAND")
-    Selection.objects.create(run=run, ordinals=ordinals)
+        if not brave and (ordinals or "model" not in selection):
+            raise analysis.AnalysisError("ACCESS_DENIED")
+        if "model" in selection:
+            model = selection["model"]
+            package = model_package.for_run(run, basis)
+            if (not package or not isinstance(model, dict) or set(model) != {"ordinals", "basis"}
+                    or model["basis"] != package.grant or not isinstance(model["ordinals"], list)
+                    or any(type(i) is not int or i not in package.actors for i in model["ordinals"])
+                    or len(set(model["ordinals"])) != len(model["ordinals"])):
+                raise analysis.AnalysisError("ACCESS_DENIED")
+            ImportModelOffer.objects.bulk_create([
+                ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires)
+                for i in model["ordinals"]
+            ])
+    if (brave_budget.enabled() or selection is not None
+            or model_package.enabled() and model_package.for_run(run, basis)):
+        Selection.objects.create(run=run, ordinals=ordinals)
 
 
 def permitted(run, ordinal, user_id):
@@ -114,6 +134,11 @@ def image_basis(run, ordinal, detail, plan):
 
 
 def annotate(run, user_id, rows):
+    if run.requested_by_id == user_id and model_package.enabled():
+        approved = set(ImportModelOffer.objects.filter(run=run).values_list("ordinal", flat=True))
+        for row in rows:
+            if row["ordinal"] in approved and row["status"] == "OPEN":
+                row["model_approved"] = True
     if not _enabled(user_id) or run.requested_by_id != user_id:
         return
     selected = set(Selection.objects.filter(run=run).values_list("ordinals", flat=True).first() or [])
@@ -127,6 +152,11 @@ def dispatch(*, ordinal, expected_revision, purpose, feedback=None, **scope):
         raise review.ReviewError("INVALID_DRAFT_COMMAND")
     with review._current(**scope) as (state, run):
         user_id = scope["user_id"]
+        if purpose == "MODEL" and feedback is None:
+            from . import model_trial
+            return model_trial.result(state, run, ordinal, user_id, expected_revision, enqueue=True)
+        if purpose == "MODEL":
+            raise review.ReviewError("INVALID_DRAFT_COMMAND")
         if not permitted(run, ordinal, user_id):
             raise review.ReviewError("ACCESS_DENIED")
         key = dict(run=run, ordinal=ordinal, purpose=purpose)

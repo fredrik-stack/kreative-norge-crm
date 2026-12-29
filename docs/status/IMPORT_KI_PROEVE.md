@@ -1,5 +1,11 @@
 # Forslag til avgrenset KI-prøve for Import 2.0
 
+## Oppdatering 29. desember etter tredje brukertest
+
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) fastsetter et snevrere,
+betinget mandat enn kostnadsscenariet nedenfor. Se [driftsveiledning](../operations/IMPORT_MODEL_TRIAL.md).
+Beregnet kapasitet for fremtidige trinn er ingen aktivering.
+
 29. desember 2026 · Konseptet med 100 aktører har støtte fra eier.
 Ingen aktivering, modelltrafikk eller budsjettbelastning er godkjent her.
 [Prøven i staging](IMPORT_RUNDE_2_2026-12-29.md#aktiv-staging) gir grunnlag

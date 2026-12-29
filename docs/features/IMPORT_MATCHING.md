@@ -2,12 +2,11 @@
 
 [Eierbeslutningen 29. desember i ADR-013](../decisions/ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
 bevarer den fryste analysen. Gjennomgangen supplerer den med aktuelle,
-tilgjengelige CRM-treff i samme delingsdomene. Å åpne trefflisten eller
-søke i CRM bruker ingen eksterne oppslag og skriver ingen profiler.
+tilgjengelige CRM-treff i samme delingsdomene. Den interne sammenligningen bruker ingen eksterne oppslag og skriver ingen profiler.
 
 ## Identitet og støtte
 
-- «Finnes i CRM» betyr at redaktøren har valgt en fortsatt gyldig
+- «Bruker eksisterende person i CRM» betyr at redaktøren har valgt en fortsatt gyldig
   eksisterende profil. Ett eller flere navnetreff alene er forslag.
 - Visningsnavn og opprinnelig kilde bevares. Treffnøkler sammenligner
   også skrivemåter med og uten selskapsendelse, skilletegn,
@@ -21,13 +20,13 @@ søke i CRM bruker ingen eksterne oppslag og skriver ingen profiler.
   Når en eksisterende aktør blir valgt, kontrolleres aktuelle personer
   mot aktive relasjoner for kontoret. Å velge aktør velger ingen person.
 
-## Fra søk til fullføring
+## Fra automatisk sammenligning til fullføring
 
-«Søk i CRM» er tilgjengelig også ved tom treffliste. Oppgi 2–255 tegn av
-navnet. Søket bruker Editors delte navneoppslag med samme arkivavgrensning,
-sortering og maksimum 50 treff. Presiser søket ved avkorting. Skillet
-mellom eget kontor og en mulig ny kontortilknytning vises uten å gi
-tilgang til andre kontorers private data.
+Køsøket finner kandidater i jobben. Åpne identitetsfeltet for å vurdere
+foreslåtte profiler. Det er ikke nødvendig å skrive et CRM-navn.
+«Ingen eksisterende person funnet i CRM» gjelder det synlige treffgrunnlaget.
+Personen kan samtidig være kontaktperson på aktørkortet.
+En ny kontaktverdi, rettet navn, nummer eller nettsted kan gi nye treff.
 
 Et søketreff kan velges bare for aktuell kandidat, analyse, reviewer,
 revisjon, profilversjon og kontortilknytning. Søketeksten inngår ikke
@@ -39,7 +38,7 @@ Ved gjenåpning kan en eldre jobb få treff som den første analysen manglet.
 Fortsett med gyldige valg. En tidligere beslutning om ny profil må
 vurderes på nytt dersom treffgrunnlaget er endret. Hvis en tidligere
 valgt profil er endret eller utilgjengelig, stoppes godkjenningen.
-Søk på nytt og kontroller profilen eller velg uttrykkelig at dette er en
+Hent siste revisjon og kontroller profilen eller velg uttrykkelig at dette er en
 annen profil. Et utgått treff faller aldri automatisk over til ny profil.
 Endringer etter godkjenning kontrolleres igjen før samlet lagring.
 

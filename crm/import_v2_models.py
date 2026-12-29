@@ -469,3 +469,42 @@ class BraveTrialReservation(models.Model):
             models.UniqueConstraint(fields=("name_key", "purpose"), name="brave_trial_name"),
             models.UniqueConstraint(fields=("number_key", "purpose"), name="brave_trial_number"),
         ]
+
+
+class ImportModelOffer(models.Model):
+    """An explicit grant, consumed at most once. No input, provider text or credentials."""
+    run = models.ForeignKey(ImportAnalysisRun, on_delete=models.PROTECT)
+    ordinal = models.PositiveIntegerField()
+    grant = models.CharField(max_length=64)
+    expires_at = models.DateTimeField(db_index=True)
+    review_revision = models.PositiveIntegerField(null=True)
+    context_key = models.CharField(max_length=64, blank=True)
+    status = models.CharField(max_length=20, default="READY")
+    queued_at = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(null=True)
+    elapsed_ms = models.PositiveIntegerField(null=True)
+    choices = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("run", "ordinal"), name="import_model_once")]
+        indexes = [models.Index(fields=["status", "queued_at"], name="import_model_queue")]
+
+
+class ImportModelBudget(models.Model):
+    """Non-identifying cumulative buckets survive erasure. Charges are in micro-USD."""
+    tier = models.CharField(max_length=12, unique=True)
+    calls = models.PositiveIntegerField(default=0)
+    reserved = models.PositiveIntegerField(default=0)
+    accounted = models.PositiveIntegerField(default=0)
+    confirmed = models.PositiveIntegerField(default=0)
+    halted = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=(
+                models.Q(tier="EXCERPT", calls__lte=100, reserved__lte=500000)
+                | models.Q(tier="IDENTITY", calls__lte=5, reserved__lte=42075)
+                | models.Q(tier="CATEGORY", calls__lte=5, reserved__lte=42900)
+            ), name="import_model_tier_cap"),
+            models.CheckConstraint(condition=models.Q(confirmed__lte=models.F("calls")), name="import_model_accounting"),
+        ]

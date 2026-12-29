@@ -1,5 +1,14 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
 
+## Presisering etter avbrutt tredje prøve 29. desember 2026
+
+Eier godkjente kildekobling per bekreftet rad, også uten tittel.
+Bruk stabile referanser og avklar usikkert navnesammenfall.
+Automatisk intern sammenligning ved redigering respekterer fortsatt
+kontortilgang. Registrering av kontaktverdi i utkastet er uavhengig
+av verifisert eierskap. Samme person kan ha egne titler og kontaktvalg
+per aktør. Ingen nye eksterne personoppslag eller konvertering av eldre jobber.
+
 ## Eierbeslutning 29. desember 2026 om kontaktpersoner i Import
 
 En person kan ha flere aktørkoblinger. Tittel og foretrukne e-poster på eget

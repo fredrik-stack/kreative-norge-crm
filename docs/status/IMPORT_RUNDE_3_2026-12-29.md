@@ -1,0 +1,72 @@
+# Import 2.0 etter avbrutt tredje brukertest
+
+**Eier har ikke godkjent arbeidsflyten.** Utgangspunkt 29. desember
+var main 1dc126c etter #226 og staging b0c34a9 med skjema 0075.
+Ikke start ny eiertest før hele kjeden er prøvd med lovlig aktiv modell.
+Hverken utprøving eller en eventuell deploy er en eiergodkjenning.
+
+## Hva stoppet redigering?
+
+I den eldre eierjobben ved det berørte kortet var det én avvist
+feltlagring (HTTP 400) og deretter fem vellykkede lagringer, også
+kontakt og tilknytning. Ingen 401, 403, 409 eller tjenerfeil i dette
+kontrollutvalget. Aktør, person og kobling var åpne med lagrede valg.
+En avhengighet var uavklart. Den kan behandles i gruppen. På det andre
+kontrollerte kortet fantes godkjent kobling selv om det ikke var et
+synlig treff for personprofilen. Identitet og tilknytning er ulike.
+
+I separat lokal prøve sperret en ulagret telefon i lukket underseksjon
+navigasjonen uten forklaring. En anvendbar korrigering kunne også bli
+avvist lokalt fordi et annet felt ventet på lagring. Det finnes ingen
+nettleserspor fra selve hendelsen som fastslår årsaken. En låst
+hovedtråd eller tidsavbrudd hos eieren er ikke påvist.
+
+Utkastet mellomlagres per kandidat og felt. Gyldige raske endringer
+venter på forrige kvittering. Et kort godkjennes først når den siste
+lagringen er avklart og vist grunnlag fortsatt stemmer. Uavklart
+utfall krever serverkvittering før samme operasjon eventuelt gjentas.
+Avviste utkast kan rettes eller angres enkeltvis. Ingen nye lagre for
+private kontaktverdier i nettleseren. Tidligere jobber beholdes uten
+nye søk, feltvalg eller konvertering. Fortsett senere fra importoversikten
+ved å kontrollere eksisterende profilvalg og tilknytning. Bruk «Ta senere»
+for et uavklart kort. En ny ekstern prøve krever en egen jobb.
+
+## Feltmatrise og lokale bevis
+
+| Område | Verifisert på syntetisk grunnlag |
+|---|---|
+| Radbetydning | I utgangspunktet ga null, to og fem titler henholdsvis null, to og fem koblinger i flate lister. Etter bekreftet radvalg gjelder par også uten tittel. KN_IMPORT/1 følger ID-ene i fire ark. |
+| Gruppe og kilde | Utvalg av fem fra seks via scripts/import_group_sample.py. Fem aktører, seks personer, seks koblinger, sju stedstilknytninger og åtte kontaktverdier. Samme resultat med omvendt rekkefølge, flat XLSX, CSV og Google-kopi. Fem kort etter ny åpning. Rettet Google-kopi gikk fra elleve til fem kort med samme kilde og ny revisjon. Ikke live Google. |
+| Person | 29, 11 og 12 rene personprofiler med 58, 22 og 24 kontaktverdier. Ingen eksterne oppslag. Manuelt CRM-søk fjernet fra ordinær gjennomgang. Test av nytt treff etter feltendring, navnelikhet, eksisterende person, utdatert treff og gammel analyse. |
+| Kontakt | To personer på samme kort, manglende telefon, rask retting, typebytte, tittel, primærvalg, ugyldig verdi, angre og ny åpning. Ingen påstand om telefoneierskap. Publiseringsvalg forblir separate. |
+| Lenker og bilde | Nettside og fem sosiale felt per profil. Aktørens nettsted står bare i kjernen. Direktelenker før søk. Klasse, navn og kildesignal prioriteres før plakat, årstall, lav oppløsning og uegnet utsnitt. Dette måler ikke skarphet i piksler. Ingen modellbilder. |
+| Lagring | Avbrutt svar, 401, 403, 409 og 503 før og etter lagring med simulert feil. Lokal Chromium på 1366 × 768 og 390 × 844 viste direkte telefonfelt og én godkjenning per konfliktfri gruppe. Sluttkontroll, kvittering, elleve profillenker og gjenåpnet aktør etter fullføring i isolert PostgreSQL. Ingen delt fullføring. |
+| Modell | Separat syntetisk jobb. Samtykke i ordinær analyse, aktiv og neste gjennom arbeideren med simulert transport. Valgt beskrivelse sto i feltet etter gjenåpning. Ingen reell modelltrafikk. Bildeendepunkt var deaktivert i første lokale modellprøve. |
+
+## Målinger og begrensninger
+
+To lokale Chromium-serier med hver 30 kortbytter på nye syntetiske
+analyser, rask dobbel endring i tittel og 30 sekunders pause midtveis.
+Fra klikk på godkjenning til neste redigerbare kort var median og
+95-persentil henholdsvis 503/552 og 503/1080 ms (avrundet, nærmeste
+rang for p95). En separat analyse opprettet med den arkiverte koden fra #226
+på 0075 ble deretter gjenåpnet på 0076. De samme 30 raske rettingene
+og pausen ga 519/586 ms og alle byttene ble gjennomført.
+Ingen registrerte lange oppgaver i disse seriene.
+Målingene omfatter teknisk venting. [Tidligere sammenligning](IMPORT_RUNDE_2_2026-12-29.md)
+ga 75 handlinger i eldre import, 18 med samlet godkjenning og 58 i
+manuell Editor. Oppgavene i denne feilsøkingen har flere kontakter og
+steder. Aktiv mennesketid og 30 prosent besparelse er ikke dokumentert.
+
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) og
+[driftsveiledningen](../operations/IMPORT_MODEL_TRIAL.md) skiller
+isolert sammenligning fra den etterfølgende femaktørjobben. Ingen
+godkjent effektmåling av modellen foreligger. Registrer for hver tjeneste
+og hvert felt antall mangler, belegg, viste forslag, brukt uendret, rettet,
+forkastet og riktig avståelse. Sammenlign samme grunnlag blindt, rapporter
+korrekt førstevalg, brukbart bilde blant tre og andel klare ved åpning.
+Før median og p95 separat for første nyttige forslag, bilde og neste
+redigerbare kort. Ikke rapporter simulert kvalitet som observert nytte.
+Eldre måling av 11 Brave-kall tilsvarer 0,055 USD av 25 USD, ikke nye
+kall i denne prøven. Reelle nye kjeder fra kjent nettsted og fra navn
+alene, samt verifisert effekt av KI, gjenstår.

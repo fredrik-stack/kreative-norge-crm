@@ -81,10 +81,11 @@ def _state(job_id,user_id,tenant_id):
  return state,last
 
 def serialize(state,last):
+ from .review_cards import source_summary
  payload=copy.deepcopy(last.payload)
  value={'id':state.job_id,'revision':state.revision,'operation_id':str(last.operation_id),'source_id':str(state.source_id),
   'source_availability':storage.verify(state.source),'source_version':state.source.version,'source_format':state.source.source['format'],
-  'payload':payload,'summary':rules.summary(payload),'workflow_version':2,'status':state.job.status}
+  'payload':payload,'summary':rules.summary(payload)|source_summary(payload),'workflow_version':2,'status':state.job.status}
  if settings.IMPORT_V2_REVIEW_ENABLED is True:
   value['review_started']=state.job.review_revisions.filter(candidate__task__run__draft=last).exists()
  return value
@@ -149,10 +150,12 @@ def _mapping_change(state, last, mapping, user_id):
     """Same job, same frozen file. Reuse only checks tied to an identical source basis."""
     from django.utils.crypto import salted_hmac
     from .review_basis import references
+    from .review_cards import source_summary
     old = last.payload
     if old["branch"] == "PACKAGE":
         raise DraftError("PACKAGE_MAPPING_NOT_REQUIRED")
-    base = candidates.build(_mapping_source(state), old["branch"], mapping)
+    questions = []
+    base = candidates.build(_mapping_source(state), old["branch"], mapping, questions=questions)
     if not base["candidates"]:
         raise DraftError("ANALYSIS_NO_CANDIDATES")
     by_key = {row["key"]: row for row in old["candidates"]}
@@ -181,6 +184,8 @@ def _mapping_change(state, last, mapping, user_id):
     def counts(rows):
         return {kind: sum(row["type"] == kind for row in rows) for kind in schema.TYPES.values()}
     preview = {
+        **source_summary(payload), "row_groups": questions,
+        "groups_pending": any(q["key"] not in mapping[q["sheet"]].get("row_groups", {}) for q in questions),
         "correction": old["mapping_complete"], "unchanged": old["mapping"] == mapping,
         "before": counts(old["candidates"]), "counts": counts(base["candidates"]),
         "contacts": sum(len(row["contacts"]) for row in base["candidates"]),
@@ -262,6 +267,7 @@ def update(*,job_id,user_id,tenant_id,expected_revision,operation_id,action):
     excluded=set(keys)
     payload['excluded_candidate_keys']=[c['key'] for c in payload['candidates'] if c['key'] in excluded]
    else:raise DraftError('UNSUPPORTED_DRAFT_ACTION')
+   if kind in ('MAPPING','REMAP') and preview['groups_pending']:raise DraftError('ROW_GROUP_REQUIRED')
    last=_append(state,payload=payload,operation_id=op,request_digest=request_digest,user_id=user_id,agreement_id=decision.agreement_id)
    return serialize(state,last)
 

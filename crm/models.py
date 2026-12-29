@@ -2680,3 +2680,4 @@ class OrganizationArchiveEvent(SharingRecord):
 from .import_v2_models import ImportInactivityNotice, ImportErasureReceipt, ImportOriginal, ImportRenditions
 from .import_v2_models import ImportSearchSelection, ImportSearchAttempt, ImportOfficialLookup, ImportRegistrySearch, ImportSiteSearch
 from .import_v2_models import BraveTrialReservation
+from .import_v2_models import ImportModelBudget, ImportModelOffer
