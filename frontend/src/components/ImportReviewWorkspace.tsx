@@ -775,14 +775,16 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                 {officeGroups.map(group=><p key={group.filter}><strong>{group.name} · {group.count}</strong><br/>{group.reasons.join(", ")}</p>)}
               </>}
           </details>}
-          {!queue ? <p>Henter kandidater …</p> : !queue.rows.length ? <p>Ingen kandidater i dette utvalget.</p> : queue.rows.map(row =>
-            <button type="button" className="ghost-button import-review-row" key={row.ordinal} data-ordinal={row.ordinal} title={row.label}
+          {!queue ? <p>Henter kandidater …</p> : !queue.rows.length ? <p>Ingen kandidater i dette utvalget.</p> : queue.rows.map(row => {
+            const count=activeOrdinal===row.ordinal ? openChoices : row.problem_count;
+            return <button type="button" className="ghost-button import-review-row" key={row.ordinal} data-ordinal={row.ordinal} title={row.label}
               disabled={navigationDisabled} aria-current={activeOrdinal === row.ordinal ? "true" : undefined}
               onClick={() => { setDependencyOrigin(null); void select(row.ordinal); }}>
-              <strong>{row.label}</strong>{!!row.person_count&&<small>{row.person_count} {row.person_count===1?"kontaktperson":"kontaktpersoner"}</small>}{row.match_status&&<small>{matchTitle[row.match_status]}</small>}<small>{kinds[row.kind]} · {activeOrdinal===row.ordinal && openChoices ? `${openChoices} valg` : states[row.status]}</small>
+              <strong>{row.label}</strong>{!!row.person_count&&<small>{row.person_count} {row.person_count===1?"kontaktperson":"kontaktpersoner"}</small>}{row.match_status&&<small>{matchTitle[row.match_status]}</small>}<small>{kinds[row.kind]} · {count ? `${count} valg` : states[row.status]}</small>
               {row.office_filters?.includes("GEO_MULTIPLE") && <small>Flere kontorer</small>}
               {row.office_filters?.includes("GEO_OTHER") && <small>Avvik fra jobbkontoret</small>}
-            </button>)}
+            </button>;
+          })}
         </div>
         {queue&&(queue.previous_offset!==null||queue.next_offset!==null)&&<div className="actions import-review-pages">
           <button type="button" className="ghost-button" disabled={navigationDisabled || queue?.previous_offset == null}
