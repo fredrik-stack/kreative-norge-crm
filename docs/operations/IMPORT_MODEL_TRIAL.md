@@ -65,7 +65,10 @@ Unix-sekunder (`issued`) og listen over verifiserte modell-ID-er
 Metodene får samme tekstalternativer. Regelsammenligningen bruker
 `OfficialPage` med avsnitt på en om-side. Den måler tekstvalg uten
 nettinnhenting og metabeskrivelse. Modellrekkefølgen stokkes og roteres.
-Den låste fasiten avgjør hvert valg uten kjennskap til modell. Bare
+Den låste fasiten avgjør hvert valg uten kjennskap til modell. Skill
+korrekt gjenkjent feil virksomhet fra trygg avståelse av annen grunn
+og uriktig påstand om feil virksomhet. Ved kontrollert stans skilles
+tidligere komplette runder fra den ufullstendige runden. Bare
 summer, tid og kostnad føres. Bruk 3 000 inndata, 4 096 utdata inkludert
 resonnering, `medium` og 120 sekunder per kall. Ved feil virksomhet,
 ugyldig svar eller ukjent utfall stanser kjøringen. Bevar den eksklusive

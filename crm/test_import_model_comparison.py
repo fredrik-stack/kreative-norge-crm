@@ -105,6 +105,28 @@ class ComparisonTests(SimpleTestCase):
             self.launch()
         self.send.assert_called_once()
 
+    def test_identification_is_separate_from_abstaining(self):
+        wrong = dict(key=None, reason="WRONG_ENTITY")
+        unsure = dict(key=None, reason="INSUFFICIENT")
+        self.assertEqual(trial.grade_choice({"E1": "WRONG"}, wrong),
+                         {"correct_abstention": 1, "recognized_wrong": 1})
+        self.assertEqual(trial.grade_choice({"E1": "WRONG"}, unsure),
+                         {"correct_abstention": 1, "other_safe_reason": 1})
+        self.assertEqual(trial.grade_choice({"E1": "WEAK"}, wrong),
+                         {"correct_abstention": 1, "false_wrong": 1})
+        self.assertEqual(trial.grade_choice({"E1": "READY"}, wrong), {"missed": 1, "false_wrong": 1})
+
+    def test_failure_leaves_only_fully_matched_cases_in_summary(self):
+        self.keys[1]["E1"] = "WRONG"
+        with self.assertRaises(ValueError):
+            self.launch()
+        final = json.loads(self.ledger.read_text().splitlines()[-1])
+        self.assertEqual(final["completed_cases"], 1)
+        self.assertEqual(len(final["comparable"]), 6)
+        for summary in final["comparable"].values():
+            self.assertEqual(summary["ready"], 1)
+            self.assertNotIn("wrong", summary)
+
     def test_wrong_business_stops(self):
         self.keys[0]["E1"] = "WRONG"
         with self.assertRaises(ValueError):

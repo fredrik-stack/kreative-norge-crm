@@ -68,6 +68,21 @@ def score(grades, chosen):
     return grades[chosen].lower()
 
 
+def grade_choice(grades, choice):
+    """Separate safe non-selection from recognition of a different entity."""
+    outcome = score(grades, choice["key"])
+    result = Counter([outcome])
+    if choice["key"] is None:
+        wrong_only = set(grades.values()) == {"WRONG"}
+        if choice["reason"] == "WRONG_ENTITY":
+            result["recognized_wrong" if wrong_only else "false_wrong"] += 1
+        elif wrong_only:
+            result["other_safe_reason"] += 1
+        elif outcome == "correct_abstention":
+            result["weak_abstention"] += 1
+    return result
+
+
 def _append(stream, record):
     stream.write(json.dumps(record, sort_keys=True)+"\n")
     stream.flush()
@@ -82,6 +97,7 @@ def _measure(cases, models, credential, expires, stream):
     times = {m: [] for m in methods}
     spent = 0
     maximum, output, _ = provider.LIMITS[TASK]
+    complete = {}
     for i, (evidence, requests, grades, baseline) in enumerate(cases):
         counts["rules"][score(grades, baseline)] += 1
         # Balance positions across ten cases without concurrent sends or retries.
@@ -89,6 +105,7 @@ def _measure(cases, models, credential, expires, stream):
         for model in methods[shift:] + methods[:shift]:
             reserve = model_rates.cost(model, maximum, output)
             if spent + reserve > CAP or time.time()+TIMEOUT >= expires:
+                _append(stream, dict(completed_cases=i, comparable=complete, total=spent))
                 raise ValueError()
             stats = counts[model]
             stats["calls"] += 1
@@ -102,9 +119,15 @@ def _measure(cases, models, credential, expires, stream):
                 if type(status.get("http")) is int:
                     stats["http_"+str(status["http"])] += 1
                 # No usable receipt. Keep the upper bound and terminate, never replay.
-                _append(stream, dict(model=model, stopped=dict(stats), upper_bound=spent+reserve))
+                _append(stream, dict(model=model, stopped=dict(stats), upper_bound=spent+reserve,
+                                     completed_cases=i, comparable=complete))
                 raise ValueError()
-            charge = provider.usage_cost(TASK, response, model=model)
+            try:
+                charge = provider.usage_cost(TASK, response, model=model)
+            except ValueError:
+                _append(stream, dict(model=model, receipt_mismatch=True, reserved=spent+reserve,
+                                     completed_cases=i, comparable=complete))
+                raise
             spent += charge
             stats["micro_usd"] += charge
             choices = provider.validate(response, evidence, model=model)
@@ -113,11 +136,12 @@ def _measure(cases, models, credential, expires, stream):
                 truncated = isinstance(reason, dict) and reason.get("reason") == "max_output_tokens"
                 stats["truncated" if truncated else "invalid"] += 1
             else:
-                stats[score(grades, choices[TASK]["key"])] += 1
+                stats.update(grade_choice(grades, choices[TASK]))
             _append(stream, dict(model=model, charged=charge, total=spent, warning=spent*4 >= CAP*3))
             if not choices or stats["wrong"]:
-                _append(stream, dict(model=model, stopped=dict(stats)))
+                _append(stream, dict(model=model, stopped=dict(stats), completed_cases=i, comparable=complete))
                 raise ValueError()
+        complete = {method: dict(summary) for method, summary in counts.items()}
     for model, values in times.items():
         counts[model].update(median_ms=median(values), p95_ms=sorted(values)[math.ceil(.95*len(values))-1])
     result = dict(total_micro_usd=spent, warning=spent*4 >= CAP*3, metrics=counts)
