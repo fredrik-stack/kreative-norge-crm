@@ -13,8 +13,50 @@ egen sluttkontroll og uttrykkelig fullføring. Behold gjeldende typografi og des
 utenfor de konkret bestilte rettingene. Kontorfordeling utsettes til godkjent brukertest.
 
 Eierjobber undersøkes kun ved autorisert lesing uten endring eller søk. Ingen produksjon,
-modelltrafikk, endrede søkevilkår eller økte grenser. Private funn håndteres separat.
+modelltrafikk eller endrede søkevilkår. Eiers presisering av ADR-013 gir
+en egen stagingprøve av Brave med samlet stopp ved 25 USD. Private funn håndteres separat.
 Isolerte prøver skal skille faktisk CRM-gjenfinning fra opprettelse av bare nye profiler.
+
+## Verifisert leveranse og driftsstatus
+
+[PR #224](https://github.com/fredrik-stack/kreative-norge-crm/pull/224) ble godkjent
+av to uavhengige gjennomganger etter rettinger. Grunnlag 61c4d82 til 459b550.
+Alle seks jobber besto i [PR-kjøringen](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/52424451687)
+og på [mergecommit b0c34a9](https://github.com/fredrik-stack/kreative-norge-crm/actions/runs/52428313471).
+Siste lokale frontendkontroll omfattet 195 tester, typekontroll og bygg.
+PostgreSQL-seriene på 84, 24 og 21 prøver overlapper. Sistnevnte inkluderte
+den separate, isolerte prøven med de fire arkene fra eier.
+
+Tre kontrollerte forsøk på staging ble avbrutt før ny webversjon åpnet.
+Hver gang ble ubrukte skjematillegg reversert, tidligere tjenesteversjoner
+og tidsstyring gjenopprettet og eksisterende data og skjema kontrollert.
+Skrivepausene varte i 176, 281 og 309 sekunder. Utgangspunktet var 105
+tabeller, 11 433 rader, 130 aktører, 178 personer, 201 koblinger og
+62 importjobber. Kontrollsummene for CRM-radene og innholdet på de 123
+offentlige aktørsidene var uendret mellom første og tredje førmåling.
+
+1. Driftskontrollen forventet gammel konfigurasjon. Den må kreve nøyaktig
+   én vedtatt endring for den nye API- og arbeiderversjonen,
+   `BRAVE_SHARED_BUDGET_ENABLED=true`. Gammel konfigurasjon gjelder ved retur.
+2. Verifikasjon av isolert gjenoppretting må sammenligne PostgreSQLs to
+   ekvivalente parentesformer for akkurat intervallet 0–2 på bildenummer
+   etter 0075, i tillegg til intervallet 1–2 før oppdateringen. Begge grenser
+   er bindende. Samme etterkopi besto ny isolert kontroll av rader, skjema,
+   sekvenser, migrasjoner og filer. Neste forsøk besto begge gjenopprettingene.
+3. Kontroll av arbeideren krevde fortsatt forrige utgave av
+   `crm/services/import_v2/transient_image.py`. I b0c34a9 returnerer denne
+   også opprinnelig utløpstid. Levetiden forlenges ikke. Begge filversjonene
+   ble sammenlignet med GitHub og kontrollert uavhengig. En ny kontroll må
+   fortsatt binde samtlige avhengigheter til riktig versjon.
+
+**Status etter tredje forsøk** · Staging kjører 8cc838b og 0071.
+Arbeideren er frisk. HTTPS-kontroll av webpakke, 123 offentlige profiler,
+mediefiler og avvist anonym API-tilgang besto. Import fra redaktørens
+nettverk svarte HTTP 200. Aktivering av ny versjon venter på uttrykkelig
+godkjenning av endret kontrollsum i utrullingskontrollen. Ingen ny
+innlogget prøve av den endrede løsningen eller betalte oppslag i denne runden.
+Antall relevante eller brukte eksterne forslag og tid til første relevante
+treff kan derfor ikke oppgis. Ingen treffkvalitet kan utledes av null forsøk.
 
 ## Feltmatrise mot aktiv Opprett og Rediger
 
@@ -43,11 +85,16 @@ Isolerte prøver skal skille faktisk CRM-gjenfinning fra opprettelse av bare nye
   valg ble avvist etter identitetsbytte. Offentlig HTML og JSON viste bare valgt verdi.
 - Lokal Chromium med syntetisk eksisterende aktør og person, egen lenke, tittel,
   foretrukket e-post, privat telefon, sted, utsnitt, rettigheter, fullføring og
-  gjenåpning. Bildebehandling tok 209 ms og bildegodkjenning 115 ms for opplastet
+  gjenåpning. Bildebehandling tok 207 ms og bildegodkjenning 116 ms for opplastet
   prøvebilde. Det måler ikke tid til første relevante søkeresultat.
 - Lokal Chromium med 35 syntetiske grupper på samme maskin. 30 overganger
-  fra klikk til nytt redigerbart kort. Median 346 ms og p95 398 ms med nærmeste
+  fra klikk til nytt redigerbart kort. Median 343 ms og p95 363 ms med nærmeste
   rang. Ingen ekstern trafikk. Dette er ventetid uten menneskelig lesing.
+- Tre tidligere prøvegrunnlag ble lest fra en isolert lokal testbase og
+  tolket med lagret feltkobling på nytt. Excel ga henholdsvis 29 personer
+  med 58 kanaler og 11 personer med 22 kanaler. Den lokale Google-kopien
+  ga 12 personer med 24 kanaler. Ingen aktør eller kobling ble generert.
+  Ingen ny OAuth-innlogging eller utgående trafikk i denne prøven.
 - Skjemaprøve 0071 → 0075 → 0071 → 0075 med tomme tilleggstabeller.
   Fire nye tabeller og justert intervall på bildenummer. Ingen datamigrering.
   Null er første utsatte bildeforsøk, én og to er manuelle fornyinger.
