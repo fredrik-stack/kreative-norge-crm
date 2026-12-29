@@ -7,6 +7,8 @@ vilkår. [Prosjektstatus](PROJECT_STATUS_CURRENT.md) viser hva som faktisk er pr
 Det [tidligere kostnadsscenariet](https://github.com/fredrik-stack/kreative-norge-crm/blob/7040a924902b10fbbd6c1fd3481ed6c5ddbe97d1/docs/status/IMPORT_KI_PROEVE.md)
 er historisk. Større utvalg og bildeprøve krever egen beslutning.
 
+[Resultater fra første reelle sammenligning og femaktørjobben](IMPORT_GLOBAL_RESULTATER.md).
+
 ## Før første kall
 
 - Kontroller separat Global-prosjekt, skjult servernøkkel, deling til

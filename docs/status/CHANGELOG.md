@@ -1,5 +1,12 @@
 # Changelog
 
+## 29. desember 2026 – første reelle modellprøve
+
+Staging har prøvd fem modeller på samme grunnlag. I én egen prøvejobb
+kan redaktøren gjennomgå forslag fra Sol før valg av felt. Se
+[resultater og tidsgrense](IMPORT_GLOBAL_RESULTATER.md). Ingen øvrige
+jobber er åpnet for modellbehandling.
+
 ## 29. desember 2026 – godkjent ramme for KI i staging
 
 Eier har godkjent et separat Global-prosjekt for utvalgte offentlige
