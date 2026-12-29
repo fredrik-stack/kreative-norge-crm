@@ -10,6 +10,14 @@ leverandøren må verifiseres før eventuell bruk.
 
 ## Før en eventuell aktivering
 
+For et prosjekt merket Global må støtte for regional behandling per
+forespørsel være verifisert før bruk av EU-endepunktet. Alternativet
+er et eget prosjekt med Europe for lagring og behandling.
+[Regioninnstillinger](https://developers.openai.com/api/docs/guides/data-residency/)
+og [effektiv Zero Data Retention](https://developers.openai.com/api/docs/guides/your-data/)
+kontrolleres separat for prosjektet. En API-nøkkels navn dokumenterer
+ingen av delene. Den eldre integrasjonens nøkkel brukes ikke.
+
 1. Dokumenter eierens godkjenning av konkret formål, kilder, trinn, behandlingsgrunnlag,
    eget prosjekt, databehandleravtale, underleverandører, europeisk behandling,
    oppbevaring, sletting og deaktivering av trening. Kontroller Zero Data Retention
