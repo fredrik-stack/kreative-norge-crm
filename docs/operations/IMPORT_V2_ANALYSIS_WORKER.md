@@ -1,5 +1,13 @@
 # Import 2.0 – analyseworker og dashboard i fase 7B
 
+**Tillegg etter tredje brukertest.** Modelltilbud under gjennomgang
+kjøres av samme arbeider med egen tillatelse og eget regnskap.
+Følg [driftsveiledningen for modellprøven](IMPORT_MODEL_TRIAL.md)
+og [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) for Global,
+kostnad, tidsfrister og stans. Grensene nedenfor for det opprinnelige
+7B-grensesnittet gjelder ikke denne prøven. Det skal aldri brukes
+automatisk omforsøk på et modelltilbud.
+
 [Staging 26. desember 2026](../status/IMPORT_EDITOR_STAGING_2026-12-26.md)
 har én aktiv arbeider og delt privat minnelager. Oppstart, helsesjekk og
 omstart er verifisert med tom kø. Se [driftsmåten for staging](#e--separat-startmåte-for-staging-26-desember).

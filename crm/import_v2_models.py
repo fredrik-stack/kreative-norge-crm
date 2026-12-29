@@ -502,9 +502,9 @@ class ImportModelBudget(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=(
+                # Grandfather the full 0076 EXCERPT envelope without rewriting spent balances.
                 models.Q(tier="EXCERPT", calls__lte=100, reserved__lte=500000)
-                | models.Q(tier="IDENTITY", calls__lte=5, reserved__lte=42075)
-                | models.Q(tier="CATEGORY", calls__lte=5, reserved__lte=42900)
+                | models.Q(tier__in=("IDENTITY", "CATEGORY"), calls__lte=5, reserved__lte=2_000_000)
             ), name="import_model_tier_cap"),
             models.CheckConstraint(condition=models.Q(confirmed__lte=models.F("calls")), name="import_model_accounting"),
         ]

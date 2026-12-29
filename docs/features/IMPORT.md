@@ -15,6 +15,15 @@ kilder ligger under kortet. Oppstart og sluttkontroll krever datamaskin.
 Modellvalg er bare tilgjengelige for særskilt åpnet prøve.
 En midlertidig Brave-adresse må bekreftes fra uavhengig kilde.
 
+### Når den avgrensede KI-prøven er åpnet
+
+I den nye prøvejobben hos Nord kan du tillate KI for de klarerte
+aktørene ved analysestart. Du kan velge Brave separat. KI får bare
+kontrollerte offentlige virksomhetsopplysninger. Personer, kontaktfelt,
+bilder og søkeresultater holdes utenfor. Kontroller kilden før du velger
+et forslag. Valget lagres i utkastet. Prøvejobben er sperret for
+fullføring og publisering. Se [status](../status/PROJECT_STATUS_CURRENT.md).
+
 ## Gjennomgang etter tredje brukertest
 
 Dette gjelder versjonen med «Godkjenn og gå videre». Se [leveransestatus](../status/IMPORT_RUNDE_3_2026-12-29.md).

@@ -8,6 +8,25 @@ Caddy terminerer HTTPS for `staging.northernsound.no` og sender trafikk videre t
 
 Public HTML-visning brukes foreløpig bare i staging.
 
+## Obligatorisk beslutning før produksjonssetting
+
+Legg ved en datert eierbeslutning om KI i Import 2.0 i produksjonssjekklisten.
+MUSIKKONTORET AS må vurdere følgende samlet før produksjonssetting.
+
+- Europeisk behandling og Zero Data Retention. Dokumenter valgt region,
+  hvor innhold behandles og lagres, og hvilke logger og unntak som gjelder.
+- Personvern. Kontroller datatyper, formål, kilder, rettigheter,
+  behandlingsgrunnlag, avtaler, underleverandører, sletting og treningsdeling.
+- Modellvalg. Legg ved faktisk kvalitet per oppgave, feil, avståelser,
+  redaksjonell tidsbruk og verifisert støtte for valgt oppsett.
+- Endelige driftskostnader. Beregn normal- og toppvolum, sats per modell,
+  eventuelle regiontillegg, søkekostnader, varsling og harde kostnadstak.
+
+Dokumenter utfallet også dersom produksjon skal gå uten KI. Uavklart
+beslutning blokkerer produksjonssetting. Ikke overfør prøvenøkler,
+kilder eller aktivering fra staging. [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md)
+avklarer Global gjennom hele stagingperioden innenfor gjeldende mandat.
+
 ## Verifisert frontendbaseline 2026-07-29
 
 Den skrivebeskyttede fase 1-kontrollen sammenlignet en ren frontendbuild fra `main` med filene i kjørende web-container og filene levert over HTTPS.

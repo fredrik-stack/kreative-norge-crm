@@ -2,10 +2,13 @@
 
 ## Staging 29. desember 2026 – Import 2.0
 
-Editor, API og importarbeider kjører `b0c34a9` med skjema 0075.
-[Utrulling, reell prøve og anbefalt tredje brukertest](status/IMPORT_RUNDE_2_2026-12-29.md#aktiv-staging)
-dekker gruppeoppslag, bevaring, forslag og begrensninger.
-[KI-prøven](status/IMPORT_KI_PROEVE.md) er et forslag som krever egen beslutning.
+Ved [siste stagingkontroll](status/IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging)
+kjørte Editor, API og importarbeider `dbdc5a7` med skjema 0076.
+Eier avbrøt tredje brukertest. Ingen reelle modellkall på denne versjonen.
+[ADR-014](decisions/ADR-014-IMPORT_MODEL_TRIAL.md) godkjenner Global
+gjennom hele stagingperioden for de klarerte virksomhetskildene.
+Se [prøveplanen](status/IMPORT_KI_PROEVE.md) og
+[gjeldende prosjektstatus](status/PROJECT_STATUS_CURRENT.md) før ny eiertest.
 
 ## Historikk 28. desember 2026 – delt Editor og Import 2.0
 

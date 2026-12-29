@@ -1,5 +1,13 @@
 # Changelog
 
+## 29. desember 2026 – godkjent ramme for KI i staging
+
+Eier har godkjent et separat Global-prosjekt for utvalgte offentlige
+virksomhetskilder og en [blind sammenligning](IMPORT_KI_PROEVE.md).
+I den nye versjonen viser samtykket hvilken modell som faktisk er
+konfigurert for prøven. [Prosjektstatus](PROJECT_STATUS_CURRENT.md)
+viser om prøven er aktiv. Eldre jobber holdes utenfor.
+
 ## 29. desember 2026 – Import 2.0 etter tredje brukertest
 
 I staging kan redaktøren bekrefte at en rad kobler en person til en

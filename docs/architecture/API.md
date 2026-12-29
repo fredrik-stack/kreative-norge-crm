@@ -1,5 +1,25 @@
 # API
 
+## Import 2.0 – modelltilbud i staging
+
+Under `/api/tenants/{tenant_id}/import-v2/jobs/{job_id}/` gjelder
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) for den klarerte
+prøven. [Prosjektstatus](../status/PROJECT_STATUS_CURRENT.md) viser
+hvilken versjon som er prøvd.
+
+- I Global-versjonen kan `GET analysis/selection/` gi `model` med
+  `model_id`, oppgaver, tillatte kandidatindekser, kapasitet og `basis`.
+  Serveren binder grunnlaget til kildefil, omfang, modell, pris og instruks.
+  Ved analysestart godtas bare `basis` og `ordinals` i modellvalget.
+  Klienten kan verken oppgi en annen modell eller utvide utvalget.
+- `POST analysis/selection/` med `purpose=MODEL` kan legge en godkjent
+  oppgave i kø. `GET review/{ordinal}/model/` med `revision` og
+  `expected_revision` leser status uten å starte oppslag. Ved gyldig
+  modellresultat returneres modell-ID, oppgaveutfall og eventuelle
+  kilder. Bruk `MODEL_SOURCE` for eksplisitt feltvalg i prøvejobben.
+- Søketillatelse i Brave gir ingen modelltillatelse. Ingen servernøkkel
+  eller rå modellsvar inngår i API-svarene.
+
 ## Delt Editor etter 0068
 
 Under `/api/tenants/{tenant_id}/` gir `managed-profiles/organization/{id}/`

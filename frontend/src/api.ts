@@ -935,7 +935,7 @@ export const getImportAnalysisStatus = (tenant: number, job: number, signal?: Ab
   request<{analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job), {signal}, {forbiddenIsLocal: true});
 export type SearchConsent={basis:string;ordinals:number[];model?:{basis:string;ordinals:number[]}};
 export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string}[];remaining:number;
-  brave_available?:boolean;model?:{basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean}};
+  brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean}};
 export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
 export type SearchOffer={status:string;selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
 export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>

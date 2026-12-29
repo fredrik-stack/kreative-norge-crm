@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {ImportSearchWindow,SearchApproval} from "./ImportSearchWindow";
 import {readImportModel,importSearchOffer,importSearchOverview,type ImportReviewDetail,type ImportReviewQueue} from "../api";
@@ -67,10 +67,11 @@ it("keeps a paid response when moving to the prefetched card and drops abandoned
 it("binds the model grant separately and excludes actors outside its approved scope",async()=>{
   vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:8,basis:"web",revision:1,
     rows:[{name:"Scene",ordinal:0},{name:"Festival",ordinal:1}],
-    model:{basis:"independent",ordinals:[1],remaining:1,tasks:["EXCERPT"],selectable:false,warning:false}});
+    model:{model_id:"gpt-6.2-sol",basis:"independent",ordinals:[1],remaining:1,tasks:["EXCERPT","IDENTITY"],selectable:true,warning:false}});
   const onSelect=vi.fn();
   render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
   const model=await screen.findByLabelText(/Jeg godkjenner KI/);
+  expect(screen.getByText(/GPT-6.2 Sol/)).toHaveTextContent("godkjenning. Delramme 2 USD. Samlet ramme 10 USD.");
   const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
   fireEvent.click(model);
   const approval={basis:"independent",ordinals:[1]};
@@ -101,4 +102,22 @@ it("keeps isolated model results out of fields and reads without requesting anot
   await waitFor(()=>expect(props.onFields).toHaveBeenCalledWith({scope:"23/0/2",results:[{...hit,selectable:true}]}));
   expect(importSearchOffer).toHaveBeenCalledTimes(1);
   expect(props.change).not.toHaveBeenCalled();
+});
+
+it("continues reading a slow model response without resending the paid request",async()=>{
+  vi.useFakeTimers();
+  try{
+    const row={ordinal:0,revision:2,status:"OPEN",model_approved:true};
+    const props={tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),
+      detail:{analysis_id:23,analysis_revision:1,review:{...row,decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
+      queue:{rows:[row]} as ImportReviewQueue};
+    vi.mocked(importSearchOffer).mockResolvedValue({status:"PENDING"});
+    vi.mocked(readImportModel).mockResolvedValue({status:"PENDING"});
+    render(<ImportSearchWindow {...props} searchVisit={{run:23}}/>);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(45000);});
+    vi.mocked(readImportModel).mockResolvedValue({status:"FOUND"});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+    expect(screen.getByText(/OpenAI · Treff/)).toBeVisible();
+    expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
 });

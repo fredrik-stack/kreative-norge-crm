@@ -8,14 +8,15 @@ from threading import Barrier
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from django.db import close_old_connections
+from django.db import IntegrityError, close_old_connections
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from crm import test_import_v2_start as fixture
-from crm.services.import_v2 import analysis, jobs, review, rules, search_selection, transient_image
+from crm.services.import_v2 import analysis, jobs, model_rates, review, rules, search_selection, transient_image
 
+MINI = "gpt-5.4-mini-2026-03-17"
 NAME = "Prøvescenen"
 TEXT = "Prøvescenen arrangerer konserter og driver en lokal musikkscene."
 URL = "https://scene.example.org/om-oss"
@@ -27,7 +28,7 @@ def actor(**kwargs):
 
 
 def completed(index="E1", reason="SUPPORTED", **extra):
-    return dict(status="completed", model="gpt-5.4-mini-2026-03-17",
+    return dict(status="completed", model=MINI, service_tier="default",
                 output=[dict(type="message", role="assistant", status="completed",
                              content=[dict(type="output_text", text=json.dumps(
                                  dict(excerpt_id=index, reason=reason) | extra))])],
@@ -39,7 +40,8 @@ def completed(index="E1", reason="SUPPORTED", **extra):
     IMPORT_V2_ENRICHMENT_ENABLED=True, IMPORT_V2_IMAGE_PREP_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True,
     IMPORT_V2_DASHBOARD_ENABLED=True, IMPORT_V2_REVIEW_ENABLED=True, BRAVE_SHARED_BUDGET_ENABLED=False,
     PUBLIC_SITE_ORIGIN="https://staging.northernsound.no", IMPORT_WORKER_ENVIRONMENT="staging",
-    IMPORT_MODEL_SCOPE="ISOLATED", IMPORT_MODEL_TASKS="EXCERPT", IMPORT_MODEL_TARIFF="GPT54_MINI_EU_075_450_110",
+    IMPORT_MODEL_SCOPE="STAGING_JOB", IMPORT_MODEL_TASKS="EXCERPT,IDENTITY",
+    IMPORT_MODEL_ID=MINI, IMPORT_MODEL_TARIFF=model_rates.tariff(MINI),
     DEBUG=False,
 )
 class ModelTrialTests(TransactionTestCase):
@@ -61,9 +63,12 @@ class ModelTrialTests(TransactionTestCase):
         self.base = f"/api/tenants/{self.tenant.pk}/import-v2/jobs/{state['id']}/"
         self.file = Path(self.tmp.name) / "sources.json"
         now = timezone.now()
+        fixture.Tenant.objects.filter(pk=self.tenant.pk).update(slug="musikkontoretnord")
+        self.enterContext(override_settings(IMPORT_MODEL_STAGING_JOB_ID=str(self.scope["job_id"])))
+        self.identity = dict(fields=dict(website="https://scene.example.org/"), evidence=TEXT)
         self.manifest = dict(self.scope, revision=state["revision"], basis=jobs.digest(rules.effective(state["payload"])),
                              issued_at=now.isoformat(), expires_at=(now + timedelta(hours=2)).isoformat(),
-                             actors=[actor()], tasks=["EXCERPT"])
+                             actors=[actor(identity=[self.identity])], tasks=["EXCERPT", "IDENTITY"])
         self.configure()
 
     def configure(self, **changes):
@@ -71,13 +76,6 @@ class ModelTrialTests(TransactionTestCase):
         self.file.chmod(0o600)
         self.enterContext(override_settings(IMPORT_MODEL_MANIFEST=str(self.file),
                                             IMPORT_MODEL_SHA256=hashlib.sha256(self.file.read_bytes()).hexdigest()))
-
-    def integrated(self, require_website=False):
-        fixture.Tenant.objects.filter(pk=self.tenant.pk).update(slug="musikkontoretnord")
-        self.enterContext(override_settings(IMPORT_MODEL_SCOPE="STAGING_JOB", IMPORT_MODEL_TASKS="EXCERPT,IDENTITY",
-                                            IMPORT_MODEL_STAGING_JOB_ID=str(self.scope["job_id"])))
-        identity = dict(fields=dict(website="https://scene.example.org/"), evidence=TEXT)
-        self.configure(tasks=["EXCERPT", "IDENTITY"], actors=[actor(require_website=require_website, identity=[identity])])
 
     def start(self, selected=True, *, ordinals=None):
         overview = search_selection.preview(**self.scope)
@@ -106,6 +104,7 @@ class ModelTrialTests(TransactionTestCase):
         preview = search_selection.preview(**self.scope)
         self.assertFalse(preview["brave_available"])
         self.assertEqual(preview["model"]["ordinals"], [0])
+        self.assertEqual(preview["model"]["model_id"], MINI)
         self.assertNotIn(TEXT, str(preview))
         for changes in (dict(user_id=self.user.pk+1), dict(tenant_id=self.tenant.pk+1), dict(revision=99),
                         dict(job_id=69), dict(basis="stale"), dict(tasks=["IMAGE"]),
@@ -118,7 +117,7 @@ class ModelTrialTests(TransactionTestCase):
                         dict(excerpts=["Kontakt post@example.org"]), dict(excerpts=["Ring 123 45 678"]),
                         dict(excerpts=["Test Deltaker driver scenen."]), dict(excerpts=["Privatnotat"]),
                         dict(excerpts=["Kjøp billett til kveldens konsert."]), dict(excerpts=["x"*401])):
-            self.configure(actors=[actor(**invalid)])
+            self.configure(actors=[actor(identity=[self.identity], **invalid)])
             self.assertFalse(search_selection.preview(**self.scope)["available"], invalid)
 
     def test_no_silent_approval_or_client_expansion(self):
@@ -147,7 +146,7 @@ class ModelTrialTests(TransactionTestCase):
               patch.object(model_provider.http.client, "HTTPSConnection") as connect):
             response = connect.return_value.getresponse.return_value
             response.status = 200
-            response.read.return_value = json.dumps(completed()).encode()
+            response.read.return_value = json.dumps(completed(identity_id="I1", identity_reason="SUPPORTED")).encode()
             call_command("run_import_analysis_worker", "--staging", "--database-identity", pin, "--once")
             connect.return_value.request.assert_called_once()
         self.assertEqual(self.poll()["status"], "FOUND")
@@ -176,7 +175,6 @@ class ModelTrialTests(TransactionTestCase):
 
     def test_reopen_keeps_one_server_selected_proposal_and_does_not_change_analysis(self):
         from crm.models import ImportModelBudget
-        self.integrated()
         self.start()
         frozen = list(analysis.Result.objects.order_by("pk").values())
         self.assertEqual(self.poll()["status"], "NO_BASIS")
@@ -192,7 +190,7 @@ class ModelTrialTests(TransactionTestCase):
         self.assertNotIn("tenant", body["input"])
         self.assertEqual(body["tools"], [])
         self.assertFalse(body["store"])
-        self.assertEqual(body["max_output_tokens"], 700)
+        self.assertEqual(body["max_output_tokens"], 4096)
         self.assertTrue(body["text"]["format"]["strict"])
         poll = self.poll()
         self.assertEqual(poll["status"], "FOUND")
@@ -209,10 +207,10 @@ class ModelTrialTests(TransactionTestCase):
         self.worker().assert_not_called()
         self.assertEqual(list(analysis.Result.objects.order_by("pk").values()), frozen)
         budget = ImportModelBudget.objects.get()
-        self.assertEqual((budget.calls, budget.reserved, budget.confirmed, budget.accounted), (1, 8415, 1, 495))
+        self.assertEqual((budget.calls, budget.reserved, budget.confirmed, budget.accounted), (1, 22932, 1, 450))
 
     def test_late_confirmed_site_unlocks_once_and_changing_it_invalidates_choice(self):
-        self.integrated(require_website=True)
+        self.configure(actors=[actor(require_website=True, identity=[self.identity])])
         self.start()
         self.assertEqual(self.queue()["status"], "NO_BASIS")
         self.worker().assert_not_called()
@@ -230,7 +228,6 @@ class ModelTrialTests(TransactionTestCase):
     def test_only_selected_field_keeps_its_trusted_source_after_cleanup(self):
         from crm.models import ImportModelOffer
         from crm.services.import_v2 import model_trial
-        self.integrated()
         self.start()
         self.queue()
         self.worker(completed(identity_id="I1", identity_reason="SUPPORTED"))
@@ -267,7 +264,7 @@ class ModelTrialTests(TransactionTestCase):
         self.queue()
 
         def swap(*_args):
-            self.configure(actors=[actor(excerpts=["Annen tekst."])])
+            self.configure(actors=[actor(excerpts=["Annen tekst."], identity=[self.identity])])
             return completed()
 
         self.worker(effect=swap).assert_called_once()
@@ -282,11 +279,10 @@ class ModelTrialTests(TransactionTestCase):
         self.assertEqual(self.queue()["status"], "UNAVAILABLE")
         self.worker(completed()).assert_not_called()
         budget = ImportModelBudget.objects.get()
-        self.assertEqual((budget.calls, budget.accounted, budget.confirmed), (1, 4455, 0))
+        self.assertEqual((budget.calls, budget.accounted, budget.confirmed), (1, 22932, 0))
 
     def test_all_approved_tasks_share_one_call_and_only_valid_catalogue_pairs(self):
         from crm.models import ImportModelBudget
-        self.integrated()
         tasks = ["EXCERPT", "IDENTITY", "CATEGORY"]
         self.enterContext(override_settings(IMPORT_MODEL_TASKS=",".join(tasks)))
         identity = dict(fields=dict(website="https://scene.example.org/", instagram_url="https://www.instagram.com/scene/",
@@ -312,7 +308,7 @@ class ModelTrialTests(TransactionTestCase):
             for field in source["fields"]:
                 self.save(dict(type="MODEL_SOURCE", field=field, source_id=source["id"]))
         self.assertEqual(self.queue()["status"], "FOUND")
-        self.assertEqual(ImportModelBudget.objects.get().reserved, 8580)
+        self.assertEqual(ImportModelBudget.objects.get().reserved, 22182)
         self.worker().assert_not_called()
 
     def test_inflight_revocation_blocks_readback(self):
@@ -336,13 +332,16 @@ class ModelTrialTests(TransactionTestCase):
         self.queue()
         with self.assertRaises(InterruptedError):
             self.worker(effect=InterruptedError())
+        ImportModelOffer.objects.update(started_at=timezone.now()-timedelta(seconds=45))
+        model_trial.sweep()
+        self.assertEqual(self.poll()["status"], "PENDING")
         self.assertIn("MODEL", analysis._reserved_providers(timezone.now()))
         self.worker().assert_not_called()
-        ImportModelOffer.objects.update(started_at=timezone.now()-timedelta(minutes=1))
+        ImportModelOffer.objects.update(started_at=timezone.now()-timedelta(minutes=2))
         model_trial.sweep()
         self.assertEqual(self.poll()["status"], "UNAVAILABLE")
         self.worker().assert_not_called()
-        self.assertEqual(ImportModelBudget.objects.get().accounted, 4455)
+        self.assertEqual(ImportModelBudget.objects.get().accounted, 22932)
 
     def test_disable_wrong_tariff_and_expired_evidence(self):
         from crm.models import ImportModelOffer, ImportModelBudget
@@ -350,6 +349,8 @@ class ModelTrialTests(TransactionTestCase):
         self.start()
         self.queue()
         for override in (dict(IMPORT_MODEL_SCOPE=""), dict(IMPORT_MODEL_TARIFF="unknown"),
+                         dict(IMPORT_MODEL_ID=""), dict(IMPORT_MODEL_ID="gpt-6.2-sol"),
+                         dict(IMPORT_MODEL_ID="unknown", IMPORT_MODEL_TARIFF=""),
                          dict(IMPORT_WORKER_ENVIRONMENT="production"), dict(DEBUG=True)):
             with self.settings(**override):
                 self.worker().assert_not_called()
@@ -368,17 +369,62 @@ class ModelTrialTests(TransactionTestCase):
         from crm.services.import_v2 import model_provider
         self.start()
         self.queue()
-        self.worker(completed() | dict(usage=dict(input_tokens=3001, output_tokens=1)))
+        self.worker(completed() | dict(usage=dict(input_tokens=6001, output_tokens=1)))
         self.assertEqual(self.poll()["status"], "UNAVAILABLE")
         self.assertFalse(model_provider.reserve("IDENTITY"))
-        self.assertEqual(model_provider.budget("EXCERPT")["remaining"], 0)
+        self.assertEqual(model_provider.budget("CATEGORY")["remaining"], 0)
+
+    def test_model_change_needs_fresh_consent_and_preserves_the_old_debit(self):
+        from crm.models import ImportModelBudget
+        from crm.services.import_v2 import model_provider
+        model = "gpt-6.2-sol"
+        self.start()
+        self.queue()
+        with self.settings(IMPORT_MODEL_ID=model, IMPORT_MODEL_TARIFF=model_rates.tariff(model)):
+            self.assertEqual(self.poll()["status"], "STALE")
+            self.worker().assert_not_called()
+        self.assertFalse(ImportModelBudget.objects.exists())
+        self.assertTrue(model_provider.reserve("IDENTITY"))
+        with self.settings(IMPORT_MODEL_ID=model, IMPORT_MODEL_TARIFF=model_rates.tariff(model)):
+            self.assertEqual(model_provider.budget("IDENTITY")["remaining"], 0)
+            self.assertFalse(model_provider.reserve("IDENTITY"))
+        self.assertEqual(ImportModelBudget.objects.get().reserved, 22932)
+
+    def test_sol_one_combined_request_with_cached_read(self):
+        from crm.models import ImportModelBudget
+        model = "gpt-6.2-sol"
+        with self.settings(IMPORT_MODEL_ID=model, IMPORT_MODEL_TARIFF=model_rates.tariff(model)):
+            self.start()
+            self.queue()
+            response = completed(identity_id="I1", identity_reason="SUPPORTED") | dict(model=model)
+            response["usage"]["input_tokens_details"] = {"cached_tokens": 100, "cache_write_tokens": 0}
+            self.worker(response).assert_called_once()
+            self.assertEqual(self.poll()["model_id"], model)
+            self.assertEqual(self.poll()["status"], "FOUND")
+            self.worker().assert_not_called()
+            row = ImportModelBudget.objects.get()
+            self.assertEqual((row.reserved, row.accounted, row.calls, row.confirmed), (52960, 910, 1, 1))
+
+    def test_unexpected_paid_cache_write_stops_campaign_without_releasing_reservation(self):
+        from crm.models import ImportModelBudget
+        from crm.services.import_v2 import model_provider
+        model = "gpt-6.3-astra"
+        with self.settings(IMPORT_MODEL_ID=model, IMPORT_MODEL_TARIFF=model_rates.tariff(model)):
+            self.start()
+            self.queue()
+            response = completed(identity_id="I1", identity_reason="SUPPORTED") | dict(model=model)
+            response["usage"]["input_tokens_details"] = {"cache_write_tokens": 10}
+            self.worker(response).assert_called_once()
+            self.assertEqual(self.poll()["status"], "UNAVAILABLE")
+            row = ImportModelBudget.objects.get()
+            self.assertEqual((row.halted, row.accounted, row.confirmed), (True, 211840, 0))
+            self.assertFalse(model_provider.reserve("CATEGORY"))
 
     def test_staging_supplement_is_bound_to_a_single_job_and_five_calls_per_tier(self):
         from crm.services.import_v2 import model_provider
         from crm.models import ImportModelBudget
-        with self.settings(IMPORT_MODEL_SCOPE="STAGING_JOB", IMPORT_MODEL_STAGING_JOB_ID=str(self.scope["job_id"])):
+        with self.settings(IMPORT_MODEL_TASKS="EXCERPT"):
             self.assertFalse(search_selection.preview(**self.scope)["available"])
-        self.integrated()
         self.assertEqual(search_selection.preview(**self.scope)["model"]["remaining"], 5)
         fixture.Tenant.objects.filter(pk=self.tenant.pk).update(slug="vest")
         self.assertFalse(search_selection.preview(**self.scope)["available"])
@@ -387,17 +433,17 @@ class ModelTrialTests(TransactionTestCase):
                         dict(IMPORT_MODEL_STAGING_JOB_ID="999")):
             with self.settings(**changes):
                 self.assertFalse(search_selection.preview(**self.scope)["available"])
-        for tier, amount in (("IDENTITY", 42075), ("CATEGORY", 42900)):
+        for tier, amount in (("IDENTITY", 114660), ("CATEGORY", 110910)):
             for i in range(5):
                 self.assertTrue(model_provider.reserve(tier))
             self.assertFalse(model_provider.reserve(tier))
             self.assertEqual(ImportModelBudget.objects.get(tier=tier).reserved, amount)
-        self.assertEqual(model_provider.budget("EXCERPT")["remaining"], 100)
+        self.assertEqual(model_provider.budget("EXCERPT")["remaining"], 0)
+        self.assertFalse(model_provider.reserve("EXCERPT"))
 
     def test_trial_job_never_gets_a_completion_version_even_after_expiry_and_disable(self):
         from crm.models import ImportModelOffer
         from crm.services.import_v2 import completion, model_trial
-        self.integrated()
         self.start()
         scope = dict(self.scope, revision=self.args["revision"])
         self.assertTrue(completion.plan(**scope)["model_trial"])
@@ -424,7 +470,6 @@ class ModelTrialTests(TransactionTestCase):
 
     def test_trial_without_consent_is_not_a_live_import(self):
         from crm.models import ImportModelBudget, ImportModelOffer
-        self.integrated()
         self.start(selected=False)
         self.assertEqual(ImportModelOffer.objects.get().status, "CLOSED")
         hidden = self.client.get(self.base + "review/20000/model/", {"revision": self.args["revision"], "expected_revision": 0})
@@ -436,13 +481,11 @@ class ModelTrialTests(TransactionTestCase):
         self.assert_trial_locked_after_disable_and_new_revision()
 
     def test_trial_empty_selection_is_not_a_live_import(self):
-        self.integrated()
         self.start(ordinals=[])
         self.worker().assert_not_called()
         self.assert_trial_locked_after_disable_and_new_revision()
 
     def test_trial_lock_survives_a_missing_package_at_analysis_start(self):
-        self.integrated()
         with self.settings(IMPORT_MODEL_MANIFEST=""):
             self.start(selected=False)
         self.assert_trial_locked_after_disable_and_new_revision()
@@ -451,7 +494,6 @@ class ModelTrialTests(TransactionTestCase):
         from crm import test_import_retention as cleanup
         from crm.models import ImportModelOffer
         from crm.services.import_v2 import model_trial, retention
-        self.integrated()
         self.start()
         offer = ImportModelOffer.objects.get()
         later = ImportModelOffer.objects.create(run_id=offer.run_id, ordinal=1, grant=offer.grant,
@@ -483,37 +525,42 @@ class ModelTrialTests(TransactionTestCase):
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(request, range(2))), ["PENDING", "PENDING"])
         self.assertEqual(ImportModelOffer.objects.count(), 1)
-        self.worker(completed(None, "UNSUITABLE")).assert_called_once()
+        self.worker(completed(None, "UNSUITABLE", identity_id=None, identity_reason="INSUFFICIENT")).assert_called_once()
         self.assertEqual(self.poll()["status"], "ABSTAINED")
         self.worker().assert_not_called()
 
-    def test_isolated_scope_never_allows_a_field_write(self):
-        with self.settings(IMPORT_MODEL_SCOPE="ISOLATED"):
-            self.start()
-            self.queue()
-            self.worker(completed()).assert_called_once()
-            source, = self.poll()["sources"]
-            with self.assertRaises(review.ReviewError):
-                self.save(dict(type="MODEL_SOURCE", field="description", source_id=source["id"]))
+    def test_legacy_isolated_worker_disabled_and_old_budget_cannot_be_reused(self):
+        from crm.models import ImportModelBudget
+        from crm.services.import_v2 import model_provider
+        ImportModelBudget.objects.create(tier="EXCERPT", calls=100, reserved=445500, accounted=445500)
+        self.assertFalse(model_provider.reserve("EXCERPT"))
+        with self.settings(IMPORT_MODEL_SCOPE="ISOLATED", IMPORT_MODEL_TASKS="EXCERPT"):
+            self.configure(actors=[actor()], tasks=["EXCERPT"])
+            self.assertFalse(search_selection.preview(**self.scope)["available"])
+            self.worker().assert_not_called()
+        row = ImportModelBudget.objects.get()
+        self.assertEqual((row.calls, row.accounted), (100, 445500))
+        with self.assertRaises(IntegrityError):
+            ImportModelBudget.objects.create(tier="IDENTITY", calls=5, reserved=2_000_001)
 
     def test_concurrent_last_slot_and_aggregate_cap(self):
         from crm.models import ImportModelBudget, ImportModelOffer
         from crm.services.import_v2 import model_provider
-        ImportModelBudget.objects.create(tier="EXCERPT", calls=99, reserved=99*4455, accounted=99*4455)
-        self.assertTrue(model_provider.budget("EXCERPT")["warning"])
+        ImportModelBudget.objects.create(tier="IDENTITY", calls=4, reserved=4*22932, accounted=4*22932)
+        self.assertTrue(model_provider.budget("IDENTITY")["warning"])
         gate = Barrier(2)
 
         def consume(_):
             close_old_connections()
             try:
                 gate.wait(timeout=10)
-                return model_provider.reserve("EXCERPT")
+                return model_provider.reserve("IDENTITY")
             finally:
                 close_old_connections()
 
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(sorted(pool.map(consume, range(2))), [False, True])
-        self.assertEqual(ImportModelBudget.objects.get().reserved, 445500)
+        self.assertEqual(ImportModelBudget.objects.get().reserved, 114660)
         self.start()
         self.assertEqual(self.queue()["status"], "EXHAUSTED")
         self.assertEqual(self.poll()["status"], "EXHAUSTED")
@@ -521,7 +568,40 @@ class ModelTrialTests(TransactionTestCase):
         self.worker().assert_not_called()
 
 
+@override_settings(IMPORT_MODEL_ID=MINI, IMPORT_MODEL_TARIFF=model_rates.tariff(MINI))
 class ResponseTests(SimpleTestCase):
+    def test_explicit_model_contract_is_the_same_for_all_five(self):
+        from crm.services.import_v2 import model_provider
+        evidence = {"EXCERPT": {"E1": TEXT}}
+        expected = None
+        for model in (MINI, "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"):
+            obj = json.loads(model_provider.request(NAME, "EXCERPT", evidence, model=model))
+            self.assertEqual(obj.pop("model"), model)
+            if model != MINI:
+                self.assertEqual(obj.pop("prompt_cache_options"), {"mode": "explicit"})
+            self.assertNotIn("prompt_cache_options", obj)
+            self.assertEqual(obj["service_tier"], "default")
+            self.assertEqual(obj["reasoning"], {"effort": "medium"})
+            self.assertEqual(obj["max_output_tokens"], 4096)
+            self.assertFalse(obj["store"])
+            self.assertEqual(obj["tools"], [])
+            if expected is None:
+                expected = obj
+            self.assertEqual(obj, expected)
+            response = completed() | dict(model=model)
+            self.assertTrue(model_provider.validate(response, evidence, model=model))
+            self.assertEqual(model_provider.usage_cost("EXCERPT", response, model=model), model_rates.cost(model, 300, 50))
+        self.assertIsNone(model_provider.request(NAME, "EXCERPT", evidence, model="other"))
+
+    def test_malformed_or_unpriced_usage_never_releases_a_debit(self):
+        from crm.services.import_v2 import model_provider
+        for value in (dict(service_tier="priority"), dict(model="gpt-6-luna"), dict(usage={}),
+                      dict(usage=dict(input_tokens=15, output_tokens=4097)),
+                      dict(usage=dict(input_tokens=15, output_tokens=0, input_tokens_details={"cached_tokens": 16})),
+                      dict(usage=dict(input_tokens=15, output_tokens=0, input_tokens_details={"cached_tokens": True}))):
+            with self.assertRaises(ValueError):
+                model_provider.usage_cost("EXCERPT", completed() | value)
+
     def test_approved_business_names_and_unresolved_person_names(self):
         from crm.services.import_v2 import model_package
         for name in ("Musikkontoret Prøveland", "Syntetisk Festival", "Prøvescenen"):
@@ -540,15 +620,20 @@ class ResponseTests(SimpleTestCase):
         self.assertEqual(model_provider.validate(completed(None, "UNSUITABLE"), evidence),
                          {"EXCERPT": {"key": None, "reason": "UNSUITABLE"}})
 
-    def test_no_redirect_no_retry_no_non_eu_endpoint(self):
+    def test_no_redirect_no_retry_only_global_standard_endpoint(self):
         from crm.services.import_v2 import model_provider
         with patch.object(model_provider.http.client, "HTTPSConnection") as connect:
             connection = connect.return_value
             connection.getresponse.return_value.status = 307
-            self.assertIsNone(model_provider.send(b"{}", "fixture"))
-            connect.assert_called_once_with("eu.api.openai.com", timeout=20)
+            status = {}
+            self.assertIsNone(model_provider.send(b"{}", "fixture", status=status))
+            self.assertEqual(status, {"http": 307})
+            connect.assert_called_once_with("api.openai.com", timeout=60)
             connection.request.assert_called_once()
             self.assertEqual(connection.request.call_args.args, ("POST", "/v1/responses"))
             connection.request.side_effect = TimeoutError()
-            self.assertIsNone(model_provider.send(b"{}", "fixture"))
+            status = {}
+            self.assertIsNone(model_provider.send(b"{}", "fixture", timeout=120, status=status))
+            self.assertEqual(status, {"timeout": True})
+            connect.assert_called_with("api.openai.com", timeout=120)
             self.assertEqual(connection.request.call_count, 2)

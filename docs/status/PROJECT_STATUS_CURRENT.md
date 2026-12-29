@@ -1,5 +1,20 @@
 # Project Status Current
 
+## 29. desember 2026 – Global vedtatt for hele stagingperioden
+
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) avklarer bruk av
+standard OpenAI API i separat prosjekt på de klarerte virksomhetskildene.
+Region og Zero Data Retention trenger ingen ny eieravklaring ved ordinær
+videreutvikling innen mandatet. [Beslutning før produksjon](../development/STAGING_AND_DEPLOYMENT.md#obligatorisk-beslutning-før-produksjonssetting)
+er obligatorisk.
+
+Ved [kontrollen av #227](IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging) var
+modelltrafikken avslått. [Sammenligningen](IMPORT_KI_PROEVE.md) på ti
+virksomheter har 2 USD innen OpenAI-rammen på 10 USD. Modellvalg og
+faktisk kvalitet gjenstår. Neste eiertest krever dokumentert arbeidsflyt
+med reell automatisk KI-berikelse i én ny jobb med fem komplette
+aktørgrupper i Nord. Ingen endringer i jobb 69, 73 eller øvrige eierjobber.
+
 ## 29. desember 2026 etter avbrutt tredje brukertest
 
 Staging kjører [#227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)

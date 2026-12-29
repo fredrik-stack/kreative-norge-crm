@@ -37,16 +37,17 @@ class Package:
         return self.tasks[-1]
 
     def preview(self):
-        return dict(basis=self.grant, tasks=self.tasks, ordinals=list(self.actors), selectable=self.selectable,
+        return dict(basis=self.grant, model_id=settings.IMPORT_MODEL_ID, tasks=self.tasks,
+                    ordinals=list(self.actors), selectable=self.selectable,
                     **provider.budget(self.tier))
 
 
 def enabled():
-    return (settings.IMPORT_MODEL_SCOPE in ("ISOLATED", "STAGING_JOB")
+    return (settings.IMPORT_MODEL_SCOPE == "STAGING_JOB"
             and settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
             and settings.IMPORT_WORKER_ENVIRONMENT == "staging" and settings.DEBUG is False
             and settings.IMPORT_V2_ENRICHMENT_ENABLED is True and settings.IMPORT_V2_REVIEW_ENABLED is True
-            and settings.IMPORT_MODEL_TARIFF == provider.TARIFF
+            and provider.configured()
             and bool(re.fullmatch(r"[a-f0-9]{64}", settings.IMPORT_MODEL_SHA256)))
 
 
@@ -88,7 +89,7 @@ def _category(pair):
     return pair
 
 
-def _actor(item, allowed, private, tasks):
+def _actor(item, allowed, private, tasks, *, model=None):
     if not ACTOR_KEYS <= item.keys() <= ACTOR_KEYS | {"identity", "categories"}:
         raise ValueError()
     ordinal, name, url = item["ordinal"], item["name"], item["url"]
@@ -112,7 +113,7 @@ def _actor(item, allowed, private, tasks):
         if values:
             evidence[task] = {prefix+str(i): validate(v) for i, v in enumerate(values, 1)}
     if (tasks[-1] not in evidence or "CATEGORY" in evidence and "EXCERPT" not in evidence
-            or not provider.request(name, tasks[-1], evidence)):
+            or not provider.request(name, tasks[-1], evidence, model=model)):
         raise ValueError()
     return dict(name=name, url=url, require_website=item["require_website"], evidence=evidence)
 
@@ -128,8 +129,7 @@ def staging_job(job_id):
 def load(scope, payload, basis):
     if not enabled() or scope["job_id"] in (69, 73) or payload["settings"]["reviewer_id"] != scope["user_id"]:
         return None
-    integration = settings.IMPORT_MODEL_SCOPE == "STAGING_JOB"
-    if integration and not staging_job(scope["job_id"]):
+    if not staging_job(scope["job_id"]):
         return None
     from .search_selection import _eligible
     try:
@@ -145,8 +145,7 @@ def load(scope, payload, basis):
         issued, expires = (datetime.fromisoformat(package[k]) for k in ("issued_at", "expires_at"))
         items = package["actors"]
         if (not issued <= timezone.now() < expires <= issued+timedelta(hours=24)
-                or (not integration and tasks != ["EXCERPT"])
-                or (integration and tasks not in (["EXCERPT", "IDENTITY"], ["EXCERPT", "IDENTITY", "CATEGORY"]))
+                or tasks not in (["EXCERPT", "IDENTITY"], ["EXCERPT", "IDENTITY", "CATEGORY"])
                 or tasks != settings.IMPORT_MODEL_TASKS.split(",")
                 or not isinstance(items, list) or not 1 <= len(items) <= provider.LIMITS[tasks[-1]][2]):
             return None
@@ -155,8 +154,9 @@ def load(scope, payload, basis):
         actors = {item["ordinal"]: _actor(item, allowed, private, tasks) for item in items}
         if len(actors) != len(items):
             return None
-        grant = jobs.digest([checksum, settings.IMPORT_MODEL_SCOPE, provider.MODEL, provider.TARIFF, provider.INSTRUCTIONS])
-        return Package(grant, tasks, actors, expires, integration)
+        grant = jobs.digest([checksum, settings.IMPORT_MODEL_SCOPE, settings.IMPORT_MODEL_ID,
+                             settings.IMPORT_MODEL_TARIFF, provider.INSTRUCTIONS])
+        return Package(grant, tasks, actors, expires, selectable=True)
     except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, OverflowError, jobs.DraftError):
         return None
 

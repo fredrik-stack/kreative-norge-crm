@@ -1,5 +1,25 @@
 # Data Model
 
+## 0076 og 0077 – modellprøve i Import 2.0
+
+0076 opprettet `ImportModelOffer` og `ImportModelBudget`.
+Tilbudet knyttes til en analyse og en kandidat og lagrer lokale valg
+og status. Et tomt `CLOSED`-stempel bevarer fullføringssperren for
+prøvejobben etter opprydding. Regnskapet per trinn består uavhengig
+av prøvejobben. Beløp er heltall i mikro-USD.
+
+0077 erstatter bare `import_model_tier_cap`. Regnskapet fra 0076 må
+fortsatt være gyldig, også den eldre grensen for `EXCERPT`. Tabellen
+kan romme fem kall med inntil 2 USD samlet reservasjon per trinn for
+Global. Den ordinære arbeideren bruker bare `IDENTITY` eller `CATEGORY`
+som høyeste trinn i et samlet kall. Den isolerte sammenligningen
+har separat aggregert regnskap og én delramme på 2 USD. Dette utvider
+ikke [eiermandatet](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).
+Ingen omskriving av jobbdata eller nullstilling av kostnader. Ved feil
+stans modellbehandlingen, bevar regnskapet og rett fremover. De gamle
+grensene kan avvise nye reservasjoner ved nedmigrering.
+Se [drift og kontroll](../operations/IMPORT_MODEL_TRIAL.md).
+
 ## 0068 – aktørprofil i delt Editor
 
 Skjemamigrasjon uten omskriving av eksisterende rader. Nytt valgfritt
