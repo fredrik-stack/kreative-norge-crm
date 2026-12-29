@@ -8,16 +8,18 @@ Region og Zero Data Retention trenger ingen ny eieravklaring ved ordinær
 videreutvikling innen mandatet. [Beslutning før produksjon](../development/STAGING_AND_DEPLOYMENT.md#obligatorisk-beslutning-før-produksjonssetting)
 er obligatorisk.
 
-Ved [kontrollen av #227](IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging) var
-modelltrafikken avslått. [Sammenligningen](IMPORT_KI_PROEVE.md) på ti
-virksomheter har 2 USD innen OpenAI-rammen på 10 USD. Modellvalg og
-faktisk kvalitet gjenstår. Neste eiertest krever dokumentert arbeidsflyt
-med reell automatisk KI-berikelse i én ny jobb med fem komplette
-aktørgrupper i Nord. Ingen endringer i jobb 69, 73 eller øvrige eierjobber.
+Staging kjører [PR #230](https://github.com/fredrik-stack/kreative-norge-crm/pull/230)
+på `bba1a9e` med skjema 0077. [Målinger og forbehold](IMPORT_GLOBAL_RESULTATER.md)
+dekker 50 reelle modellkall og fem samlede kall med GPT-6.2 Sol i
+én ny Nord-jobb. Fem beskrivelser, fem kategorier og ett nettsted.
+Ingen sosiale profiler fra modellen. Forslag utløper 30. desember
+kl. 21.41 norsk tid. Fullføring sperret. Innlogget nettleserprøve
+i staging og eiergodkjenning gjenstår. Ingen endringer i jobb 69, 73
+eller øvrige eierjobber.
 
 ## 29. desember 2026 etter avbrutt tredje brukertest
 
-Staging kjører [#227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)
+Staging kjørte [#227](https://github.com/fredrik-stack/kreative-norge-crm/pull/227)
 på `dbdc5a7` med skjema 0076. Begge CI-kjøringene var grønne.
 [Etterkontrollen](IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging)
 bekreftet bevarte eierjobber, uendret offentlig visning og to vellykkede

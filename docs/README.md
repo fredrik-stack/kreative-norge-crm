@@ -2,9 +2,10 @@
 
 ## Staging 29. desember 2026 – Import 2.0
 
-Ved [siste stagingkontroll](status/IMPORT_RUNDE_3_2026-12-29.md#aktiv-staging)
-kjørte Editor, API og importarbeider `dbdc5a7` med skjema 0076.
-Eier avbrøt tredje brukertest. Ingen reelle modellkall på denne versjonen.
+Staging kjører `bba1a9e` med skjema 0077.
+[Resultater fra modellprøven](status/IMPORT_GLOBAL_RESULTATER.md)
+viser sammenligningen av fem modeller og hva som gjenstår etter
+femaktørjobben med Sol.
 [ADR-014](decisions/ADR-014-IMPORT_MODEL_TRIAL.md) godkjenner Global
 gjennom hele stagingperioden for de klarerte virksomhetskildene.
 Se [prøveplanen](status/IMPORT_KI_PROEVE.md) og
