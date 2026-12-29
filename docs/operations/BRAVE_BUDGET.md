@@ -6,6 +6,19 @@ tilsvarer det **5 000 reservasjoner for bilder og nett til sammen**.
 Rammen gjelder hele prøven. Ingen automatisk nullstilling ved månedsskifte,
 deploy, nytt utkast, utgått svar eller sletting av en import.
 
+## Drift etter aktivering 29. desember 2026
+
+Aktiv på staging fra b0c34a9. Bryteren er satt i kjørekonfigurasjonen
+for både API og arbeider via Compose-overstyring. Ved nyoppretting må
+samme overstyring videreføres og faktisk verdi kontrolleres i begge.
+Ikke forutsett at den ligger i miljøfilen. Bevar samme regnskap.
+
+Eier har videreført samlet ramme. Et periodisk varsel kontrollerer
+høyeste reserverte plass hver time og varsler ved første måling på
+minst 3 750 av 5 000 (18,75 USD). Målingen krever tilgjengelig
+driftsmaskin og SSH. Den kan være forsinket. Applikasjonen stopper
+uavhengig ved 5 000. Verifiser med spørringene nedenfor ved driftsavvik.
+
 ## Før oppstart
 
 1. Ta ordinær verifisert sikkerhetskopi. Kontroller at alle API-prosesser og

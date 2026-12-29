@@ -1,8 +1,15 @@
 # Kreative Norge CRM – dokumentasjon
 
-## Staging 28. desember 2026 – delt Editor og Import 2.0
+## Staging 29. desember 2026 – Import 2.0
 
-Editor, API og importarbeider kjører `8cc838bbc262` med skjema 0071.
+Editor, API og importarbeider kjører `b0c34a9` med skjema 0075.
+[Utrulling, reell prøve og anbefalt tredje brukertest](status/IMPORT_RUNDE_2_2026-12-29.md#aktiv-staging)
+dekker gruppeoppslag, bevaring, forslag og begrensninger.
+[KI-prøven](status/IMPORT_KI_PROEVE.md) er et forslag som krever egen beslutning.
+
+## Historikk 28. desember 2026 – delt Editor og Import 2.0
+
+Editor, API og importarbeider kjørte `8cc838bbc262` med skjema 0071.
 [Kontrollen etter første brukertest](status/IMPORT_BRUKERTEST_2026-12-28.md)
 dekker databevaring, gjenopptak, registeroppslag, søk og bilder.
 [Veiledningen for Import](features/IMPORT.md) beskriver de tre importveiene.
