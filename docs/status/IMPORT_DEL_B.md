@@ -40,7 +40,11 @@ rettelsen. Ikke gjenta betalte søk ved tilbakeføring.
 
 Før rettelsen feilet tre nye tester med simulerte profiler. Etter rettelsen
 bestod de samme tre og en ny kontroll av avsnitt og kontaktsti i en
-sponsorseksjon. Lokal PostgreSQL 16 med syntetiske data ga 93 beståtte
+sponsorseksjon. Uavhengig gjennomgang avdekket at et skjult ikon i en
+synlig lenke også skjulte lenken, og at en partneroverskrift uten klassenavn
+kunne slippe gjennom en uvedkommende profil. To nye regresjonstester
+gjenskapte avvikene og bestod etter retting. Lokal PostgreSQL 16 med
+syntetiske data ga 95 beståtte
 tester i `test_import_source_profiles`, `test_import_enrichment_round2`,
 `test_import_model_trial`, `test_import_site_search`,
 `test_import_search_selection`, `test_import_v2_enrichment`,

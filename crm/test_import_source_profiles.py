@@ -37,6 +37,19 @@ class SourceProfilesTests(SimpleTestCase):
                                        "https://youtube.com/@scene", "https://linkedin.com/company/scene/",
                                        "https://tiktok.com/@scene"})
 
+    def test_partner_heading_cannot_displace_own_icon_link(self):
+        page = self.page('<section><h2>Våre <strong>samarbeidspartnere</strong></h2>'
+                         '<div><a href="https://instagram.com/other">Profil</a></div></section>'
+                         '<footer><a href="https://instagram.com/scene" aria-label="Instagram">'
+                         '<svg aria-hidden="true"><path></path></svg></a></footer>')
+        self.assertEqual(page.social, {"https://instagram.com/scene"})
+
+    def test_hidden_links_are_not_decorative_icons(self):
+        page = self.page('<div><h3>Sponsorer</h3><a href="https://instagram.com/other">Instagram</a>'
+                         '<h3>Følg oss</h3><a href="https://instagram.com/scene"><span hidden>Ikon</span></a></div>'
+                         '<a hidden href="https://instagram.com/hidden">Skjult</a>')
+        self.assertEqual(page.social, {"https://instagram.com/scene"})
+
     def test_excerpt_and_contact_path_are_not_taken_from_sponsor(self):
         page = self.page('<section class="sponsor"><p>Partneren er et kulturhus med et helt eget lokalt konsertprogram.</p>'
                          '<a href="/kontakt">Kontakt</a></section>'

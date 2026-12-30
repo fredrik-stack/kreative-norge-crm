@@ -127,6 +127,9 @@ class OfficialPage(HTMLParser):
         self.links = {}
         self.social = set()
         self.ignore_links = []
+        self.sections = []
+        self.partner_depth = None
+        self.heading = None
         self.anchor = None
         self.anchor_label = ""
         self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
@@ -136,7 +139,9 @@ class OfficialPage(HTMLParser):
         self.blocked = []
 
     def handle_data(self, data):
-        if self.anchor:
+        if self.heading is not None and not self.ignore_links:
+            self.heading = (self.heading + data[:256])[:256]
+        if self.anchor and not self.ignore_links:
             self.anchor_label += data[:256]
             if len(data) > 256 or len(self.anchor_label) > 256 or _UNRELATED.search(self.anchor_label):
                 self.anchor = None
@@ -161,6 +166,16 @@ class OfficialPage(HTMLParser):
             r"jazzklubb|musikkontor|tilskuddsordning)\w* [^.!?]+\.", text, re.I))
 
     def handle_endtag(self, tag):
+        if self.heading is not None and tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            if _UNRELATED.search(self.heading):
+                self.partner_depth = len(self.sections)
+            elif self.partner_depth == len(self.sections):
+                self.partner_depth = None
+            self.heading = None
+        if self.sections and tag == self.sections[-1]:
+            if self.partner_depth == len(self.sections):
+                self.partner_depth = None
+            self.sections.pop()
         if tag == "a":
             if self.anchor and not self.ignore_links:
                 self.social.add(self.anchor)
@@ -185,8 +200,14 @@ class OfficialPage(HTMLParser):
             self.anchor_label = ""
         ignore = (hidden or tag in {"script", "style", "aside", "form", "noscript", "template"}
                   or _UNRELATED.search(labels))
+        if tag in {"section", "article", "aside", "div", "main", "footer", "header", "nav"}:
+            self.sections.append(tag)
+        if not ignore and not self.ignore_links and tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.heading = ""
         if ignore:
-            self.anchor = None
+            # A decorative hidden SVG must not suppress its visible parent link.
+            if _UNRELATED.search(labels):
+                self.anchor = None
             self.paragraph = None
         if tag not in _VOID and (ignore or self.ignore_links and self.ignore_links[-1] == tag):
             self.ignore_links.append(tag)
@@ -195,6 +216,8 @@ class OfficialPage(HTMLParser):
             if tag not in _VOID:
                 self.blocked.append(tag)
             self.paragraph = None
+        if self.partner_depth is not None:
+            return
         if tag in {"p", "h2", "h3"} and self.about and not self.blocked and not self.ignore_links:
             self.text_tag = tag
             self.paragraph = ""
