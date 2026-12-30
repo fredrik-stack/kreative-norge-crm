@@ -107,6 +107,49 @@ class NamedSourceTests(SimpleTestCase):
         self.get.return_value = page(DIRECTORY, html.replace(NAME, "Annen virksomhet", 1))
         self.assertFalse(research_sources.directory(DIRECTORY, name=NAME, authorize=permitted)["profiles"])
 
+    def test_program_detail_requires_exact_visible_title_path_and_profile_in_one_wrapper(self):
+        link = f'<a href="{IG}">Instagram</a>'
+        title = f'<h1>{NAME}</h1>'
+        strip = f'<div><div>{title}</div><div>{link}</div></div>'
+        article = f'<article><header>{title}</header><div><div><ul><li>{link}</li></ul></div></div></article>'
+        inline = f'<article>{title}{link}</article>'
+        for branch, html in (("lineup-archive", strip), ("artister", article), ("artists", inline)):
+            url = f"https://festival.example/{branch}/fjordens-kulturfond"
+            with self.subTest(branch=branch):
+                self.get.return_value = page(url, html)
+                result = research_sources.directory(url, name=NAME, authorize=permitted)
+                self.assertEqual(result["profile_sources"], {"instagram_url": {IG: url}})
+                self.assertEqual(set(result["profiles"]), {"instagram_url"})
+            for variant in (
+                html.replace(NAME, NAME + " junior"), html + title, html[:-1],
+                html.replace(title, f'<div hidden>{title}</div>'),
+                f'<div style="opacity:0">{html}</div>', f'<nav>{html}</nav>', f'<footer>{html}</footer>',
+                f'<section itemscope itemtype="https://schema.org/Person">{html}</section>',
+                html.replace(link, f'<div typeof="Person">{link}</div>'),
+                html.replace("<a ", '<a itemtype="https://schema.org/Person" '),
+                html.replace(IG, "https://instagram.com/festival"),
+                html.replace(IG, "https://instagram.com/fjordenskultur.fond"),
+                html.replace(link, f'<a href="https://instagram.com/festival">{NAME}</a>'),
+                html.replace(link, '<h2>Andre artister</h2>' + link),
+                html.replace(link, f'<section>{link}</section>'),
+                html.replace(link, "") + f'<div>{link}</div>',
+                *[html.replace("<a ", f'<a {attr} ') for attr in (
+                    'aria-hidden="true"', 'class="staff"', 'title="partner"', 'class="owner"', 'hidden')],
+            ):
+                with self.subTest(branch=branch, variant=variant):
+                    self.get.return_value = page(url, variant)
+                    self.assertFalse(research_sources.directory(url, name=NAME, authorize=permitted)["profiles"])
+            wrong_urls = [url.replace("fjordens-kulturfond", "annen"), url.replace("festival", "fjordenskulturfond")]
+            if html != inline:
+                wrong_urls.append(url.replace(branch, "ansatte"))
+            for wrong in wrong_urls:
+                with self.subTest(wrong=wrong):
+                    self.get.return_value = page(wrong, html)
+                    self.assertFalse(research_sources.directory(wrong, name=NAME, authorize=permitted)["profiles"])
+            self.get.return_value = page(url, f"<article>{title}{link}</article>")
+            self.assertEqual(research_sources.directory(url, name=NAME, authorize=permitted)["profiles"],
+                             {"instagram_url": [IG]})
+
     def test_root_language_redirect_needs_name_and_matching_branch(self):
         html = f"""<title>{NAME} | Forside</title><a href="/kontakt">Kontakt</a>
             <a href="/no/kontakt">Kontakt</a><a href="/no-annen/om">Om</a>"""
