@@ -1,5 +1,9 @@
 # Roadmap
 
+## 30. desember 2026 – Del B vedtatt
+
+Kjør åtte parvise forsøk, lås metoden før 32 nye virksomheter og avtal fem separate eiergrupper først etter kvalitetskontroll. OpenAI-bildesøk og visuell klassifisering venter på rettighetsavklaring. Se [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).
+
 ## 29. desember 2026 – etter avbrutt tredje brukertest
 
 1. [Modellsammenligningen og serverprøven](IMPORT_GLOBAL_RESULTATER.md)

@@ -84,3 +84,56 @@ stanset trafikken og gjør opp reservasjoner. Sperr sene svar. Behold
 regnskapet. Ikke reverser migrering 0076 med innhold. Bruk forrige
 kompatible kode, eller rett fremover. Slett arbeidsmateriale etter
 fristen også ved tilbakeføring.
+
+## 30. desember 2026 · Del B, selvstendig research i Global · vedtatt
+
+Prosjekteier godkjente følgende justeringer for staging. Disse går foran
+tidligere begrensninger for den nye, avgrensede prøven. De åpner ingen
+eldre analyse eller ny mulighet til å fullføre. Global beholdes. Ingen produksjon.
+
+Den gamle ID-velgeren krever kjente adresser og kan ikke undersøke nettet.
+Hold den intakt. Prøv separat Responses med web_search, store=false, ingen
+historikk, ingen andre verktøy, ordinær pris, ingen betalt cacheskriving.
+Utgangspunktet er godkjent offentlig virksomhetsnavn og eventuelt offentlig
+sted fra uavhengige kilder. Instruks og offentlig taksonomi kan følge med.
+Ingen CRM-data, personnavn, kontakter, private steder, enkeltpersonforetak med
+personidentitet, deltakerlister eller Brave-signaler. Søkeord kan omskrives
+og gå til eksterne søketjenester. Standard misbrukslogger kan beholdes
+inntil 30 dager med unntak. Ved utilsiktet personinnhold, forkast uten
+logging. Stans berørt prøve ved lekkasje.
+
+Fire virksomhetsgrupper à ti, to per gruppe til justering med parvise
+forsøk for gpt-6.2-sol og gpt-6.3-astra på samme oppgave med begrenset og
+utvidet søk. Bekreft faktisk modell- og verktøystøtte. Inntil åtte
+innebygde handlinger, minst ett faktisk søk. Oppfølging, åpning og kontroll
+av kilder kan inngå i samme svar. Start med inntil 8 192 utdatatokens.
+Øk bare for avgrensede dybdeforsøk ved dokumentert avkorting. Separat
+oppfølging av vanskelige Sol-saker med Astra er godkjent på opprinnelig
+grunnlag. Ikke bruk en modells svar som fasit. Lås strategi før 32 nye saker.
+Hold fem nye urørte til avtalt eiertest hos Nord. Halvparten av hver
+prøvegruppe får bare navnet. Privat, uavhengig fasit og midlertidig materiale
+slettes etter vurdering, senest innen 24 timer per bolk. Kortere frist gjelder.
+
+Samlet tak for OpenAI er 25 USD inkludert gammel bruk og uavklarte
+reservasjoner. Minst 3 USD øremerkes de siste fem. Reserver hver gang før
+utsending under lås med øvre token- og verktøykostnad. Avstem og varsle
+ved 75 prosent. Stopp ved tak, ukjent kostnad, doble belastninger,
+uventede tjenester eller avvik. Ukjent utfall beholder reservasjonen
+og sperrer betalt videreføring til avklart. Inntil ett teknisk omforsøk
+kan tilstås ved dokumentert forbigående feil uten mulig dobbeltbelastning.
+Ingen omkjøring ved statuslesing eller gjenåpning.
+
+Velg først korrekt virksomhet, kvalitet, dekning og redaktørens arbeid,
+deretter fart og pris. Forsøk nettsted, egne kanaler, offentlige navn,
+juridiske spor, sted, pressesider, eksisterende kategorier og redaksjonelle
+tags samt ny nøytral norsk tekst på inntil 400 tegn. Felt må ha egne
+klikkbare kildebevis. Navnelikhet er utilstrekkelig. Ved uklar merkevare
+må tilhørende forslag vente. Uklar driftsenhet alene skal ikke blokkere
+merkevarens sikre nettsted. Generisk kontakt, sted og juridisk virksomhet
+kontrolleres lokalt. Ingen modellinnhenting av kontaktverdier.
+
+Se [ADR-013](ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md)
+for selvstendig Brave-kontroll, feltvalg og sperrer. Leverandørprøve,
+aktivering og eieraksept er separate milepæler. Før videreføring kreves
+syntetiske prøver, bekreftet kostnad og tilgang og dokumenterte kilder.
+Trekk tilgang til ny prøve ved svikt, bevar sperrer, godkjente valg og regnskap.

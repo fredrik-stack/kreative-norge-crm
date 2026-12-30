@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 30. desember 2026 – Del B vedtatt
+
+Innlogget kontroll i Chrome bekreftet alle fem eksisterende treff, uendrede valg og tellere. Nye økonomiske rammer og avgrenset research er vedtatt. Måleresultater, ny staging og eieraksept gjenstår. Se [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).
+
 ## 30. desember 2026 – del B, første kildekontroll
 
 [Førmåling og avgrenset rettelse](IMPORT_DEL_B.md) gjelder filtrering av nye profilforslag. Ingen aktivering av nye tjenester. Nettleserprøven av de fem forslagene i skrivebordsappen er gjennomført. Samlet eiertest gjenstår.
