@@ -82,6 +82,32 @@ def _profile_path(path):
                 })
 
 
+# Only for new hints. Manual person links and frozen choices have their own contract.
+def organization_profile(host, path):
+    if not _profile_path(path):
+        return False
+    if host in MUSIC_HOSTS:
+        return True
+    slug = path.strip("/")
+    if slug.casefold().endswith(".php") or slug.casefold() in {"accounts", "events", "groups", "people", "pages", "marketplace",
+                           "help", "about", "explore", "direct", "videos", "photos", "live",
+                           "story.php", "photo.php", "permalink.php", "plugins", "accounts.php"}:
+        return False
+    pattern = {
+        "linkedin.com": r"company/[a-zA-Z0-9_-]+",
+        "youtube.com": r"(?:channel/|@|c/|user/)[a-zA-Z0-9_.-]+",
+        "tiktok.com": r"@[a-zA-Z0-9_.-]+",
+        "facebook.com": r"[a-zA-Z0-9_.-]+",
+        "instagram.com": r"[a-zA-Z0-9_.]+",
+    }.get(host)
+    return bool(pattern and re.fullmatch(pattern, path[1:].removesuffix("/")))
+
+
+_UNRELATED = re.compile(r"sponsor|partner|samarbeid|spillested|arenaens|billett|ticket|støttespiller", re.I)
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+         "param", "source", "track", "wbr"}
+
+
 def _description(text):
     value = " ".join(text.split())
     if (len(value) > MAX_DESCRIPTION or re.search(
@@ -100,6 +126,9 @@ class OfficialPage(HTMLParser):
         self.description = ""
         self.links = {}
         self.social = set()
+        self.ignore_links = []
+        self.anchor = None
+        self.anchor_label = ""
         self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
         self.paragraph = None
         self.text_tag = None
@@ -107,6 +136,10 @@ class OfficialPage(HTMLParser):
         self.blocked = []
 
     def handle_data(self, data):
+        if self.anchor:
+            self.anchor_label += data[:256]
+            if len(data) > 256 or len(self.anchor_label) > 256 or _UNRELATED.search(self.anchor_label):
+                self.anchor = None
         if self.paragraph is not None and not self.blocked and len(self.paragraph) <= MAX_DESCRIPTION:
             self.paragraph += data[:MAX_DESCRIPTION+1]
 
@@ -128,6 +161,12 @@ class OfficialPage(HTMLParser):
             r"jazzklubb|musikkontor|tilskuddsordning)\w* [^.!?]+\.", text, re.I))
 
     def handle_endtag(self, tag):
+        if tag == "a":
+            if self.anchor and not self.ignore_links:
+                self.social.add(self.anchor)
+            self.anchor = None
+        if self.ignore_links and self.ignore_links[-1] == tag:
+            self.ignore_links.pop()
         if self.blocked and self.blocked[-1] == tag:
             self.blocked.pop()
         if tag == self.text_tag and self.paragraph is not None:
@@ -138,22 +177,32 @@ class OfficialPage(HTMLParser):
             self.text_tag = None
 
     def handle_starttag(self, tag, attrs):
-        hidden = any(attr in {"hidden", "inert"} or attr == "aria-hidden" and str(value).lower() == "true"
+        hidden = any(attr in {"hidden", "inert"} or attr == "aria-hidden" and str(value).strip().lower() == "true"
                      for attr, value in attrs)
+        labels = " ".join(v for k, v in attrs if v and k in {"id", "class", "title", "aria-label", "alt"})
+        if tag == "a":
+            self.anchor = None
+            self.anchor_label = ""
+        ignore = (hidden or tag in {"script", "style", "aside", "form", "noscript", "template"}
+                  or _UNRELATED.search(labels))
+        if ignore:
+            self.anchor = None
+            self.paragraph = None
+        if tag not in _VOID and (ignore or self.ignore_links and self.ignore_links[-1] == tag):
+            self.ignore_links.append(tag)
         if (tag in {"script", "style", "nav", "footer", "aside", "form", "noscript", "template"}
                 or hidden or self.blocked and tag == self.blocked[-1]):
-            if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
-                           "param", "source", "track", "wbr"}:
+            if tag not in _VOID:
                 self.blocked.append(tag)
             self.paragraph = None
-        if tag in {"p", "h2", "h3"} and self.about and not self.blocked:
+        if tag in {"p", "h2", "h3"} and self.about and not self.blocked and not self.ignore_links:
             self.text_tag = tag
             self.paragraph = ""
         attributes = dict(attrs)
-        if tag == "meta" and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
+        if tag == "meta" and not ignore and not self.ignore_links and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
             if not self.description:
                 self.description = _description(attributes.get("content") or "")
-        if tag != "a" or not attributes.get("href"):
+        if tag != "a" or ignore or self.ignore_links or not attributes.get("href"):
             return
         target = _url(urljoin(self.url, attributes["href"]))
         if not target:
@@ -164,9 +213,8 @@ class OfficialPage(HTMLParser):
             label = SITE_LINK_LABELS.get(parsed.path.strip("/").lower())
             if label:
                 self.links.setdefault(label, target)
-        elif len(self.social) < 8 and parsed.hostname.removeprefix("www.") in SOCIAL_HOSTS:
-            if _profile_path(parsed.path):
-                self.social.add(target)
+        elif len(self.social) < 8 and organization_profile(parsed.hostname.removeprefix("www."), parsed.path):
+            self.anchor = target
 
 
 def _provenance(response):
