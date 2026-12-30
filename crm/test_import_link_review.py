@@ -1,10 +1,12 @@
 """Only synthetic contacts. Check the exact selected value through review and completion."""
+from itertools import product
 from uuid import uuid4
 
 from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
 
 from crm import test_import_completion, test_import_v2_start
-from crm.models import Organization, OrganizationPerson, Person
+from crm.models import ImportModelOffer, Organization, OrganizationPerson, Person, TenantMembership
 from crm.services import contact_public, contact_writes
 from crm.services.import_v2 import completion, jobs, review
 
@@ -50,6 +52,99 @@ class LinkReviewTests(TransactionTestCase):
     def select(self, i, target):
         match = next(item for item in self.detail(i)["matches"] if item["id"] == target.pk)
         return self.save(i, type="IDENTITY", mode="EXISTING", target_id=target.pk, target_stamp=match["stamp"])
+
+    def card_preview(self, ordinal=0):
+        return review.detail(**self.scope, ordinal=ordinal, card=True)["card"]["contacts"][0]["link"]["link_preview"]
+
+    def test_trial_card_reprojects_every_channel_combination_after_actor_receipt(self):
+        self.start(published=False)
+        ImportModelOffer.objects.create(run_id=self.detail()["analysis_id"], ordinal=0,
+                                        grant="z"*64, expires_at=timezone.now(), status="EXPIRED")
+        before = [contact_public.target_people(actor) for actor in self.actors]
+        email, phone = "alpha@example.invalid", "+12025550106"
+        keys = {c["value"]: c["key"] for c in self.card_preview()["channels"]}
+        for mail, tel in product((False, True), repeat=2):
+            self.save(2, type="LINK_CHANNEL", key=keys[email], public=mail)
+            self.save(2, type="LINK_CHANNEL", key=keys[phone], public=tel)
+            selected = [v for v, show in [(email, mail), (phone, tel)] if show]
+            for active, person in product((False, True), repeat=2):
+                self.save(2, type="FIELD", field="status", mode="VALUE", value="ACTIVE" if active else "INACTIVE")
+                self.save(2, type="FIELD", field="publish_person", mode="VALUE", value=person)
+                for published in (False, True):
+                    with self.subTest(published=published, active=active, person=person, mail=mail, tel=tel):
+                        receipt = review.save(**self.scope, ordinal=0, card=True, operation_id=uuid4(),
+                                              expected_revision=self.revisions[0],
+                                              command=dict(type="FIELD", field="is_published", mode="VALUE", value=published))
+                        self.revisions[0] = receipt["committed_revision"]
+                        self.assertTrue(receipt["model_trial"])
+                        preview = receipt["card"]["contacts"][0]["link"]["link_preview"]
+                        self.assertIsNone(preview["problem"])
+                        self.assertEqual(preview["actor_published"], published)
+                        self.assertEqual(preview["publish_person"], person)
+                        self.assertEqual(preview["status"] == "ACTIVE", active)
+                        self.assertCountEqual([v["value"] for v in preview["channels"] if v["selected"]], selected)
+                        visible = published and active and person
+                        self.assertEqual(preview["visible"], visible)
+                        self.assertEqual([v["value"] for v in preview["public_contacts"]], selected if visible else [])
+                        self.assertEqual(self.card_preview(), preview)
+        card = review.detail(**self.scope, ordinal=0, card=True)["card"]
+        saved = self.save(0, type="CARD", action="APPROVE", stamp=card["stamp"], image_revision=card["image_revision"])
+        self.assertEqual(saved["review"]["status"], "APPROVED")
+        self.assertEqual(self.card_preview(), preview)
+        plan = completion.plan(**self.scope)
+        self.assertTrue(plan["model_trial"])
+        self.assertIsNone(plan["version"])
+        self.assertEqual(plan["public_changes"], [])
+        with self.assertRaisesMessage(completion.CompletionError, "MODEL_TRIAL_ONLY"):
+            completion.finish(**self.scope, operation_id=uuid4(), version="a"*64, public_confirmation=None)
+        self.assertFalse(Person.objects.filter(full_name="Demo Person").exists())
+        self.assertFalse(Organization.objects.filter(name="Synthetic club").exists())
+        self.assertEqual([contact_public.target_people(actor) for actor in self.actors], before)
+
+    def test_shared_person_keeps_independent_preferred_emails_titles_and_public_choices(self):
+        _, self.scope = self.ready({
+            "AKTØRER": [dict(actor_source_id=key, name=name) for key, name in [("a", "First"), ("b", "Second")]],
+            "PERSONER": [dict(person_source_id="p", full_name="Shared Example", contact_type="EMAIL",
+                              contact_source_id=key, contact_value=key+"@example.org", contact_primary=primary)
+                         for key, primary in [("primary", "true"), ("other", "false")]],
+            "KOBLINGER": [dict(link_source_id=key, actor_source_id=key, person_source_id="p", title=title)
+                          for key, title in [("a", "Manager"), ("b", "Director")]],
+        })
+        self.scope.pop("ordinal")
+        self.revisions = [0]*5
+        first, second = self.card_preview(0), self.card_preview(1)
+        for index, preview in enumerate([first, second]):
+            self.assertEqual(preview["preferred_keys"], [])
+            self.assertEqual([row["value"] for row in preview["channels"] if row["primary"]], ["primary@example.org"])
+            self.assertFalse(any(row["selected"] for row in preview["channels"]))
+            tokens = {row["value"]: row["key"] for row in preview["channels"]}
+            self.save(3+index, type="LINK_EMAIL", keys=[tokens[("primary", "other")[index]+"@example.org"]],
+                      expected_stamp=preview["email_stamp"])
+        updated = self.card_preview(1)
+        self.assertEqual([row["value"] for row in updated["channels"] if row["preferred"]], ["other@example.org"])
+        self.assertEqual(updated["title"], "Director")
+        for keys in ([c["key"] for c in first["channels"]], []):
+            self.save(3, type="LINK_EMAIL", keys=keys, expected_stamp=first["email_stamp"])
+            self.assertEqual(self.card_preview(0)["preferred_keys"], keys)
+            self.assertEqual(self.card_preview(1), updated)
+        self.assertEqual(self.card_preview(0), first)
+
+    def test_hidden_actor_allows_removing_a_public_channel_but_revoked_reviewer_cannot_save(self):
+        self.start(existing=True, title=None)
+        self.select(0, self.actors[0])
+        self.select(1, self.person)
+        before = contact_public.target_people(self.actors[0])
+        self.save(0, type="FIELD", field="is_published", mode="VALUE", value=False,
+                  expected_stamp=self.detail(0)["crm_field_stamps"]["is_published"])
+        preview = self.card_preview()
+        self.assertFalse(preview["visible"])
+        key, = [c["key"] for c in preview["channels"] if c["selected"]]
+        self.save(2, type="LINK_CHANNEL", key=key, public=False)
+        self.assertFalse(any(c["selected"] for c in self.card_preview()["channels"]))
+        TenantMembership.objects.filter(user=self.user, tenant=self.tenant).update(is_active=False)
+        with self.assertRaisesMessage(jobs.DraftError, "ACCESS_DENIED"):
+            self.save(2, type="LINK_CHANNEL", key=key, public=True)
+        self.assertEqual(contact_public.target_people(self.actors[0]), before)
 
     def finish(self):
         for i in range(len(self.revisions)):

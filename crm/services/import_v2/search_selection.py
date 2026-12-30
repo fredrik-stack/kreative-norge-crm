@@ -52,6 +52,11 @@ def preview(*, job_id, user_id, tenant_id):
             return {"available": False}
         if not brave:
             rows = [row for row in rows if row["ordinal"] in package.actors]
+        if getattr(package, "mode", ""):
+            for row in rows:
+                row["place"] = package.actors.get(row["ordinal"], {}).get("place", "")
+            if package.mode == "fixture":
+                brave = False
         return {"available": True, "revision": state.revision, "rows": rows,
                 "remaining": brave_budget.remaining() if brave else 0, "basis": digest,
                 **(dict(model=package.preview(), brave_available=brave) if package else {})}
@@ -62,6 +67,12 @@ def record(run, payload, basis, selection):
     research = research_package.staging_job(run.draft.job_id)
     loader = research_package if research else model_package
     package = loader.for_run(run, basis) if loader.enabled() else None
+    from . import research_automation
+    if research_automation.isolated(run.draft.job_id):
+        if not package or any(c["type"] == "actor" and not c.get("excluded") and
+                              c["fields"].get("enrichment") != "EXTENDED" for c in basis):
+            raise analysis.AnalysisError("INVALID_DRAFT_COMMAND")
+        brave = False
     approved = []
     if selection is None:
         ordinals = []
@@ -87,7 +98,7 @@ def record(run, payload, basis, selection):
     if approved:
         ImportModelOffer.objects.bulk_create([
             ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires,
-                             status="RESEARCH" if research else "READY")
+                             status=research_automation.READY if getattr(package, "mode", "") else "RESEARCH" if research else "READY")
             for i in approved
         ])
     elif trial:
@@ -147,9 +158,20 @@ def image_basis(run, ordinal, detail, plan):
 
 
 def annotate(run, user_id, rows):
+    from . import research_automation as c1
+    if run.requested_by_id == user_id and c1.designated(run.draft.job_id) and c1.enabled():
+        # A completed prefetch is still the neighbour of this card. Keep
+        # its position across queue refreshes after saving unrelated fields.
+        assigned = dict(ImportModelOffer.objects.filter(run=run, expires_at__gt=analysis.clock())
+                        .values_list("ordinal", "status"))
+        for row in rows:
+            if row["ordinal"] in assigned and row["status"] == "OPEN":
+                row["automatic_research"] = True
+                if assigned[row["ordinal"]] == c1.READY:
+                    row.update(model_approved=True, model_pending=True)
     if run.requested_by_id == user_id and model_package.enabled():
         approved = dict(ImportModelOffer.objects.filter(run=run, expires_at__gt=analysis.clock())
-                        .exclude(status__in=("CLOSED", "RESEARCH")).values_list("ordinal", "status"))
+                        .exclude(status__in=("CLOSED", "RESEARCH")).exclude(status__startswith="C1_").values_list("ordinal", "status"))
         for row in rows:
             if row["ordinal"] in approved and row["status"] == "OPEN":
                 row["model_approved"] = True
@@ -193,7 +215,7 @@ def annotate(run, user_id, rows):
             for purpose in ("SOCIAL", "OFFICIAL"):
                 if purpose == "OFFICIAL" and fields.get("website"):
                     continue
-                if purpose == "SOCIAL" and all(fields.get(k) or k in edited for k in ("facebook_url", "instagram_url")):
+                if purpose == "SOCIAL" and all(fields.get(k) or k in edited for k in site_search.enrichment.SOCIAL_FIELDS.values()):
                     continue
                 tokens = brave_budget._tokens(keys, site_search._query(name, purpose))
                 if not any((purpose, k, v) in spent for k, v in tokens.items()):

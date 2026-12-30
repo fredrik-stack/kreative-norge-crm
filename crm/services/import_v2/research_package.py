@@ -39,15 +39,21 @@ class Package:
     model_id: str
     actors: dict
     expires: datetime
+    mode: str = ""
 
     def preview(self):
+        maximum = 3  # Del B, historical operator package
+        if self.mode:
+            maximum = 0 if self.mode == "fixture" else len(self.actors) * research_web.limits(self.model_id, 8, 8192) / 1_000_000
         return dict(basis=self.grant, model_id=self.model_id, tasks=["RESEARCH"],
                     ordinals=list(self.actors), selectable=True, research=True,
-                    remaining=len(self.actors), warning=False, max_usd=3, max_tools=8)
+                    remaining=len(self.actors), warning=False, max_usd=maximum, max_tools=8,
+                    **({"automatic": True, "simulated": self.mode == "fixture"} if self.mode else {}))
 
 
 def designated(job_id):
-    return (type(job_id) is int and job_id >= FIRST_NEW_JOB
+    from . import research_automation
+    return research_automation.designated(job_id) or (type(job_id) is int and job_id >= FIRST_NEW_JOB
             and os.environ.get("IMPORT_RESEARCH_STAGING_JOB_ID") == str(job_id)
             and settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no")
 
@@ -58,7 +64,8 @@ def staging_job(job_id):
 
 
 def enabled():
-    return (settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
+    from . import research_automation
+    return research_automation.enabled() or (settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
             and settings.IMPORT_WORKER_ENVIRONMENT == "staging" and settings.DEBUG is False
             and settings.IMPORT_V2_ENRICHMENT_ENABLED is True and settings.IMPORT_V2_REVIEW_ENABLED is True
             and bool(re.fullmatch(r"[a-f0-9]{64}", os.environ.get("IMPORT_RESEARCH_SHA256", ""))))
@@ -91,6 +98,7 @@ def _field(field, item, actor, host, private):
     if (not value or value != item["value"] or not isinstance(urls, list)
             or not 1 <= len(urls) <= 5 or len(set(urls)) != len(urls)):
         raise ValueError()
+    social = field in review_choices.SOCIAL_FIELDS
     if field == "org_number":
         if source != "BRREG" or not re.fullmatch(r"[0-9]{9}", value):
             raise ValueError()
@@ -100,11 +108,10 @@ def _field(field, item, actor, host, private):
         if field == "phone" and not re.fullmatch(r"\+47[23567][0-9]{7}", value):
             raise ValueError()
         if field == "email":
-            local, domain = value.lower().split("@")
-            if domain != host or local not in ("post", "info", "kontakt", "contact", "hei", "hello",
-                                              "postmottak", "kontor", "office"):
+            from .research_sources import mailbox
+            if not mailbox(value, host, urls[0]):
                 raise ValueError()
-    elif source not in ("MODEL", "OFFICIAL"):
+    elif source not in ("MODEL", "OFFICIAL") and not (social and source in ("BRREG", "DIRECTORY")):
         raise ValueError()
     if field == "website" and value != actor["url"]:
         raise ValueError()
@@ -114,7 +121,7 @@ def _field(field, item, actor, host, private):
         model_package._text(value, private, actor["name"])
     if field in review_choices.SOCIAL_FIELDS:
         parsed = urlsplit(value)
-        if not enrichment.organization_profile(parsed.hostname.removeprefix("www."), parsed.path):
+        if enrichment.profile_url(value) != value or enrichment.SOCIAL_FIELDS.get(parsed.hostname.removeprefix("www.")) != field:
             raise ValueError()
     for text in value if isinstance(value, list) else [value]:
         if not text.isprintable() or site_search.private_overlap(private, text):
@@ -123,17 +130,22 @@ def _field(field, item, actor, host, private):
         if (not url or research_web._source(url) != url or site_search.private_overlap(private, url)
                 or _path(url) is None):
             raise ValueError()
-        if field in review_choices.SOCIAL_FIELDS and source == "MODEL" and url == value:
-            continue
+        if social and enrichment.profile_key(url):
+            raise ValueError()
         origin = enrichment.website_host(url)
         if source == "BRREG":
-            if not origin or not (origin == "brreg.no" or origin.endswith(".brreg.no")) or value not in urlsplit(url).path.split("/"):
+            number = urlsplit(url).path.split("/")[-1]
+            if (not origin or not (origin == "brreg.no" or origin.endswith(".brreg.no"))
+                    or not re.fullmatch(r"[89][0-9]{8}", number) or not social and number != value):
+                raise ValueError()
+        elif source == "DIRECTORY":
+            if not origin or origin == "brave.com" or origin.endswith(".brave.com") or not _path(url):
                 raise ValueError()
         else:
             branch = _path(actor["url"])
             if not host or origin != host or _path(url)[:len(branch)] != branch:
                 raise ValueError()
-    return dict(item, url=urls[0])
+    return dict(item, url=urls[0], **({"confirm": True} if source == "DIRECTORY" else {}))
 
 
 def _actor(item, allowed, private):
@@ -158,6 +170,9 @@ def load(scope, payload, basis):
             or payload["settings"]["reviewer_id"] != scope["user_id"]
             or settings.BRAVE_IMAGE_SEARCH_USER_ID != scope["user_id"]):
         return None
+    from . import research_automation
+    if research_automation.designated(scope["job_id"]):
+        return research_automation.load(scope, payload, basis)
     from .search_selection import _eligible
     try:
         raw = model_provider.private_bytes(Path(os.environ["IMPORT_RESEARCH_MANIFEST"]), 1024 * 1024)
@@ -221,7 +236,11 @@ def _profile(root, actor):
     host = enrichment.website_host(actor["url"])
     if actor["require_website"] and not website:
         return None
-    if any(value and (not host or enrichment.website_host(value) != host or _path(value) != _path(actor["url"]))
+    def path_matches(value):
+        return (_path(value) == _path(actor["url"]) or
+                actor.get("language_home") is True and {_path(value), _path(actor["url"])} == {(), ("no",)})
+
+    if any(value and (not host or enrichment.website_host(value) != host or not path_matches(value))
            for value in (website, profile.get("website"), candidate["fields"].get("website"))):
         return None
     numbers = {enrichment.organization_number(value) for value in
@@ -255,6 +274,11 @@ def offer(run, basis, root, stamp, user_id):
             or ordinal not in package.actors):
         return None
     actor = package.actors[ordinal]
+    if package.mode:
+        from . import research_automation
+        actor = research_automation.read(row, actor, run.draft.payload)
+        if actor is None:
+            return None
     profile = _profile(root, actor)
     if profile is None:
         return None
@@ -287,7 +311,7 @@ def offer(run, basis, root, stamp, user_id):
 def selected(root, request):
     """Resolve field names on the server from the fresh, scoped card. Never take values from the client."""
     proposal = root["card"].get("research")
-    if (not isinstance(request, dict) or set(request) != {"stamp", "fields"}
+    if (not isinstance(request, dict) or set(request) not in ({"stamp", "fields"}, {"stamp", "fields", "confirmed"})
             or not isinstance(request["fields"], list) or len(request["fields"]) > len(FIELDS)
             or any(not isinstance(key, str) for key in request["fields"])
             or len(set(request["fields"])) != len(request["fields"])):
@@ -295,6 +319,9 @@ def selected(root, request):
     if (not proposal or proposal["stamp"] != request["stamp"]
             or not set(request["fields"]) <= proposal["fields"].keys()):
         raise review.ReviewError("STALE_REVISION")
+    required = sorted(k for k in request["fields"] if proposal["fields"][k].get("confirm"))
+    if request.get("confirmed", []) != required:
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
     # Serialize against expiry cleanup. A stale or replaced grant cannot authorize even
     # identical values. The only persistent material will be the accepted fields.
     row = ImportModelOffer.objects.select_for_update().filter(

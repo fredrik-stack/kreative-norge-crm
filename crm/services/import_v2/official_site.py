@@ -48,6 +48,9 @@ def current_choice(row, ordinal, candidate, decisions, profile, field, value):
 
 
 def _basis(state, run, ordinal, candidate, user_id):
+    from . import research_automation
+    if research_automation.isolated(run.draft.job_id):
+        return None
     level = candidate["fields"].get("enrichment")
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or level not in ("TARGETED", "EXTENDED") or user_id != run.requested_by_id

@@ -444,7 +444,7 @@ class ImportSearchAttempt(models.Model):
 
 class BraveTrialReservation(models.Model):
     """One committed debit per call. No job, user, query, response or result URL."""
-    id = models.PositiveSmallIntegerField(primary_key=True)
+    id = models.PositiveIntegerField(primary_key=True)
     purpose = models.CharField(max_length=12)
     candidate = models.CharField(max_length=64, null=True)
     name_key = models.CharField(max_length=64, null=True)
@@ -458,7 +458,7 @@ class BraveTrialReservation(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=models.Q(id__gte=1, id__lte=5000), name="brave_trial_limit"),
+            models.CheckConstraint(condition=models.Q(id__gte=1, id__lte=50_000), name="brave_trial_limit"),
             models.CheckConstraint(condition=(
                 models.Q(purpose="IMAGE", candidate__isnull=True, name_key__isnull=True, number_key__isnull=True,
                          query_key__isnull=True)

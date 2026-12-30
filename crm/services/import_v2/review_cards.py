@@ -3,7 +3,7 @@ from collections import defaultdict
 from uuid import uuid4
 
 from crm.models import ImportPreparedImageApproval
-from . import jobs, research_package, review, review_basis, rules
+from . import jobs, profile_places, research_package, review, review_basis, rules
 
 
 def index(basis):
@@ -76,11 +76,6 @@ def queue(basis, rows):
     return cards
 
 
-def _place_offer(place):
-    if not place["excluded"] and place["revision"] == 0 and len(place["options"]) == 1:
-        return place["options"][0]
-
-
 def detail(state, run, ordinal, user_id):
     root = review._detail(state, run, ordinal, user_id)
     if root["candidate"]["type"] not in ("actor", "person"):
@@ -97,8 +92,19 @@ def detail(state, run, ordinal, user_id):
         related.append(dict(person=people[person], link=review._detail(state, run, link, user_id),
                             also_at=[basis[k]["fields"]["name"] for k in sorted(owners[person] - {ordinal})]))
     for profile in [root, *people.values()]:
+        offers = {}
+        selected = []
         for place in profile["related_places"]:
-            place["offer"] = _place_offer(place)
+            active, drafts = place["options"], place["catalog_options"]
+            if place["typed"] and not place["excluded"] and place["revision"] == 0 and len(active) + len(drafts) == 1:
+                offers[place["ordinal"]] = active[0]["id"] if active else drafts[0]["key"]
+            if place.get("selected") or place.get("catalog"):
+                selected.append(place["selected"]["id"] if place.get("selected") else place["catalog"]["key"])
+        allowed = profile_places.singular(offers, selected)
+        for place in profile["related_places"]:
+            eligible = place["ordinal"] in allowed
+            place["offer"] = place["options"][0] if eligible and place["options"] else None
+            place["catalog_offer"] = place["catalog_options"][0] if eligible and place["catalog_options"] else None
     # Bind consent to what was displayed, not to transient provider availability or search permissions.
     shown = [root, *people.values(), *(r["link"] for r in related)]
     facts = [{k: item.get(k) for k in ("review", "matches", "crm_field_stamps", "related_places",
@@ -110,6 +116,9 @@ def detail(state, run, ordinal, user_id):
     proposal = research_package.offer(run, basis, root, card["stamp"], user_id)
     if proposal:
         card["research"] = proposal
+    if research_package.designated(run.draft.job_id):
+        from . import research_automation
+        research_automation.annotate(card, run, ordinal, user_id)
     return dict(root, card=card)
 
 
@@ -145,11 +154,15 @@ def apply(state, run, ordinal, scope, command, expected_revision, op, request_di
             if current["status"] == "SKIPPED":
                 raise review.ReviewError("INVALID_REVIEW_COMMAND")
             for place in item["related_places"]:
-                if place.get("offer"):
-                    offer = place["offer"]
-                    selection = dict(type="PROFILE_PLACE", mode="SELECT", place_id=offer["id"],
-                                     place_revision=offer["revision"], place_ordinal=place["ordinal"],
+                if place.get("offer") or place.get("catalog_offer"):
+                    selection = dict(type="PROFILE_PLACE", place_ordinal=place["ordinal"],
                                      expected_place_revision=place["revision"])
+                    if place.get("catalog_offer"):
+                        offer = place["catalog_offer"]
+                        selection.update(mode="CATALOG", source_key=offer["key"], source_digest=offer["source_digest"])
+                    else:
+                        offer = place["offer"]
+                        selection.update(mode="SELECT", place_id=offer["id"], place_revision=offer["revision"])
                     rev = write(item, selection, rev).revision
         return write(item, choice, rev, main=main)
 

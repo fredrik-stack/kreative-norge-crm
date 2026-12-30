@@ -47,6 +47,11 @@ tags | jazz, UKJENT, festival; Jazz | [source]""")
         self.assertEqual(set(actor["fields"]) | set(actor["abstentions"]), set(research_package.FIELDS))
         return actor
 
+    def test_conflicting_branch_suppresses_even_cited_model_fields(self):
+        actor = self.build(official={"status":"CONFLICT"})
+        self.assertEqual(set(actor["fields"]), {"org_number"})
+        self.assertEqual(actor["url"], "")
+
     def test_five_independent_first_party_channels_and_irrelevant_namesake(self):
         websites = {"facebook_url":"https://facebook.com/scene", "instagram_url":"https://instagram.com/scene",
                     "youtube_url":"https://youtube.com/@scene", "linkedin_url":"https://linkedin.com/company/scene",
@@ -76,7 +81,7 @@ tags | jazz, UKJENT, festival; Jazz | [source]""")
         self.assertEqual(fields["org_number"]["provider"], "BRREG")
 
     def test_identity_and_source_permission_must_be_independent(self):
-        for extra in ({"identity_confirmed": False}, {"identity_confirmed": 1}, {"website": ""},
+        for extra in ({"identity_confirmed": False}, {"identity_confirmed": 1},
                       {"research": ("AMBIGUOUS", {})}):
             actor = self.build(**extra)
             self.assertFalse(actor["fields"])

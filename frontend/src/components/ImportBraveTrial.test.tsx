@@ -32,9 +32,7 @@ it("shows short-lived social hints after deliberate confirmation without changin
     expect(api.searchImportSite).toHaveBeenCalledWith(2,13,4,1,option.name,1,"SOCIAL");
     expect(screen.getByText(/instagram.com\/scene/)).toBeVisible();
     expect(screen.getByText(/Kun til kontroll/)).toBeVisible();
-    expect(screen.getByText(/3 igjen/)).not.toBeVisible();
-    fireEvent.click(screen.getByText("Om søk og forbruk"));
-    expect(screen.getByText(/3 igjen/)).toBeVisible();
+    expect(screen.queryByText(/USD|igjen|Om søk og forbruk/)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     expect(change).not.toHaveBeenCalled();
     act(()=>vi.advanceTimersByTime(120001));
@@ -54,7 +52,7 @@ it("has a separate fixed refinement and stops other searches when budget is used
   expect(screen.getByText(/Ekstra nettsøk/)).toBeVisible();
   await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Søk etter kontaktside"})));
   expect(api.searchImportSite).toHaveBeenCalledWith(2,13,4,1,option.name,1,"REFINED");
-  expect(screen.getByText(/25 USD er brukt/)).toBeVisible();
+  expect(screen.getByText(/fylle ut feltene selv/)).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
 });
 
@@ -91,12 +89,8 @@ it("uses the latest group status for quota and removes already used controls",()
   const offers={scope:"7/1/1",results:[],group:{SOCIAL:{status:"EMPTY",remaining:2}}};
   render(<ImportSiteSearch {...props} detail={detail} offers={offers}/>);
   expect(screen.queryByText("Finn sosiale profiler")).toBeNull();
-  expect(screen.getByText(/Søk brukt/)).not.toBeVisible();
-  expect(screen.getByText(/2 igjen/)).not.toBeVisible();
-  fireEvent.click(screen.getByText("Om søk og forbruk"));
-  expect(screen.getByText(/2 igjen/)).toBeVisible();
   fireEvent.click(screen.getByText("Flere søk"));
-  expect(screen.getByText(/Ett søk koster/)).toBeVisible();
+  expect(screen.getByText(/Brave søker med/)).toBeVisible();
   expect(screen.getByRole("button",{name:"Søk etter kontaktside"})).toBeEnabled();
 });
 

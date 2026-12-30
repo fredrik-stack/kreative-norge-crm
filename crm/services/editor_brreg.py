@@ -3,7 +3,7 @@ import json
 from urllib.parse import urlencode
 
 from crm.services.images.fetch import SecureImageFetchError, fetch_external_resource
-from crm.services.import_v2.enrichment import BRREG_ROOT, official_root, registry_website
+from crm.services.import_v2.enrichment import BRREG_ROOT, official_root, registry_profile, registry_website
 from crm.services.import_v2.matching import organization_number
 
 
@@ -49,6 +49,9 @@ def _candidate(item, collection, expected_number, *, preserve_path=False):
     municipality = address.get("kommune") if isinstance(address, dict) else None
     if isinstance(municipality, str) and municipality.strip() and len(municipality) <= 255:
         candidate["municipalities"] = municipality.strip()
+    if profiles := registry_profile(item.get("hjemmeside")):
+        candidate.update(profiles)
+        return candidate
     site = (registry_website if preserve_path else official_root)(item.get("hjemmeside"))
     if site and len(site) <= 200:
         candidate["website_url"] = site
@@ -78,7 +81,7 @@ def lookup(data, *, before_request=None, preserve_path=False):
             if number:
                 item = _read(f"{root}/{number}", exact=True)
                 if item is not None:
-                    return [_candidate(item, collection, number)]
+                    return [_candidate(item, collection, number, preserve_path=preserve_path)]
                 continue
             payload = _read(f"{root}?{query}", exact=False)
             page = payload.get("page")

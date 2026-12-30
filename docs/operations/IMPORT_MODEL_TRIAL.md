@@ -1,5 +1,9 @@
 # Import 2.0 – drift av en avgrenset modellprøve
 
+## 30. desember 2026 – stående rammer for staging
+
+[Gjeldende kostnadsrammer og bolker](IMPORT_C1_BUDGET.md) erstatter tidligere økonomiske begrensninger for nye prøver. Tidligere jobb- og tilgangsgrenser må fortsatt respekteres.
+
 [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) gjelder hele
 stagingperioden. Standard Global er vedtatt for dette grunnlaget. Nye
 datatyper, endret formål og produksjon krever egne beslutninger.

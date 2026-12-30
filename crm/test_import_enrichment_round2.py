@@ -158,7 +158,7 @@ class ReviewSuggestionTests(TransactionTestCase):
             html=(b'<meta name="description" content="Offentlig beskrivelse"/>'
                   b'<a href="/om">Om</a><a href="/kontakt">Kontakt</a><a href="/musikk">Musikk</a>'
                   b'<a href="https://other.example.org/om">Ignored</a>'
-                  b'<a href="https://instagram.com/syntetisk/?ref=token">Instagram</a>'
+                  b'<a href="https://instagram.com/arena/?ref=token">Instagram</a>'
                   b'<a href="https://open.spotify.com/artist/example">Music</a><p>private@example.org</p>')
             return SecureFetchResult(url,url,"text/html",html if url.endswith("/") else b"<p>Nothing</p>",0)
 
@@ -183,7 +183,7 @@ class ReviewSuggestionTests(TransactionTestCase):
                 self.assertEqual(pages,["https://arena.example.org/"+path for path in ("","om","kontakt","musikk")[:count]])
             offer,=response.data["sources"]
             self.assertEqual(offer["fields"],dict(description="Offentlig beskrivelse",
-                instagram_url="https://instagram.com/syntetisk/"))
+                instagram_url="https://instagram.com/arena/"))
             self.assertEqual(offer["music"],["https://open.spotify.com/artist/example"])
             self.assertNotIn("private@",str(ImportOfficialLookup.objects.values().all()))
             self.assertEqual(review.detail(**scope)["review"]["revision"],0)
@@ -562,5 +562,24 @@ class ReviewSuggestionTests(TransactionTestCase):
                 "https://www.facebook.com/lydfest/","https://www.instagram.com/lydfest/"]},
         })):
             self.assertEqual(search_selection.dispatch(**scope,expected_revision=1,purpose="PAGE")["status"],"FOUND")
+        # Two populated platforms must not suppress research for the remaining three.
+        with patch.object(site_search, "_lookup", return_value=("EMPTY", [])) as social:
+            self.assertEqual(search_selection.dispatch(**scope,expected_revision=1,purpose="SOCIAL")["status"],"EMPTY")
+            social.assert_called_once()
+            self.assertEqual((social.call_args.args[0], social.call_args.args[2]), (actor.name, "SOCIAL"))
+
+    @override_settings(BRAVE_SHARED_BUDGET_ENABLED=True)
+    def test_all_five_channels_stop_the_social_lookup(self):
+        from crm.services.import_v2 import search_selection, enrichment
+        actor = self.actor("Fjordfestivalen", is_published=True, website_url="https://example.org/")
+        scope = self.deferred_scope(actor.name)
+        self.save_choice(scope, 0, type="IDENTITY", mode="EXISTING", target_id=actor.pk,
+                         target_stamp=review.detail(**scope)["matches"][0]["stamp"])
+        links = ["https://" + link for link in (
+            "facebook.com/fjord", "instagram.com/fjord", "youtube.com/@fjord",
+            "tiktok.com/@fjord", "linkedin.com/company/fjord")]
+        with patch.object(enrichment, "official_lookup", return_value=("FOUND", {
+                "source":{"url":actor.website_url}, "values":{"social_links":links}})):
+            self.assertEqual(search_selection.dispatch(**scope, expected_revision=1, purpose="PAGE")["status"], "FOUND")
         with patch.object(site_search, "_lookup",side_effect=AssertionError):
             self.assertEqual(search_selection.dispatch(**scope,expected_revision=1,purpose="SOCIAL")["status"],"NOT_PLANNED")

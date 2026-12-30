@@ -99,6 +99,9 @@ def _private_overlap(draft, name):
 
 
 def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
+    from . import research_automation
+    if research_automation.isolated(run.draft.job_id):
+        return None
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
             or user_id != run.requested_by_id or not _enabled(user_id, registry=registry)):
@@ -176,7 +179,7 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
             found.update(enrichment.supported_links(data.get("values", {}))[0])
         for proposal in ImportOfficialLookup.objects.filter(run=run, ordinal=ordinal).values_list("proposal", flat=True):
             found.update(proposal.get("fields", {}))
-        if {"facebook_url", "instagram_url"} <= found:
+        if set(enrichment.SOCIAL_FIELDS.values()) <= found:
             return None
         if extended_social:
             return name, latest.revision if latest else 0
@@ -214,7 +217,7 @@ def _status(keys):
 def _query(name, purpose):
     # The only variable text is the authorized business name. Never accept
     # search text, tags, addresses or refinements from the request.
-    return name + {"OFFICIAL": "", "SOCIAL": " (site:instagram.com OR site:facebook.com)",
+    return name + {"OFFICIAL": "", "SOCIAL": " (" + " OR ".join("site:" + host for host in enrichment.SOCIAL_FIELDS) + ")",
                    "REFINED": " offisiell kontakt Norge"}[purpose]
 
 
@@ -263,16 +266,15 @@ def _lookup(name, transport, purpose="OFFICIAL"):
                 continue
             social = ""
             if purpose == "SOCIAL":
-                url = urlsplit(enrichment._url(hit.get("url")))
-                host = (url.hostname or "").removeprefix("www.")
-                if host not in ("instagram.com", "facebook.com") or not enrichment.organization_profile(host, url.path):
+                social = enrichment.profile_url(hit.get("url"))
+                if not social:
                     continue
-                social = "https://" + host + url.path
+                host = urlsplit(social).hostname.removeprefix("www.")
             else:
                 host = matching.website_host(enrichment.official_root(hit.get("url")))
-            if not host or (social or host) in seen or len(host) > 253:
+            if not host or (enrichment.profile_key(social) or host) in seen or len(host) > 253:
                 continue
-            seen.add(social or host)
+            seen.add(enrichment.profile_key(social) or host)
             title = matching.normalized_name(hit.get("title") if isinstance(hit.get("title"), str) else "")
             domains.append({"domain": host, **({"url": social} if social else {}),
                             "name_in_title": bool(re.search(r"(?<!\w)" + re.escape(matching.normalized_name(name)) + r"(?!\w)", title))})

@@ -1,5 +1,13 @@
 # Changelog
 
+## 30. desember 2026 – stående rammer for staging
+
+[Stående beslutning](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) om separate, kumulative rammer på 250 USD. Migrasjon 0078 utvider nøkkel og grense for Brave uten å endre reservasjoner. OpenAI bruker eksisterende kostnadsbok med adgang til nye godkjente, eksplisitt bundne prøvebolker.
+
+## 30. desember 2026 – Import 2.0 Del C1
+
+[Del C1](IMPORT_C1.md) samler kontaktvalg, forklarer synlighet, flytter søk til jobblinjen og prioriterer godkjent bilde. Katalogsted og automatisert kildekontroll er avgrenset til sperret prøve.
+
 ## 30. desember 2026
 
 Et tomt valgfritt e-postfelt i Import kan nå utelates etter mellomlagring.

@@ -27,12 +27,49 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 
 describe("Sted i profilgjennomgang",()=>{
+  const catalog={name:"Larvik",country_code:"NO",region:"Vestfold",municipality:"Larvik",kind:"MUNICIPALITY",
+    key:"SSB_KLASS_131|3909|3262",namespace:"SSB_KLASS_131",external_id:"3909",version:"3262",source_digest:"digest",
+    attribution:"SSB Klass",source_url:"https://data.ssb.no/api/klass/v1/versions/3262"};
+
+  it("viser kildestedets faktiske type og lagrer bare katalogreferansen i sperret prøve",async()=>{
+    const user=userEvent.setup();
+    const place={...row,label:"Larvik",options:[],catalog_options:[catalog],revision:0};
+    const trial={...detail([place]),model_trial:true};
+    const view=render(<ImportProfilePlaces {...props} detail={trial}/>);
+    expect(screen.getByRole("link",{name:"SSB Klass"})).toHaveAttribute("href",catalog.source_url);
+    expect(screen.queryByText(/Inngår i samlet/)).toBeNull();
+    await user.click(screen.getByRole("button",{name:"Godkjenn Larvik kommune"}));
+    expect(props.change).toHaveBeenCalledWith({type:"PROFILE_PLACE",mode:"CATALOG",source_key:catalog.key,
+      source_digest:catalog.source_digest,place_ordinal:13,expected_place_revision:0});
+    view.rerender(<ImportProfilePlaces {...props} detail={{...trial,related_places:[{...place,catalog,status:"APPROVED"}]}}/>);
+    expect(screen.getByRole("status")).toHaveTextContent("Bekreftet · Larvik kommune · Vestfold · Norge · Kun i utkast");
+    expect(screen.queryByRole("button",{name:/Godkjenn/})).toBeNull();
+    expect(searchPlaces).not.toHaveBeenCalled();
+    expect(createPlace).not.toHaveBeenCalled();
+  });
+
+  it("viser tydelig hva gruppegodkjenningen omfatter og søker i annet land ved endring",async()=>{
+    vi.mocked(searchPlaces).mockResolvedValue({places:[],history:[],sources:[],countries:{NO:"Norge",SE:"Sverige"}});
+    const user=userEvent.setup();
+    const place={...row,label:"Larvik",query:"Larvik",options:[],catalog_options:[catalog],catalog_offer:catalog,
+      fields:{country_code:"NO",kind:"MUNICIPALITY"},revision:0};
+    render(<ImportProfilePlaces {...props} detail={{...detail([place]),model_trial:true}}/>);
+    expect(screen.getByText(/Inngår i samlet/)).toBeVisible();
+    expect(screen.getByRole("button",{name:"Godkjenn Larvik"})).toBeVisible();
+    await user.click(screen.getByRole("button",{name:"Endre"}));
+    expect(await screen.findByRole("option",{name:"Sverige"})).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Land for søk"),"SE");
+    await waitFor(()=>expect(searchPlaces).toHaveBeenLastCalledWith(7,"Larvik","SE"));
+    expect(props.change).not.toHaveBeenCalled();
+    expect(createPlace).not.toHaveBeenCalled();
+  });
+
   it("bekrefter bare én riktig stedsrad og viser bekreftelsen på profilen",async()=>{
     const user=userEvent.setup();
     const view=render(<ImportProfilePlaces {...props} detail={detail([row])}/>);
     expect(screen.getByText("Alta · Kommune · Finnmark · Norge")).toBeVisible();
     expect(screen.queryByText("Alta")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button",{name:"Bekreft Alta"}));
+    await user.click(screen.getByRole("button",{name:"Godkjenn Alta kommune"}));
     expect(props.change).toHaveBeenCalledOnce();
     expect(props.change).toHaveBeenCalledWith(command);
     expect(searchPlaces).not.toHaveBeenCalled();
@@ -118,13 +155,14 @@ describe("Sted i profilgjennomgang",()=>{
     const user=userEvent.setup();
     const trial={...detail([{...row,query:"Alta",options:[],fields:{country_code:"NO"}}]),model_trial:true};
     render(<ImportProfilePlaces {...props} detail={trial}/>);
+    expect(screen.getByText(/Ingen sikker stedskobling/)).toBeVisible();
+    expect(screen.queryByRole("button",{name:"Søk etter steder"})).toBeNull();
+    await user.click(screen.getByRole("button",{name:"Endre sted"}));
     expect(screen.getByLabelText("Søk etter sted")).toHaveValue("Alta");
-    expect(screen.getByText(/Du kan utelate stedsopplysningen/)).toBeVisible();
-    expect(screen.queryByText("NO")).toBeNull();
-    await user.click(screen.getByRole("button",{name:"Søk etter steder"}));
+    expect(screen.getByLabelText("Land for søk")).toHaveValue("NO");
     await screen.findByText(/Ingen aktive treff/);
     expect(screen.queryByRole("button",{name:"Opprett nytt sted"})).toBeNull();
-    await user.click(screen.getByRole("button",{name:"Utelat stedsopplysningen"}));
+    await user.click(screen.getByRole("button",{name:"Fortsett uten sted"}));
     expect(props.change).toHaveBeenCalledWith({...command,mode:"OMIT",place_id:null,place_revision:null});
     expect(createPlace).not.toHaveBeenCalled();
   });

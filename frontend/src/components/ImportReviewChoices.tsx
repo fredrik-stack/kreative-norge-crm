@@ -2,7 +2,7 @@ import {ImportCountry} from "./ImportCountry";
 import {useEffect, useRef, useState} from "react";
 import {
   ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
-  type ImportPlaceRelation, type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource,
+  type ImportPlaceRelation, type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource, type CatalogPlace,
 } from "../api";
 import {ImportTip} from "./ImportTip";
 import {Field} from "./Field";
@@ -21,6 +21,13 @@ export function placeLabel(item:PlaceRecord|PlaceSource, fullCountry=false) {
     item.municipality, item.region, fullCountry?countryLabel(item.country_code):item.country_code].filter(Boolean))).join(" · ");
 }
 
+export function CatalogLabel({item,sourceOnly}:{item:CatalogPlace;sourceOnly?:boolean}) {
+  return <>
+    {!sourceOnly&&<>{item.kind==="MUNICIPALITY"?[item.name+" kommune",item.region,countryLabel(item.country_code)].filter(Boolean).join(" · "):placeLabel(item,true)} · </>}
+    <span className="meta">Kun i utkast · <a href={item.source_url} target="_blank" rel="noopener noreferrer">{item.attribution}</a></span>
+  </>;
+}
+
 export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing, relation, optional}: {
   relation?:ImportPlaceRelation; optional?:boolean;
   tenantId:number; detail:ImportReviewDetail; disabled:boolean; change:Change; onEditing:Editing;
@@ -30,6 +37,7 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
   const [query, setQuery] = useState(String(relation?.query ?? fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
   const [country, setCountry] = useState(String(fields.country_code ?? "").toUpperCase());
   const [filterCountry, setFilterCountry] = useState(country);
+  const [countries,setCountries]=useState<Record<string,string>>(()=>country?{[country]:countryLabel(country)||country}:{});
   const [kind, setKind] = useState(String(fields.kind ?? "LOCALITY"));
   const [region, setRegion] = useState(String(fields.region ?? ""));
   const [municipality, setMunicipality] = useState(String(fields.municipality ?? ""));
@@ -90,11 +98,14 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
     setError("");setResult(undefined);setConfirmed(false);setManual(false);
     try {
       const matches = await searchPlaces(tenantId, value.trim(), scope);
-      if(seq===generation.current)setResult(matches);
+      if(seq===generation.current){setResult(matches);setCountries(matches.countries);}
     } catch {
       if(seq===generation.current)setError("Kunne ikke søke etter steder. Kontroller tilgang og landvalg.");
     } finally { if(seq===generation.current)setLooking(false); }
   }
+  useEffect(()=>{
+    if(relation&&query.trim().length>=2) void search();
+  },[relation?.ordinal, tenantId]);
   async function select(record: PlaceRecord) {
     if (!mounted.current || disabled) return false;
     if (record.revision === undefined) { setError("Stedets gjeldende revisjon mangler. Søk på nytt."); return false; }
@@ -151,25 +162,28 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
       setConfirmed(false);
     }
   }
-  const noProposal=relation&&!relation.options?.length&&query===relation.query;
+  const catalog=(detail.model_trial&&(relation||optional)?result?.sources??[]:[])
+    .flatMap(source=>source.current&&source.draft_source?[source.draft_source]:[])
+    .filter(source=>(!fields.kind||source.kind===String(fields.kind).toUpperCase())&&
+      (!fields.locality||["CITY","LOCALITY"].includes(source.kind))&&
+      !result?.places.some(item=>item.kind===source.kind&&item.country_code===source.country_code&&item.name===source.name));
   return <div className="import-review-fields">
     <Field label={optional?"Legg til sted":"Søk etter sted"}><input data-review-field={relation?"dependency:"+relation.ordinal:"original_place_value"}
       value={query} maxLength={100} disabled={disabled||busy||!!uncertain}
       onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing&&query.trim()){e.preventDefault();void search();}}}
       onChange={e=>updateQuery(e.target.value)}/></Field>
-    <div className="actions">
-      <button type="button" className="ghost-button" disabled={disabled||busy||!!uncertain||!query.trim()} onClick={()=>void search()}>Søk etter steder</button>
-      {filterCountry&&<button type="button" className="ghost-button" disabled={disabled||busy||!!uncertain}
-        onClick={()=>{setCountry("");updateQuery(query,"");}}>Søk i alle land</button>}
-      {!optional && <button type="button" className="ghost-button" disabled={disabled||busy||!!uncertain} aria-pressed={place?.mode==="OMIT"}
-        onClick={async ()=>{
-          if(await change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})) {setManual(false);setConfirmed(false);}
-        }}>Utelat stedsopplysningen</button>}
-    </div>
-    {filterCountry&&<span className="meta">Søker i {countryLabel(filterCountry)||"valgt land"}</span>}
-    {looking?<p role="status">Søker …</p>:!error&&(result?.places.length===0||!result&&noProposal)&&
-      <p role="status">{result?"Ingen aktive treff.":"Ingen forslag fra stedsregisteret."} {detail.model_trial&&
-        (optional?"Du kan fortsette uten sted.":"Du kan utelate stedsopplysningen i denne prøven.")}</p>}
+    <Field label="Land for søk"><select value={filterCountry} disabled={disabled||busy||!!uncertain}
+      onChange={e=>{setCountry(e.target.value);updateQuery(query,e.target.value);}}>
+      <option value="">Alle land</option>
+      {Object.entries(countries).sort((a,b)=>a[1].localeCompare(b[1],"nb")).map(([code,name])=>
+        <option key={code} value={code}>{name}</option>)}
+    </select></Field>
+    {!optional&&!relation&&<button type="button" className="ghost-button" disabled={disabled||busy||!!uncertain} aria-pressed={place?.mode==="OMIT"}
+      onClick={async ()=>{
+        if(await change({type:"PLACE",mode:"OMIT",place_id:null,place_revision:null})) {setManual(false);setConfirmed(false);}
+      }}>Fortsett uten sted</button>}
+    {looking?<p role="status">Søker …</p>:!error&&result?.places.length===0&&!catalog.length&&
+      <p role="status">Ingen aktive treff. Prøv et annet stedsnavn eller land.</p>}
     {place?.mode==="SELECT" && <p role="status">Stedet er valgt for denne kandidaten.</p>}
     {suggestions.length>0&&<p className="meta">Rådgivende Musikkontor · {suggestions.join(", ")}. Jobbens valgte Musikkontor gjelder.</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
@@ -177,6 +191,13 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
       onClick={()=>void checkCreation(uncertain)}>Kontroller stedsopprettelse</button>}
     {result?.places.map(item=><button type="button" key={item.id} className="ghost-button" disabled={disabled||busy||!!uncertain}
       aria-pressed={place?.place_id===item.id} onClick={()=>select(item)}>{placeLabel(item,true)}</button>)}
+    {catalog.map(item=><div key={item.key} className="actions">
+      <button type="button" className="ghost-button" disabled={disabled||busy||!!uncertain}
+        onClick={()=>void change({type:"PROFILE_PLACE",mode:"CATALOG",source_key:item.key,source_digest:item.source_digest})}>
+        {placeLabel(item,true)}
+      </button>
+      <CatalogLabel item={item} sourceOnly/>
+    </div>)}
     {result&&canCreate&&!uncertain&&<>
       <p className="meta">Finner du ikke stedet?</p>
       <button type="button" className="ghost-button" disabled={disabled||busy}
@@ -373,7 +394,7 @@ function ContactInput({row,draftKey,label,multiple,selectedPrimary,removeBlank,s
     {needsCountry&&!country&&<p className="form-error">Velg telefonland eller skriv nummeret med landskode.</p>}
     {!pending&&saved?.normalized&&saved.normalized!==value&&<p className="meta">{saved.normalized}</p>}
     {multiple&&!!value&&<label><input type="checkbox" data-review-field="contact_primary" checked={primary}
-      disabled={disabled} onChange={e=>edit({primary:e.target.checked})}/> Primær intern kontakt</label>}
+      disabled={disabled} onChange={e=>edit({primary:e.target.checked})}/> {kind==="PHONE"?"Primær telefon":"Primær e-post"}</label>}
     <div className="actions">
       {pending&&<button type="button" className="ghost-button" disabled={disabled||writing===draftKey}
         onClick={clear}>Angre endringen</button>}

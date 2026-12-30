@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from "react";
 import {
-  searchPlaces, type PlaceRecord, type ImportPlaceDecision, type ImportPlaceRelation, type ImportReviewDetail,
+  searchPlaces, type PlaceRecord, type CatalogPlace, type ImportPlaceDecision, type ImportPlaceRelation, type ImportReviewDetail,
   type ImportReviewCommand, type ImportV2State,
 } from "../api";
 import {Field} from "./Field";
-import {placeLabel, ReviewPlaceChoice} from "./ImportReviewChoices";
+import {CatalogLabel, placeLabel, ReviewPlaceChoice} from "./ImportReviewChoices";
 import {PublicSwitch} from "./PublicSwitch";
 
 type Props={
@@ -27,8 +27,9 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
   const {detail,change,disabled}=props;
   const [editing,setEditing]=useState(false);
   const value=row??detail.additional_place;
-  const options=row?.options??[];
-  const chosen=value?.selected;
+  const options=[...(row?.options??[]),...(row?.catalog_options??[])];
+  const chosen=value?.selected??value?.catalog;
+  const offer=row?.offer??row?.catalog_offer;
   const confirmed=chosen&&!value?.problem&&(!row||row.status==="APPROVED");
   const omitted=row?.status==="SKIPPED";
   const focus=row?"dependency:"+row.ordinal:"original_place_value";
@@ -38,37 +39,48 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
     if(saved)setEditing(false);
     return saved;
   }
-  const select=(item?:PlaceRecord)=>submit(placeCommand(row,item));
+  const select=(item?:PlaceRecord|CatalogPlace)=>submit(item&&"source_digest" in item?
+    {type:"PROFILE_PLACE",mode:"CATALOG",source_key:item.key,source_digest:item.source_digest,
+     place_ordinal:row?.ordinal??null,expected_place_revision:row?.revision??null}:placeCommand(row,item));
+  const missing=row&&!confirmed&&!omitted&&!options.length;
   return <div className="import-review-fields">
     {value?.problem==="PLACE_IDENTITY_CHANGED"&&<p role="alert">Profilen er endret. Bekreft stedet på nytt.</p>}
-    {value?.problem==="PLACE_CHANGED"&&<p role="alert">Stedet er endret. Søk på nytt eller fjern valget.</p>}
+    {value?.problem==="PLACE_CHANGED"&&<p role="alert">Stedet er endret. Velg på nytt.</p>}
     {needsIdentity&&<p>Velg hvilken profil stedet tilhører først.</p>}
-    {confirmed&&<p role="status">Bekreftet · {placeLabel(chosen,true)}
+    {confirmed&&<p role="status">Bekreftet · {"source_digest" in chosen?<CatalogLabel item={chosen}/>:placeLabel(chosen,true)}
       {value?.origin==="RULE"?" · fra jobbregler":""}{value?.existing?" · finnes på profilen":""}</p>}
     {omitted&&<p role="status">{row.label} er utelatt fra importen.</p>}
-    {editing&&row?.offer&&<p className="meta">Foreslått ved godkjenning · {placeLabel(row.offer,true)}</p>}
+    {editing&&offer&&<p className="meta">Foreslått ved godkjenning · {placeLabel(offer,true)}</p>}
+    {missing&&!editing&&<p className="meta">{row.label} · Ingen sikker stedskobling. Kildeteksten beholdes.</p>}
     {!confirmed&&!omitted&&!editing&&row&&options.length===1&&<>
-      <span>{placeLabel(options[0],true)}</span>
+      <span>{"source_digest" in options[0]?<CatalogLabel item={options[0]}/>:placeLabel(options[0],true)}</span>
+      {offer&&<span className="meta">Inngår i samlet godkjenning.</span>}
       <button data-review-field={focus} type="button" className="primary-button"
         disabled={disabled||needsIdentity} onClick={()=>void select(options[0])}>
-        Bekreft {options[0].name}
+        Godkjenn {options[0].name}{!offer&&options[0].kind==="MUNICIPALITY"?" kommune":""}
       </button>
     </>}
     {!confirmed&&!omitted&&!editing&&options.length>1&&<>
       <p>Velg hvilken oppføring du mener.</p>
-      {options.map((place,i)=><button key={place.id} type="button" data-review-field={i===0?focus:undefined}
-        className="ghost-button" disabled={disabled||needsIdentity} onClick={()=>void select(place)}>{placeLabel(place,true)}</button>)}
+      {options.map((place,i)=><div className="actions" key={"id" in place?place.id:place.key}>
+        <button type="button" data-review-field={i===0?focus:undefined}
+          className="ghost-button" disabled={disabled||needsIdentity} onClick={()=>void select(place)}>{placeLabel(place,true)}</button>
+        {"source_digest" in place&&<CatalogLabel item={place} sourceOnly/>}
+      </div>)}
     </>}
     <div className="actions">
-      {!editing&&(confirmed||omitted||options.length>0)&&<button type="button" className="ghost-button"
-        disabled={disabled} onClick={()=>setEditing(true)}>{omitted?"Velg sted":"Endre"}</button>}
-      {!editing&&(confirmed||row&&!omitted&&options.length>0||!row&&value?.problem)&&<button type="button"
-        className="ghost-button" disabled={disabled} onClick={()=>void select()}>{row?"Utelat stedsopplysningen":"Fjern sted"}</button>}
+      {!editing&&(confirmed||row||value?.problem)&&<button type="button" className="ghost-button"
+        data-review-field={missing?focus:undefined} disabled={disabled} onClick={()=>setEditing(true)}>
+        {missing||omitted?"Endre sted":"Endre"}
+      </button>}
+      {(confirmed||row&&!omitted||!row&&value?.problem)&&<button type="button"
+        className="ghost-button" disabled={disabled} onClick={()=>void select()}>{row?"Fortsett uten sted":"Fjern sted"}</button>}
       {editing&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setEditing(false)}>Avbryt</button>}
     </div>
-    {(editing||!confirmed&&!omitted&&options.length===0)&&
+    {(editing||!row&&!confirmed&&!value?.problem)&&
       <ReviewPlaceChoice {...props} disabled={disabled||needsIdentity} relation={row} optional={!row}
-        change={cmd=>submit({...placeCommand(row),mode:cmd.mode,place_id:cmd.place_id,place_revision:cmd.place_revision})}/>}
+        change={cmd=>submit({...cmd,type:"PROFILE_PLACE",place_ordinal:row?.ordinal??null,
+          expected_place_revision:row?.revision??null})}/>}
     {value?.existing&&<p className="meta">Eksisterende sted og synlighet beholdes. Endringer i importen gjelder bare utkastet.</p>}
   </div>;
 }

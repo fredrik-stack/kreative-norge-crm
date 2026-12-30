@@ -10,6 +10,7 @@ from django.conf import settings
 
 from crm.services.images.fetch import SecureImageFetchError, fetch_external_resource, normalize_external_url
 from .matching import organization_number, website_host
+from .profile_sources import SOCIAL_FIELDS, organization_links, profile_key, profile_url, same_name
 
 BRREG = "BRREG"
 OFFICIAL = "OFFICIAL"
@@ -21,10 +22,10 @@ MAX_SOURCE_CHARS = 8000
 MAX_OUTPUT_TOKENS = 1200
 BRREG_ROOT = "https://data.brreg.no/enhetsregisteret/api"
 SITE_LINK_LABELS = {
+    "kontakt-oss": "CONTACT", "contact-us": "CONTACT", "about-us": "ABOUT",
     "about": "ABOUT", "om": "ABOUT", "om-oss": "ABOUT", "kontakt": "CONTACT", "contact": "CONTACT",
     "musikk": "MUSIC", "music": "MUSIC", "prosjekter": "MUSIC", "projects": "MUSIC",
 }
-SOCIAL_FIELDS = {name+".com": name+"_url" for name in ("facebook", "instagram", "youtube", "linkedin", "tiktok")}
 MUSIC_HOSTS = {"soundcloud.com", "spotify.com", "open.spotify.com"}
 SOCIAL_HOSTS = MUSIC_HOSTS | SOCIAL_FIELDS.keys()
 RETRY_HTTP = frozenset({408, 425, 429, 500, 502, 503, 504})
@@ -84,26 +85,74 @@ def _profile_path(path):
 
 # Only for new hints. Manual person links and frozen choices have their own contract.
 def organization_profile(host, path):
-    if not _profile_path(path):
-        return False
     if host in MUSIC_HOSTS:
-        return True
-    slug = path.strip("/")
-    if slug.casefold().endswith(".php") or slug.casefold() in {"accounts", "events", "groups", "people", "pages", "marketplace",
-                           "help", "about", "explore", "direct", "videos", "photos", "live",
-                           "story.php", "photo.php", "permalink.php", "plugins", "accounts.php"}:
-        return False
-    pattern = {
-        "linkedin.com": r"company/[a-zA-Z0-9_-]+",
-        "youtube.com": r"(?:channel/|@|c/|user/)[a-zA-Z0-9_.-]+",
-        "tiktok.com": r"@[a-zA-Z0-9_.-]+",
-        "facebook.com": r"[a-zA-Z0-9_.-]+",
-        "instagram.com": r"[a-zA-Z0-9_.]+",
-    }.get(host)
-    return bool(pattern and re.fullmatch(pattern, path[1:].removesuffix("/")))
+        return _profile_path(path)
+    return bool(profile_url("https://" + host + path))
 
 
-_UNRELATED = re.compile(r"sponsor|partner|samarbeid|spillested|arenaens|billett|ticket|støttespiller", re.I)
+def registry_profile(value):
+    if not isinstance(value, str):
+        return {}
+    value = value.strip()
+    if "://" not in value:
+        value = "https://" + value
+    profile = profile_url(value)
+    if not profile:
+        return {}
+    return {SOCIAL_FIELDS[urlsplit(profile).hostname.removeprefix("www.")]: profile}
+
+
+_UNRELATED = re.compile(
+    r"sponsor|partner|samarbeid|spillested|arenaens|billett|ticket|støttespiller|"
+    r"artist|utøver|medarbeider|ansatt|personlig|privat|staff|fan[-_. ]?(?:page|site|side|club)|"
+    r"(?:^|[\s_-])(?:person|band|guest|employee|author|management|booking)(?:$|[\s_-])", re.I)
+_HIDDEN = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0\b", re.I)
+
+
+def page_label(url, text=""):
+    """Bounded paths only. A CMS link also needs a matching navigation label."""
+    segment = urlsplit(url).path.rstrip("/").split("/")[-1].lower()
+    if segment in SITE_LINK_LABELS:
+        return SITE_LINK_LABELS[segment]
+    label = " ".join(text.lower().split())
+    if (re.fullmatch(r"kontakt(?:-oss)?\.[0-9]{1,10}\.(?:no|nb|nn)\.html", segment)
+            and label in ("", "kontakt", "kontakt oss", "kontaktinformasjon")):
+        return "CONTACT"
+    stem = re.fullmatch(r"om-([a-z0-9-]{2,60})(?:\.[0-9]{1,10}\.(?:no|nb|nn)\.html)?", segment)
+    if stem and (not label or same_name("om " + stem[1], label)):
+        return "ABOUT"
+    return None
+
+
+def navigation(url, href, label, branch, name):
+    if (not href or re.search(r"[#@\\%\s]", href) or {".", ".."} & set(href.split("/"))
+            or _UNRELATED.search(href) or _UNRELATED.search(label)):
+        return None
+    try:
+        target = registry_website(urljoin(url, href))
+    except ValueError:
+        return None
+    if not target or website_host(url) != website_host(target):
+        return None
+    path = urlsplit(target).path.rstrip("/")
+    parent, _, segment = path.rpartition("/")
+    if parent not in (branch, branch + "/info", branch + "/informasjon"):
+        return None
+    if not label.strip() and segment.lower() not in SITE_LINK_LABELS:
+        return None
+    kind = page_label(target, label)
+    if kind == "ABOUT" and segment.lower() not in SITE_LINK_LABELS:
+        slug = segment.lower().split(".")[0].removeprefix("om-")
+        host_name = website_host(url).split(".")[0]
+        # Dynamic About links may name a staff member. Only the site's own
+        # business label or an approved actor's name can authorize following one.
+        if not (slug == host_name or len(slug) >= 4 and host_name.startswith(slug)
+                or same_name(name, slug)):
+            return None
+    if kind:
+        return kind, target
+
+
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
          "param", "source", "track", "wbr"}
 
@@ -120,9 +169,15 @@ def _description(text):
 
 
 class OfficialPage(HTMLParser):
-    def __init__(self, url):
+    def __init__(self, url, *, name="", branch=""):
         super().__init__(convert_charrefs=True)
         self.url = url
+        self.branch = branch
+        self.name = name
+        self.identity = False
+        self.identity_text = None
+        self.structured = None
+        self.navigation = ""
         self.description = ""
         self.links = {}
         self.social = set()
@@ -132,19 +187,24 @@ class OfficialPage(HTMLParser):
         self.heading = None
         self.anchor = None
         self.anchor_label = ""
-        self.about = SITE_LINK_LABELS.get(urlsplit(url).path.strip("/").lower()) == "ABOUT"
+        self.about = page_label(url) == "ABOUT"
         self.paragraph = None
         self.text_tag = None
         self.excerpt = ""
         self.blocked = []
 
     def handle_data(self, data):
+        if self.structured is not None:
+            self.structured = (self.structured + data[:65537])[:65537]
+        if self.identity_text is not None and not self.ignore_links:
+            self.identity_text = (self.identity_text + data[:512])[:512]
         if self.heading is not None and not self.ignore_links:
             self.heading = (self.heading + data[:256])[:256]
-        if self.anchor and not self.ignore_links:
+        if (self.anchor or self.navigation) and not self.ignore_links:
             self.anchor_label += data[:256]
             if len(data) > 256 or len(self.anchor_label) > 256 or _UNRELATED.search(self.anchor_label):
                 self.anchor = None
+                self.navigation = ""
         if self.paragraph is not None and not self.blocked and len(self.paragraph) <= MAX_DESCRIPTION:
             self.paragraph += data[:MAX_DESCRIPTION+1]
 
@@ -154,7 +214,7 @@ class OfficialPage(HTMLParser):
         if re.search(r"\b[A-ZÆØÅ][a-zæøå]+ [A-ZÆØÅ][a-zæøå]+\b", text):
             return False
         if self.text_tag == "p":
-            return bool(re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|musikkontor\w*)\b", text, re.I))
+            return bool(re.search(r"\b(?:festival\w*|konsert\w*|kulturhus|musikkscene|arrangør\w*|jazzklubb|tilskuddsordning|fond|musikkontor\w*)\b", text, re.I))
         # Some sites put the entire introduction in a heading. Require
         # direct self-description and an exact first-party site label.
         host = (urlsplit(self.url).hostname or "").removeprefix("www.")
@@ -165,7 +225,34 @@ class OfficialPage(HTMLParser):
             re.escape(label)+r" er (?:(?:en|et|ei) )?(?:festival|konsertarrangør|kulturhus|musikkscene|"
             r"jazzklubb|musikkontor|tilskuddsordning)\w* [^.!?]+\.", text, re.I))
 
+    def _profile(self, link):
+        self.social.add(link)
+
+    def _business_profile(self, link):
+        # The ordinary lookup has no separately cleared actor name. Require
+        # an organization identifier on this host, never a numeric personal
+        # Facebook account, an unscoped shared site or an arbitrary slug.
+        parsed = urlsplit(link)
+        if parsed.hostname.removeprefix("www.") in MUSIC_HOSTS:
+            return True
+        slug = parsed.path.strip("/").split("/")[-1].lstrip("@")
+        host = (urlsplit(self.url).hostname or "").removeprefix("www.")
+        return bool(not self.branch and not slug.isnumeric() and slug != "profile.php"
+                    and same_name(host.split(".")[0], slug))
+
     def handle_endtag(self, tag):
+        if tag == "script" and self.structured is not None:
+            if len(self.structured) <= 65536:
+                for link in organization_links(self.structured, self.name, self.url):
+                    if len(self.social) >= 32:
+                        break
+                    self.identity = True
+                    self.social.add(link)
+            self.structured = None
+        if tag in ("title", "h1") and self.identity_text is not None:
+            title = re.split(r"\s+[|–—-]\s+", self.identity_text)
+            self.identity |= any(same_name(self.name, part) for part in title)
+            self.identity_text = None
         if self.heading is not None and tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
             depth, level = len(self.sections), int(tag[1])
             # A subheading (e.g. a sponsor tier) belongs to the outer list.
@@ -181,8 +268,13 @@ class OfficialPage(HTMLParser):
                 self.partner_section = None
             self.sections.pop()
         if tag == "a":
+            if self.navigation and not self.ignore_links:
+                entry = navigation(self.url, self.navigation, self.anchor_label, self.branch, self.name)
+                if entry:
+                    self.links.setdefault(*entry)
+            self.navigation = ""
             if self.anchor and not self.ignore_links:
-                self.social.add(self.anchor)
+                self._profile(self.anchor)
             self.anchor = None
         if self.ignore_links and self.ignore_links[-1] == tag:
             self.ignore_links.pop()
@@ -198,10 +290,18 @@ class OfficialPage(HTMLParser):
     def handle_starttag(self, tag, attrs):
         hidden = any(attr in {"hidden", "inert"} or attr == "aria-hidden" and str(value).strip().lower() == "true"
                      for attr, value in attrs)
+        attributes = dict(attrs)
+        hidden = hidden or _HIDDEN.search(attributes.get("style") or "")
         labels = " ".join(v for k, v in attrs if v and k in {"id", "class", "title", "aria-label", "alt"})
         if tag == "a":
             self.anchor = None
-            self.anchor_label = ""
+            self.navigation = ""
+            self.anchor_label = attributes.get("aria-label") or ""
+        if self.name and not hidden and not self.ignore_links and self.partner_section is None and not _UNRELATED.search(labels):
+            if tag == "script" and (attributes.get("type") or "").lower() == "application/ld+json":
+                self.structured = ""
+            if tag in ("title", "h1"):
+                self.identity_text = ""
         ignore = (hidden or tag in {"script", "style", "aside", "form", "noscript", "template"}
                   or _UNRELATED.search(labels))
         if tag in {"section", "article", "aside", "div", "main", "footer", "header", "nav"}:
@@ -212,6 +312,7 @@ class OfficialPage(HTMLParser):
             # A decorative hidden SVG must not suppress its visible parent link.
             if _UNRELATED.search(labels):
                 self.anchor = None
+                self.navigation = ""
             self.paragraph = None
         if tag not in _VOID and (ignore or self.ignore_links and self.ignore_links[-1] == tag):
             self.ignore_links.append(tag)
@@ -225,23 +326,27 @@ class OfficialPage(HTMLParser):
         if tag in {"p", "h2", "h3"} and self.about and not self.blocked and not self.ignore_links:
             self.text_tag = tag
             self.paragraph = ""
-        attributes = dict(attrs)
         if tag == "meta" and not ignore and not self.ignore_links and (attributes.get("name") or attributes.get("property") or "").lower() in ("description", "og:description"):
             if not self.description:
                 self.description = _description(attributes.get("content") or "")
         if tag != "a" or ignore or self.ignore_links or not attributes.get("href"):
             return
-        target = _url(urljoin(self.url, attributes["href"]))
+        try:
+            address = urljoin(self.url, attributes["href"])
+        except ValueError:
+            return
+        target = _url(address)
         if not target:
             return
         parsed = urlsplit(target)
-        if parsed.netloc == urlsplit(self.url).netloc:
-            # Small fixed paths for relevant pages. Never follow identifiers or query parameters.
-            label = SITE_LINK_LABELS.get(parsed.path.strip("/").lower())
-            if label:
-                self.links.setdefault(label, target)
-        elif len(self.social) < 8 and organization_profile(parsed.hostname.removeprefix("www."), parsed.path):
-            self.anchor = target
+        host = parsed.hostname.removeprefix("www.")
+        if website_host(self.url) and website_host(self.url) == website_host(target):
+            self.navigation = attributes["href"]
+        elif len(self.social) < 32:
+            if host in MUSIC_HOSTS and organization_profile(host, parsed.path):
+                self.anchor = target
+            elif profile := profile_url(address):
+                self.anchor = profile
 
 
 def _provenance(response):
@@ -269,7 +374,10 @@ def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
     industry = payload.get("naeringskode1")
     if type(industry) is dict and re.fullmatch(r"[0-9]{2}\.[0-9]{2,3}", str(industry.get("kode", ""))):
         values["industry"] = {"code": industry["kode"], "label": _safe_text(industry.get("beskrivelse"), 120)}
-    site = official_root(payload.get("hjemmeside"))
+    profiles = registry_profile(payload.get("hjemmeside"))
+    if profiles:
+        registry["profiles"] = profiles
+    site = "" if profiles else official_root(payload.get("hjemmeside"))
     if site:
         values["official_website"] = site
         registry["website"] = registry_website(payload.get("hjemmeside"))
@@ -280,13 +388,15 @@ def official_lookup(url, *, fetch=fetch_external_resource):
     if _url(url) != url or not official_root(url):
         return "NO_BASIS", {}
     response = fetch(url, expected="html", max_bytes=1_000_000, max_redirects=1, canonical_site_only=True)
-    parser = OfficialPage(response.final_url)
+    parser = OfficialPage(response.final_url, branch=urlsplit(url).path.rstrip("/"))
     parser.feed(response.body.decode("utf-8", errors="replace"))
+    parser.close()
     values = {}
     if parser.excerpt or parser.description:
         values["description"] = parser.excerpt or parser.description
-    if parser.social:
-        values["social_links"] = sorted(parser.social)
+    confirmed = sorted(link for link in parser.social if parser._business_profile(link))
+    if confirmed:
+        values["social_links"] = confirmed
     data = {"source": _provenance(response), "values": values, "official_links": parser.links}
     return ("FOUND" if values else "NO_RESULT"), data
 
@@ -294,15 +404,17 @@ def official_lookup(url, *, fetch=fetch_external_resource):
 def supported_links(values):
     links, music = {}, []
     for url in values.get("social_links", ()):
-        if not url or len(url) > 200 or _url(url) != url or not _profile_path(urlsplit(url).path):
+        # Retain the previous manual-link contract for frozen choices and person links.
+        if (not url or len(url) > 200 or
+                (profile_url(url) != url and (_url(url) != url or not _profile_path(urlsplit(url).path)))):
             continue
         host = urlsplit(url).hostname.removeprefix("www.")
         field = SOCIAL_FIELDS.get(host)
         if field:
-            links.setdefault(field, set()).add(url)
+            links.setdefault(field, {}).setdefault(profile_key(url) or url, url)
         elif host in MUSIC_HOSTS:
             music.append(url)
-    return {field: next(iter(urls)) for field, urls in links.items() if len(urls) == 1}, music
+    return {field: next(iter(urls.values())) for field, urls in links.items() if len(urls) == 1}, music
 
 
 def supported_category(values):

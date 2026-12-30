@@ -270,16 +270,16 @@ def place_relations_for_candidate(candidate, place_rows, latest, versions, *, cu
         if value.get("mode") == "OMIT":
             associated.append(item | {"identity_digest": jobs.digest(value)})
             continue
-        if value.get("mode") != "SELECT" or decisions.get("via_profile") and item["status"] != "APPROVED":
+        if value.get("mode") not in ("SELECT", "CATALOG") or decisions.get("via_profile") and item["status"] != "APPROVED":
             associated.append(item | {"problem": "PLACE_REQUIRES_CHOICE"})
             continue
-        if versions.get(value["place_id"]) != value["revision"]:
+        if not profile_places.valid(value, versions):
             associated.append(item | {"problem": "PLACE_CHANGED"})
             continue
-        if value["place_id"] in seen:
+        if profile_places.place_key(value) in seen:
             associated.append(item | {"problem": "PLACE_DUPLICATE"})
             continue
-        seen.add(value["place_id"])
+        seen.add(profile_places.place_key(value))
         if (candidate["type"] in schema.PROFILES and saved and saved.status == "APPROVED"
                 and decisions.get("approval_dependencies", {}).get(candidate["key"])
                 != jobs.digest((owner_decisions or {}).get("identity"))):
@@ -450,7 +450,7 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
         issues.discard("CONFLICTING_CONTACT_PUBLICATION")
     if kind == "place":
         place = decisions.get("place", {})
-        if place.get("mode") == "OMIT" or place.get("mode") == "SELECT" and facts["places"].get(place["place_id"]) == place["revision"]:
+        if place.get("mode") == "OMIT" or profile_places.valid(place, facts["places"]):
             issues.discard("PLACE_REQUIRES_CHOICE")
         else:
             issues.add("PLACE_REQUIRES_CHOICE")
@@ -828,9 +828,10 @@ def _detail(state, run, ordinal, user_id):
     if preview:
         facts["link_problem"] = preview["problem"]
     review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
+    trial = completion_plan.model_trial(state.job_id)
     return {
         "job_id": state.job_id,
-        "model_trial": completion_plan.model_trial(state.job_id),
+        "model_trial": trial,
         "analysis_id": run.pk,
         "analysis_revision": state.revision,
         "source_id": str(state.source_id),
@@ -850,7 +851,7 @@ def _detail(state, run, ordinal, user_id):
         "brreg_search": registry_search.option(run, ordinal, candidate, user_id),
         "sources": _source_offers(run, state, ordinal) if candidate["type"] == "actor" else [],
         "related_places": [],
-        **profile_places.describe(candidate, dependencies, decisions, facts, state, run, user_id),
+        **profile_places.describe(candidate, dependencies, decisions, facts, state, run, user_id, trial=trial),
         "can_reuse_fields": sorted(recoverable[1]) if recoverable else [],
     }
 
@@ -1007,6 +1008,8 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
         decisions["identity"] = identity
     elif kind == "FIELD":
         field, decision = _field_decision({key: value for key, value in command.items() if key != "expected_stamp"}, candidate)
+        if candidate["type"] == "place" and decisions.get("place", {}).get("mode") == "CATALOG":
+            raise ReviewError("INVALID_REVIEW_COMMAND")
         if candidate["type"] == "place" and field == "is_public" and candidate["fields"].get("entity_type") != "actor":
             if decision["mode"] != "KEEP" and not (decision["mode"] == "VALUE" and decision["value"] is False):
                 raise ReviewError("INVALID_REVIEW_COMMAND")
@@ -1086,6 +1089,12 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
         dependencies = _dependencies(candidate, run, state, with_link_context=True)
         decisions = profile_places.proposal(candidate, decisions, match)
         dependencies += _place_context(candidate, run, ordinal, decisions)
+        if (any(dep.get("choice", {}).get("mode") == "CATALOG" for dep in dependencies)
+                or any(decisions.get(k, {}).get("mode") == "CATALOG" for k in ("place", "profile_place"))):
+            from . import completion_plan
+            ctx = dict(user_id=scope["user_id"], tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
+            if not profile_places.permitted(ctx, run.agreement_id) or not completion_plan.model_trial(state.job_id):
+                raise jobs.DraftError("ACCESS_DENIED")
         pair = link_pair(dependencies) if candidate["type"] == "link" else None
         facts = decision_facts(run, [(candidate["type"], ordinal, decisions)], tenant_id=state.job.tenant_id,
                                domain_id=state.sharing_domain_id, pairs=(pair,))

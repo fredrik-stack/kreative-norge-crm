@@ -1,5 +1,9 @@
 # Feature: Import
 
+## 30. desember 2026 – Import 2.0 Del C1
+
+I den [avgrensede prøven](../status/IMPORT_C1.md) kan du godkjenne et tydelig sted i kortet. Sjekk stedstypen. Bruk «Velg e-post» bare ved behov for eget valg hos aktøren. Aktørens synlighet må velges før personer kan vises. Sjekk kilden før «Bruk profil». «Godkjenn og gå videre» lagrer bare utkastet.
+
 ## Fortsett etter avbrudd
 
 Sammenlign gammel fane med lagret utkast i ny fane før gammel fane
