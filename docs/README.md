@@ -1,5 +1,11 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import 2.0 · Del C2
+
+[Automatisk kildeoppdagelse og måleprotokoll](status/IMPORT_C2.md) og
+[bildekvitteringer](status/IMPORT_C2_IMAGE.md) supplerer Del C1.
+[ADR-014](decisions/ADR-014-IMPORT_MODEL_TRIAL.md) avgrenser bakgrunnsarbeidet.
+
 Gjeldende rammer for utvikling og staging er dokumentert i [OpenAI-regnskap](operations/IMPORT_C1_BUDGET.md) og [Brave-regnskap](operations/BRAVE_BUDGET.md). Se [Del C1](status/IMPORT_C1.md) for tillatt prøve og målegrunnlag.
 
 ## 30. desember 2026 – Import 2.0 Del C1

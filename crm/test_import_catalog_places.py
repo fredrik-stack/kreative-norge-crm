@@ -189,3 +189,143 @@ class CatalogPlaceTests(TransactionTestCase):
         self.assertEqual(review.detail(**scope, card=True)["additional_place"]["catalog"], option)
         self.save(scope, 1, {"type":"APPROVE"})
         self.assertFalse(Place.objects.exists())
+
+    def test_confirm_researched_municipality_once_and_reopen_after_sources_expire(self):
+        scope = self.prepare()
+        location = dict(name="Voss", kind="MUNICIPALITY", country_code="NO", source_url="https://example.org/kilde")
+        proposal = dict(place=location, stamp="verified")
+        with patch("crm.services.import_v2.research_package.offer", return_value=proposal):
+            detail = review.detail(**scope, card=True)
+            option = detail["card"]["research"]["place"]["option"]
+            self.assertNotIn("option", location)
+            self.assertEqual(option["name"], "Voss")
+            self.assertIsNone(profile_places.research_option(detail, dict(location, kind="CITY")))
+            choice = dict(type="PROFILE_PLACE", mode="RESEARCH", research_stamp="verified",
+                          place_ordinal=None, expected_place_revision=None,
+                          option_key=option["key"], option_version=option["source_digest"])
+            for override in (dict(research_stamp="stale"), dict(option_key="another"), dict(option_version="stale")):
+                with self.assertRaisesRegex(jobs.DraftError, "PLACE_CHANGED"):
+                    self.save(scope, 0, choice | override)
+            self.save(scope, 0, choice)
+            self.assertIsNone(review.detail(**scope, card=True)["card"]["research"]["place"]["option"])
+        self.save(scope, 1, self.card(review.detail(**scope, card=True)))
+        after = review.detail(**scope, card=True)
+        self.assertEqual(after["review"]["status"], "APPROVED")
+        self.assertEqual(after["additional_place"]["evidence_url"], location["source_url"])
+        self.assertEqual(after["additional_place"]["catalog"], option)
+        self.assertFalse(Place.objects.exists())
+
+    def test_active_place_wins_research_and_removal_is_not_undone(self):
+        active = self.place("Voss", "Vestland")
+        scope = self.prepare()
+        location = dict(name="Voss", kind="MUNICIPALITY", country_code="NO", source_url="https://example.org/kilde")
+        choice = dict(type="PROFILE_PLACE", mode="RESEARCH", research_stamp="verified",
+                      place_ordinal=None, expected_place_revision=None,
+                      option_key=active["id"], option_version=active["revision"])
+        with self.assertRaisesRegex(jobs.DraftError, "PLACE_CHANGED"):
+            self.save(scope, 0, choice)
+        with patch("crm.services.import_v2.research_package.offer", return_value=dict(place=location, stamp="verified")):
+            self.save(scope, 0, choice)
+            selected = review.detail(**scope, card=True)["additional_place"]
+            self.assertEqual(selected["selected"]["id"], active["id"])
+            self.assertFalse(selected["is_public"])
+            self.save(scope, 1, dict(type="PROFILE_PLACE", mode="OMIT", place_ordinal=None,
+                                     expected_place_revision=None, place_id=None, place_revision=None))
+            self.assertIsNone(review.detail(**scope, card=True)["card"]["research"]["place"]["option"])
+        self.assertFalse(OrganizationPlace.objects.exists())
+
+    def test_defer_free_text_with_and_without_source_requires_later_resolution(self):
+        for sourced in (True, False):
+            scope = self.prepare(*([dict(original_place_value="Ukjent")] if sourced else []))
+            cmd = dict(type="PROFILE_PLACE", mode="DEFER", place_ordinal=1 if sourced else None,
+                       expected_place_revision=0 if sourced else None, text="Prøvevik")
+            for bad in (" ", "\nTest", "X"*101, None):
+                with self.assertRaises(jobs.DraftError):
+                    self.save(scope, 0, cmd | {"text": bad})
+            self.save(scope, 0, cmd)
+            detail = review.detail(**scope, card=True)
+            item = detail["related_places"][0] if sourced else detail["additional_place"]
+            self.assertEqual(item["unresolved"], "Prøvevik")
+            self.assertNotIn("selected", item)
+            self.assertEqual(review_queue.page(cards=True, **self.job)["rows"][0]["problem_count"], 1)
+            with self.assertRaises(review.ReviewBlocked):
+                self.save(scope, 1, self.card(detail))
+            option = place_sources.exact_records("Voss")[0]
+            resolved = self.command(place_sources.draft_source(place_sources.record_key(option)), 1 if sourced else None)
+            if sourced:
+                resolved["expected_place_revision"] = 1
+            self.save(scope, 1, resolved)
+            self.save(scope, 2, self.card(review.detail(**scope, card=True)))
+            self.assertEqual(review.detail(**scope, card=True)["review"]["status"], "APPROVED")
+            self.assertFalse(Place.objects.exists())
+        with self.assertRaisesRegex(jobs.DraftError, "ACCESS_DENIED"):
+            self.save(self.prepare(trial=False), 0, cmd)
+
+    @override_settings(PLACE_PROVIDER_LOOKUP_ENABLED=False)
+    def test_scoped_ssr_search_never_opens_general_lookup_and_receipt_outlives_token(self):
+        from io import BytesIO
+        import json
+        from rest_framework.test import APIClient
+        from crm.services.import_v2 import research_automation
+        scope = self.prepare()
+        api = APIClient()
+        api.force_authenticate(self.user)
+        route = f"/api/tenants/{self.tenant.pk}/import-v2/jobs/{scope['job_id']}/review/0/place-lookup/"
+        payload = dict(query="Prøvevik", revision=scope["revision"], expected_revision=0, public_place=True)
+
+        class Reply(BytesIO):
+            def geturl(self):
+                return "https://ws.geonorge.no/stedsnavn/v1/sted"
+
+        body = {"navn": [dict(stedsnummer=321, stedstatus="aktiv", navneobjekttype="Bydel",
+            stedsnavn=[{"skrivemåte": "Prøvevika", "skrivemåtestatus": "godkjent og prioritert"}],
+            kommuner=[dict(kommunenummer="5001", kommunenavn="Testby")], fylker=[dict(fylkesnavn="Prøvefylke")],
+            representasjonspunkt={"nord": 123}, contact="never")]}
+        with patch("crm.services.place_sources.build_opener") as opener:
+            self.assertEqual(api.post(route, payload, format="json").status_code, 403)
+            opener.assert_not_called()
+            with patch.object(research_automation, "discovery_allowed", return_value=True):
+                for overrides in (dict(query="Gate 7"), dict(query="a@a.no"), dict(public_place=False)):
+                    self.assertEqual(api.post(route, payload | overrides, format="json").status_code, 400)
+                opener.assert_not_called()
+                opener.return_value.open.return_value = Reply(json.dumps(body).encode())
+                response = api.post(route, payload, format="json")
+                self.assertEqual(response.status_code, 200)
+                result, = response.json()["sources"]
+                self.assertNotIn("contact", result)
+                self.assertNotIn("representasjonspunkt", result)
+                self.assertEqual(result["place_type"], "Bydel")
+                self.assertIn("fuzzy=true", opener.return_value.open.call_args.args[0].full_url)
+                token = result["confirmation_token"]
+                command = dict(type="PROFILE_PLACE", mode="SSR", place_ordinal=None,
+                               expected_place_revision=None, confirmation_token=token)
+                with self.assertRaisesRegex(jobs.DraftError, "PLACE_CHANGED"):
+                    self.save(scope, 0, command | dict(confirmation_token=token+"invalid"))
+                with self.assertRaisesRegex(place_sources.SourceError, "PROVIDER_LOOKUP_DISABLED"):
+                    place_sources.confirmed_source(confirmation_token=token)
+                self.save(scope, 0, command)
+                with self.assertRaisesRegex(jobs.DraftError, "PLACE_CHANGED"):
+                    self.save(scope, 1, command)
+            self.save(scope, 1, self.card(review.detail(**scope, card=True)))
+            after = review.detail(**scope, card=True)
+            self.assertEqual(after["review"]["status"], "APPROVED")
+            self.assertEqual(after["additional_place"]["catalog"]["name"], "Prøvevika")
+            self.assertNotIn(token, json.dumps(after, default=str))
+            self.assertEqual(opener.call_count, 1)
+            self.assertFalse(Place.objects.exists())
+
+    def test_scoped_ssr_rechecks_access_after_fetch_and_never_contacts_for_people(self):
+        from crm.services.import_v2 import place_lookup, research_automation
+        scope = self.prepare()
+        params = dict(query="Prøveby", expected_revision=0, public_place=True)
+        with patch.object(research_automation, "discovery_allowed", side_effect=[True, False]), \
+                patch.object(place_sources, "_ssr_records", return_value=[]) as fetch:
+            with self.assertRaisesRegex(jobs.DraftError, "ACCESS_DENIED"):
+                place_lookup.search(**scope, **params)
+            fetch.assert_called_once_with("Prøveby", variants=True)
+        _, people = self.ready({"PERSONER": [dict(person_source_id="p", full_name="Syntetisk Navn")]})
+        with patch.object(research_automation, "discovery_allowed", return_value=True), \
+                patch.object(place_sources, "_ssr_records") as fetch:
+            with self.assertRaisesRegex(jobs.DraftError, "ACCESS_DENIED"):
+                place_lookup.search(**people, **params)
+            fetch.assert_not_called()

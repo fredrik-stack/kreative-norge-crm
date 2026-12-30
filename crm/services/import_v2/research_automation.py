@@ -44,9 +44,13 @@ def annotate(card, run, ordinal, user_id):
         return
     if isolated(run.draft.job_id):
         card["simulated"] = True
+    if discovery_allowed(run, ordinal, user_id):
+        card["discovery"] = True
     if card.get("research"):
         return
     row = Offer.objects.filter(run=run, ordinal=ordinal, expires_at__gt=timezone.now()).first()
+    if row and row.status == "RESEARCH" and card.get("discovery"):
+        card["research_status"] = "UNAVAILABLE"
     if row and row.status in (WAIT, ACTIVE, FAILED):
         card["research_status"] = "PENDING" if enabled() and row.status != FAILED else "UNAVAILABLE"
 
@@ -62,10 +66,15 @@ def load(scope, payload, basis):
         grant = model_provider.parse(raw)
         mode = os.environ["IMPORT_C1_MODE"]
         batch = billing.batch_for(grant, checksum, "editor")
-        slots = batch.slots if batch else range(106, 111)
+        slots = batch.initial if batch else range(106, 111)
         fields = {*scope, "cases", "mode", "issued", "expires", "agreement"}
         if batch:
             fields.add("batch")
+        discover = "discovery" in grant
+        if discover:
+            if not batch or grant["discovery"] != "name-only-v1" or mode != "live":
+                return None
+            fields.update({"discovery", "rounds"})
         if (checksum != os.environ["IMPORT_C1_SHA256"] or grant["mode"] != mode
                 or set(grant) != fields or type(grant["agreement"]) is not int
                 or not isinstance(grant["cases"], list) or batch and len(grant["cases"]) != len(slots)
@@ -81,6 +90,10 @@ def load(scope, payload, basis):
         eligible = dict(_eligible(payload, basis))
         actors = {}
         for item in grant["cases"]:
+            if discover:
+                if set(item) != {"ordinal", "slot", "name", "place"}:
+                    return None
+                item = dict(item, site="", directories=[], registry="")
             if set(item) != {"ordinal", "slot", "name", "place", "site", "directories", "registry"}:
                 return None
             i, slot = item["ordinal"], item["slot"]
@@ -99,17 +112,41 @@ def load(scope, payload, basis):
                     return None
             if item["registry"] and (mode == "fixture" or not re.fullmatch("[89][0-9]{8}", item["registry"])):
                 return None
+            if discover:
+                item.update(discover=True, rounds=batch.rounds)
             actors[i] = dict(item, agreement=grant["agreement"], batch=batch)
         return package.Package(jobs.digest(["C1", checksum]), web.ASTRA, actors, expires, mode)
     except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, OverflowError, jobs.DraftError):
         return None
 
 
+def discovery_allowed(run, ordinal, user_id):
+    if not designated(run.draft.job_id) or user_id != run.requested_by_id or run.stop_code:
+        return False
+    plan = package.for_run(run, rules.effective(run.draft.payload))
+    return bool(plan and plan.mode == "live" and plan.actors.get(ordinal, {}).get("discover")
+                and plan.actors[ordinal]["agreement"] == run.agreement_id
+                and Offer.objects.filter(run=run, ordinal=ordinal, grant=plan.grant,
+                    expires_at=plan.expires, status__in=[READY, WAIT, ACTIVE, FAILED, "RESEARCH"]).exists())
+
+
+def source_window(run, ordinal, user_id):
+    """An expired trial can still show receipts, never fund a fresh lookup."""
+    from . import search_selection
+    if not designated(run.draft.job_id):
+        return not Offer.objects.filter(run=run).exists()
+    if isolated(run.draft.job_id) or not search_selection.permitted(run, ordinal, user_id):
+        return False
+    plan = package.for_run(run, rules.effective(run.draft.payload))
+    return bool(plan and plan.mode == "live" and ordinal in plan.actors
+                and plan.actors[ordinal]["agreement"] == run.agreement_id)
+
+
 def _path(row):
     return ROOT / ("offer-" + str(row.pk) + ".json")
 
 
-def read(row, case, payload):
+def read(row, case, payload, *, root=None):
     """Only validated proposals in the volatile volume, never raw responses or draft copies."""
     try:
         raw = model_provider.private_bytes(_path(row), 65536)
@@ -117,15 +154,24 @@ def read(row, case, payload):
             return None
         item = model_provider.parse(raw)
         language_home = item.pop("language_home", False)
-        actor = package._actor(item, {row.ordinal:case["name"]}, site_search.sensitive_terms(payload))
+        private = site_search.sensitive_terms(payload)
+        context = item.pop("discovery", None)
+        if case.get("discover") and (not root or item.pop("identity", None) != _identity(root)):
+            return None
+        actor = package._actor(item, {row.ordinal:case["name"]}, private)
+        if case.get("discover"):
+            from . import research_discovery
+            actor["discovery"] = research_discovery.validate_context(context, private)
+        elif context is not None:
+            return None
         return dict(actor, language_home=language_home)
     except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, jobs.DraftError):
         return None
 
 
 def request(state, run, ordinal, expected, *, enqueue):
-    # Only the active visit requests work. Analysis, polling, navigation
-    # and reopening never move an unused grant into the worker queue.
+    # C1 uses explicit visit dispatch. A scoped C2 selection is already
+    # queued at approval. Polling and reopening never create another attempt.
     row = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal,
         expires_at__gt=timezone.now()).first()
     if not enabled() or not row:
@@ -149,7 +195,8 @@ def request(state, run, ordinal, expected, *, enqueue):
 def _identity(detail):
     # Local edits to unrelated fields need not abandon an otherwise valid
     # request. A changed target must never inherit another identity's work.
-    return jobs.digest(detail["review"]["decisions"].get("identity") or detail["proposed_identity"])
+    identity = detail["review"]["decisions"].get("identity")
+    return jobs.digest(identity or {"mode": detail["proposed_identity"]})
 
 
 def _context(row, scope, status):
@@ -162,31 +209,42 @@ def _context(row, scope, status):
         case = plan.actors[row.ordinal]
         detail = review._detail(state, run, row.ordinal, run.requested_by_id)
         actor = dict(name=case["name"], url=case["site"], fields={}, require_website=False)
+        if case.get("discover"):
+            actor["discovery"] = {}
         if case["registry"]:
             actor["fields"]["org_number"] = dict(value=case["registry"])
         if (case["agreement"] != run.agreement_id or package._profile(detail, actor) is None
                 or detail["review"]["status"] != "OPEN"):
             raise PermissionError()
+        if status == WAIT and case.get("discover") and not offer.context_key:
+            # The first possible identity snapshot is after REVIEW_PREP.
+            # Bind it under lock before making any external request.
+            offer.context_key = _identity(detail)
+            offer.review_revision = detail["review"]["revision"]
         if offer.context_key != _identity(detail):
             raise PermissionError()
         if status == WAIT:
+            row.context_key = offer.context_key
             offer.status = ACTIVE
             offer.started_at = timezone.now()
-            offer.save(update_fields=["status", "started_at"])
+            offer.save(update_fields=["status", "started_at", "context_key", "review_revision"])
         tags = list(SharedEditorialTag.objects.filter(sharing_domain_id=state.sharing_domain_id)
                     .values_list("name", flat=True))
         return case, plan.mode, site_search.sensitive_terms(payload), tags
 
 
-def _paid(case, authorize):
+def _paid(case, authorize, index=0, focus=None):
     if os.environ.get("IMPORT_C1_PAID") != "owner" or not authorize():
         raise PermissionError()
     billing.verify_baseline()
     key = model_provider.credential()
     if not key:
         raise PermissionError()
-    body = web.request(case["name"], case["place"], model=web.ASTRA, tools=8)
-    ticket, warning = billing.reserve(billing.PATH, case["slot"], web.ASTRA, 8, 8192,
+    if bool(index) != (focus is not None) or index and not case.get("discover"):
+        raise PermissionError()
+    slot = case["batch"].slot(case["slot"], index) if case["batch"] else case["slot"]
+    body = web.request(case["name"], case["place"], model=web.ASTRA, tools=8, focus=focus)
+    ticket, warning = billing.reserve(billing.PATH, slot, web.ASTRA, 8, 8192,
                                       c1=True, batch=case["batch"])
     if warning:
         print("C1_BUDGET_75", flush=True)
@@ -202,17 +260,23 @@ def _paid(case, authorize):
     return result
 
 
-def _gather(case, mode, authorize):
+def _gather(case, mode, authorize, *, private=None):
     if mode == "fixture":
         from .research_fixture import simulate
         return simulate(case)
-    return check_sources(case, _paid(case, authorize), authorize)
+    return check_sources(case, _paid(case, authorize), authorize, private=private)
 
 
-def check_sources(case, research, authorize):
-    """Same cleared URLs, checks and page allowances for operator and Editor."""
-    if not authorize() or not research_sources.enabled():
+def check_sources(case, research, authorize, *, private=None):
+    """Same controlled discovery rules for the operator and Editor."""
+    def permitted():
+        return research_sources.enabled() and authorize()
+
+    if not permitted():
         raise PermissionError()
+    if case.get("discover") is True:
+        from . import research_discovery
+        return research_discovery.discover(case, research, permitted, private)
     if research[0] == "AMBIGUOUS":
         return research, {}, [], None
     registry = None
@@ -247,13 +311,19 @@ def process(row):
         def authorize():
             return _context(row, scope, ACTIVE)[:2] == (case, mode)
 
-        research, site, directories, registry = _gather(case, mode, authorize)
-        if not authorize():
-            raise PermissionError()
-        actor = research_build.build_actor(ordinal=row.ordinal, name=case["name"], website=case["site"],
-            identity_confirmed=True, research=research, official=site, tags=tags, private=private,
-            registry=registry, directories=directories)
-        actor["language_home"] = site.get("language_home", False)
+        if case.get("discover"):
+            from . import research_adaptive
+            actor = research_adaptive.investigate(case, authorize, private, tags,
+                lambda index, focus: _paid(case, authorize, index, focus))
+            actor["identity"] = row.context_key
+        else:
+            research, site, directories, registry = _gather(case, mode, authorize, private=private)
+            if not authorize():
+                raise PermissionError()
+            actor = research_build.build_actor(ordinal=row.ordinal, name=case["name"], website=case["site"],
+                identity_confirmed=True, research=research, official=site, tags=tags, private=private,
+                registry=registry, directories=directories)
+            actor["language_home"] = site.get("language_home", False)
         raw = json.dumps(actor, ensure_ascii=False).encode()
         with _path(row).open("xb") as stream:
             os.fchmod(stream.fileno(), 0o600)

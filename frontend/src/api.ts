@@ -852,7 +852,7 @@ export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:n
 
 export type PlaceRecord={id:number;name:string;country_code:string;kind:string;region:string;municipality:string;locality:string;status:string;revision?:number;revision_token?:string};
 export type CatalogPlace=PlaceSource & {key:string;source_digest:string};
-export type PlaceSource={draft_source?:CatalogPlace;key?:string;confirmation_token?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
+export type PlaceSource={draft_source?:CatalogPlace;key?:string;confirmation_token?:string;place_type?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
 export type PlaceContext={enabled:boolean;can_create:boolean;provider_lookup?:boolean;geographic_suggestions?:boolean};
 export type PlaceDraftRow={key:string;id:number|null;place_id:number;role:string;is_primary:boolean;is_public:boolean;active:boolean;raw_text:string;action:"SET"|"KEEP"|"REMOVE"};
 export type PlaceProfile={entity_id:number;entity_type:"organization"|"person";name:string;revision:string;legacy_text:string|null;can_write:boolean;rows:(Omit<PlaceDraftRow,"key"|"action">&{id:number;place:PlaceRecord})[]};
@@ -977,7 +977,7 @@ export const getImportAnalysisResults = (tenant:number, job:number, revision:num
 };
 export type ImportImageScope = {revision:number; organization_id:number|null};
 export type ImportPreparedImage = {id:number; ordinal:number; kind:string; rendition_set_id:number|null; status:"PREPARED"; operation_id:string};
-export type ImportApprovedImage = {id:number; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
+export type ImportApprovedImage = {id:number; operation_id?:string; revision:number; status:"APPROVED"; preparation:ImportPreparedImage};
 export type ImportImageState = {expires_in_ms?:number|null;keep_preview_url?:string|null;image:ImportApprovedImage|null; prepared:ImportPreparedImage|null; revision:number; rights_text:string; network_available:boolean; keep_status:string|null; stale_image:boolean; image_error:string|null;
   suggestions?:{status:string;provider:string|null;website:boolean;can_renew:boolean;remaining:number;exhausted:boolean;
     can_fallback?:boolean;can_search?:boolean;svg_only?:boolean};
@@ -1040,7 +1040,15 @@ export type ImportReviewQueue = {
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
 type ResearchProvider="DIRECTORY"|"MODEL"|"OFFICIAL"|"BRREG";
+export type ResearchUnit={
+  number:string;name:string;kind:"enhet"|"underenhet";url:string;municipality:string;
+  parent_number?:string;parent_name?:string;
+};
 export type ImportResearch={
+  units?:ResearchUnit[];
+  alternatives?:ImportResearch["fields"];
+  place?:{name:string;kind:"MUNICIPALITY"|"CITY"|"LOCALITY";country_code:"NO";source_url:string;option?:PlaceRecord|CatalogPlace};
+
   stamp:string; model_id:string; expires_at:string;
   fields:Record<string,{value:string|string[];url:string;urls:string[];provider:ResearchProvider;confirm?:boolean}>;
   abstentions:Record<string,string>;
@@ -1066,7 +1074,12 @@ export const searchImportSite = (tenant:number, job:number, revision:number, ord
   request<SiteResults>(`${importReviewPath(tenant,job)}${ordinal}/site-search/`,
     {method:"POST",body:JSON.stringify({revision,public_name,expected_revision,purpose})},{forbiddenIsLocal:true});
 
+export const lookupImportPlace=(tenant:number,job:number,revision:number,ordinal:number,expected_revision:number,query:string)=>
+  request<{sources:PlaceSource[]}>(`${importReviewPath(tenant,job)}${ordinal}/place-lookup/`,
+    {method:"POST",body:JSON.stringify({revision,expected_revision,query,public_place:true})},{forbiddenIsLocal:true});
+
 export type ImportPlaceDecision = {
+  unresolved?:string; evidence_url?:string;
   catalog?:CatalogPlace; selected?:PlaceRecord; is_public?:boolean; existing?:boolean; problem?:string|null; origin?:"USER"|"RULE";
 };
 export type ImportPlaceRelation = ImportPlaceDecision & {
@@ -1081,7 +1094,7 @@ export type ImportReviewDetail = {
   match_status?:MatchStatus;
   matches_truncated?:boolean;
   enrichment_status?:string|null;
-  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;simulated?:boolean;research_status?:"PENDING"|"UNAVAILABLE"};
+  card?:{discovery?:boolean;stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;simulated?:boolean;research_status?:"PENDING"|"UNAVAILABLE"};
   link_preview?:{
     existing:boolean;email_stamp:string;
     actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;
@@ -1112,6 +1125,7 @@ export type ImportReviewDetail = {
     unit_type?:"enhet"|"underenhet";municipality?:string;fields:Record<string,string>}[];
   related_places: ImportPlaceRelation[];
   additional_place?:ImportPlaceDecision|null;
+  linked_places?:PlaceRecord[];
   place_available?:boolean;
   can_reuse_fields: string[];
 };

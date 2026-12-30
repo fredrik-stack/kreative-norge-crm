@@ -1,6 +1,7 @@
 import {useState} from "react";
-import {searchImportRegistry, type ImportReviewCommand, type ImportReviewDetail, type RegistrySearchHit} from "../api";
+import {searchImportRegistry, type ImportReviewCommand, type ImportReviewDetail, type RegistrySearchHit, type ImportResearch} from "../api";
 import {currentField as current, lookupScope, usePublicLookup, type PublicLookupProps} from "./ImportSiteSearch";
+import {useSearchExpiry} from "./useSearchExpiry";
 import "./ImportBrregOffer.css";
 
 type Props=PublicLookupProps & {onChange:(command:ImportReviewCommand)=>unknown};
@@ -57,7 +58,42 @@ function Offer({hit,source,detail,disabled,onChange}:Props & {hit:RegistrySearch
 
 export function ImportBrregOffer(props:Props) {
   if (props.detail.candidate.type!=="actor") return null;
+  const {card}=props.detail;
+  if(card?.discovery||card?.research?.units){
+    const research=card.research;
+    return research?.units?.length ?
+      <RegistryEvidence key={research.stamp} research={research}/> : null;
+  }
   return <Registry key={lookupScope(props)} {...props}/>;
+}
+
+// Reviewed evidence has the server's absolute deadline. It is never a raw
+// name search, nor does a branch establish its owner's number as the actor's.
+function RegistryEvidence({research}:{research:ImportResearch}) {
+  const deadline=Date.parse(research.expires_at);
+  const [expired,setExpired]=useState(false);
+  useSearchExpiry(deadline,()=>setExpired(true));
+  if(expired||!(deadline>Date.now()))return null;
+  const root="https://data.brreg.no/enhetsregisteret/api";
+  const numberLink=(number:string,url:string,branch=false)=>{
+    const expected=root+"/"+(branch?"underenheter":"enheter")+"/"+number;
+    return /^\d{9}$/.test(number)&&url===expected
+      ? <a href={url} target="_blank" rel="noreferrer">{number}</a> : number;
+  };
+  return <div className="import-review-source import-brreg-offer">
+    <div className="import-brreg-fields">
+      <strong>Brønnøysundregistrene</strong>
+      {research.units?.map(unit=>{
+        const branch=unit.kind==="underenhet";
+        return <div key={unit.number}>
+          <strong>{branch?"Underenhet":"Hovedenhet"} · {unit.name}</strong>
+          <p>{numberLink(unit.number,unit.url,branch)}{unit.municipality&&" · "+unit.municipality}</p>
+          {branch&&unit.parent_number&&<p>Juridisk eier · {unit.parent_name&&unit.parent_name+" · "}
+            {numberLink(unit.parent_number,root+"/enheter/"+unit.parent_number)}</p>}
+        </div>;
+      })}
+    </div>
+  </div>;
 }
 
 function Registry(props:Props) {
@@ -74,7 +110,8 @@ function Registry(props:Props) {
   const status=sources[sources.length-1]?.outcome??search.status;
   if (source) return <Offer hit={fromSource(source)} source={source} {...props}/>;
   if (!option && !hits.length && !sources.length) {
-    if (!eligible || number || !detail.enrichment_status || detail.enrichment_status==="NOT_REQUESTED")return null;
+    if (!eligible || number || !detail.enrichment_status || detail.card?.research || detail.card?.research_status ||
+      ["NO_BASIS","NOT_REQUESTED"].includes(detail.enrichment_status))return null;
     return <p className="meta">Organisasjonsnummer mangler. Navnesøk er utilgjengelig for dette kortet.
       Kontroller virksomheten og legg inn nummeret selv.</p>;
   }

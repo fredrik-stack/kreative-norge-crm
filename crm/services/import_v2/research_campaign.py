@@ -34,10 +34,13 @@ class Batch:
     last: int
     pin: str
     kind: str
+    rounds: int = 1
 
     def __post_init__(self):
         if (type(self.first) is not int or type(self.last) is not int
+                or type(self.rounds) is not int or not 1 <= self.rounds <= 3
                 or not 111 <= self.first <= self.last < 2**63
+                or self.first + (self.last-self.first+1)*self.rounds > 2**63
                 or self.kind not in ("operator", "editor")
                 or self.last - self.first >= (60 if self.kind == "operator" else 5)
                 or not isinstance(self.pin, str) or not re.fullmatch("[0-9a-f]{64}", self.pin)):
@@ -45,7 +48,17 @@ class Batch:
 
     @property
     def slots(self):
+        return range(self.first, self.first + len(self.initial)*self.rounds)
+
+    @property
+    def initial(self):
         return range(self.first, self.last+1)
+
+    def slot(self, first, index):
+        if (type(first) is not int or first not in self.initial or type(index) is not int
+                or index < 0 or index >= self.rounds):
+            raise ValueError("bad_round")
+        return first + len(self.initial)*index
 
 
 def batch_for(grant, pin, kind):
@@ -56,20 +69,20 @@ def batch_for(grant, pin, kind):
     if (not isinstance(data, dict) or set(data) != {"version", "kind", "first", "last"}
             or type(data["version"]) is not int or data["version"] != 2 or data["kind"] != kind):
         raise ValueError("bad_batch")
-    return Batch(data["first"], data["last"], pin, kind)
+    return Batch(data["first"], data["last"], pin, kind, grant.get("rounds", 1))
 
 
 def _claim(db, batch):
     # Keep the entire interval, including unused places, bound after grant expiry.
     db.execute("CREATE TABLE IF NOT EXISTS batch_v2 (slot INTEGER PRIMARY KEY, pin TEXT NOT NULL)")
     previous = db.execute("SELECT slot,pin FROM batch_v2 WHERE slot BETWEEN ? AND ? OR pin=?",
-                          (batch.first, batch.last, batch.pin)).fetchall()
+                          (batch.first, batch.slots[-1], batch.pin)).fetchall()
     expected = [(slot, batch.pin) for slot in batch.slots]
     if previous:
         if sorted(previous) != expected:
             raise ValueError("batch_overlap")
     else:
-        if db.execute("SELECT 1 FROM debit WHERE slot BETWEEN ? AND ?", (batch.first, batch.last)).fetchone():
+        if db.execute("SELECT 1 FROM debit WHERE slot BETWEEN ? AND ?", (batch.first, batch.slots[-1])).fetchone():
             raise ValueError("batch_overlap")
         db.executemany("INSERT INTO batch_v2(slot,pin) VALUES(?,?)", expected)
 
@@ -85,13 +98,17 @@ def _operator_batch(grant, digest):
     keys = {"version", "issued", "expiry", "owner", "office", "agreement", "strategies", "cases"}
     if batch:
         keys.add("batch")
+    if batch and "rounds" in grant:
+        if grant.get("discovery") != "name-only-v1":
+            raise PermissionError()
+        keys.update({"rounds", "discovery"})
     cases = grant["cases"]
     if (set(grant) != keys or grant["strategies"] != [[web.ASTRA, 8, 8192]]
             or any(type(limit) is not int for limit in grant["strategies"][0][1:])
             or not isinstance(cases, dict) or not 1 <= len(cases) <= 60
             or any(type(grant[k]) is not int or grant[k] < 1 for k in ("owner", "office", "agreement"))):
         raise PermissionError()
-    allowed = {str(i) for i in (batch.slots if batch else range(46, 106))}
+    allowed = {str(i) for i in (batch.initial if batch else range(46, 106))}
     if not cases.keys() <= allowed or (batch and cases.keys() != allowed):
         raise PermissionError()
     seen = set()
@@ -160,6 +177,10 @@ def reserve(path, index, model, tools, outputs, *, retry=False, c1=False, batch=
         if batch is not None:
             _claim(db, batch)
         rows = db.execute("SELECT model,tools,outputs,state FROM debit WHERE slot=?", (index,)).fetchall()
+        if batch and index > batch.last:
+            parent = db.execute("SELECT state FROM debit WHERE slot=?", (index-len(batch.initial),)).fetchone()
+            if not parent or parent[0] not in ("LEADS", "AMBIGUOUS", "NONE"):
+                raise ValueError("missing_predecessor")
         equivalent = [r for r in rows if r[:3] == (model,tools,outputs)]
         if retry:
             if len(equivalent) != 1 or equivalent[0][3] != "TRANSIENT":
@@ -198,7 +219,7 @@ def settle(path, key, state, metrics):
             raise ValueError("accounting_mismatch")
 
 
-def run(index, model, tools, digest, *, outputs=8192, retry=False, c1=False):
+def run(index, model, tools, digest, *, outputs=8192, retry=False, c1=False, round_index=0, focus=None):
     entry, grant = authorized(digest, index, c1=c1)
     if ([model, tools, outputs] not in grant["strategies"] or
             (index > 8 and len(grant["strategies"]) != 1)):
@@ -206,9 +227,12 @@ def run(index, model, tools, digest, *, outputs=8192, retry=False, c1=False):
     key = model_provider.credential()
     if not key:
         raise PermissionError()
-    body = web.request(**entry, model=model, tools=tools, outputs=outputs)
     batch = batch_for(grant, digest, "operator") if c1 else None
-    ticket, warning = reserve(PATH, index, model, tools, outputs, retry=retry, c1=c1, batch=batch)
+    if bool(round_index) != (focus is not None) or round_index and not batch:
+        raise PermissionError()
+    slot = batch.slot(index, round_index) if batch else index
+    body = web.request(**entry, model=model, tools=tools, outputs=outputs, focus=focus)
+    ticket, warning = reserve(PATH, slot, model, tools, outputs, retry=retry, c1=c1, batch=batch)
     if warning:
         print("C1_BUDGET_75" if c1 else "RESEARCH_BUDGET_75", flush=True)
     # Failure from here leaves a durable pending debit, blocking every subsequent call.

@@ -44,7 +44,7 @@ class Package:
     def preview(self):
         maximum = 3  # Del B, historical operator package
         if self.mode:
-            maximum = 0 if self.mode == "fixture" else len(self.actors) * research_web.limits(self.model_id, 8, 8192) / 1_000_000
+            maximum = 0 if self.mode == "fixture" else sum((a or {}).get("rounds", 1) for a in self.actors.values()) * research_web.limits(self.model_id, 8, 8192) / 1_000_000
         return dict(basis=self.grant, model_id=self.model_id, tasks=["RESEARCH"],
                     ordinals=list(self.actors), selectable=True, research=True,
                     remaining=len(self.actors), warning=False, max_usd=maximum, max_tools=8,
@@ -240,7 +240,7 @@ def _profile(root, actor):
         return (_path(value) == _path(actor["url"]) or
                 actor.get("language_home") is True and {_path(value), _path(actor["url"])} == {(), ("no",)})
 
-    if any(value and (not host or enrichment.website_host(value) != host or not path_matches(value))
+    if "discovery" not in actor and any(value and (not host or enrichment.website_host(value) != host or not path_matches(value))
            for value in (website, profile.get("website"), candidate["fields"].get("website"))):
         return None
     numbers = {enrichment.organization_number(value) for value in
@@ -276,7 +276,7 @@ def offer(run, basis, root, stamp, user_id):
     actor = package.actors[ordinal]
     if package.mode:
         from . import research_automation
-        actor = research_automation.read(row, actor, run.draft.payload)
+        actor = research_automation.read(row, actor, run.draft.payload, root=root)
         if actor is None:
             return None
     profile = _profile(root, actor)
@@ -291,7 +291,21 @@ def offer(run, basis, root, stamp, user_id):
         return (field not in blocked and not profile.get(field) and not candidate["fields"].get(field)
                 and _available_choice(decisions, field) and field not in candidate["conflicts"])
 
+    context = actor.get("discovery")
     fields = {field: item for field, item in actor["fields"].items() if vacant(field)}
+    alternatives = {}
+    if context is not None:
+        # Competing anchors never authorize silently replacing an existing page.
+        # Keep a verified alternative visible, including its independent sources.
+        for key, item in actor["fields"].items():
+            if key not in {"website", *review_choices.SOCIAL_FIELDS} or key in fields or key in blocked:
+                continue
+            previous = profile.get(key) or candidate["fields"].get(key)
+            if previous and previous != item["value"] and key not in decisions.get("fields", {}):
+                alternatives[key] = item
+        chosen = decisions.get("fields", {}).get("website")
+        if "website" in alternatives or (chosen and "model_id" not in chosen and chosen["mode"] != "KEEP"):
+            fields = {k:v for k,v in fields.items() if v["provider"] == "BRREG"}
     if "category" in fields:
         children = review_choices.effective_value(candidate, decisions, "subcategory") or profile.get("subcategory")
         if children and not set(children if isinstance(children, list) else [children]).issubset(
@@ -304,8 +318,19 @@ def offer(run, basis, root, stamp, user_id):
         if "category" in blocked or rules.category_slug(parent) != actor["fields"]["category"]["value"]:
             del fields["subcategory"]
     abstentions = {key: reason for key, reason in actor["abstentions"].items() if vacant(key)}
-    return dict(stamp=jobs.digest([stamp, row.pk, row.grant, fields, abstentions]), fields=fields,
+    extra = {} if context is None else dict(context, alternatives=alternatives)
+    return dict(stamp=_stamp(stamp, row, fields, abstentions, extra), fields=fields, **extra,
                 abstentions=abstentions, expires_at=package.expires.isoformat(), model_id=package.model_id)
+
+
+def _stamp(stamp, row, fields, abstentions, proposal):
+    parts = [stamp, row.pk, row.grant, fields, abstentions]
+    if "units" in proposal:
+        place = proposal.get("place")
+        # The place picker resolves options from the current catalogue at read time.
+        evidence = {k:v for k,v in place.items() if k != "option"} if place else None
+        parts.extend([proposal["units"], evidence, proposal["alternatives"]])
+    return jobs.digest(parts)
 
 
 def selected(root, request):
@@ -327,10 +352,31 @@ def selected(root, request):
     row = ImportModelOffer.objects.select_for_update().filter(
         run_id=root["analysis_id"], ordinal=root["review"]["ordinal"], status="RESEARCH").first()
     if (not row or row.expires_at != datetime.fromisoformat(proposal["expires_at"])
-            or proposal["stamp"] != jobs.digest([root["card"]["stamp"], row.pk, row.grant,
-                                                  proposal["fields"], proposal["abstentions"]])):
+            or proposal["stamp"] != _stamp(root["card"]["stamp"], row, proposal["fields"], proposal["abstentions"], proposal)):
         raise review.ReviewError("STALE_REVISION")
     return row, proposal, root["crm_field_stamps"], request["fields"]
+
+
+def alternative(state, run, ordinal, user_id, candidate, decisions, command):
+    """A deliberate choice of a conflicting URL, tied to the exact card and source."""
+    from . import review_cards
+    root = review_cards.detail(state, run, ordinal, user_id)
+    field = command["field"]
+    row, proposal, stamps, _ = selected(root, dict(stamp=command["stamp"], fields=[]))
+    source = proposal.get("alternatives", {}).get(field)
+    if not source or row.expires_at <= timezone.now() or field in decisions.get("fields", {}):
+        raise review.ReviewError("STALE_REVISION")
+    identity = decisions.get("identity", {})
+    profile = {}
+    if identity.get("target_id") is not None:
+        profile = review_choices.current_profiles(
+            [("actor", decisions)], tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
+        ).get(("actor", identity["target_id"]), {})
+    choice = dict(mode="VALUE", value=source["value"], model_id=row.pk * 100 + FIELDS.index(field),
+                  model_name=proposal["model_id"], model_context=model_trial._context(candidate, decisions, profile),
+                  model_url=source["url"], model_urls=source["urls"], model_source=source["provider"])
+    decisions.setdefault("fields", {})[field] = review._bind_field(
+        state, run, candidate, decisions, field, choice, stamps.get(field))
 
 
 def bind(state, run, candidate, decisions, current, selection):

@@ -130,7 +130,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     await mobile.locator(".import-image-rights input").check();
     const approvalClock=performance.now();
     await mobile.getByRole("button",{name:"Godkjenn bildevalget"}).click();
-    await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+    await expect(mobile.getByText("Bilde lagret")).toBeVisible();
     await expect(mobile.getByRole("button",{name:"Vis alle kandidater"})).toBeEnabled();
     const clickToContinueMs=Math.round(performance.now()-approvalClock);
     expect(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -141,7 +141,7 @@ test("dashboard and private image choice survive worker restart and Editor reope
     }
     await mobile.reload();
     await openImage();
-    await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+    await expect(mobile.getByText("Bilde lagret")).toBeVisible();
     await mobile.getByRole("button",{name:"Vis alle kandidater"}).click();
     await expect(mobile.locator(".import-analysis-result")).toHaveCount(3);
     for(const [name,width,height] of [["mobil",390,844],["laptop",1366,768],["desktop",1440,1000]] as const){
@@ -164,10 +164,10 @@ test("dashboard and private image choice survive worker restart and Editor reope
         await mobile.reload();
         await openImage();
         await expect(mobile.getByText("Det forrige bildevalget er sperret. Velg et annet bilde.")).toBeVisible();
-        await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toHaveCount(0);
+        await expect(mobile.getByText("Bilde lagret")).toHaveCount(0);
         await mobile.getByRole("button",{name:"Velg standardbilde"}).click();
         await mobile.getByRole("button",{name:"Godkjenn bildevalget",exact:true}).click();
-        await expect(mobile.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+        await expect(mobile.getByText("Bilde lagret")).toBeVisible();
         await expect(mobile.getByText("Standardbilde",{exact:true})).toBeVisible();
         checksumDenyReplacement=true;
       } finally {

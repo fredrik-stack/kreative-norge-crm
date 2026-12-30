@@ -1,5 +1,15 @@
 # Feature: Import
 
+## Avgrenset C2-prøve i staging
+
+Velg «Utvidet beriket søk». Kontroller de offentlige navnene og hvilke
+tjenester som er med ved oppstart. Du kan redigere mens Editor undersøker
+kildene. Kontroller kildehenvisningen ved feltet. Velg eventuelle alternativer
+selv. Kontroller hvilken enhet, profil og stedstilknytning du ser.
+«Godkjenn og gå videre» tar med synlige, inkluderte forslag i utkastet.
+Et uavklart sted kan vente. Se etter bekreftet bilde før du bytter kort.
+Nye søk krever fortsatt gyldig tillatelse. Lagrede valg beholdes ved utløp.
+
 ## 30. desember 2026 – Import 2.0 Del C1
 
 I den [avgrensede prøven](../status/IMPORT_C1.md) kan du godkjenne et tydelig sted i kortet. Sjekk stedstypen. Bruk «Velg e-post» bare ved behov for eget valg hos aktøren. Aktørens synlighet må velges før personer kan vises. Sjekk kilden før «Bruk profil». «Godkjenn og gå videre» lagrer bare utkastet.

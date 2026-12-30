@@ -275,7 +275,9 @@ def current_places(choice_sets):
     from . import profile_places
     values = [item[key] for item in choice_sets for key in ("place", "profile_place") if key in item]
     ids = {value["place_id"] for value in values if value.get("mode") == "SELECT"}
-    versions = profile_places.catalog_versions(v["source_key"] for v in values if v.get("mode") == "CATALOG")
+    catalog = [v for v in values if v.get("mode") == "CATALOG"]
+    versions = profile_places.catalog_versions((v["source_key"] for v in catalog if "ssr" not in v),
+                                               (v["ssr"] for v in catalog if "ssr" in v))
     if ids:
         versions.update(Place.objects.filter(pk__in=ids, status=Place.Status.ACTIVE).values_list("pk", "revision"))
     return versions

@@ -1,5 +1,13 @@
 # Project Status Current
 
+## 31. desember 2026 – Import 2.0 Del C2
+
+[Avgrenset research i staging](IMPORT_C2.md) er prioritert. Eldre utvalg
+skal stå urørt. En egen teknisk kontroll i ordinær importflyt må vise at
+systemet finner kildene uten fasit, at redigerbare forslag når kortet og at
+[bildevalget](IMPORT_C2_IMAGE.md) overlever retur. Kontroller levert versjon
+mot gjennomgått PR. Utrulling, måleresultat og eieraksept er separate steg.
+
 ## 30. desember 2026 – stående rammer for staging
 
 [Stående budsjettvedtak og prøvegrunnlag](IMPORT_C1.md) gjelder ut utviklings- og stagingperioden. 250 USD hver for OpenAI og Brave, varsling ved 187,50 USD. Bevar tidligere forbruk. Tillatt omfang er 60 klarerte virksomheter, én egen syntetisk teknisk jobb og fem andre i sperret eierjobb hos Nord. Se leveranse-PR for faktisk utrulling og måling.

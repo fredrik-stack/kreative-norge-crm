@@ -16,6 +16,43 @@ const props={tenant:2,job:13,disabled:false,detail:{
   site_search:option,can_reuse_fields:[],
 } as api.ImportReviewDetail};
 
+it("keeps all temporary discovery controls and hints secondary, without another confirmation",()=>{
+  vi.mocked(api.searchImportSite).mockClear();
+  const detail={...props.detail,card:{discovery:true,contacts:[],stamp:"c",image_revision:0},
+    site_search:{...option,confirmed:true},enrichment_status:"NO_BASIS"};
+  const offers={scope:"7/1/1",results:[],group:{OFFICIAL:{status:"FOUND",
+    domains:[{domain:"hint.example",name_in_title:true}]}}};
+  const view=render(<ImportSiteSearch {...props} detail={detail} offers={offers}/>);
+  expect(screen.queryByText(/manglet/)).toBeNull();
+  expect(screen.getByText("hint.example")).not.toBeVisible();
+  expect(screen.getByText("Finn sosiale profiler")).not.toBeVisible();
+  expect(screen.getByText("Søk etter kontaktside")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Flere søk"));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("hint.example")).toBeVisible();
+  expect(screen.getByRole("button",{name:"Finn sosiale profiler"})).toBeEnabled();
+  expect(screen.getByRole("button",{name:"Søk etter kontaktside"})).toBeEnabled();
+  view.rerender(<ImportSiteSearch {...props} detail={{...detail,review:{...detail.review,revision:2}}} offers={offers}/>);
+  expect(screen.queryByText("hint.example")).toBeNull();
+  expect(api.searchImportSite).not.toHaveBeenCalled();
+});
+
+it("never displays a manual raw result whose deadline elapsed during transport",async()=>{
+  vi.useFakeTimers();
+  try{
+    let deliver!:(response:api.SiteResults)=>void;
+    vi.mocked(api.searchImportSite).mockClear().mockReturnValue(new Promise(resolve=>{deliver=resolve;}));
+    render(<ImportSiteSearch {...props} detail={{...props.detail,site_search:{...option,confirmed:true}}}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Finn sosiale profiler"}));
+    act(()=>vi.advanceTimersByTime(120001));
+    await act(async()=>deliver({status:"FOUND",domains:[{domain:"late.example",name_in_title:true}]}));
+    expect(screen.queryByText(/late.example/)).toBeNull();
+    expect(screen.getByText(/Søket er utløpt/)).toBeVisible();
+    expect(api.searchImportSite).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
+});
+
 it("shows short-lived social hints after deliberate confirmation without changing the draft or repeating a call",async()=>{
   vi.useFakeTimers();
   try {

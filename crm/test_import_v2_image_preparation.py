@@ -1,4 +1,6 @@
+from contextlib import closing
 from datetime import timedelta
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -666,6 +668,50 @@ class PrivateImagePreparationTests(TransactionTestCase):
                     images.prepare(operation_id=uuid4(),kind='DISCOVERED',options=self.options,candidate_ref=ref,**scope)
             self.assertFalse(ImportImagePreparation.objects.exists())
             self.assertFalse(ImageAsset.objects.exists())
+
+    @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True, BRAVE_IMAGE_SEARCH_API_KEY="fixture-only")
+    @patch.object(brave, "brave_user_allowed", return_value=True)
+    def test_confirmed_crop_survives_competing_tab_and_physical_suggestion_cleanup(self, _access):
+        url = "https://synthetic.example.org/poster.jpeg"
+        root = Path(self.tmp.name)
+        with override_settings(IMPORT_IMAGE_TRANSIENT_ROOT=str(root)), patch.object(transient_image, "root", return_value=root):
+            state = self.create()
+            analysis.start(job_id=state["id"], expected_revision=state["revision"], operation_id=uuid4(), **self.ctx)
+
+            def discover(provider, **kwargs):
+                self.assertEqual(provider, "BRAVE")
+                return "FOUND", [dict(url=url, provider="BRAVE", source_type="brave_image_search")]
+
+            while analysis.run_one(provider_runner=discover):
+                pass
+            scope = self.ctx | dict(job_id=state["id"], revision=state["revision"], ordinal=0, organization_id=None)
+            ref = images.current(**scope)["candidates"][0]["ref"]
+            response = SecureFetchResult(url, url, "image/jpeg", self.encoded_image(), 0)
+            options = self.options | dict(focus_x=0.25, focus_y=0.75, zoom=1.50)
+            with patch.object(images.fetch, "fetch_external_resource", return_value=response):
+                prepared = images.prepare(operation_id=uuid4(), kind="DISCOVERED", options=options, candidate_ref=ref, **scope)
+            other = images.prepare(operation_id=uuid4(), kind="FALLBACK", **scope)
+            approval = images.approve(operation_id=uuid4(), preparation_id=prepared["id"], expected_revision=0,
+                                      rights=True, alt_text="", credit="", **scope)
+            with self.assertRaisesMessage(jobs.DraftError, "STALE_REVISION"):
+                images.approve(operation_id=uuid4(), preparation_id=other["id"], expected_revision=0,
+                               rights=False, alt_text="", credit="", **scope)
+            crop = ImportImagePreparation.objects.get(pk=prepared["id"]).rendition_set
+            self.assertEqual((crop.focus_x, crop.focus_y, crop.zoom), (0.25, 0.75, 1.5))
+            square = crop.renditions.get(variant="square")
+            temporary, = [path for path in root.iterdir() if transient_image.FILE_FORMAT.fullmatch(path.name)]
+            for minutes in (5, 35, 90, 1440):
+                with self.subTest(minutes=minutes), patch.object(transient_image.time, "time",
+                                                               return_value=transient_image.time.time()+minutes*60):
+                    transient_image.sweep()
+                    self.assertEqual(temporary.exists(), minutes < 30)
+                    current = images.current(**scope)
+                    self.assertEqual(bool(current["candidates"]), minutes < 30)
+                    self.assertEqual(current["image"], approval)
+                    with closing(images.preview(preparation_id=prepared["id"], variant="square", **scope)) as preview:
+                        self.assertEqual(sha256(b"".join(preview.streaming_content)).hexdigest(), square.checksum_sha256)
+            self.assertFalse(ImportImageRenewal.objects.exists())
+            self.assertFalse(OrganizationImageRelease.objects.exists())
 
     def test_unselected_brave_results_expire_without_losing_the_approved_image(self):
         image_url='https://synthetic.example.org/photo.jpeg'

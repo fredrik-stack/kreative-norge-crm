@@ -1,4 +1,34 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
+
+## Avgrenset kildeoppdagelse i staging, 31. desember 2026
+
+Eier har godkjent [C2-protokollen](../status/IMPORT_C2.md) for sperrede utkast.
+En tidsavgrenset, versjonsbundet tillatelse kan inneholde offentlig
+virksomhetsnavn og eventuelt offentlig sted uten forhåndsutfylte kilder.
+Intern identitetskontroll og godkjent utvalg i Editor kreves før oppslag.
+Undersøk BRREG-hovedenhet og underenhet separat. Anvend bare tillatte
+uavhengige HTTPS-kilder med kontroll av hver adresse og identitet. Hold
+Brave helt utenfor oppdagelse, dokumentasjon og evaluering av modellfelt.
+Registerforslag og andre uavhengige forslag har høyst 24 timer i prøven.
+Kvitterte valg følger utkastets ordinære regler. Ingen automatisk
+sammenslåing, ny publisering, endring av eldre analyser eller overføring
+til varige profiler. Uavklart stedsnavn kan bevares som tekst i utkastet.
+Ved eksplisitt søk kan offentlig stedsnavn undersøkes hos Kartverket.
+Ingen personopplysninger eller private adresser.
+
+### Eierpresisering om adaptiv research
+
+Etter ett informert valg i Editor kan arbeideren starte alle klarerte
+virksomheter fra en ny C2-analyse når intern matching er ferdig. Ved tvil
+om riktig aktør stanses berikelsen. Avgrens automatisk faglig oppfølging
+til maksimalt to nye, ulike strategier ved dokumenterte hull og relevante
+nye kilder. Bare den opprinnelige offentlige identiteten og faste
+instruksjoner om manglende felt kan gå videre. Skill manglende funn,
+sannsynlig fravær, lokal avvisning og teknisk svikt. Ved stans eller uttømt
+grunnlag skal systemet la feltet stå åpent. Bevar fravalg, manuelle endringer,
+lagrede felt og fryst analyse. Sammenlign med uendret første måling og et
+forhåndsvalgt kontrollutvalg i særskilt måling. Ingen produksjonsbeslutning.
+
 ## Stående eierbeslutning fra 30. desember 2026 etter C1-avklaringen
 
 Fra dette vedtaket erstattes tidligere økonomiske grenser gjennom hele

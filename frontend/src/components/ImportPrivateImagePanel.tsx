@@ -1,6 +1,6 @@
 import {useCompactImagePreviews} from "./useCompactImagePreviews";
 import {LiveCropPreviewGrid, LogoPreview} from "./ImageCrop";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {
   ApiError, renewImportImages, approveImportImage, getImportImageState, importImageCandidatePreview, importImagePreview, prepareImportImage,
   type ImportImageScope, type ImportImageState, type ImportPreparedImage,
@@ -31,6 +31,7 @@ function errorText(error: unknown) {
 
 type PanelProps = {
   tenantId:number;jobId:number;revision:number;ordinal:number;organizationId:number|null;
+  blocked?:boolean;
   onState?:(state:ImportImageState)=>void;
   onEditing?:(dirty:boolean,saving:boolean)=>void;
 };
@@ -57,7 +58,7 @@ export function ImportPrivateImagePanel(props:PanelProps) {
   return <ImagePanel key={JSON.stringify([tenantId,jobId,revision,ordinal,organizationId])} {...props}/>;
 }
 
-function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEditing}:PanelProps) {
+function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEditing,blocked=false}:PanelProps) {
   const scope: ImportImageScope = {revision,organization_id:organizationId};
   const [state,setState] = useState<WindowedState|null>(null);
   const [prepared,setPrepared] = useState<ImportPreparedImage|null>(null);
@@ -71,6 +72,8 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const [alt,setAlt] = useState("");
   const [credit,setCredit] = useState("");
   const [busy,setBusy] = useState(false);
+  const [awaitingConsent,setAwaitingConsent] = useState(false);
+  const [previewAttempt,setPreviewAttempt]=useState(0);
   const [error,setError] = useState("");
   const [pendingApproval,setPendingApproval] = useState<Record<string,unknown>|null>(null);
   const [editedPreparation,setEditedPreparation] = useState<{operationId?:string}|null>(null);
@@ -109,25 +112,64 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const previewUrl = file ? localUrl : previewCandidate
     ? importImageCandidatePreview(tenantId,jobId,ordinal,previewCandidate.ref,scope)
     : undefined;
-  const editingLocked=busy||pendingApproval!==null;
-  useEffect(()=>{if(state) onState?.(state);},[state,onState]);
-  useEffect(()=>{
-    onEditing?.(Boolean(editedPreparation||pendingApproval),busy);
+  const editingLocked=blocked||busy||pendingApproval!==null;
+  // Preparing the crop is not a receipt for the user's rights and selection.
+  // Navigation stays guarded across both requests and the gap between them.
+  const dirty=Boolean(editedPreparation||pendingApproval||awaitingConsent);
+  const needsApproval=prepared&&(prepared.id!==state?.image?.preparation.id||awaitingConsent);
+  useLayoutEffect(()=>{if(state) onState?.(state);},[state,onState]);
+  useLayoutEffect(()=>{
+    onEditing?.(dirty,busy);
     return ()=>onEditing?.(false,false);
-  },[editedPreparation,pendingApproval,busy,onEditing]);
+  },[dirty,busy,onEditing]);
+  useEffect(()=>{
+    if(!dirty&&!busy)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty,busy]);
 
   function changePreparationInput(update:()=>void) {
     update();
     setPrepared(state?.image?.preparation??null);
     setEditedPreparation({});
+    setAwaitingConsent(false);
     setRights(false);
+  }
+
+  function finishChoice() {
+    setPendingApproval(null);setEditedPreparation(null);setAwaitingConsent(false);
+    setAlternativesOpen(false);setShowAll(false);setPreviewRef(undefined);setFile(undefined);
+    setUrl("");setAlt("");setCredit("");setRights(false);
   }
 
   function show(current: ImportImageState, recovering=false) {
     setState(current);
-    if (recovering && editedPreparation &&
-        (!editedPreparation.operationId || current.prepared?.operation_id!==editedPreparation.operationId)) {
-      setPrepared(current.image?.preparation??null);
+    if (recovering && pendingApproval && current.image && current.image.operation_id===pendingApproval.operation_id &&
+        current.image.preparation.id===pendingApproval.preparation_id) {
+      setPrepared(current.image.preparation);
+      finishChoice();
+      return;
+    }
+    if (recovering && editedPreparation) {
+      // A lost preparation response can be recovered only by its operation.
+      if (!editedPreparation.operationId || current.prepared?.operation_id!==editedPreparation.operationId) {
+        setPrepared(current.image?.preparation??null);
+        return;
+      }
+      setAwaitingConsent(true);
+    } else if (recovering && (pendingApproval||awaitingConsent)) {
+      // Never carry rights, text or an approval over to a different crop.
+      // With two tabs the latest prepared image need not be ours.
+      if(state?.revision!==current.revision) {
+        setRights(false);
+        setError("Bildevalget er endret i en annen fane. Kontroller valget før du fortsetter.");
+        // A different operation can approve the same underlying crop with
+        // different credit or alt text. Our local values still need a choice.
+        setPendingApproval(null);setAwaitingConsent(true);
+      } else if(pendingApproval) {
+        setError("Lagringen er ikke bekreftet. Kontroller med samme operasjon.");
+      }
       return;
     }
     setPrepared(current.prepared ?? current.image?.preparation ?? null);
@@ -152,13 +194,14 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       if(previewRef) {
         setPreviewRef(undefined);
         // Keep independently processed preparations, approvals and uploads.
+        if(editedPreparation&&!editedPreparation.operationId)setError("Forhåndsvisningen utløp før bearbeiding. Velg et nytt bilde eller forkast endringen.");
         setEditedPreparation(current=>current?.operationId?current:null);
       }
     };
     const timer=window.setTimeout(expire,Math.max(0,deadline-Date.now()));
     document.addEventListener("visibilitychange",expire);
     return ()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",expire);};
-  },[state?.deadline,state?.candidates.length,previewRef]);
+  },[state?.deadline,state?.candidates.length,previewRef,editedPreparation]);
 
   // Polling and broken previews never authorize paid traffic.
   useEffect(() => {
@@ -241,14 +284,17 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
         options:{image_kind:kind,focus_x:kind==="photo"?focusX:null,focus_y:kind==="photo"?focusY:null,zoom:kind==="photo"?zoom:null},
         ...extra,
       },source==="UPLOAD"?file:undefined);
-      setPrepared(result);setEditedPreparation(null);
+      setPrepared(result);setEditedPreparation(null);setAwaitingConsent(true);
     } catch(reason) {setError(errorText(reason));}
     finally {setBusy(false);}
   }
 
   async function refresh() {
     setError("");setSearchError("");setBusy(true);
-    try {show(await withWindow(getImportImageState(tenantId,jobId,ordinal,scope)),true);setPendingApproval(null);setReadbackRequired(false);}
+    try {
+      show(await withWindow(getImportImageState(tenantId,jobId,ordinal,scope)),true);
+      setPreviewAttempt(n=>n+1);setReadbackRequired(false);
+    }
     catch(reason){setError(errorText(reason));}
     finally {setBusy(false);}
   }
@@ -257,25 +303,47 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
     if (searching || !prepared || !state || editedPreparation) return;
     const command=pendingApproval??{...scope,operation_id:crypto.randomUUID(),preparation_id:prepared.id,
       expected_revision:state.revision,rights,alt_text:prepared.kind==="KEEP"?"":alt,credit:prepared.kind==="KEEP"?"":credit};
-    setPendingApproval(command);setBusy(true);setError("");
+    setPendingApproval(command);setAwaitingConsent(true);setBusy(true);setError("");
     try {
       const image=await approveImportImage(tenantId,jobId,ordinal,command);
-      setState(previous=>previous&&{...previous,image,revision:image.revision});setPendingApproval(null);setAlternativesOpen(false);setShowAll(false);setPreviewRef(undefined);setFile(undefined);setUrl("");
-    } catch(reason){if(reason instanceof ApiError&&reason.status<500)setPendingApproval(null);setError(errorText(reason));}
+      if(image.status!=="APPROVED"||image.operation_id!==command.operation_id||image.revision!==state.revision+1||
+          image.preparation.id!==prepared.id||image.preparation.ordinal!==ordinal||
+          image.preparation.rendition_set_id!==prepared.rendition_set_id)throw new Error("Unexpected image receipt");
+      if(pendingApproval) {
+        // Replaying an operation returns its original receipt, even if a
+        // newer tab has superseded it. Check the current choice separately.
+        await refresh();
+        return;
+      }
+      setState(previous=>previous&&{...previous,image,revision:image.revision,stale_image:false,image_error:null});
+      finishChoice();
+    } catch(reason){
+      if(reason instanceof ApiError&&reason.status<500){
+        setPendingApproval(null);
+        if(reason.status===409){setRights(false);setReadbackRequired(true);}
+      }
+      setError(errorText(reason));
+    }
     finally{setBusy(false);}
   }
 
+  const previewFailed=()=>setError("Kunne ikke vise utsnittet. Hent lagret bildestatus og kontroller bildet.");
   return <div className="import-image-prep">
     {error && <p role="alert" className="form-error">{error}</p>}
-    {error && <button type="button" className="ghost-button" disabled={busy||searching} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
+    {(error||readbackRequired&&!searchError) && <button type="button" className="ghost-button" disabled={blocked||busy||searching} onClick={()=>void refresh()}>Hent lagret bildestatus</button>}
     {!state && !error && <p role="status">Henter bildeforslag …</p>}
     {state && <>
       {state.stale_image&&<p role="status">Den tidligere bildekilden har endret seg. Velg bildegrunnlag på nytt.</p>}
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
-      <p role="status">{editedPreparation ? "Endringen er ikke lagret." : prepared&&prepared.id!==state.image?.preparation.id ? "Bildet er bearbeidet og klart for godkjenning." : state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
+      <p role="status">{busy&&pendingApproval ? "Lagrer bilde …" : pendingApproval ? "Lagringen er ikke bekreftet."
+        : busy&&editedPreparation ? "Bearbeider bilde …"
+        : editedPreparation ? "Endringen er ikke lagret."
+        : needsApproval ? "Bildet er bearbeidet og klart for godkjenning."
+        : state.image ? "Bilde lagret" : state.revision ? "Kontroller lagret bildevalg." : "Ingen valg er lagret for kandidaten."}</p>
+      {state.image?.preparation.kind==="FALLBACK"&&<p className="meta">{kinds.FALLBACK}</p>}
       {state.image?.preparation.rendition_set_id&&<div className="import-image-previews">
-        <figure><img alt="Privat forhåndsvisning · Kvadrat"
+        <figure><img key={previewAttempt} onError={previewFailed} alt="Privat forhåndsvisning · Kvadrat"
           src={importImagePreview(tenantId,jobId,ordinal,state.image.preparation.id,"square",scope)}/>
           <figcaption className="meta">Godkjent bilde</figcaption></figure>
       </div>}
@@ -401,22 +469,20 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       </div>
       {state.keep_status==="IMAGE_SOURCE_DENIED" && <p role="status">Det eksisterende bildet er sperret.</p>}
       {state.keep_status==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det eksisterende bildet.</p>}
-      {prepared && prepared.id!==state.image?.preparation.id && <div>
+      {needsApproval && <div>
         <p>{kinds[prepared.kind as keyof typeof kinds]}</p>
         {prepared.rendition_set_id && <div className="import-image-previews">
-          <figure><img alt="Privat forhåndsvisning · Kvadrat" src={importImagePreview(tenantId,jobId,ordinal,prepared.id,"square",scope)}/><figcaption className="meta">Kvadrat</figcaption></figure>
+          <figure><img key={previewAttempt} onError={previewFailed} alt="Privat forhåndsvisning · Kvadrat" src={importImagePreview(tenantId,jobId,ordinal,prepared.id,"square",scope)}/><figcaption className="meta">Kvadrat</figcaption></figure>
         </div>}
-        {state.image?.preparation.id!==prepared.id && <>
-          {prepared.rendition_set_id && <>
+        {prepared.rendition_set_id && <>
             {prepared.kind==="KEEP" ? <p className="meta">Eksisterende alternativ tekst og kreditering beholdes.</p> :
             <div className="import-v2-fields">
-              <Field label="Alternativ tekst"><input value={alt} maxLength={500} disabled={editingLocked} onChange={event=>setAlt(event.target.value)}/></Field>
-              <Field label="Kreditering"><input value={credit} maxLength={500} disabled={editingLocked} onChange={event=>setCredit(event.target.value)}/></Field>
+              <Field label="Alternativ tekst"><input value={alt} maxLength={500} disabled={editingLocked} onChange={event=>{setAwaitingConsent(true);setAlt(event.target.value);}}/></Field>
+              <Field label="Kreditering"><input value={credit} maxLength={500} disabled={editingLocked} onChange={event=>{setAwaitingConsent(true);setCredit(event.target.value);}}/></Field>
             </div>}
-            <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={editingLocked} onChange={event=>setRights(event.target.checked)}/>{state.rights_text}</label>
-          </>}
-          <button type="button" className="primary-button" disabled={busy||searching||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Godkjenn bildevalget"}</button>
+            <label className="import-image-rights"><input type="checkbox" checked={rights} disabled={editingLocked} onChange={event=>{setAwaitingConsent(true);setRights(event.target.checked);}}/>{state.rights_text}</label>
         </>}
+        <button type="button" className="primary-button" disabled={blocked||busy||searching||readbackRequired||Boolean(prepared.rendition_set_id&&!rights)} onClick={()=>void approve()}>{pendingApproval?"Kontroller bildevalg med samme operasjon":"Godkjenn bildevalget"}</button>
       </div>}
     </>}
   </div>;

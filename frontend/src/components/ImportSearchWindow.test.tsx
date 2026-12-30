@@ -300,11 +300,33 @@ it("never forwards other response shapes from a temporary web result into select
   expect(screen.getByText(/hint.example/)).toBeVisible();
   expect(screen.queryByText(/skal ikke/i)).toBeNull();
   expect(screen.queryByRole("button",{name:/Bruk/})).toBeNull();
-  expect(props.onFields.mock.lastCall?.[0].results[0]).not.toHaveProperty("sources");
-  expect(props.onFields.mock.lastCall?.[0].results[0]).not.toHaveProperty("hits");
+  const offers=props.onFields.mock.lastCall?.[0];
+  expect(offers.results).toEqual([]);
+  expect(offers.group.SOCIAL).not.toHaveProperty("sources");
+  expect(offers.group.SOCIAL).not.toHaveProperty("hits");
   view.unmount();
   expect(props.onFields).toHaveBeenLastCalledWith({scope:"",results:[]});
   expect(props.change).not.toHaveBeenCalled();
+});
+
+it("keeps approved discovery web hints out of the main window and fields until they expire",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["OFFICIAL","SOCIAL"]);
+  const detail={...props.detail,card:{discovery:true,contacts:[],stamp:"s",image_revision:0},
+    site_search:{...openActor.site_search!,confirmed:true}};
+  vi.mocked(importSearchOffer).mockResolvedValue({status:"FOUND",domains:[{domain:"hint.example",name_in_title:true}]});
+  render(<ImportSearchWindow {...props} detail={detail} searchVisit={{run:23}}/>);
+  await delay(500);
+  const latest=()=>props.onFields.mock.lastCall?.[0];
+  expect(latest().results).toEqual([]);
+  expect(latest().group.OFFICIAL.domains[0].domain).toBe("hint.example");
+  expect(screen.queryByText(/hint.example/)).toBeNull();
+  await delay(120001);
+  expect(latest().results).toEqual([]);
+  expect(latest().group.SOCIAL).not.toHaveProperty("domains");
+  expect(latest().group.OFFICIAL).not.toHaveProperty("domains");
+  expect(screen.queryByText(/utløpt/)).toBeNull();
+  expect(importSearchOffer).toHaveBeenCalledTimes(2);
 });
 
 it("serializes a resumed lookup behind the prior request without retrying it",async()=>{
@@ -366,4 +388,35 @@ it("does not advance image prefetch on a save that refreshes the queue",async()=
   mount.rerender(<ImportSearchWindow {...props} queue={{...props.queue,rows:refreshed}}/>);
   await delay(500);
   expect(vi.mocked(importSearchOffer).mock.calls.map(c=>c[3])).toEqual([0,1]);
+});
+
+it("continues an armed visit on deliberate progression after a tab switch, never on visibility alone",async()=>{
+  vi.useFakeTimers();
+  const rows=[0,1,2,3].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",
+    model_approved:true,model_pending:true,automatic_research:true}));
+  const props={tenant:2,job:81,disabled:false,change:vi.fn(),onImage:vi.fn(),queue:{rows} as ImportReviewQueue};
+  const card=(i:number)=>({...openActor,review:{...rows[i],decisions:{}}} as ImportReviewDetail);
+  vi.mocked(importSearchOffer).mockResolvedValue({status:"PENDING"});
+  vi.mocked(readImportModel).mockResolvedValue({status:"PENDING"});
+  const mounted=render(<ImportSearchWindow {...props} detail={card(0)} searchVisit={{run:23}}/>);
+  const sent=()=>vi.mocked(importSearchOffer).mock.calls.map(c=>c[3]);
+  await delay(250);
+  expect(sent()).toEqual([0,1]);
+  const hidden=vi.spyOn(document,"hidden","get").mockReturnValue(true);
+  fireEvent(document,new Event("visibilitychange"));
+  hidden.mockReturnValue(false);
+  fireEvent(document,new Event("visibilitychange"));
+  await delay(5000);
+  expect(sent()).toEqual([0,1]);
+  mounted.rerender(<ImportSearchWindow {...props} detail={card(1)} progression={1}/>);
+  await delay(300);
+  expect(sent()).toEqual([0,1,2]);
+  fireEvent.click(screen.getByRole("button",{name:"Pause"}));
+  mounted.rerender(<ImportSearchWindow {...props} detail={card(2)} progression={2}/>);
+  await delay(500);
+  expect(sent()).toEqual([0,1,2]);
+  mounted.unmount();
+  render(<ImportSearchWindow {...props} detail={card(2)} progression={1}/>);
+  await delay(500);
+  expect(sent()).toEqual([0,1,2]);
 });

@@ -27,6 +27,9 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
   const {detail,change,disabled}=props;
   const [editing,setEditing]=useState(false);
   const value=row??detail.additional_place;
+  const research=!row&&!value&&detail.model_trial?detail.card?.research:undefined;
+  const place=research?.place;
+  const suggested=place?.option;
   const options=[...(row?.options??[]),...(row?.catalog_options??[])];
   const chosen=value?.selected??value?.catalog;
   const offer=row?.offer??row?.catalog_offer;
@@ -42,17 +45,32 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
   const select=(item?:PlaceRecord|CatalogPlace)=>submit(item&&"source_digest" in item?
     {type:"PROFILE_PLACE",mode:"CATALOG",source_key:item.key,source_digest:item.source_digest,
      place_ordinal:row?.ordinal??null,expected_place_revision:row?.revision??null}:placeCommand(row,item));
-  const missing=row&&!confirmed&&!omitted&&!options.length;
+  const missing=row&&!confirmed&&!omitted&&!options.length&&!value?.unresolved;
   return <div className="import-review-fields">
     {value?.problem==="PLACE_IDENTITY_CHANGED"&&<p role="alert">Profilen er endret. Bekreft stedet på nytt.</p>}
     {value?.problem==="PLACE_CHANGED"&&<p role="alert">Stedet er endret. Velg på nytt.</p>}
     {needsIdentity&&<p>Velg hvilken profil stedet tilhører først.</p>}
     {confirmed&&<p role="status">Bekreftet · {"source_digest" in chosen?<CatalogLabel item={chosen}/>:placeLabel(chosen,true)}
-      {value?.origin==="RULE"?" · fra jobbregler":""}{value?.existing?" · finnes på profilen":""}</p>}
+      {value?.origin==="RULE"?" · fra jobbregler":""}{value?.existing?" · finnes på profilen":""}
+      {value?.evidence_url&&<> · <a href={value.evidence_url} target="_blank" rel="noopener noreferrer">Kilde for sted</a></>}</p>}
+    {value?.unresolved&&<p role="status">Uavklart · {value.unresolved} · Lagret som tekst i utkastet. Du kan gå videre til et annet kort.</p>}
+    {research&&place&&suggested&&<>
+      <span>Forslag · {"source_digest" in suggested?<CatalogLabel item={suggested}/>:placeLabel(suggested,true)}
+        {" · "}<a href={place.source_url} target="_blank" rel="noopener noreferrer">Kilde for sted</a></span>
+      <div className="actions">
+        <button type="button" className="primary-button" disabled={disabled||needsIdentity}
+          onClick={()=>void submit({type:"PROFILE_PLACE",mode:"RESEARCH",place_ordinal:null,expected_place_revision:null,
+            research_stamp:research.stamp,option_key:"key" in suggested?suggested.key:suggested.id,
+            option_version:"source_digest" in suggested?suggested.source_digest:suggested.revision})}>
+          Godkjenn {suggested.name}
+        </button>
+        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>void select()}>Fortsett uten sted</button>
+      </div>
+    </>}
     {omitted&&<p role="status">{row.label} er utelatt fra importen.</p>}
     {editing&&offer&&<p className="meta">Foreslått ved godkjenning · {placeLabel(offer,true)}</p>}
     {missing&&!editing&&<p className="meta">{row.label} · Ingen sikker stedskobling. Kildeteksten beholdes.</p>}
-    {!confirmed&&!omitted&&!editing&&row&&options.length===1&&<>
+    {!confirmed&&!omitted&&!editing&&!value?.unresolved&&row&&options.length===1&&<>
       <span>{"source_digest" in options[0]?<CatalogLabel item={options[0]}/>:placeLabel(options[0],true)}</span>
       {offer&&<span className="meta">Inngår i samlet godkjenning.</span>}
       <button data-review-field={focus} type="button" className="primary-button"
@@ -60,7 +78,7 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
         Godkjenn {options[0].name}{!offer&&options[0].kind==="MUNICIPALITY"?" kommune":""}
       </button>
     </>}
-    {!confirmed&&!omitted&&!editing&&options.length>1&&<>
+    {!confirmed&&!omitted&&!editing&&!value?.unresolved&&options.length>1&&<>
       <p>Velg hvilken oppføring du mener.</p>
       {options.map((place,i)=><div className="actions" key={"id" in place?place.id:place.key}>
         <button type="button" data-review-field={i===0?focus:undefined}
@@ -74,7 +92,7 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
         {missing||omitted?"Endre sted":"Endre"}
       </button>}
       {(confirmed||row&&!omitted||!row&&value?.problem)&&<button type="button"
-        className="ghost-button" disabled={disabled} onClick={()=>void select()}>{row?"Fortsett uten sted":"Fjern sted"}</button>}
+        className="ghost-button" disabled={disabled} onClick={()=>void select()}>{row||value?.unresolved?"Fortsett uten sted":"Fjern sted"}</button>}
       {editing&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setEditing(false)}>Avbryt</button>}
     </div>
     {(editing||!row&&!confirmed&&!value?.problem)&&
@@ -89,6 +107,7 @@ export function ImportProfilePlaces(props:Editor){
   const {detail}=props;
   if(detail.place_available===false)return <p>Stedsregisteret er ikke tilgjengelig. Kontroller tilgangen til kontoret.</p>;
   return <div className="import-review-fields">
+    {!!detail.linked_places?.length&&<p className="meta">Tilknyttet i CRM · {detail.linked_places.map(item=>placeLabel(item,true)).join(" / ")}</p>}
     {detail.related_places.length?detail.related_places.map(row=>row.excluded?
       <p key={row.ordinal}>{row.label} · Utelatt før analyse</p>:
       <PlaceChoice key={row.ordinal} row={row} {...props}/>):<PlaceChoice {...props}/>}

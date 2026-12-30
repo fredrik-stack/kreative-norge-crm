@@ -64,6 +64,10 @@ class _Page(enrichment.OfficialPage):
         self.shared = bool(branch and not (branch == "/no" and name))
         self.local = not self.shared
         self.container = []
+        # In-memory evidence for checking a cited sentence. Never persist page text.
+        self.evidence = ""
+        self.site_name = ""
+        self.business_links = {}
 
     def _profile(self, link):
         # For automated proposals, a person-like URL on its own is not evidence.
@@ -95,20 +99,48 @@ class _Page(enrichment.OfficialPage):
 
     def handle_data(self, data):
         super().handle_data(data)
+        if (self.name and not self.blocked and not self.ignore_links and not self.partner_section
+                and len(self.evidence) < enrichment.MAX_SOURCE_CHARS):
+            self.evidence += " " + data[:enrichment.MAX_SOURCE_CHARS - len(self.evidence) - 1]
         if self.local and not self.ignore_links and not self.partner_section and len(self.line) <= 300:
             self.line += data[:301]
 
     def handle_endtag(self, tag):
         if tag in _BREAKS:
             self._flush()
+        if tag in {"p", "h1", "h2", "h3", "title"} and self.evidence and len(self.evidence) < enrichment.MAX_SOURCE_CHARS:
+            self.evidence += "\n"
+        if tag == "a" and self.navigation and not self.ignore_links:
+            self._business_link()
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
             _, self.local = self.container.pop()
+
+    def _business_link(self):
+        """Extra first-party navigation only for a name-bound discovery."""
+        from urllib.parse import urljoin
+        href = self.navigation
+        if (not self.name or re.search(r"[#@%?\\\s]", href) or {"..", "."} & set(href.split("/"))
+                or enrichment._UNRELATED.search(href) or enrichment._UNRELATED.search(self.anchor_label)):
+            return
+        url = _confirmed_url(urljoin(self.url, href))
+        if not url or enrichment.website_host(url) != self.host:
+            return
+        parent, _, leaf = urlsplit(url).path.rstrip("/").rpartition("/")
+        if parent not in {self.branch, self.branch+"/om-oss", self.branch+"/om", self.branch+"/besok-oss"}:
+            return
+        if leaf in {"kontakt-oss", "kontakt", "kontaktinformasjon"}:
+            self.business_links.setdefault("CONTACT", url)
+        elif leaf in {"om-oss", "om-museet", "om-festivalen", "om-klubben", "om-skolen"}:
+            self.business_links.setdefault("ABOUT", url)
 
     def handle_starttag(self, tag, attrs):
         if tag in _BREAKS:
             self._flush()
         data = dict(attrs)
+        if (tag == "meta" and (data.get("property") or "").lower() == "og:site_name"
+                and not self.ignore_links and not self.site_name):
+            self.site_name = (data.get("content") or "")[:180]
         if tag in {"header", "nav", "footer", "section", "main", "article"}:
             self.container.append((tag, self.local))
             if tag in {"header", "nav"} or tag == "footer" and self.shared:
@@ -195,7 +227,7 @@ def official(website, *, authorize, name=""):
     return _official(website, authorize=lambda: enabled() and authorize(), name=name, read=_read)
 
 
-def _official(website, *, authorize, name, read):
+def _official(website, *, authorize, name, read, discover=False):
     result = dict(status="DISABLED", pages=0, fields={}, conflicts=[], profiles={}, profile_sources={}, outcomes=[])
     if authorize() is not True:
         return result
@@ -216,7 +248,7 @@ def _official(website, *, authorize, name, read):
         if not page:
             if url == first:
                 return {**result, "status": status}
-            if status in {"RATE_LIMITED", "FAILED", "CONFLICT"}:
+            if status in {"RATE_LIMITED", "CONFLICT"} or status == "FAILED" and not discover:
                 break
             continue
         if name:
