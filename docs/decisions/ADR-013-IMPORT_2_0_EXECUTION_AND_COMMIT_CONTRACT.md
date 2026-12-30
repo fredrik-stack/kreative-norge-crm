@@ -1,4 +1,12 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
+## Eierbeslutning etter prøve 76, 30. desember 2026
+
+Tømt valgfri tekst i gjennomgangen betyr utelat fra import (KEEP), også
+etter automatisk lagring. Eksisterende CRM-verdi består. Påkrevde navn,
+tagger og kontaktvalg med egne fjerningsregler er separate. Angre gjelder
+ett lokalt felt. Eksplisitt forkasting med videre navigasjon skal la
+gruppen stå uavklart. Ukjent utfall krever kontroll av samme operasjon.
+Ingen automatisk godkjenning etter feil. Ingen endring av fryst analyse.
 
 ## Eierbeslutning 29. desember 2026 etter avbrutt tredje brukertest
 

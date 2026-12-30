@@ -130,3 +130,17 @@ før merge. Visuell eiergodkjenning står åpen til samlet staginggjennomgang.
 
 Migrasjon 0062 og stengte gater er verifisert på den samlede kodeleveransen.
 [Stagingrapport med syntetisk funksjonsreise og separate aktiveringsporter](PHASE7C_STAGING_VERIFICATION.md).
+
+## Gjenopptak etter prøve 76
+
+Et tomt felt ble sendt som VALUE etter mellomlagring. Serveren avviste
+tom tekst. I Chromium med isolert API beholdt inndatafeltet fokus og
+var redigerbart, men den ugyldige bufferen sperret videre navigasjon.
+I staging var to siste forsøk avvist. Innholdet i dem er ikke logget.
+
+Ved tømming brukes KEEP for valgfri tekst når det finnes noe å utelate
+eller en skriving pågår. En ren lokal endring kan angres ved feltet.
+«Forkast endringen og gå videre» lar kortet stå uavklart og bevarer
+andre utkast. Ved tidsavbrudd kontrolleres samme serverkvittering.
+Ikke oppdater en gammel fane før lokalt arbeid er avklart. Åpne i en
+egen fane uten nye oppslag og sammenlign med siste lagrede revisjon.

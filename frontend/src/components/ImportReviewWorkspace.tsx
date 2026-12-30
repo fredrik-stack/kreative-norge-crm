@@ -191,6 +191,9 @@ function remaining(detail:ImportReviewDetail){
 type SaveState = "ready" | "draft" | "saving" | "saved" | "failed" | "unknown" | "stale";
 type Pending = {owner?:number;ordinal: number; request: ImportReviewWrite; advance: boolean; draftField?: string};
 type FieldDraft = {ordinal: number; text: string; command: ImportReviewCommand};
+// KEEP omits just this import field. It never deletes a shared CRM value.
+// Required names, contact rows, category controls and tag clearing have separate rules.
+const optionalText = new Set(["email","website","phone","description","org_number","tenant_note","title",...socialFields]);
 type BufferedDraft = FieldDraft & {observed:number};
 export type ImportReviewPosition = {
   query: string; filter: ImportReviewFilter; offset: number; ordinal: number | null;
@@ -623,6 +626,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     try {
       return await confirmed(await saveImportReview(tenantId, jobId, operation.ordinal, operation.request), operation);
     } catch (failure) {
+      setAfterSave(null);
       const {command,operation_id,expected_revision}=operation.request;
       const status=failure instanceof ApiError ? failure.status : "avbrutt";
       const field=String(command.field??"");
@@ -656,9 +660,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         else if(failure.status===403||failure.status===404)
           setError("Du mangler tilgang. Kontroller aktivt Musikkontor og rettigheter i Editor før du prøver igjen.");
         else if(code==="IMPORT_FILE_UNAVAILABLE")setError("Importkilden er ikke tilgjengelig. Kontakt driftsansvarlig.");
-        else if(command.type==="FIELD"&&field){
-          const message=field==="website"?"Skriv hele nettadressen, for eksempel https://eksempel.no":
-            field==="email"?"Skriv en gyldig e-postadresse.":field==="org_number"?"Kontroller organisasjonsnummeret. Bruk ni siffer.":
+        else if(command.type==="FIELD"&&field&&failure.status===400&&code==="INVALID_REVIEW_COMMAND"&&command.mode==="VALUE"){
+          const message=field==="email"?"Kontroller e-postadressen og prøv igjen.":field==="website"?"Skriv hele nettadressen, for eksempel https://eksempel.no":
+            field==="org_number"?"Kontroller organisasjonsnummeret. Bruk ni siffer.":
             "Kontroller "+(fields[field]??"feltet").toLocaleLowerCase("nb")+".";
           setFieldError({field,message,ordinal:operation.ordinal});
           setError((fields[field]??"Feltet")+" er ikke lagret. Rett feltet før du går videre.");
@@ -718,6 +722,18 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         setError("Feltgrunnlaget er endret. Kontroller den viste CRM-verdien og bekreft feltvalget.");
         return false;
       }
+      // Do not send obvious partial addresses, including during slow typing.
+      // The API still validates the full address and all identity constraints.
+      if(entry.command.type==="FIELD"&&entry.command.field==="email"&&entry.command.mode==="VALUE"
+        && !/^[^@\s]+@[^@\s]+$/.test(entry.text.trim())){
+        setAfterSave(null);
+        setSaveState("failed");
+        setFieldError({field:"email",ordinal:entry.ordinal,message:"Skriv en gyldig e-postadresse."});
+        setError("Rett e-postadressen eller angre endringen.");
+        setOpened(list=>list.includes("core")?list:[...list,"core"]);
+        requestAnimationFrame(()=>candidateBody.current?.querySelector<HTMLInputElement>('input[data-review-field="email"]')?.focus());
+        return false;
+      }
       const saved = await send({owner:entry.ordinal===root.review.ordinal?undefined:root.review.ordinal,ordinal:current.review.ordinal,advance:false,draftField:field,request:{
         revision,expected_revision:current.review.revision,operation_id:crypto.randomUUID(),command:entry.command,
       }});
@@ -753,6 +769,15 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     }
     setError("");
     setSaveState(Object.keys(next).length ? "draft" : "ready");
+  }
+
+  function omitInvalidEdit(key:string) {
+    if(pending||saving.current||!active?.card||!draftBuffer.current[key]||choiceDirty||choiceSaving||
+       imageEditing.dirty||imageEditing.saving||skipReason!==null||loadingCandidate)return;
+    stage(key,null);
+    // Leave the group unresolved, never approve automatically after a failure.
+    setAfterSave({ordinal:active.review.ordinal,action:"LATER",basis:""});
+    if(Object.keys(draftBuffer.current).length)void draftSaver.current();
   }
 
   const navAction = useRef<ManagedForm["save"]>(async () => true);
@@ -943,6 +968,10 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         {saveState === "stale" && activeOrdinal !== null && <button type="button" className="ghost-button"
           onClick={() => void select(activeOrdinal,{reload:true})}>Hent lagret revisjon</button>}
         {draft && saveState === "failed" && !pending && <div className="actions">
+          {fieldError&&active?.card&&!conflicts.length&&!choiceDirty&&!choiceSaving&&!imageEditing.dirty&&!imageEditing.saving&&
+            Object.entries(drafts).filter(([,entry])=>entry.ordinal===fieldError.ordinal&&entry.command.field===fieldError.field)
+              .map(([key])=><button key={"discard-"+key} type="button" className="ghost-button"
+                onClick={()=>omitInvalidEdit(key)}>Forkast endringen og gå videre</button>)}
           {!conflicts.length&&<button type="button" className="ghost-button" onClick={() => void draftSaver.current()}>Prøv å lagre feltvalg</button>}
           {conflicts.map(([key,entry])=>{
             const row=active&&memberOf(active,entry.ordinal);
@@ -1395,14 +1424,24 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
         onChange={event=>{
           const next=event.target.value;
           if(isTag)setTyped(next);
+          if(!next.trim()&&optionalText.has(field)){
+            // A write in flight may still commit, even when the old screen was empty.
+            const omit=writing||decision?.mode==="VALUE"||decision?.mode==="IMPORT"||
+              decision?.mode==="SOURCE_OPTION"||!!display(value)||!!choice?.included||conflicts.length>0;
+            stage(field,omit?{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,expected_stamp}}:null);
+            return;
+          }
           if(!next&&choice?.included&&!writing){choice.toggle();return;}
           stage(field,next === text&&!writing ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
             value:isTag?parseTagInput(next):next}});
         }}/>}
     </Field>}
+    {draft&&!writing&&<button type="button" className="ghost-button" disabled={disabled}
+      onClick={()=>{setTyped(null);stage(field,null);}}>Angre endring</button>}
+    {field==="email"&&decision?.mode==="KEEP"&&!draft&&display(existing)&&<small>Beholder e-post i CRM</small>}
     {choice&&<ResearchChoice choice={choice} disabled={choosingDisabled}/>}
     {reason&&<small className="meta">{reason}</small>}
-    {proposals&&(draft||decision?.mode==="VALUE"&&decision.model_id===undefined&&decision.official_id===undefined&&
+    {proposals&&((draft&&draft.command.mode!=="KEEP")||decision?.mode==="VALUE"&&decision.model_id===undefined&&decision.official_id===undefined&&
       decision.source_id===undefined)&&<small className="meta">Manuelt endret</small>}
     {isTag&&<small className="meta">{field==="internal_tags"?"Skill interne tags med komma":"Skill tags med komma"}</small>}
     {proposal&&!draft&&<div className="actions">
@@ -1439,9 +1478,13 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
       {!draft&&confirmClear&&<button type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} onClick={()=>change({type:"FIELD",field,mode:"VALUE",value:[],expected_stamp,confirm_clear:true})}>
           Fjern alle {field==="internal_tags"?"interne":"redaksjonelle"} tags ved fullføring</button>}
-      {((decision&&decision.mode!=="KEEP")||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
-      <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
-        aria-pressed={decision?.mode === "KEEP"} onClick={() => change({type: "FIELD", field, mode: "KEEP", index: null,expected_stamp})}>{booleanField?"Angre endring":display(existing)?"Behold eksisterende":isTag?"Angre endring":"Utelat feltet"}</button>}
+      {((decision&&decision.mode!=="KEEP")||(!decision&&optionalText.has(field)&&!!display(value))||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
+      <button type="button" className="ghost-button" data-review-field={field} disabled={draft&&optionalText.has(field)?disabled:choosingDisabled}
+        aria-pressed={decision?.mode === "KEEP"} onClick={() => {
+          const command={type:"FIELD",field,mode:"KEEP",index:null,expected_stamp};
+          if(draft)stage(field,{text:"",command});
+          else void change(command);
+        }}>{booleanField?"Angre endring":display(existing)?"Behold eksisterende":isTag?"Angre endring":"Utelat feltet"}</button>}
     </div>
   </div>;
 }
