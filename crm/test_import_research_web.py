@@ -123,14 +123,14 @@ class ResearchTests(SimpleTestCase):
 
     def test_hard_limit_warning_and_hold(self):
         with closing(sqlite3.connect(self.path)) as db,db:
-            db.execute("INSERT INTO debit(slot,model,tools,outputs,state,amount) VALUES (1,'prior',1,1,'DONE',21000000)")
+            db.execute("INSERT INTO debit(slot,model,tools,outputs,state,amount) VALUES (1,'prior',1,1,'EXTERNAL_RECONCILED',241000000)")
         key,warn=campaign.reserve(self.path,2,web.SOL,8,8192)
         self.assertTrue(warn)
         campaign.settle(self.path,key,"NONE",dict(cost=440448))
         with self.assertRaisesRegex(ValueError,"capacity"):
             campaign.reserve(self.path,3,web.SOL,8,8192)
-        for slot in (41,42):
+        for slot in (41,42,43,44,45):
             k,_=campaign.reserve(self.path,slot,web.ASTRA,8,8192)
             campaign.settle(self.path,k,"NONE",dict(cost=1521792))
         with self.assertRaisesRegex(ValueError,"capacity"):
-            campaign.reserve(self.path,43,web.ASTRA,8,8192)
+            campaign.reserve(self.path,106,web.ASTRA,8,8192,c1=True)

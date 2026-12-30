@@ -10,7 +10,7 @@ from time import monotonic
 from django.conf import settings
 from django.utils import timezone
 
-from crm.models import ImportModelOffer as Offer, ImportModelBudget, SharedEditorialTag
+from crm.models import ImportModelOffer as Offer, SharedEditorialTag
 from . import (enrichment, jobs, model_provider, research_build, research_campaign as billing,
                research_package as package, research_sources, research_web as web, review, rules, site_search)
 
@@ -61,8 +61,14 @@ def load(scope, payload, basis):
         checksum = hashlib.sha256(raw).hexdigest()
         grant = model_provider.parse(raw)
         mode = os.environ["IMPORT_C1_MODE"]
+        batch = billing.batch_for(grant, checksum, "editor")
+        slots = batch.slots if batch else range(106, 111)
+        fields = {*scope, "cases", "mode", "issued", "expires", "agreement"}
+        if batch:
+            fields.add("batch")
         if (checksum != os.environ["IMPORT_C1_SHA256"] or grant["mode"] != mode
-                or set(grant) != {*scope, "cases", "mode", "issued", "expires", "agreement"}
+                or set(grant) != fields or type(grant["agreement"]) is not int
+                or not isinstance(grant["cases"], list) or batch and len(grant["cases"]) != len(slots)
                 or any(type(grant[k]) is not type(v) or grant[k] != v for k, v in scope.items())
                 or jobs.digest(basis) != scope["basis"] or scope["user_id"] != settings.BRAVE_IMAGE_SEARCH_USER_ID
                 or scope["user_id"] != payload["settings"]["reviewer_id"]
@@ -80,7 +86,7 @@ def load(scope, payload, basis):
             i, slot = item["ordinal"], item["slot"]
             name, place, site = item["name"], item["place"], item["site"]
             if (type(i) is not int or not name or eligible.get(i) != name or i in actors
-                    or type(slot) is not int or not 106 <= slot <= 110
+                    or type(slot) is not int or slot not in slots
                     or any(old["slot"] == slot or old["name"] == name for old in actors.values())
                     or not isinstance(item["directories"], list) or len(item["directories"]) > 3
                     or len(set(item["directories"])) != len(item["directories"]) or site in item["directories"]
@@ -93,7 +99,7 @@ def load(scope, payload, basis):
                     return None
             if item["registry"] and (mode == "fixture" or not re.fullmatch("[89][0-9]{8}", item["registry"])):
                 return None
-            actors[i] = dict(item, agreement=grant["agreement"])
+            actors[i] = dict(item, agreement=grant["agreement"], batch=batch)
         return package.Package(jobs.digest(["C1", checksum]), web.ASTRA, actors, expires, mode)
     except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, OverflowError, jobs.DraftError):
         return None
@@ -173,15 +179,15 @@ def _context(row, scope, status):
 
 
 def _paid(case, authorize):
-    if (os.environ.get("IMPORT_C1_PAID") != "owner" or not authorize()
-            or list(ImportModelBudget.objects.values_list("calls", "reserved", "confirmed", "accounted", "halted"))
-            != [(5, 254800, 5, 9904, False)]):
+    if os.environ.get("IMPORT_C1_PAID") != "owner" or not authorize():
         raise PermissionError()
+    billing.verify_baseline()
     key = model_provider.credential()
     if not key:
         raise PermissionError()
     body = web.request(case["name"], case["place"], model=web.ASTRA, tools=8)
-    ticket, warning = billing.reserve(billing.PATH, case["slot"], web.ASTRA, 8, 8192, c1=True)
+    ticket, warning = billing.reserve(billing.PATH, case["slot"], web.ASTRA, 8, 8192,
+                                      c1=True, batch=case["batch"])
     if warning:
         print("C1_BUDGET_75", flush=True)
     # From here any uncertain result keeps the debit and halts further paid work.
@@ -200,7 +206,11 @@ def _gather(case, mode, authorize):
     if mode == "fixture":
         from .research_fixture import simulate
         return simulate(case)
-    research = _paid(case, authorize)
+    return check_sources(case, _paid(case, authorize), authorize)
+
+
+def check_sources(case, research, authorize):
+    """Same cleared URLs, checks and page allowances for operator and Editor."""
     if not authorize() or not research_sources.enabled():
         raise PermissionError()
     if research[0] == "AMBIGUOUS":

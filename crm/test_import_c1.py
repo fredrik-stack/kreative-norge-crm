@@ -95,6 +95,7 @@ class AutomaticTests(TransactionTestCase):
     def test_single_claim_actor_person_link_and_expiry(self):
         overview = search_selection.preview(**self.scope)
         self.assertTrue(overview["model"]["automatic"] and overview["model"]["simulated"])
+        self.assertEqual(overview["model"]["max_usd"], 0)
         self.start()
         self.assertEqual(review.detail(**self.card_scope)["card"]["research_status"], "PENDING")
         self.assertTrue(worker.run_one())
@@ -117,6 +118,27 @@ class AutomaticTests(TransactionTestCase):
         after = review.detail(**self.card_scope)
         self.assertEqual(after["review"]["decisions"]["fields"]["instagram_url"]["model_urls"], [base.trial.URL])
         self.assertTrue(completion_plan.model_trial(self.scope["job_id"]))
+
+    def test_future_job_batch_uses_the_same_pinned_input_in_api_and_worker(self):
+        path = worker.ROOT / "grant.json"
+        grant = json.loads(path.read_bytes())
+        path.chmod(0o600)
+        grant["cases"][0]["slot"] = 111
+        def configure(batch):
+            raw = json.dumps(grant | {"batch": batch}).encode()
+            path.write_bytes(raw)
+            os.environ["IMPORT_C1_SHA256"] = hashlib.sha256(raw).hexdigest()
+        batch = dict(version=2, first=111, last=111, kind="editor")
+        for invalid in (dict(version=1), dict(kind="operator"), dict(last=116),
+                        dict(last=112), dict(first=110), dict(first=112, last=112)):
+            configure(batch | invalid)
+            self.assertFalse(search_selection.preview(**self.scope)["available"])
+        configure(batch)
+        self.assertTrue(search_selection.preview(**self.scope)["available"])
+        self.start()
+        self.assertTrue(worker.run_one())
+        self.assertIn("research", review.detail(**self.card_scope)["card"])
+        model_provider.send.assert_not_called()
 
     def test_no_traffic_on_decline_or_reopening(self):
         self.start(selected=False)
@@ -207,7 +229,7 @@ class EvidenceTests(SimpleTestCase):
         with TemporaryDirectory() as root:
             path = Path(root)/"ledger"
             campaign.provision(path)
-            with patch.object(campaign,"BASELINE",21_000_000):
+            with patch.object(campaign,"BASELINE",241_000_000):
                 with self.assertRaisesMessage(ValueError,"capacity"):
                     campaign.reserve(path,46,research_web.ASTRA,8,8192,c1=True)
                 key,warning = campaign.reserve(path,106,research_web.ASTRA,8,8192,c1=True)

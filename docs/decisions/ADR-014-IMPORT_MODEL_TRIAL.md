@@ -1,4 +1,37 @@
 # ADR-014 – avgrenset modellprøve i Import 2.0
+## Stående eierbeslutning fra 30. desember 2026 etter C1-avklaringen
+
+Fra dette vedtaket erstattes tidligere økonomiske grenser gjennom hele
+utviklings-, test- og stagingperioden. OpenAI API og Brave Search har
+hver en separat, kumulativ ramme på 250 USD. Summen kan aldri overstige
+500 USD. Ingen overføring mellom tjenester eller nullstilling. Behold
+tidligere belastninger og uavklarte reservasjoner. Reserver maksimal
+kostnad til bekreftet pris før kall, avstem løpende, varsle ved 187,50 USD
+per tjeneste og stans ved taket, ukjent belastning eller mulig
+dobbeltfakturering. Ingen ukontrollerte omforsøk. Brave til 0,005 USD
+per kall gir 50 000 plasser og første varsel ved 37 500. Oppdater
+databasebegrensningen uten å endre eksisterende reservasjoner.
+
+Codex disponerer underbudsjetter, testbolker og reserver innenfor disse
+grensene uten ny økonomisk godkjenning. Behandlingsgrunnlag, kilderett,
+tilgang og isolasjon gjelder fortsatt. Ingen nye abonnementer. Kostnad
+per aktør, forventet årsforbruk, modellvalg og driftsramme vurderes
+samlet før produksjon.
+
+Godkjent nå er 60 klarerte uavhengige virksomheter i seks grupper,
+fem andre til én ny sperret eierjobb hos Nord og én separat sperret
+teknisk jobb med syntetiske data i Chrome. Tillatte kilder omfatter
+BRREG, bekreftede virksomhetssider og direkte navngitte oppføringer
+hos jazzsentre, Norsk jazzforum, festivaler, management, plateselskaper
+og offentlige kataloger der bruken er tillatt. Godkjent oppstart i
+Editor tillater ett automatisk Astra-kall per klarert virksomhet i
+Global med offentlig virksomhetsnavn og eventuelt offentlig sted.
+Maksimalt åtte verktøyhandlinger og 8 192 utdata, store=false. Ingen
+automatiske omforsøk, persondata eller Brave-spor. Midlertidig grunnlag
+slettes innen 24 timer. Godkjente felt og kilder følger utkastet.
+Ingen fullføring eller publisering. Avtal starttid før eieroppslag.
+
+Følgende tidligere vedtak leses med disse presiseringene.
 
 ## Eierbeslutning om Del C1, 30. desember 2026
 

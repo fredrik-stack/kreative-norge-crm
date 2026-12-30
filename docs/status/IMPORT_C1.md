@@ -127,14 +127,27 @@ redaksjonelle data. Ingen migrasjon.
 
 ## Måleprotokoll før reell prøve
 
-To separate rammer på 25 USD, varsel ved 75 prosent. Inkludert historiske
-reservasjoner var det 14,055394 USD igjen for OpenAI og 23,62 USD for Brave
-ved kontrollen. Minimum 3 USD innenfor OpenAI-rammen holdes av til fem.
-Astra med åtte handlinger og 8 192 utdata krever inntil 1,521792 USD
-reservert per forsøk, med avstemming etter hvert svar. Dette garanterer
-ikke dekning for alle 65. En reell prøve krever særskilt godkjenning,
-kildekontroll og avtalt tidspunkt. Brave er separat. Ingen overføring
-av treff, domener, fravær eller avledninger til KI, fasit eller evaluering.
+[Stående beslutning](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) og
+[driftsrutine](../operations/IMPORT_C1_BUDGET.md) erstatter gamle
+25-dollargrenser. To separate kumulative rammer på 250 USD med eget
+varsel ved 187,50 USD. Ved lesekontroll før C1-oppslag var 10,944606 USD
+disponert for OpenAI inklusive historisk reserve. Brave hadde 276 felles
+og fire eldre separate debeter, 1,40 USD i alt. Tilgjengelig henholdsvis
+239,055394 og 248,60 USD. Sett av 8 USD til fem eiergrupper for OpenAI.
+Ett Astra-kall per klarert virksomhet, åtte verktøyhandlinger, 8 192
+utdata og inntil 1,521792 USD per reservasjon. Alle 60 og fem andre er
+økonomisk godkjent. Full reservasjon for 65 gir 98,916480 USD. Ingen
+økonomisk grunn til å redusere utvalget. Avtal tidspunkt før de fem.
+Ingen overføring av Brave-treff, domener, fravær eller avledninger til
+modell, fasit eller evaluering.
+
+Mål reelle søk, åpninger og oppfølging, brukte verktøy og utdata,
+avbrudd, ubrukelige sitater og øvrig bortfall i lokal kontroll. Skill
+mellom manglende oppfølging og dokumentert teknisk avbrudd. Ekstra kall
+inngår ikke i denne prøveplanen. Rapporter for aktører uten nettsted
+hvor mange unike kanaler som kom helt frem til et redigerbart felt, med
+separat antall for aktivt «Bruk profil». Isolert visning med simulerte
+verdier og ekte innlogget staging er ulike bevis.
 
 Lås ti saker hver med gode nettsteder, teknisk vanskelige sider, Facebook
 eller Instagram som hovedkanal, band uten eget nettsted og risiko for

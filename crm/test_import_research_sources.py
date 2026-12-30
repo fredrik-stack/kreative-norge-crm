@@ -135,7 +135,7 @@ class BraveOperatorTests(TransactionTestCase):
     def test_five_platforms_two_images_full_debits_and_no_replay(self):
         result = self.trial(alternate="Fjordfestival")
         self.assertEqual(result["status"], "DONE")
-        self.assertEqual(result["remaining"], 4990)
+        self.assertEqual(result["remaining"], 49_990)
         self.assertFalse(result["warning"])
         self.assertEqual(len(result["calls"]), 10)
         self.assertEqual(len(set(self.sent)), 10)
@@ -166,10 +166,16 @@ class BraveOperatorTests(TransactionTestCase):
         for forbidden in (ROOT, "poster", "instagram.com", "ticket.example"):
             self.assertNotIn(forbidden, str(result) + str(list(Debit.objects.values())) + str(self.sent[:1]))
 
-    def test_halt_on_failure_and_revoke_and_warning(self):
+    def test_unknown_cost_stops_the_next_business_without_a_replay(self):
+        self.provider.side_effect = TimeoutError("not retained")
+        self.assertEqual(self.trial()["status"], "FAILED")
+        self.assertEqual(self.trial(index=2, name="Kulturhus")["status"], "DISABLED")
+        self.assertEqual(self.provider.call_count, 1)
+
+    def test_revoke_and_warning(self):
         with patch.object(brave_budget, "LIMIT", 4):
-            self.provider.side_effect = TimeoutError("not retained")
-            self.assertEqual(self.trial()["status"], "FAILED")
+            self.provider.side_effect = lambda *args: (429, "application/json", b"{}")
+            self.assertEqual(self.trial()["status"], "RATE_LIMITED")
             self.provider.side_effect = self.transport
             source = Mock(side_effect=[True, True, True, False])
             self.assertEqual(self.trial(index=2, name="Kulturhus", authorize=source)["status"], "REVOKED")

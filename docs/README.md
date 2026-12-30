@@ -1,5 +1,7 @@
 # Kreative Norge CRM – dokumentasjon
 
+Gjeldende rammer for utvikling og staging er dokumentert i [OpenAI-regnskap](operations/IMPORT_C1_BUDGET.md) og [Brave-regnskap](operations/BRAVE_BUDGET.md). Se [Del C1](status/IMPORT_C1.md) for tillatt prøve og målegrunnlag.
+
 ## 30. desember 2026 – Import 2.0 Del C1
 
 [Kontrollgrunnlag, sperrer og prøvestatus](status/IMPORT_C1.md). Eldre notater er historikk.

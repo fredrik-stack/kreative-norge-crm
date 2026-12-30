@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 30. desember 2026 – stående rammer for staging
+
+[Stående budsjettvedtak og prøvegrunnlag](IMPORT_C1.md) gjelder ut utviklings- og stagingperioden. 250 USD hver for OpenAI og Brave, varsling ved 187,50 USD. Bevar tidligere forbruk. Tillatt omfang er 60 klarerte virksomheter, én egen syntetisk teknisk jobb og fem andre i sperret eierjobb hos Nord. Se leveranse-PR for faktisk utrulling og måling.
+
 ## 30. desember 2026 – Import 2.0 Del C1
 
 [Del C1](IMPORT_C1.md) erstatter tidligere status. Alle fem grupper i 76 er godkjent i utkastet. Ingen fullføring. Ny teknisk prøve og egen reell eiertest må skilles. Se leveranse-PR for kontrollert versjon.

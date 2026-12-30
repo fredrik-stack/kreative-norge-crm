@@ -5,7 +5,8 @@ from threading import Barrier
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from django.db import IntegrityError, close_old_connections, transaction
+from django.db import IntegrityError, close_old_connections, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, override_settings
 
 from crm import test_import_site_search as fixtures, test_import_v2_start
@@ -13,6 +14,34 @@ from crm.models import BraveTrialReservation as Debit, ImportSiteSearch
 from crm.services import brave_budget
 from crm.services.images import brave
 from crm.services.import_v2 import analysis, review, site_search
+
+
+class BraveMigrationTests(TransactionTestCase):
+    def test_wider_id_preserves_all_existing_debits_and_unique_keys(self):
+        before = ("crm", "0077_import_global_model_cap")
+        after = ("crm", "0078_brave_cumulative_budget")
+        executor = MigrationExecutor(connection)
+        try:
+            executor.migrate([before])
+            old = executor.loader.project_state([before]).apps.get_model("crm", "BraveTrialReservation")
+            web = dict(purpose="OFFICIAL", lease_until=analysis.clock(), candidate="opaque", name_key="name",
+                       query_key="query", outcome="FOUND", offered=3, elapsed_ms=12)
+            old.objects.create(id=1, **web)
+            old.objects.create(id=2, purpose="IMAGE", lease_until=analysis.clock(), outcome="LEASED")
+            original = list(old.objects.order_by("pk").values())
+            with self.assertRaises(IntegrityError):
+                old.objects.create(id=5001, purpose="IMAGE", lease_until=analysis.clock())
+            MigrationExecutor(connection).migrate([after])
+            self.assertEqual(list(Debit.objects.order_by("pk").values()), original)
+            with self.assertRaises(IntegrityError):
+                Debit.objects.create(id=3, **web)
+            Debit.objects.create(id=50_000, purpose="IMAGE", lease_until=analysis.clock())
+            with self.assertRaises(IntegrityError):
+                MigrationExecutor(connection).migrate([before])
+            self.assertTrue(Debit.objects.filter(pk=50_000).exists())
+        finally:
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 @override_settings(
@@ -62,6 +91,7 @@ class BraveTrialTests(TransactionTestCase):
             data = {"web": {"results": [
                 {"url": "https://www.venue.example.org/news", "title": self.name},
                 {"url": "https://www.instagram.com/synthetic?source=redacted#hash", "title": self.name},
+                {"url": "https://instagram.com/synthetic?ref=redacted", "title": self.name},
                 {"url": "https://www.instagram.com/reel/1", "title": self.name},
                 {"url": "https://www.instagram.com/../hidden", "title": self.name},
                 {"url": "https://user:password@facebook.com/private", "title": self.name},
@@ -70,7 +100,7 @@ class BraveTrialTests(TransactionTestCase):
 
         with self.allowed():
             option = review.detail(**self.scope)["site_search"]
-            self.assertEqual(option["remaining"], 5000)
+            self.assertEqual(option["remaining"], 50_000)
             self.assertEqual(option["purposes"], {"SOCIAL": "AVAILABLE", "REFINED": "AVAILABLE"})
             for purpose in brave_budget.PURPOSES:
                 result = self.web(purpose, send)
@@ -80,27 +110,27 @@ class BraveTrialTests(TransactionTestCase):
                 self.assertEqual(result["domains"], [dict(expected, name_in_title=True)])
                 self.assertEqual(self.web(purpose, send)["status"], "USED")
             self.assertEqual(len(set(sent)), 3)
-            self.assertEqual(brave_budget.remaining(), 4997)
+            self.assertEqual(brave_budget.remaining(), 49_997)
             self.assertEqual(Debit.objects.filter(outcome="FOUND", offered=1, elapsed_ms__isnull=False).count(), 3)
             for raw in (self.name, "synthetic", "venue.example.org", "instagram", "test-token"):
                 self.assertNotIn(raw, str(list(Debit.objects.values())))
             self.assertFalse(ImportSiteSearch.objects.exists())
             self.assertNotIn("BRAVE", analysis._reserved_providers(analysis.clock()))
 
-    def test_rollback_of_editor_does_not_refund_timeout_or_success(self):
-        response = Mock(side_effect=[TimeoutError(), (200, "application/json", b'{"results":[]}')])
-        with self.allowed(), patch.object(brave_budget, "LIMIT", 2):
+    def test_rollback_of_editor_does_not_refund_success_or_reopen_after_timeout(self):
+        response = Mock(side_effect=[(200, "application/json", b'{"results":[]}'), TimeoutError()])
+        with self.allowed():
             with transaction.atomic():
+                self.assertEqual(self.image(response), ())
                 with self.assertRaises(brave.BraveImageSearchError):
                     self.image(response)
-                self.assertEqual(self.image(response), ())
                 transaction.set_rollback(True)
-            self.assertEqual(self.web("OFFICIAL", response)["status"], "EXHAUSTED")
+            self.assertEqual(self.web("OFFICIAL", response)["status"], "DISABLED")
             with self.assertRaises(brave.BraveImageSearchError):
                 self.image(response)
-            self.assertEqual(brave_budget.remaining(), 0)
+            self.assertEqual(brave_budget.remaining(), 49_998)
             self.assertEqual(response.call_count, 2)
-            self.assertEqual(list(Debit.objects.order_by("id").values_list("outcome", flat=True)), ["FAILED", "EMPTY"])
+            self.assertEqual(list(Debit.objects.order_by("id").values_list("outcome", flat=True)), ["EMPTY", "FAILED"])
             self.assertFalse(Debit.objects.exclude(candidate=None, query_key=None, name_key=None, number_key=None).exists())
             with self.settings(BRAVE_SHARED_BUDGET_ENABLED=False):
                 with self.assertRaises(brave.BraveImageSearchError):
@@ -131,13 +161,61 @@ class BraveTrialTests(TransactionTestCase):
         self.assertEqual(send.call_count, 1)
         self.assertEqual(Debit.objects.count(), 1)
         with self.assertRaises(IntegrityError):
-            Debit.objects.create(id=5001, purpose="IMAGE", lease_until=analysis.clock())
+            Debit.objects.create(id=50_001, purpose="IMAGE", lease_until=analysis.clock())
+
+    def test_legacy_and_shared_counters_cross_warning_and_stop_at_cumulative_limit(self):
+        def fill(first, last):
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    INSERT INTO crm_bravetrialreservation (id, purpose, created_at, lease_until, outcome, offered)
+                    SELECT n, 'IMAGE', now(), now(), 'EMPTY', 0 FROM generate_series(%s,%s) AS n
+                """, [first, last])
+
+        send = Mock(return_value=(200, "application/json", b'{"results":[],"web":{"results":[]}}'))
+        with self.allowed():
+            for n in range(1, 5):
+                ImportSiteSearch.objects.create(id=n, candidate=str(n), name_key=str(n),
+                                                lease_until=analysis.clock(), outcome="FOUND")
+            fill(1, 37_494)
+            with self.assertLogs(brave_budget.logger, level="WARNING") as logs:
+                self.assertEqual(self.web("OFFICIAL", send)["status"], "EMPTY")
+                self.assertEqual(brave_budget.remaining(), 12_501)
+                self.image(send)
+                self.assertEqual(brave_budget.remaining(), 12_500)
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("37500 kall, 187,50 USD", logs.output[0])
+            fill(37_497, 49_995)
+            self.assertEqual(self.web("REFINED", send)["remaining"], 0)
+            self.assertEqual(self.web("SOCIAL", send)["status"], "EXHAUSTED")
+            with self.assertRaises(brave.BraveImageSearchError):
+                self.image(send)
+            self.assertEqual(send.call_count, 3)
+
+    def test_unresolved_old_charge_and_unknown_or_missing_debit_block_both_transports(self):
+        send = Mock()
+        def stopped():
+            self.assertEqual(self.web("SOCIAL", send)["status"], "DISABLED")
+            with self.assertRaises(brave.BraveImageSearchError):
+                self.image(send)
+            send.assert_not_called()
+
+        with self.allowed():
+            ImportSiteSearch.objects.create(id=1, candidate="old", name_key="old",
+                                            lease_until=analysis.clock(), outcome="FAILED")
+            stopped()
+            ImportSiteSearch.objects.update(outcome="FOUND")
+            Debit.objects.create(id=1, purpose="IMAGE", lease_until=analysis.clock(), outcome="UNKNOWN")
+            stopped()
+            Debit.objects.update(outcome="EMPTY")
+            Debit.objects.create(id=3, purpose="IMAGE", lease_until=analysis.clock(), outcome="EMPTY")
+            stopped()
 
     def test_old_trial_history_and_lost_outcome_do_not_allow_replays(self):
         failed = Mock(side_effect=TimeoutError())
         with self.allowed():
             with self.settings(BRAVE_SHARED_BUDGET_ENABLED=False):
-                self.assertEqual(self.web("OFFICIAL", failed)["status"], "FAILED")
+                old_transport = Mock(return_value=(200, "application/json", b'{"web":{"results":[]}}'))
+                self.assertEqual(self.web("OFFICIAL", old_transport)["status"], "EMPTY")
                 with self.assertRaises(review.ReviewError):
                     self.web("REFINED", failed)
             old = list(ImportSiteSearch.objects.values())
@@ -148,10 +226,14 @@ class BraveTrialTests(TransactionTestCase):
             self.assertEqual(self.web("REFINED", failed)["status"], "BUSY")
             Debit.objects.update(lease_until=analysis.clock())
             self.assertEqual(self.web("SOCIAL", failed)["status"], "USED")
-            self.assertEqual(self.web("REFINED", failed)["status"], "FAILED")
-            self.assertEqual(failed.call_count, 3)
+            self.assertEqual(self.web("REFINED", failed)["status"], "DISABLED")
+            brave_budget.finish_web(Debit.objects.get(), "EMPTY", 0, 0)
+            self.assertEqual(Debit.objects.get().outcome, "LEASED")
+            with self.assertRaises(brave.BraveImageSearchError):
+                self.image(failed)
+            self.assertEqual(failed.call_count, 1)
             self.assertEqual(list(ImportSiteSearch.objects.values()), old)
-            self.assertEqual(brave_budget.remaining(), 4998)
+            self.assertEqual(brave_budget.remaining(), 49_998)
 
     def test_no_owner_invalid_target_and_private_overlap_cannot_debit_or_dispatch(self):
         blocked = Mock()

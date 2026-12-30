@@ -1,5 +1,9 @@
 # Roadmap
 
+## 30. desember 2026 – stående rammer for staging
+
+Kontroller seks grupper à ti med særskilt måling av sosiale profiler uten nettsted. Avtal tidspunkt før fem nye eiergrupper. Før produksjon må eier vurdere modellvalg, kostnad per aktør, forventet årsforbruk og varige driftsbudsjetter.
+
 ## 30. desember 2026 – Import 2.0 Del C1
 
 Følg [prøveprotokollen](IMPORT_C1.md) med en ny ordinær importfil. Vent med varig KI-overføring, publisering, produksjon og fordeling.

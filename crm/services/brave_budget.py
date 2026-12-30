@@ -3,17 +3,21 @@
 Only the three distinct web purposes need deduplication keys. Image records
 never identify an actor, account, query, image, import or editor operation.
 """
+import logging
 import time
 
 from django.conf import settings
-from django.db import DatabaseError, connection
-from django.db.models import Max, Q
+from django.db import DatabaseError, connection, transaction
+from django.db.models import Q
+from django.db.models.functions import Now
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from crm.models import BraveTrialReservation as Debit, ImportSiteSearch
 
-LIMIT = 5000
+LIMIT = 50_000
+WARNING = 37_500
+logger = logging.getLogger(__name__)
 PURPOSES = ("OFFICIAL", "SOCIAL", "REFINED")
 ORIGIN = "https://staging.northernsound.no"
 
@@ -31,10 +35,43 @@ def paused():
                               (settings.PUBLIC_SITE_ORIGIN == ORIGIN and Debit.objects.exists()))
 
 
+def _ledger(cursor):
+    # The old 20-seat trial and the shared ledger were mutually exclusive
+    # writes. Both remain charged. A hole is never permission to reuse an ID.
+    cursor.execute("""
+        SELECT COALESCE(MAX(id) FILTER (WHERE shared), 0),
+               COALESCE(MAX(id) FILTER (WHERE NOT shared), 0), COUNT(*),
+               BOOL_OR(outcome = 'LEASED' AND lease_until > statement_timestamp()),
+               BOOL_OR(outcome NOT IN ('FOUND', 'EMPTY', 'RATE_LIMITED', 'REVOKED', 'LEASED')
+                       OR (outcome = 'LEASED' AND lease_until <= statement_timestamp()))
+        FROM (
+            SELECT id, outcome, lease_until, TRUE AS shared FROM crm_bravetrialreservation
+            UNION ALL
+            SELECT id, outcome, lease_until, FALSE AS shared FROM crm_importsitesearch
+        ) AS reservations
+    """)
+    last, legacy, count, active, unknown = cursor.fetchone()
+    used = last + legacy
+    if unknown or count != used:
+        state = "DISABLED"
+    elif used >= LIMIT:
+        state = "EXHAUSTED"
+    else:
+        state = "BUSY" if active else "AVAILABLE"
+    return state, used, last
+
+
 def remaining():
     if not enabled():
         return None
-    return max(0, LIMIT - (Debit.objects.aggregate(last=Max("id"))["last"] or 0))
+    with connection.cursor() as cursor:
+        _, used, _ = _ledger(cursor)
+    return max(0, LIMIT - used)
+
+
+def _warn(used):
+    if used == WARNING:
+        logger.warning("Brave staging: 75%% av rammen er reservert (%d kall, 187,50 USD).", used)
 
 
 def _tokens(keys, query):
@@ -47,21 +84,28 @@ def _tokens(keys, query):
     }
 
 
-def status(keys, purpose, query):
+def _used(keys, purpose, query):
     if purpose == "OFFICIAL" and ImportSiteSearch.objects.filter(Q(*keys.items(), _connector=Q.OR)).exists():
-        return "USED"
+        return True
     tokens = _tokens(keys, query)
     duplicate = Q(query_key=tokens.pop("query_key")) | (Q(purpose=purpose) & Q(*tokens.items(), _connector=Q.OR))
-    if Debit.objects.filter(duplicate).exists():
+    return Debit.objects.filter(duplicate).exists()
+
+
+def status(keys, purpose, query):
+    if _used(keys, purpose, query):
         return "USED"
-    return "AVAILABLE" if remaining() else "EXHAUSTED"
+    if not enabled():
+        return "DISABLED"
+    with connection.cursor() as cursor:
+        state, _, _ = _ledger(cursor)
+    return state
 
 
 def _allocate(cursor):
     cursor.execute("SELECT pg_advisory_xact_lock(73623, 2)")
-    cursor.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM crm_bravetrialreservation")
-    value, = cursor.fetchone()
-    return value if value <= LIMIT else None
+    state, used, last = _ledger(cursor)
+    return state, used + 1, last + 1
 
 
 def reserve_web(keys, purpose, query, lease_until):
@@ -69,15 +113,18 @@ def reserve_web(keys, purpose, query, lease_until):
     if not connection.in_atomic_block or not enabled() or purpose not in PURPOSES:
         return "DISABLED", None
     with connection.cursor() as cursor:
-        seat = _allocate(cursor)
-    result = status(keys, purpose, query)
-    if result != "AVAILABLE":
-        return result, None
-    return result, Debit.objects.create(id=seat, purpose=purpose, lease_until=lease_until, **_tokens(keys, query))
+        state, used, seat = _allocate(cursor)
+    if state != "AVAILABLE":
+        return state, None
+    if _used(keys, purpose, query):
+        return "USED", None
+    debit = Debit.objects.create(id=seat, purpose=purpose, lease_until=lease_until, **_tokens(keys, query))
+    transaction.on_commit(lambda: _warn(used))
+    return state, debit
 
 
 def finish_web(seat, outcome, started, count):
-    Debit.objects.filter(pk=seat.pk, outcome="LEASED").update(
+    Debit.objects.filter(pk=seat.pk, outcome="LEASED", lease_until__gt=Now()).update(
         outcome=outcome, elapsed_ms=_elapsed(started), offered=count)
 
 
@@ -103,9 +150,11 @@ def reserve_image():
         with db.cursor() as cursor:
             cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
             cursor.execute("SET LOCAL lock_timeout='2s'")
-            seat = _allocate(cursor)
-            if seat is None:
+            state, used, seat = _allocate(cursor)
+            if state == "EXHAUSTED":
                 raise BraveImageSearchError("provider_rate_limited", "Felles søkebudsjett for Brave er brukt.")
+            if state != "AVAILABLE":
+                raise BraveImageSearchError("provider_rate_limited", "Brave-prøven er stanset.")
             cursor.execute("""
                 INSERT INTO crm_bravetrialreservation (id, purpose, created_at, lease_until, outcome, offered)
                 VALUES (%s, 'IMAGE', clock_timestamp(), clock_timestamp() + INTERVAL '30 seconds', 'LEASED', 0)
@@ -113,6 +162,7 @@ def reserve_image():
             """, [seat])
             expires, = cursor.fetchone()
         db.commit()
+        _warn(used)
     except DatabaseError:
         raise BraveImageSearchError("provider_unavailable", "Kunne ikke bekrefte reservasjonen for bildesøk.") from None
     finally:
@@ -130,7 +180,7 @@ def finish_image(seat, outcome, started, count=0):
         with db.cursor() as cursor:
             cursor.execute("""
                 UPDATE crm_bravetrialreservation SET outcome=%s, elapsed_ms=%s, offered=%s
-                 WHERE id=%s AND purpose='IMAGE' AND outcome='LEASED'
+                 WHERE id=%s AND purpose='IMAGE' AND outcome='LEASED' AND lease_until > statement_timestamp()
             """, [outcome, _elapsed(started), count, seat])
     except DatabaseError:
         # The debit remains spent and its missing outcome remains observable.

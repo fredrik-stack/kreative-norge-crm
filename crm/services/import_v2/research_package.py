@@ -42,9 +42,12 @@ class Package:
     mode: str = ""
 
     def preview(self):
+        maximum = 3  # Del B, historical operator package
+        if self.mode:
+            maximum = 0 if self.mode == "fixture" else len(self.actors) * research_web.limits(self.model_id, 8, 8192) / 1_000_000
         return dict(basis=self.grant, model_id=self.model_id, tasks=["RESEARCH"],
                     ordinals=list(self.actors), selectable=True, research=True,
-                    remaining=len(self.actors), warning=False, max_usd=3, max_tools=8,
+                    remaining=len(self.actors), warning=False, max_usd=maximum, max_tools=8,
                     **({"automatic": True, "simulated": self.mode == "fixture"} if self.mode else {}))
 
 
