@@ -96,3 +96,15 @@ test("invalid address can be undone or explicitly put aside, never approved",asy
   await page.getByRole("button",{name:"Forkast endringen og gå videre"}).click();
   await expect.poll(()=>commands).toEqual(["VALUE","UNRESOLVED"]);
 });
+
+test("autosave never steals focus from a different edit",async({page})=>{
+  const {input}=await start(page);
+  await input.fill("unfinished");
+  const other=page.locator('input[data-review-field="phone"]');
+  await other.fill("123");
+  await page.waitForTimeout(650);
+  await expect(other).toBeFocused();
+  await page.keyboard.type("4");
+  await expect(other).toHaveValue("1234");
+  await expect(input).toHaveValue("unfinished");
+});

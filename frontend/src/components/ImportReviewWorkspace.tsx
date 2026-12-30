@@ -601,9 +601,14 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     return false;
   }
 
+  const advancing=useRef(false);
+  function mayReveal(){
+    const focused=document.activeElement;
+    return advancing.current||!focused||focused===document.body||focused.matches('.import-review-section-toggle[aria-expanded="true"]');
+  }
   function revealDraft(operation:Pending){
     requestAnimationFrame(()=>{
-      if(activeRef.current?.review.ordinal!==(operation.owner??operation.ordinal))return;
+      if(!mayReveal()||activeRef.current?.review.ordinal!==(operation.owner??operation.ordinal))return;
       const scope=operation.owner===undefined?candidateBody.current:
         candidateBody.current?.querySelector<HTMLElement>('[data-member="'+operation.ordinal+'"]');
       const field=operation.request.command.field;
@@ -667,7 +672,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
           setFieldError({field,message,ordinal:operation.ordinal});
           setError((fields[field]??"Feltet")+" er ikke lagret. Rett feltet før du går videre.");
           const section=operation.owner===undefined&&Object.keys(sectionFields).find(key=>sectionFields[key].includes(field));
-          if(section)setOpened(list=>list.includes(section)?list:[...list,section]);
+          if(section&&mayReveal())setOpened(list=>list.includes(section)?list:[...list,section]);
           revealDraft(operation);
         } else if(command.type.includes("PLACE"))setError(problemNames[code]??"Velg riktig sted på nytt. Kontroller kommune og fylke.");
         else if(code==="CONTACT_IN_USE"){
@@ -675,7 +680,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
           revealDraft(operation);
         }else if(command.type==="CONTACT"||command.type==="CONTACT_CLEAR"){
           setError("Kontakten er ikke lagret. Kontroller e-post, telefonnummer og telefonland.");
-          if(operation.owner===undefined)setOpened(list=>list.includes("contacts")?list:[...list,"contacts"]);
+          if(operation.owner===undefined&&mayReveal())setOpened(list=>list.includes("contacts")?list:[...list,"contacts"]);
           revealDraft(operation);
         }
         else setError(problemNames[code]??"Valget er ikke lagret. Kontroller opplysningene og prøv igjen.");
@@ -730,8 +735,12 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         setSaveState("failed");
         setFieldError({field:"email",ordinal:entry.ordinal,message:"Skriv en gyldig e-postadresse."});
         setError("Rett e-postadressen eller angre endringen.");
-        setOpened(list=>list.includes("core")?list:[...list,"core"]);
-        requestAnimationFrame(()=>candidateBody.current?.querySelector<HTMLInputElement>('input[data-review-field="email"]')?.focus());
+        if(mayReveal()){
+          setOpened(list=>list.includes("core")?list:[...list,"core"]);
+          requestAnimationFrame(()=>{
+            if(mayReveal())candidateBody.current?.querySelector<HTMLInputElement>('input[data-review-field="email"]')?.focus();
+          });
+        }
         return false;
       }
       const saved = await send({owner:entry.ordinal===root.review.ordinal?undefined:root.review.ordinal,ordinal:current.review.ordinal,advance:false,draftField:field,request:{
@@ -748,6 +757,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   },[draft,drafts,saveState]);
   function stage(field:string, entry:Omit<FieldDraft,"ordinal">|null,ordinal=activeOrdinal,confirmedRevision?:number) {
     if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
+    advancing.current=false;
     setAfterSave(null);
     const next = {...draftBuffer.current};
     const member=memberOf(activeRef.current,ordinal??activeOrdinal);
@@ -853,6 +863,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   function afterDraft(action:"APPROVE"|"LATER"){
     if(!active)return;
     if(canWait){
+      advancing.current=true;
       waitKeys.current=new Set(Object.keys(draftBuffer.current));
       setAfterSave({ordinal:active.review.ordinal,action,basis:approvalBasis(active,waitKeys.current)});
       if(!saving.current)void draftSaver.current();
@@ -1426,7 +1437,7 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
           if(isTag)setTyped(next);
           if(!next.trim()&&optionalText.has(field)){
             // A write in flight may still commit, even when the old screen was empty.
-            const omit=writing||decision?.mode==="VALUE"||decision?.mode==="IMPORT"||
+            const omit=writing||!!display(existing)||!!detail.card?.research?.fields[field]||decision?.mode==="VALUE"||decision?.mode==="IMPORT"||
               decision?.mode==="SOURCE_OPTION"||!!display(value)||!!choice?.included||conflicts.length>0;
             stage(field,omit?{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,expected_stamp}}:null);
             return;
