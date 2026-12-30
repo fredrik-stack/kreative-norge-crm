@@ -152,6 +152,28 @@ def classify(image):
     return "logo" if logo else "photo"
 
 
+CAMPAIGN = re.compile(
+    r"\b(?:kampanje\w*|campaign\w*|\w*plakat\w*|poster(?:s)?|flyer(?:s)?|line ?up)\b"
+)
+
+
+def image_key(url):
+    """Responsive variants share context. Query parameters may identify different files."""
+    parts = urlsplit(url)
+    return parts._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", parts.path, flags=re.I), fragment="")
+
+
+def campaign_hint(url, label, context=""):
+    return bool(CAMPAIGN.search(_tokens(" ".join([urlsplit(url).path, label or "", context or ""]))))
+
+
+def import_kind(image):
+    """An explicit campaign hint disqualifies a recommendation, not a manual preview."""
+    if image.campaign_hint or campaign_hint(image.url, image.alt, image.css_hint):
+        return None
+    return classify(image)
+
+
 def best_pair_first(ranked, kind):
     """Limit only after finding both types. Preserve the ranking within each."""
     groups = {"logo": [], "photo": []}
@@ -209,13 +231,17 @@ def website_candidates(page, body, name="", *, import_review=False):
 
     seen = set()
     ranked = []
+    uncertain = []
+    campaigns = {image_key(i.url) for i in parser.images
+                 if campaign_hint(i.url, i.alt, i.css_hint)} if import_review else set()
     for image in sorted(parser.images, key=rank, reverse=True):
-        # Collapse responsive duplicates, retaining the best semantic match.
-        parts = urlsplit(image.url)
-        # Query parameters often identify the actual file at a CDN or image proxy.
-        path = parts._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", parts.path, flags=re.I))
+        path = image_key(image.url)
         if path in seen or not classify(image):
             continue
         seen.add(path)
-        ranked.append(image)
-    return best_pair_first(ranked, classify)[:LIMIT], parser.has_svg
+        if path in campaigns:
+            image.campaign_hint = True
+            uncertain.append(image)
+        else:
+            ranked.append(image)
+    return (best_pair_first(ranked, classify) + uncertain)[:LIMIT], parser.has_svg

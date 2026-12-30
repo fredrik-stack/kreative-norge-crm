@@ -39,6 +39,7 @@ class ImageCandidate:
     height: int | None = None
     alt: str | None = None
     css_hint: str | None = None
+    campaign_hint: bool = field(default=False, compare=False, repr=False)
 
 
 @dataclass
