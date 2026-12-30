@@ -36,14 +36,16 @@ def _catalogue(text, tags):
 def _description(value, excerpt):
     # Never turn the local excerpt into generated copy. The operator still has
     # to compare the paraphrase and check each statement and its rights.
-    if (not value.endswith(".") or len(value.split()) < 4 or
-            re.search(r"[!?]|[.]\s|\b(?:unik\w*|fantastisk\w*|opplev|velkommen|ledende|magisk\w*)\b", value, re.I)):
+    if (len(value) > 400 or value.count(".") > 2 or not value.endswith(".") or len(value.split()) < 4 or
+            re.search(r"[!?]|\b(?:unik\w*|fantastisk\w*|opplev|velkommen|ledende|magisk\w*)\b", value, re.I)):
         return False
-    return value.casefold().rstrip(".") not in " ".join(excerpt.split()).casefold()
+    text = " ".join(excerpt.split()).casefold()
+    return all(len(sentence.split()) >= 3 and sentence.casefold() not in text
+               for sentence in value[:-1].split(". "))
 
 
 def build_actor(*, ordinal, name, website, identity_confirmed, research, official, tags,
-                private, registry=None, require_website=False):
+                private, registry=None, require_website=False, directories=()):
     """Return manifest input, not the normalized display object returned by _actor.
 
     research is (status, leads). private is site_search.sensitive_terms(payload).
@@ -64,16 +66,19 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
     if identity_confirmed is not True or status == "AMBIGUOUS":
         actor["abstentions"] = dict.fromkeys(package.FIELDS, "AMBIGUOUS")
         return actor
-    if not website:
-        actor["abstentions"] = dict.fromkeys(package.FIELDS, "NO_BASIS")
-        return actor
-    host = package._official(website, private)
-    actor.update(url=website, require_website=require_website)
+    if website and official.get("language_home") is True:
+        final = official["fields"]["website"]["url"]
+        if _location(website) == (_location(final)[0], ()) and package._path(final) == ("no",):
+            website = final
+    host = package._official(website, private) if website else None
+    actor.update(url=website, require_website=bool(website and require_website))
     if status != "LEADS":
         leads = {}
     local = official.get("fields", {})
     site = local.get("website", {})
-    if official.get("status") in {"FOUND", "PARTIAL"}:
+    if not website:
+        local = {}
+    elif official.get("status") in {"FOUND", "PARTIAL"}:
         if (site.get("role") != "OFFICIAL" or _location(site["value"]) != _location(website)
                 or _location(site["url"]) != _location(website)):
             raise ValueError("unbound_official_site")
@@ -120,6 +125,36 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                 propose(field, number, [registry["url"]], "BRREG")
                 continue
 
+            if field in enrichment.SOCIAL_FIELDS.values():
+                # A lead alone never establishes ownership. A directory is
+                # an invitation to verify, never a preselected channel.
+                evidence = {}
+                if local:
+                    for value in official.get("profiles", {}).get(field, []):
+                        url = official.get("profile_sources", {}).get(field, {}).get(value)
+                        if url:
+                            evidence[enrichment.profile_key(value)] = (value, url, "OFFICIAL")
+                if registry and registry.get("confirmed") is True and registry.get("profiles", {}).get(field):
+                    value = registry["profiles"][field]
+                    if registry["url"].endswith("/" + registry["value"]):
+                        evidence[enrichment.profile_key(value)] = (value, registry["url"], "BRREG")
+                if not evidence:
+                    for directory in directories:
+                        if directory.get("status") not in ("FOUND", "PARTIAL") or field in directory.get("conflicts", ()):
+                            continue
+                        for value, url in directory.get("profile_sources", {}).get(field, {}).items():
+                            evidence.setdefault(enrichment.profile_key(value), (value, url, "DIRECTORY"))
+                if evidence:
+                    if len(evidence) != 1:
+                        reasons[field] = "AMBIGUOUS"
+                        continue
+                    value, url, provider = next(iter(evidence.values()))
+                    # Divergent direct sources cannot be resolved by the model.
+                    propose(field, value, [url], provider)
+                    continue
+            if not website:
+                reasons[field] = "NO_BASIS"
+                continue
             key = "tags" if field == "editorial_tags" else field
             lead = leads.get(key)
             if not lead:
@@ -130,7 +165,7 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                 raise ValueError()
             if field in enrichment.SOCIAL_FIELDS.values():
                 profiles = official.get("profiles", {}).get(field, []) if local else []
-                if len(profiles) != 1 or _location(profiles[0]) != _location(value):
+                if len(profiles) != 1 or enrichment.profile_key(profiles[0]) != enrichment.profile_key(value):
                     reasons[field] = "AMBIGUOUS" if profiles else "INSUFFICIENT"
                     continue
             elif field == "website":

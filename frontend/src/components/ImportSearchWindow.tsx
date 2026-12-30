@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {useEffect, useRef, useState} from "react";
 import {hintLifetime, useSearchExpiry} from "./useSearchExpiry";
 import {
@@ -50,22 +51,18 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
         setChosen(e.target.checked?[...chosen,ordinal]:chosen.filter(i=>i!==ordinal));
       }}/> {name}{overview.model?.research&&place?" · "+place:""}</label>{overview.model?.ordinals.includes(ordinal)&&<small> · Klarert KI-grunnlag</small>}</div>)}
     {overview.brave_available!==false&&<>
-    <p>{chosen.length} aktører · inntil {limit} automatiske Brave-oppslag · maks {(limit*0.005).toFixed(3)} USD.
-      Felles prøvegrense 25 USD. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
+    <p>Brave søker etter virksomhetene. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
     <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
       Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label></>}
     {overview.model&&<>
-      {overview.model.research?<p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
-        {" "}Gjenbruk av ferdige forslag fra nettsøk på offentlig virksomhetsnavn og eventuelt sted.
-        {" "}Ingen nye modellkall eller kostnader ved gjenbruk. Ingen Brave-treff deles med OpenAI.
-        {" "}Inntil {overview.model.max_tools} søkehandlinger per forespørsel. Minst {overview.model.max_usd} USD reservert til eiertesten. Samlet ramme 25 USD.</p>:
-      <p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter · inntil {Math.min(overview.model.remaining,actors.length)} kall.
+      {overview.model.simulated?<p>Simulert research med testdata. Ingen eksterne oppslag.</p>:overview.model.research?<p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
+        {" "}{overview.model.automatic?"Nettsøk på offentlig virksomhetsnavn og eventuelt sted. Søk kan omskrives og sendes til eksterne søketjenester.":"Gjenbruk av ferdige forslag fra nettsøk på offentlig virksomhetsnavn og eventuelt sted."}
+        {" "}{!overview.model.automatic&&"Ingen nye modellkall ved gjenbruk. "}Ingen Brave-treff deles med OpenAI.</p>:
+      <p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
         Bare godkjente, uavhengige virksomhetsutdrag og feltalternativer. Ingen personopplysninger, CRM-uttrekk eller Brave-treff.
-        {overview.model.selectable?" Du velger forslag før godkjenning.":" Isolert sammenligning uten overføring til felt."}
-        {" "}Delramme 2 USD. Samlet ramme 10 USD.</p>}
-      {overview.model.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
+        {overview.model.selectable?" Du velger forslag før godkjenning.":" Isolert sammenligning uten overføring til felt."}</p>}
       <label><input type="checkbox" checked={model} disabled={!actors.length||!overview.model.remaining}
-        onChange={e=>confirm(checked,e.target.checked)}/> {overview.model.research?
+        onChange={e=>confirm(checked,e.target.checked)}/> {overview.model.simulated?"Jeg vil prøve simulerte forslag.":overview.model.automatic?"Jeg godkjenner automatisk research for det klarerte utvalget.":overview.model.research?
           "Jeg vil bruke ferdige KI-forslag for det klarerte utvalget.":"Jeg godkjenner KI-vurdering av det klarerte utvalget."}</label>
     </>}
     {!model&&!checked&&<p className="meta">Uten godkjenning gjøres bare intern sammenligning for disse aktørene.</p>}
@@ -79,12 +76,12 @@ export type FieldOffers={
   serviceInfo?:string[];
 };
 export const offerScope=(detail:ImportReviewDetail)=>[detail.analysis_id,detail.review.ordinal,detail.review.revision].join("/");
-type Props={onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+type Props={controls?:HTMLElement|null;onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
 type Offer={purpose:SearchPurpose;result:SearchOffer;expires?:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
 const messages:Record<string,string>={FOUND:"Treff",EMPTY:"Ingen treff",NO_RESULT:"Ingen treff",USED:"Oppslag brukt",
-  BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Kvoten er brukt",EXPIRED:"Søket er utløpt",
+  BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Fyll ut feltene selv eller gå videre",EXPIRED:"Søket er utløpt",
   IDENTITY_REQUIRED:"Venter på identitetsvalg",UNAVAILABLE:"Tjenesten er utilgjengelig",
   AVAILABLE:"Klar for behandling",PENDING:"Vurderer godkjente kilder …",ABSTAINED:"Ingen sikre forslag",
   NO_BASIS:"Ingen sikker kilde",FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
@@ -102,7 +99,7 @@ function planned(detail:ImportReviewDetail, purpose:SearchPurpose){
   }
 }
 
-export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
+export function ImportSearchWindow({controls,onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
   const [enabled,setEnabled]=useState(()=>!document.hidden&&searchVisit?.run===detail.analysis_id);
   const [offers,setOffers]=useState<Offer[]>([]);
@@ -116,7 +113,9 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
   const current=queue.rows.findIndex(r=>r.ordinal===ordinal);
   const row=queue.rows[current];
   const approved=!!row?.search_approved&&detail.review.status==="OPEN";
-  const next=current<0?undefined:queue.rows[current+1];
+  const next=current<0?undefined:queue.rows.slice(current+1).find(item=>
+    item.status==="OPEN"&&item.match_status==="NONE"&&
+    ((item.search_approved&&item.search_pending?.length)||(item.model_approved&&item.model_pending)));
   const nextOrdinal=current>=0&&next?.search_approved&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const ready=!!(detail.proposed_identity||detail.review.decisions.identity)
     &&!detail.review.decisions.fields?.name
@@ -277,22 +276,19 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
       setRated(old=>({...old,[ordinal+purpose]:value}));
     }catch{setError("Vurderingen ble ikke lagret.");}
   };
-  return <div className="import-review-source">
+  const buttons=<>
     {active?<><span role="status">Henter forslag …</span>{" "}
       <button type="button" className="ghost-button" onClick={()=>setEnabled(false)}>Pause</button></>:
       remaining&&<>
-        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>{setError("");setEnabled(true);}}>Fortsett å hente forslag</button>
-        <p className="meta">Henter godkjente forslag til denne og neste aktør der det er mulig.</p>
+        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>{setError("");setEnabled(true);}}>Fortsett søk</button>
       </>}
+  </>;
+  return <>
+    {controls?createPortal(buttons,controls):buttons}
     {error&&<p role="alert">{error}</p>}
     {expired&&<p role="status">Søket er utløpt. Du kan fylle inn felt fra en uavhengig kilde eller gå videre.</p>}
-    {model?.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
     {attention.map(({purpose,result})=><p key={purpose} role="status">{services[purpose]} · {messages[result.status]}</p>)}
-    {showInfo&&<details>
-      <summary>Om søk og forbruk</summary>
-      {aiInfo&&<p className="meta" role="status">{aiInfo}</p>}
-      {here.map(o=><p className="meta" key={o.purpose}>{status(o)}</p>)}
-    </details>}
+    {showInfo&&aiInfo&&<p className="meta" role="status">{aiInfo}</p>}
     {found.map(({purpose,result})=>
       <details key={purpose} open>
         <summary>{services[purpose]} · Treff</summary>
@@ -314,5 +310,5 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
             aria-pressed={rated[ordinal+purpose]===v} onClick={()=>rate(purpose,v)}>{v==="RELEVANT"?"Relevant":"Feil treff"}</button>)}
         </div>
       </details>)}
-  </div>;
+  </>;
 }

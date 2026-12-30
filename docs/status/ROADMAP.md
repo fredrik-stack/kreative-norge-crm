@@ -1,5 +1,9 @@
 # Roadmap
 
+## 30. desember 2026 – Import 2.0 Del C1
+
+Følg [prøveprotokollen](IMPORT_C1.md) med en ny ordinær importfil. Vent med varig KI-overføring, publisering, produksjon og fordeling.
+
 ## 30. desember 2026 – fortsett avbrutt Del B
 
 Prioriter [arbeidsflyten etter prøve 76](IMPORT_ETTER_76.md). Fortsett

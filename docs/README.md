@@ -1,5 +1,9 @@
 # Kreative Norge CRM – dokumentasjon
 
+## 30. desember 2026 – Import 2.0 Del C1
+
+[Kontrollgrunnlag, sperrer og prøvestatus](status/IMPORT_C1.md). Eldre notater er historikk.
+
 ## Import etter eiertest 76, 30. desember 2026
 
 [Avbrudd, bevarte valg og kontrollgrunnlag](status/IMPORT_ETTER_76.md).

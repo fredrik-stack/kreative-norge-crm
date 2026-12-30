@@ -272,9 +272,13 @@ def place(command, candidate, state, run, reviewer):
 def current_places(choice_sets):
     if settings.PLACE_READ_ENABLED is not True:
         return {}
-    ids = {item[key]["place_id"] for item in choice_sets for key in ("place", "profile_place")
-           if item.get(key, {}).get("mode") == "SELECT"}
-    return dict(Place.objects.filter(pk__in=ids, status=Place.Status.ACTIVE).values_list("pk", "revision")) if ids else {}
+    from . import profile_places
+    values = [item[key] for item in choice_sets for key in ("place", "profile_place") if key in item]
+    ids = {value["place_id"] for value in values if value.get("mode") == "SELECT"}
+    versions = profile_places.catalog_versions(v["source_key"] for v in values if v.get("mode") == "CATALOG")
+    if ids:
+        versions.update(Place.objects.filter(pk__in=ids, status=Place.Status.ACTIVE).values_list("pk", "revision"))
+    return versions
 
 
 CONTACT_FIELDS = ("id", "person_id", "type", "value", "is_primary", "normalization_region", "normalized_value", "comparison_key")

@@ -87,7 +87,7 @@ it("only explicitly refreshes expired suggestions for actor 500 and offers a fil
   expect(api.renewImportImages).not.toHaveBeenCalled();
   await userEvent.click(button);
   expect(api.renewImportImages).toHaveBeenCalledWith(4,21,499,{revision:5,organization_id:null},expect.any(String));
-  expect(await screen.findByText(/Søkebudsjettet er brukt opp/)).toBeVisible();
+  expect(await screen.findByText(/Du kan fortsette uten bilde/)).toBeVisible();
   expect(screen.queryByRole("button",{name:"Hent nye bildeforslag"})).toBeNull();
   expect(screen.getByLabelText("Bildefil")).toBeEnabled();
   expect(screen.getByLabelText("Direkte bildelenke")).toBeEnabled();
@@ -159,7 +159,7 @@ it("expires an open preview without another search and retains an approved squar
     expect(screen.queryByRole("img",{name:/brand.example/})).toBeNull();
     await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
     expect(screen.getByRole("button",{name:"Hent nye bildeforslag"})).toBeEnabled();
-    expect(screen.getByText(/2 søk igjen/)).toBeVisible();
+    expect(screen.queryByText(/søk igjen/)).toBeNull();
     expect(screen.getByRole("img",{name:/Privat forhåndsvisning/})).toBeVisible();
     expect(api.getImportImageState).toHaveBeenCalledTimes(2);
     expect(api.renewImportImages).not.toHaveBeenCalled();
@@ -172,7 +172,7 @@ it("reopening the next day with no attempts left still permits file and URL",asy
   }});
   vi.mocked(api.renewImportImages).mockClear();
   render(panel);
-  expect(await screen.findByText(/Søkebudsjettet er brukt opp/)).toBeVisible();
+  expect(await screen.findByText(/Du kan fortsette uten bilde/)).toBeVisible();
   expect(screen.queryByText("Hent nye bildeforslag")).toBeNull();
   expect(screen.queryByText("Endre bildesøk")).toBeNull();
   expect(screen.getByLabelText("Bildefil")).toBeEnabled();
@@ -406,4 +406,31 @@ it("blocks repeat dispatch after unknown search and failed status read until rec
   await userEvent.click(screen.getByRole("button",{name:"Oppdater forslag"}));
   expect(await screen.findByRole("button",{name:/alternative.example/})).toBeVisible();
   expect(api.renewImportImages).toHaveBeenCalledTimes(1);
+});
+
+it.each([5,35,90,1440])("keeps the approved square across a %i minute break and reopening",async minutes=>{
+  vi.useFakeTimers();
+  try{
+    const approved:api.ImportImageState={...original,expires_in_ms:1800000,revision:1,
+      image:{id:1,revision:1,status:"APPROVED",preparation:{id:1,ordinal:499,kind:"DISCOVERED",
+        rendition_set_id:33,status:"PREPARED",operation_id:"saved"}}};
+    const expired={...approved,expires_in_ms:null,candidates:[],suggestions:{...original.suggestions!,
+      status:"EXPIRED",can_renew:true,remaining:1,can_fallback:false}};
+    vi.mocked(api.getImportImageState).mockReset().mockResolvedValueOnce(approved)
+      .mockResolvedValue(minutes>30?expired:approved);
+    vi.mocked(api.renewImportImages).mockClear();
+    const view=render(panel);
+    await act(async()=>{});
+    act(()=>{vi.setSystemTime(Date.now()+minutes*60000);document.dispatchEvent(new Event("visibilitychange"));});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2);});
+    view.unmount();
+    await act(async()=>{render(panel);});
+    expect(screen.getByRole("img",{name:/Privat forhåndsvisning/})).toBeVisible();
+    expect(screen.queryByText(/utløpt/)).toBeNull();
+    if(minutes>30){
+      fireEvent.click(screen.getByRole("button",{name:"Vis alternativer"}));
+      expect(screen.getByRole("button",{name:"Hent nye bildeforslag"})).toBeEnabled();
+    }
+    expect(api.renewImportImages).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
 });

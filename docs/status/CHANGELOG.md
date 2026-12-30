@@ -1,5 +1,9 @@
 # Changelog
 
+## 30. desember 2026 – Import 2.0 Del C1
+
+[Del C1](IMPORT_C1.md) samler kontaktvalg, forklarer synlighet, flytter søk til jobblinjen og prioriterer godkjent bilde. Katalogsted og automatisert kildekontroll er avgrenset til sperret prøve.
+
 ## 30. desember 2026
 
 Et tomt valgfritt e-postfelt i Import kan nå utelates etter mellomlagring.

@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 30. desember 2026 – Import 2.0 Del C1
+
+[Del C1](IMPORT_C1.md) erstatter tidligere status. Alle fem grupper i 76 er godkjent i utkastet. Ingen fullføring. Ny teknisk prøve og egen reell eiertest må skilles. Se leveranse-PR for kontrollert versjon.
+
 ## 30. desember 2026 – eiertest 76 avbrutt på andre kort
 
 [Diagnose og kontroll](IMPORT_ETTER_76.md) erstatter eldre Del B-status.

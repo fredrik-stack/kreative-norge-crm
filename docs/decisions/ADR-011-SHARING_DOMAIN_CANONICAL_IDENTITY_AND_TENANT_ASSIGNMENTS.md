@@ -1,5 +1,12 @@
 # ADR-011: Sharing domain, canonical identity og tenantassignments
 
+## Eierbeslutning om Del C1, 30. desember 2026
+
+Primærkontakt per type, kontorets valg av e-post per kobling og offentlig
+kanalvalg redigeres uavhengig. Særvalg er valgfritt og kan fjernes.
+Skjult aktør, inaktiv kobling og skjult person forklares der valget tas.
+Forhåndsvisning viser planlagt virkning. Ingen bryter endrer andre valg.
+
 ## Presisering etter avbrutt tredje prøve 29. desember 2026
 
 Eier godkjente kildekobling per bekreftet rad, også uten tittel.

@@ -43,7 +43,7 @@ it("only prepares the approved current and next card, never on a later visit",as
   expect(new Set(vi.mocked(importSearchOffer).mock.calls.map(c=>c[3]))).toEqual(new Set([0,1]));
   mounted.unmount();
   render(<ImportSearchWindow {...props} searchVisit={searchVisit}/>);
-  expect(screen.getByText("Fortsett å hente forslag")).toBeEnabled();
+  expect(screen.getByText("Fortsett søk")).toBeEnabled();
   expect(importSearchOffer).toHaveBeenCalledTimes(10);
 });
 
@@ -62,7 +62,7 @@ it("keeps a paid response when moving to the prefetched card and drops abandoned
   });
   const abandoned={run:23};
   const reopened=render(card(0,{}));
-  expect(screen.getByText("Fortsett å hente forslag")).toBeEnabled();
+  expect(screen.getByText("Fortsett søk")).toBeEnabled();
   reopened.unmount();
   const window=render(card(0,abandoned));
   await waitFor(()=>expect(deliver).toBeDefined());
@@ -79,7 +79,7 @@ it("binds the model grant separately and excludes actors outside its approved sc
   const onSelect=vi.fn();
   render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
   const model=await screen.findByLabelText(/Jeg godkjenner KI/);
-  expect(screen.getByText(/GPT-6.2 Sol/)).toHaveTextContent("godkjenning. Delramme 2 USD. Samlet ramme 10 USD.");
+  expect(screen.getByText(/GPT-6.2 Sol/)).toHaveTextContent("godkjenning.");
   const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
   fireEvent.click(model);
   const approval={basis:"independent",ordinals:[1]};
@@ -125,7 +125,7 @@ it("continues reading a slow model response without resending the paid request",
     await act(async()=>{await vi.advanceTimersByTimeAsync(45000);});
     vi.mocked(readImportModel).mockResolvedValue({status:"FOUND"});
     await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-    fireEvent.click(screen.getByText("Om søk og forbruk"));
+    expect(screen.queryByText("Om søk og forbruk")).toBeNull();
     expect(screen.getByText(/OpenAI · Treff/)).toBeVisible();
     expect(importSearchOffer).toHaveBeenCalledTimes(1);
   }finally{vi.useRealTimers();}
@@ -139,7 +139,7 @@ it("separates paid Brave consent from reuse of completed research and never star
   const onSelect=vi.fn();
   render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
   const model=await screen.findByLabelText(/Jeg vil bruke ferdige KI/);
-  expect(screen.getByText(/GPT-6.3 Astra/)).toHaveTextContent(/Ingen nye modellkall.*8 søkehandlinger.*3 USD.*25 USD/);
+  expect(screen.getByText(/GPT-6.3 Astra/)).toHaveTextContent(/Ingen nye modellkall.*Brave/);
   const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
   fireEvent.click(web);
   expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[0,1]});
@@ -251,8 +251,8 @@ it("pauses before dispatch and resumes only the next unspent purpose after a del
     return {status:"FOUND"};
   });
   render(<ImportSearchWindow {...props}/>);
-  const start=()=>fireEvent.click(screen.getByRole("button",{name:"Fortsett å hente forslag"}));
-  expect(screen.getByText(/denne og neste aktør/)).toBeVisible();
+  const start=()=>fireEvent.click(screen.getByRole("button",{name:"Fortsett søk"}));
+  expect(screen.queryByText(/denne og neste aktør/)).toBeNull();
   start();
   expect(screen.getByText("Henter forslag …")).toBeVisible();
   fireEvent.click(screen.getByRole("button",{name:"Pause"}));
@@ -318,7 +318,7 @@ it("serializes a resumed lookup behind the prior request without retrying it",as
   render(<ImportSearchWindow {...props} searchVisit={{run:23}}/>);
   await delay(200);
   fireEvent.click(screen.getByRole("button",{name:"Pause"}));
-  fireEvent.click(screen.getByRole("button",{name:"Fortsett å hente forslag"}));
+  fireEvent.click(screen.getByRole("button",{name:"Fortsett søk"}));
   await delay(200);
   expect(importSearchOffer).toHaveBeenCalledTimes(1);
   await act(async()=>finish());

@@ -1,4 +1,15 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
+
+## Eierbeslutning om Del C1, 30. desember 2026
+
+Søk flyttes ut av toppen på kortet. Vis én gjenopptakelse bare for
+gjenstående godkjent arbeid. Bevar alle sperrer og regnskap på serveren.
+Ingen belastning ved gjenåpning. Bilder prioriteres nær visning, høyst
+neste relevante kort i tillegg. Godkjent utsnitt står ved utløp.
+Samlet godkjenning omfatter bare synlige inkluderte konfliktfrie felt.
+Behold utelatelser, kontaktvalg, kvitteringer og identitetskontroll.
+Prøven sperres mot fullføring også etter utløp eller deaktivering.
+
 ## Eierbeslutning etter prøve 76, 30. desember 2026
 
 Tømt valgfri tekst i gjennomgangen betyr utelat fra import (KEEP), også

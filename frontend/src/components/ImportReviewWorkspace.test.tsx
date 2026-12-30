@@ -162,7 +162,7 @@ describe("Import review workspace",()=>{
     const row=detail(1);
     mount([row]);
     await userEvent.click(await screen.findByRole("button",{name:"Offentlig synlighet"}));
-    const toggle=screen.getByRole("switch",{name:"Vis aktøren offentlig"});
+    const toggle=screen.getByRole("switch",{name:"Vis Tilknyttet aktør offentlig"});
     expect(toggle).not.toBeChecked();
     expect(saveImportReview).not.toHaveBeenCalled();
     vi.mocked(saveImportReview).mockResolvedValueOnce({...row,committed_revision:2,
@@ -408,6 +408,93 @@ it("offers supported social links by field and leaves music links read-only",asy
   })));
 });
 
+function trialCard(overrides:Partial<NonNullable<ImportReviewDetail["link_preview"]>>={}){
+  const person=detail(0,{proposed_identity:"CREATE",model_trial:true});
+  const link=detail(2,{model_trial:true,link_preview:{
+    actor_name:"Tilknyttet aktør",person_name:"Saga Lund",title:"Produsent",status:"ACTIVE",actor_published:false,
+    publish_person:true,visible:false,problem:null,existing:false,preferred_keys:[],email_stamp:"current",public_contacts:[],
+    channels:[
+      {key:"email",type:"EMAIL",value:"work@example.org",selected:false,primary:true,preferred:false},
+      {key:"phone",type:"PHONE",value:"+12025550101",selected:false,primary:true,preferred:false},
+    ],...overrides,
+  }});
+  link.candidate.type=link.review.kind="link";
+  link.candidate.fields={title:"Produsent"};
+  const actor=detail(1,{model_trial:true,proposed_identity:"CREATE",
+    card:{contacts:[{person,link,also_at:[]}],stamp:"first",image_revision:0}});
+  actor.candidate.fields.is_published=link.link_preview!.actor_published;
+  return {actor,link,preview:link.link_preview!};
+}
+
+it("opens the actor switch without writing and unlocks separate channels only on its saved receipt",async()=>{
+  const {actor,preview}=trialCard();
+  mount([actor]);
+  fireEvent.click(await screen.findByText("Offentlig synlighet · Skjult"));
+  expect(screen.getByRole("switch",{name:"Vis Saga Lund som kontaktperson hos Tilknyttet aktør"})).toBeChecked();
+  expect(screen.getByText("Slik vil det se ut ved publisering")).toBeVisible();
+  expect(screen.queryByRole("switch",{name:/Vis e-post|Vis telefon ·/})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Gå til aktørens synlighet"}));
+  const toggle=await screen.findByRole("switch",{name:"Vis Tilknyttet aktør offentlig"});
+  await waitFor(()=>expect(toggle).toHaveFocus());
+  expect(toggle).not.toBeChecked();
+  expect(saveImportReview).not.toHaveBeenCalled();
+  let reply!:(receipt:ImportReviewReceipt)=>void;
+  vi.mocked(saveImportReview).mockImplementationOnce(()=>new Promise(ok=>{reply=ok;}));
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("switch",{name:/Vis e-post|Vis telefon ·/})).toBeNull();
+  preview.visible=preview.actor_published=true;
+  await act(async()=>reply({...actor,committed_revision:2,
+    review:{...actor.review,revision:2,decisions:{fields:{is_published:{mode:"VALUE",value:true}}}}}));
+  expect(screen.getByText("Saga Lund · Produsent")).toBeVisible();
+  for(const name of ["Vis e-post · work@example.org","Vis telefon · +12025550101"]){
+    const channel=screen.getByRole("switch",{name});
+    expect(channel).toBeEnabled();
+    expect(channel).not.toBeChecked();
+  }
+  expect(saveImportReview).toHaveBeenCalledTimes(1);
+  expect(getImportReviewDetail).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [{status:"INACTIVE"},"Tilknytningen er inaktiv."],
+  [{publish_person:false},"Kontaktpersonen er skjult på aktørsiden."],
+] as const)("explains a hidden person and permits removing a selected channel (%j)",async(overrides,reason)=>{
+  const {actor,link,preview}=trialCard({actor_published:true,...overrides});
+  preview.channels[0].selected=true;
+  mount([actor]);
+  fireEvent.click(await screen.findByText("Offentlig synlighet · Skjult"));
+  expect(screen.getByText(reason)).toBeVisible();
+  expect(screen.queryByRole("switch",{name:/Vis telefon ·/})).toBeNull();
+  preview.channels[0].selected=false;
+  link.review.revision=2;
+  vi.mocked(saveImportReview).mockResolvedValueOnce({...link,committed_revision:2});
+  fireEvent.click(screen.getByRole("switch",{name:"Vis e-post · work@example.org"}));
+  await waitFor(()=>expect(screen.queryByRole("switch",{name:/Vis e-post/})).toBeNull());
+  expect(saveImportReview).toHaveBeenCalledWith(2,13,2,expect.objectContaining({
+    command:{type:"LINK_CHANNEL",key:"email",public:false},
+  }));
+});
+
+it("keeps one preferred office email readable and removable without another open list",async()=>{
+  const {actor,link,preview}=trialCard({preferred_keys:["email"]});
+  mount([actor]);
+  const summary=await screen.findByText("Velg e-post for Tilknyttet aktør · work@example.org");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(summary);
+  const check=screen.getByRole("checkbox",{name:"work@example.org"});
+  expect(check).toBeChecked();
+  preview.preferred_keys=[];
+  link.review.revision=2;
+  vi.mocked(saveImportReview).mockResolvedValueOnce({...link,committed_revision:2});
+  fireEvent.click(check);
+  expect(await screen.findByText("Velg e-post for Tilknyttet aktør")).toBeVisible();
+  expect(check).not.toBeChecked();
+  expect(saveImportReview).toHaveBeenCalledTimes(1);
+  expect(saveImportReview).toHaveBeenCalledWith(2,13,2,expect.objectContaining({
+    command:{type:"LINK_EMAIL",keys:[],expected_stamp:"current"},
+  }));
+});
+
 it("dismisses only the omitted source publication on its own link",async()=>{
   const person=detail(0,{proposed_identity:"CREATE"});
   const edge=detail(2,{link_preview:{actor_name:"Tilknyttet aktør",person_name:"Saga Lund",title:"Produsent",
@@ -442,7 +529,7 @@ it("sends one actor decision and shows the real private contact values", async()
   edge.candidate.fields={title:"Produsent"};
   const actor=detail(1,{proposed_identity:"CREATE",card:{contacts:[{person,link:edge,also_at:[]}],stamp:"card-v1",image_revision:0}});
   mount([actor]);
-  fireEvent.click(await screen.findByText(/Offentlig synlighet · Vises/));
+  fireEvent.click(await screen.findByText(/Offentlig synlighet · Synlig ved publisering/));
   expect(screen.getByRole("switch",{name:"Vis e-post · scene@example.org"})).not.toBeChecked();
   expect(screen.queryByText(/Offentlig kanal|opaque/)).toBeNull();
   vi.mocked(saveImportReview).mockResolvedValueOnce({...actor,review:{...actor.review,revision:2,status:"APPROVED"},committed_revision:2});
@@ -472,6 +559,21 @@ describe("Del B · ferdige feltforslag",()=>{
         subcategory:offer("Konsertarrangører"),editorial_tags:offer(["jazz","festival"])},
       abstentions:{org_number:"Flere mulige arrangører",phone:"Fant ikke et sikkert fellesnummer"}}}});
   const submit=()=>fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
+
+  it.each([false,true])("tar bare med katalogprofil etter Bruk profil (%s)",async include=>{
+    const row=sample();
+    row.card!.research!.fields.facebook_url={...offer("https://facebook.com/scene"),provider:"DIRECTORY",confirm:true};
+    mount([row]);
+    const choose=await screen.findByRole("button",{name:"Bruk profil"});
+    expect(screen.getByText(/Kontroller at den tilhører/)).toBeVisible();
+    if(include)fireEvent.click(choose);
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    const research=vi.mocked(saveImportReview).mock.calls[0][3].command.research as {fields:string[];confirmed?:string[]};
+    expect(research.fields.includes("facebook_url")).toBe(include);
+    expect(research.confirmed).toEqual(include?["facebook_url"]:undefined);
+  });
 
   it("viser utelatt forslag uten å gjeninnsette teksten, og lar redaktøren velge det igjen",async()=>{
     const row=sample();

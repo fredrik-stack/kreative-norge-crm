@@ -41,6 +41,44 @@ def source_record(key):
     if row is None:raise SourceError('SOURCE_NOT_FOUND')
     return dict(row)
 
+
+@lru_cache(maxsize=1)
+def _current_index(day):
+    """Cache only the bundled catalogue. Rebuild at the local validity boundary."""
+    by_key, by_name, counties = {}, {}, {}
+    for record in catalog()['records']:
+        if not current(record):
+            continue
+        by_key[record_key(record)] = record
+        if record['namespace'] == 'SSB_KLASS_104':
+            counties[record['external_id']] = record
+        for alias in {normalize(n) for n in [record['name'], *record['aliases']]}:
+            by_name.setdefault(alias, []).append(record)
+    return by_key, by_name, counties
+
+
+def exact_records(name):
+    return _current_index(timezone.localdate())[1].get(normalize(name), ())
+
+
+def source_names(key):
+    record = _current_index(timezone.localdate())[0].get(key)
+    return [record['name'], *record['aliases']] if record else []
+
+
+def draft_source(key):
+    """Typed, versioned identity, including the county used in the displayed label."""
+    records, _, counties = _current_index(timezone.localdate())
+    record = records.get(key)
+    if not record:
+        return None
+    county = counties.get(record.get('region_code')) if record['namespace'] == 'SSB_KLASS_131' else None
+    return {k: record[k] for k in ('name', 'kind', 'country_code', 'municipality', 'namespace',
+                                   'external_id', 'version', 'source_url', 'attribution')} | {
+        'key': key, 'source_digest': record_digest([record, county]),
+        'region': county['name'] if county else record.get('region', ''),
+    }
+
 def administrative_codes(record):
     """Derived only from controlled sources, never from a caller's strings."""
     if not current(record):return []
@@ -71,7 +109,8 @@ def search_sources(query,*,country_code=None,kind=None,limit=30):
         if kind and r['kind']!=kind:continue
         if any(q in normalize(n) for n in r['aliases']) or q==r['external_id'].casefold():
             result.append({**r,'key':record_key(r),'current':current(r)})
-    return sorted(result,key=lambda r:(not r['current'],normalize(r['name']),r['external_id'],r['version']))[:limit]
+    rows = sorted(result,key=lambda r:(not r['current'],normalize(r['name']),r['external_id'],r['version']))[:limit]
+    return [row | {'draft_source': draft_source(row['key'])} if row['current'] else row for row in rows]
 
 
 def lookup_ssr(query,*,municipality_code=None):

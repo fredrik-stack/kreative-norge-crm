@@ -851,7 +851,8 @@ export const previewNewContact=(tenant:number,actor:number,payload:unknown)=>req
 export const getActorContacts=(tenant:number,actor:number)=>request<{person_id:number;person__full_name:string;title:string|null;role:string|null;status:string;publish_person:boolean}[]>(`/api/tenants/${tenant}/contact-actors/${actor}/`,undefined,{forbiddenIsLocal:true});
 
 export type PlaceRecord={id:number;name:string;country_code:string;kind:string;region:string;municipality:string;locality:string;status:string;revision?:number;revision_token?:string};
-export type PlaceSource={key?:string;confirmation_token?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
+export type CatalogPlace=PlaceSource & {key:string;source_digest:string};
+export type PlaceSource={draft_source?:CatalogPlace;key?:string;confirmation_token?:string;name:string;country_code:string;kind:string;region:string;municipality:string;namespace:string;external_id:string;version:string;current?:boolean;attribution:string;source_url:string};
 export type PlaceContext={enabled:boolean;can_create:boolean;provider_lookup?:boolean;geographic_suggestions?:boolean};
 export type PlaceDraftRow={key:string;id:number|null;place_id:number;role:string;is_primary:boolean;is_public:boolean;active:boolean;raw_text:string;action:"SET"|"KEEP"|"REMOVE"};
 export type PlaceProfile={entity_id:number;entity_type:"organization"|"person";name:string;revision:string;legacy_text:string|null;can_write:boolean;rows:(Omit<PlaceDraftRow,"key"|"action">&{id:number;place:PlaceRecord})[]};
@@ -936,7 +937,7 @@ export const getImportAnalysisStatus = (tenant: number, job: number, signal?: Ab
 export type SearchConsent={basis:string;ordinals:number[];model?:{basis:string;ordinals:number[]}};
 export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string;place?:string}[];remaining:number;
   brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean;
-    research?:boolean;max_usd?:number;max_tools?:number}};
+    research?:boolean;automatic?:boolean;simulated?:boolean;max_usd?:number;max_tools?:number}};
 export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
 export type SearchOffer={status:string;remaining?:number;contact_status?:"EMPTY"|"FAILED"|"FOUND";selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
 export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>
@@ -1038,10 +1039,10 @@ export type ImportReviewQueue = {
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
-type ResearchProvider="MODEL"|"OFFICIAL"|"BRREG";
+type ResearchProvider="DIRECTORY"|"MODEL"|"OFFICIAL"|"BRREG";
 export type ImportResearch={
   stamp:string; model_id:string; expires_at:string;
-  fields:Record<string,{value:string|string[];url:string;urls:string[];provider:ResearchProvider}>;
+  fields:Record<string,{value:string|string[];url:string;urls:string[];provider:ResearchProvider;confirm?:boolean}>;
   abstentions:Record<string,string>;
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string;
@@ -1066,9 +1067,10 @@ export const searchImportSite = (tenant:number, job:number, revision:number, ord
     {method:"POST",body:JSON.stringify({revision,public_name,expected_revision,purpose})},{forbiddenIsLocal:true});
 
 export type ImportPlaceDecision = {
-  selected?:PlaceRecord; is_public?:boolean; existing?:boolean; problem?:string|null; origin?:"USER"|"RULE";
+  catalog?:CatalogPlace; selected?:PlaceRecord; is_public?:boolean; existing?:boolean; problem?:string|null; origin?:"USER"|"RULE";
 };
 export type ImportPlaceRelation = ImportPlaceDecision & {
+  catalog_options?:CatalogPlace[]; catalog_offer?:CatalogPlace|null;
   offer?:PlaceRecord|null; ordinal:number; label:string; revision?:number; status?:ImportReviewStatus; excluded?:boolean;
   query?:string; options?:PlaceRecord[]; fields?:Record<string,string>;
 };
@@ -1079,7 +1081,7 @@ export type ImportReviewDetail = {
   match_status?:MatchStatus;
   matches_truncated?:boolean;
   enrichment_status?:string|null;
-  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch};
+  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;research_status?:"PENDING"|"UNAVAILABLE"};
   link_preview?:{
     existing:boolean;email_stamp:string;
     actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;
@@ -1095,7 +1097,7 @@ export type ImportReviewDetail = {
     problems: ImportReviewProblem[];
     decisions: {identity?: {mode: "CREATE" | "EXISTING"; target_id?: number; stamp?: string};
       fields?: Record<string, ImportReviewFieldChoice>; skip_reason?: string;
-      place?: {mode: "SELECT" | "OMIT"; place_id?: number; revision?: number};
+      place?: {mode: "SELECT" | "OMIT" | "CATALOG"; place_id?: number; revision?: number};
       contacts?: Record<string, {mode: string; source_id: string | null; contact_id: number | null; kind?:string; country?:string|null;
         raw?: string; normalized?: string; primary?: boolean}>;
       channels?: Record<string, boolean|null>};

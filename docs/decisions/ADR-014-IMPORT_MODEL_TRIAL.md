@@ -1,5 +1,19 @@
 # ADR-014 – avgrenset modellprøve i Import 2.0
 
+## Eierbeslutning om Del C1, 30. desember 2026
+
+Del C1 tillater en separat, som standard avslått, arbeider i staging.
+Automatisk oppstart med reelle leverandører, nye kilder, utvalg og plasser
+krever avklart mandat før aktivering. Global og separate kumulative
+kostnadstak består. Ingen overføring fra Brave til modell eller fasit.
+Verifiser virksomhet, feltbelegg og bruksrett hver for seg. Egen side eller
+bekreftet registerkobling kan gi direkte profilforslag uten modelltreff.
+Konkret katalogbelegg ved usikker tilhørighet krever aktivt «Bruk profil».
+Uavklart identitet eller feil type gir intet forslag. Ingen nettstedstvang.
+Kontaktverdier kontrolleres lokalt. Beskrivelser begrenses til 400 tegn og
+inntil to dokumenterte setninger. Ingen nye søk i gamle jobber, varig
+CRM-overføring eller publisering.
+
 ## Presisering etter prøve 76, 30. desember 2026
 
 Fravalg ved tømt frivillig tekstfelt skal bli stående ved gjenåpning.

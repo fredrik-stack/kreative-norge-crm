@@ -114,7 +114,7 @@ def _found(offer, package, actor):
 def result(state, run, ordinal, user_id, expected, *, enqueue=False):
     if run.requested_by_id != user_id:
         raise review.ReviewError("ACCESS_DENIED")
-    offer = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal).exclude(status__in=("CLOSED", "RESEARCH")).first()
+    offer = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal).exclude(status__in=("CLOSED", "RESEARCH")).exclude(status__startswith="C1_").first()
     if not offer:
         raise review.ReviewError("ACCESS_DENIED")
     basis, failure = _basis(state, run, offer, user_id, expected)

@@ -36,7 +36,7 @@ class CardTests(TransactionTestCase):
         edges = [dict(link_source_id=f"l{i}", person_source_id=f"p{i}", actor_source_id=f"a{i}",
                       title="Produsent") for i in range(count)]
         sites = [dict(place_assignment_source_id="s0", entity_type="actor", entity_source_id="a0",
-                      original_place_value="Alta", region="Finnmark", country_code="NO")]
+                      original_place_value="Alta", kind="MUNICIPALITY", region="Finnmark", country_code="NO")]
         places.create(**self.ctx, sharing_domain_id=self.domain.pk, operation_id=str(uuid4()),
                       manual=dict(name="Alta", country_code="NO", municipality="Alta", locality="",
                                   region="Finnmark", kind="MUNICIPALITY", confirmed=True))

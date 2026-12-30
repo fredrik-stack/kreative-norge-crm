@@ -1,5 +1,13 @@
 # ADR-012: Place identity, geografisk klassifikasjon og actor-only kart
 
+## Eierbeslutning om Del C1, 30. desember 2026
+
+Et entydig typet sted kan godkjennes sammen med gruppen. Ved manglende
+aktivt sted kan sperret prøve kvittere en kildeversjonert katalogreferanse
+i utkastet. Kommunen er ingen byidentitet. Uklar type krever et valg.
+Ny kontroll ved lagring og sperre mot fullføring inntil gyldig sted er løst.
+Ingen endring i fellesregister, primærsted, kontor eller offentlighet.
+
 ## Eierbeslutning 28. desember 2026 – staging
 
 Fredrik Forssman godkjente aktivering av alle 16 vedtatte områder i §14

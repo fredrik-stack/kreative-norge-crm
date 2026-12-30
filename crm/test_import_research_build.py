@@ -76,7 +76,7 @@ tags | jazz, UKJENT, festival; Jazz | [source]""")
         self.assertEqual(fields["org_number"]["provider"], "BRREG")
 
     def test_identity_and_source_permission_must_be_independent(self):
-        for extra in ({"identity_confirmed": False}, {"identity_confirmed": 1}, {"website": ""},
+        for extra in ({"identity_confirmed": False}, {"identity_confirmed": 1},
                       {"research": ("AMBIGUOUS", {})}):
             actor = self.build(**extra)
             self.assertFalse(actor["fields"])

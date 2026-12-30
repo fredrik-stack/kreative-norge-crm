@@ -53,10 +53,12 @@ def authorized(digest, index, now=None):
     return entry, grant
 
 
-def reserve(path, index, model, tools, outputs, *, retry=False):
+def reserve(path, index, model, tools, outputs, *, retry=False, c1=False):
     maximum = web.limits(model, tools, outputs)
-    if type(index) is not int or not 1 <= index <= 45:
+    if type(index) is not int or not (46 <= index <= 110 if c1 else 1 <= index <= 45):
         raise ValueError("bad_slot")
+    if c1 and (model != web.ASTRA or tools != 8 or outputs != 8192 or retry):
+        raise ValueError("bad_strategy")
     # Operator provisions the ledger once, outside the short-lived evidence directory.
     with closing(sqlite3.connect(path.as_uri()+"?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -73,7 +75,7 @@ def reserve(path, index, model, tools, outputs, *, retry=False):
             raise ValueError("no_truncation")
         total, ordinary = db.execute("SELECT coalesce(sum(amount),0),"
             "coalesce(sum(CASE WHEN slot<=40 THEN amount ELSE 0 END),0) FROM debit").fetchone()
-        if BASELINE + total + maximum > CAP or (index <= 40 and BASELINE + ordinary + maximum > CAP-HOLD):
+        if BASELINE + total + maximum > CAP - (HOLD if c1 and index <= 105 else 0) or (index <= 40 and BASELINE + ordinary + maximum > CAP-HOLD):
             raise ValueError("capacity")
         key = db.execute("INSERT INTO debit(slot,model,tools,outputs,state,amount) VALUES(?,?,?,?,'PENDING',?)",
                          (index, model, tools, outputs, maximum)).lastrowid

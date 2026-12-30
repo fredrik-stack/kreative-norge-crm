@@ -30,8 +30,10 @@ in search results or pages. Do not infer the operator of a brand. Evaluate each 
 If the business is ambiguous, return only 'AMBIGUOUS'. An unclear legal operator alone does not
 invalidate a proven brand site. No events, sharing links, ticket offices or sponsors as profiles.
 Require direct evidence for the organisation's own channels. Preserve full URLs including relevant
-paths. No guessed URLs or facts. For description, write one original, factual Norwegian sentence
-of at most 400 characters about permanent activity, not promotional language. Use category keys
+paths. Follow documented name variants and missing channels with targeted searches, including
+relevant industry listings when there is no website. For shared pages cite the specific entry,
+not the publisher's channels. Never guess handles. Write one or two factual Norwegian sentences
+of at most 400 characters combined about permanent activity, not promotional language. Use category keys
 and exact child labels from the taxonomy. Tags are short Norwegian subjects. Return plain text,
 one field per line, in Norwegian. Format each line as field | value | inline web citation.
 Each line needs its own clickable citation via the web search tool. No headings, markdown tables
@@ -128,16 +130,13 @@ def _value(field, text):
     if link:
         value = link.group(1)
     if field in {"website", "press", *enrichment.SOCIAL_FIELDS.values()}:
-        parsed = _source(value)
-        if not parsed:
-            return None
-        url = urlsplit(parsed)
-        host = url.hostname.removeprefix("www.")
         if field.endswith("_url"):
-            if (enrichment.SOCIAL_FIELDS.get(host) != field or
-                    not enrichment.organization_profile(host, url.path)):
-                return None
-        elif host in enrichment.SOCIAL_HOSTS or not enrichment.registry_website(parsed):
+            parsed = enrichment.profile_url(value)
+            if parsed and enrichment.SOCIAL_FIELDS.get(urlsplit(parsed).hostname.removeprefix("www.")) == field:
+                return parsed
+            return None
+        parsed = _source(value)
+        if not parsed or urlsplit(parsed).hostname.removeprefix("www.") in enrichment.SOCIAL_HOSTS or not enrichment.registry_website(parsed):
             return None
         return parsed
     if field == "org_number":

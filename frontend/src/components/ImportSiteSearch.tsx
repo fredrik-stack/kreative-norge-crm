@@ -176,7 +176,6 @@ function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
   };
   const purposes=Object.keys(actions) as WebPurpose[];
   const available=(purpose:WebPurpose)=>remaining>0&&["AVAILABLE","BUSY"].includes(statusFor(purpose)??"");
-  const spent=purposes.filter(purpose=>statusFor(purpose)==="USED"&&(purpose==="REFINED"||!group?.[purpose]));
   const permission=purposes.some(available)&&!option.confirmed&&
     <label><input type="checkbox" checked={official.checked} disabled={disabled||pending}
       onChange={event=>official.confirm(event.target.checked)}/>
@@ -197,13 +196,11 @@ function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
     </div>;
   };
   const primary=available("OFFICIAL")||available("SOCIAL");
-  const reserved=((5000-remaining)*0.005).toFixed(3).replace(".",",");
   const additional=action("REFINED");
-  const notice=<p className="meta">Brave søker med virksomhetsnavnet. Ett søk koster 0,005 USD. Treff vises i to minutter og lagres ikke.</p>;
+  const notice=<p className="meta">Brave søker med virksomhetsnavnet. Treff vises i to minutter og lagres ikke.</p>;
   return <div className="import-review-source import-site-search">
     {summary&&<p className="meta">{summary}</p>}
-    {remaining===0&&<p role="status">Felles søkebudsjett på 25 USD er brukt. Du kan fylle ut feltene selv.</p>}
-    {remaining>0&&remaining<=1250&&<p role="status">Minst 75 % av søkebudsjettet er brukt eller reservert.</p>}
+    {remaining===0&&<p role="status">Du kan fylle ut feltene selv eller gå videre.</p>}
     {primary&&<>{notice}{permission}</>}
     {action("OFFICIAL")}
     {action("SOCIAL")}
@@ -215,14 +212,7 @@ function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
       </>}
       {additional}
     </details>}
-    <details>
-      <summary>Om søk og forbruk</summary>
-      {option.confirmed&&<p className="meta">Offentlig virksomhetsnavn bekreftet · {option.name}</p>}
-      <p className="meta">Brave · 0,005 USD per søk · {remaining} igjen for nett og bilder ved siste kontroll.</p>
-      <p className="meta">{reserved} av 25 USD brukt eller reservert.</p>
-      {spent.length>0&&<p className="meta">Søk brukt · {spent.map(p=>labels[p]).join(", ")}</p>}
-      {props.offers?.serviceInfo?.map(line=><p className="meta" key={line}>{line}</p>)}
-    </details>
+
   </div>;
 }
 

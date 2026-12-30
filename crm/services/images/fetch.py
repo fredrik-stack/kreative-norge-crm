@@ -253,6 +253,7 @@ def fetch_external_resource(
     resolver: Resolver = _default_resolver,
     max_redirects: int = MAX_REDIRECTS,
     canonical_site_only: bool = False,
+    allow_norwegian_home: bool = False,
     connection_factory: ConnectionFactory = _default_connection_factory,
 ) -> SecureFetchResult:
     if expected not in RESPONSE_TYPES or not 0 <= max_redirects <= MAX_REDIRECTS:
@@ -299,11 +300,17 @@ def fetch_external_resource(
                 if scheme == "https" and urlsplit(target_url).scheme == "http":
                     raise SecureImageFetchError("https_downgrade", "HTTPS redirects cannot downgrade to HTTP.")
                 if canonical_site_only:
-                    # Only a canonical HTTPS www/apex hop, optionally normalizing a trailing slash.
+                    # Named business research can also resolve a Norwegian home page.
+                    # Never switch tenants, language branches or relative paths.
                     # The next iteration independently validates DNS, port and connected peer.
                     target = urlsplit(target_url)
+                    language_home = (
+                        allow_norwegian_home is True and expected == "html" and parsed.path == "/"
+                        and target.path in ("/no", "/no/")
+                        and location in (target.path, f"https://{target.netloc}{target.path}")
+                    )
                     if (scheme != "https" or target.scheme != "https" or target.port is not None
-                            or target.query or target.path.rstrip("/") != parsed.path.rstrip("/")
+                            or target.query or (target.path.rstrip("/") != parsed.path.rstrip("/") and not language_home)
                             or target.hostname.removeprefix("www.") != hostname.removeprefix("www.")):
                         raise SecureImageFetchError("invalid_redirect", "Redirect is outside the confirmed website.")
                 current_url = target_url

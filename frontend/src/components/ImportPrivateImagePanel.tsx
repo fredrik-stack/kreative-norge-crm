@@ -19,7 +19,7 @@ function errorText(error: unknown) {
     if (code === "IMAGE_SOURCE_UNAVAILABLE") return "Kunne ikke hente bildet. Kontroller kilden eller last opp JPEG, PNG eller WebP.";
     if (error.status === 403) return "Bildet krever ansvarlig reviewer og bildeansvar ved aktivt musikkontor.";
     if (code === "IMAGE_CANDIDATE_UNAVAILABLE") return "Bildekandidaten har utløpt. Velg en annen kilde eller last opp et bilde.";
-    if (code === "IMAGE_BUDGET_EXHAUSTED") return "Søkebudsjettet er brukt opp. Last opp en fil eller lim inn en bildelenke.";
+    if (code === "IMAGE_BUDGET_EXHAUSTED") return "Du kan fortsette uten bilde. Last opp en fil eller lim inn en bildelenke.";
     if (code === "IMAGE_PROVIDER_BUSY") return "Et annet bildesøk pågår. Prøv igjen om litt.";
     if (code === "IMAGE_RENEWAL_NOT_AVAILABLE") return "Forslagene kan ikke fornyes nå. Hent lagret bildestatus.";
     if (error.status === 409) return "Bildegrunnlaget er endret. Hent oppdatert status før du prøver igjen.";
@@ -76,6 +76,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
   const [editedPreparation,setEditedPreparation] = useState<{operationId?:string}|null>(null);
   const [previewRef,setPreviewRef] = useState<string>();
   const [failedRefs,setFailedRefs] = useState<string[]>([]);
+  const [alternativesOpen,setAlternativesOpen]=useState(false);
   const [showAll,setShowAll] = useState(false);
   const [largePreview,setLargePreview] = useState(false);
   const [readbackRequired,setReadbackRequired] = useState(false);
@@ -259,7 +260,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
     setPendingApproval(command);setBusy(true);setError("");
     try {
       const image=await approveImportImage(tenantId,jobId,ordinal,command);
-      setState(previous=>previous&&{...previous,image,revision:image.revision});setPendingApproval(null);
+      setState(previous=>previous&&{...previous,image,revision:image.revision});setPendingApproval(null);setAlternativesOpen(false);setShowAll(false);setPreviewRef(undefined);setFile(undefined);setUrl("");
     } catch(reason){if(reason instanceof ApiError&&reason.status<500)setPendingApproval(null);setError(errorText(reason));}
     finally{setBusy(false);}
   }
@@ -272,9 +273,17 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       {state.stale_image&&<p role="status">Den tidligere bildekilden har endret seg. Velg bildegrunnlag på nytt.</p>}
       {state.image_error==="IMAGE_SOURCE_DENIED" && <p role="status">Det forrige bildevalget er sperret. Velg et annet bilde.</p>}
       {state.image_error==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det forrige bildevalget.</p>}
-      <p role="status">{state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
-      {!state.network_available && <p className="meta">Bildesøk er slått av. Du kan laste opp en bildefil.</p>}
-      {!file && suggestions && state.network_available && <>
+      <p role="status">{editedPreparation ? "Endringen er ikke lagret." : prepared&&prepared.id!==state.image?.preparation.id ? "Bildet er bearbeidet og klart for godkjenning." : state.image ? "Bildevalg lagret for kandidaten." : prepared ? "Bildet er bearbeidet og klart for godkjenning." : "Ingen valg er lagret for kandidaten."}</p>
+      {state.image?.preparation.rendition_set_id&&<div className="import-image-previews">
+        <figure><img alt="Privat forhåndsvisning · Kvadrat"
+          src={importImagePreview(tenantId,jobId,ordinal,state.image.preparation.id,"square",scope)}/>
+          <figcaption className="meta">Godkjent bilde</figcaption></figure>
+      </div>}
+      {!state.network_available && <p className="meta">Last opp bilde eller fortsett uten bilde.</p>}
+      {state.image&&!file&&state.network_available&&suggestions&&!remaining.length&&!alternativesOpen&&
+        (suggestions.can_renew||suggestions.can_search)&&<button type="button" className="ghost-button"
+          onClick={()=>setAlternativesOpen(true)}>Vis alternativer</button>}
+      {!file && suggestions && state.network_available && (!state.image||alternativesOpen||showAll) && <>
         {suggestions.svg_only && !searching && !remaining.length && <p className="meta">Vi fant SVG, men ingen egnede bildefiler på nettstedet. Bruk en PNG-versjon av logoen eller velg en annen kilde.</p>}
         {searchError && !searching && <div>
           <p role="alert" className="form-error">{searchError}</p>
@@ -302,12 +311,11 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
             !remaining.length && !searching && !file && !previewRef && !url && !query && state.candidates.every(item=>item.provider==="OFFICIAL") &&
             <button type="button" className="ghost-button" disabled={editingLocked}
               onClick={()=>void alternatives({failed_refs:state.candidates.map(item=>item.ref)})}>Hent bilder fra Brave</button>}
-          {suggestions.exhausted && <p role="status">Søkebudsjettet er brukt opp. {remaining.length>0?"Velg et treff, last opp en fil eller lim inn en bildelenke.":"Last opp en fil eller lim inn en bildelenke."}</p>}
+          {suggestions.exhausted && <p role="status">Du kan fortsette uten bilde. {remaining.length>0?"Velg et treff, last opp en fil eller lim inn en bildelenke.":"Last opp en fil eller lim inn en bildelenke."}</p>}
           {suggestions.can_renew && !readbackRequired && !url && !previewRef && <div className="actions">
             <button type="button" className="ghost-button" disabled={editingLocked} onClick={()=>void alternatives()}>
               {suggestions.status==="EXPIRED"?"Hent nye bildeforslag":"Finn alternativer"}
             </button>
-            <span className="meta">Bruker ett søk. {suggestions.remaining} søk igjen.</span>
           </div>}
         </>}
       </>}
@@ -335,12 +343,12 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       {!file && !searching && remaining.length>0 && (hidden>0 || showAll) &&
         <div className="actions">
           <button className="ghost-button" type="button" disabled={editingLocked}
-            aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
+            aria-expanded={showAll} onClick={()=>{setShowAll(!showAll);setAlternativesOpen(!showAll);}}>
             {showAll?"Vis færre bilder":"Vis flere bilder"}
           </button>
           <span className="meta">{showAll?`Viser alle ${remaining.length} treff`:`${hidden} flere fra samme søk · bruker ingen ekstra søk`}</span>
         </div>}
-      {!file && !searching && !readbackRequired && state.network_available && suggestions?.can_search && !previewRef && !url && <details className="import-image-search">
+      {!file && !searching && !readbackRequired && (!state.image||showAll||alternativesOpen) && state.network_available && suggestions?.can_search && !previewRef && !url && <details className="import-image-search">
             <summary className="ghost-button">Endre bildesøk</summary>
             <Field label="Søk i Brave"><input type="search" value={query} maxLength={400} disabled={editingLocked}
               onChange={event=>setQuery(event.target.value)}
@@ -350,7 +358,6 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
                 if(query.trim()) void alternatives({query:query.trim()});
               }}/></Field>
             <p className="meta">Bruk kun offentlig aktørnavn og sted. Et nytt søk i Brave erstatter forslagene.</p>
-            {!suggestions.can_renew && <p className="meta">{suggestions.remaining} søk igjen.</p>}
             <button type="button" className="ghost-button" disabled={editingLocked||!query.trim()}
               onClick={()=>void alternatives({query:query.trim()})}>Finn bilder</button>
           </details>}
@@ -394,7 +401,7 @@ function ImagePanel({tenantId,jobId,revision,ordinal,organizationId,onState,onEd
       </div>
       {state.keep_status==="IMAGE_SOURCE_DENIED" && <p role="status">Det eksisterende bildet er sperret.</p>}
       {state.keep_status==="IMAGE_SAFETY_UNAVAILABLE" && <p role="status">Kunne ikke kontrollere det eksisterende bildet.</p>}
-      {prepared && <div>
+      {prepared && prepared.id!==state.image?.preparation.id && <div>
         <p>{kinds[prepared.kind as keyof typeof kinds]}</p>
         {prepared.rendition_set_id && <div className="import-image-previews">
           <figure><img alt="Privat forhåndsvisning · Kvadrat" src={importImagePreview(tenantId,jobId,ordinal,prepared.id,"square",scope)}/><figcaption className="meta">Kvadrat</figcaption></figure>

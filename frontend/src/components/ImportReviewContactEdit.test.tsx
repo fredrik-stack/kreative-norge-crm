@@ -87,6 +87,22 @@ it("preserves a source address on blank input and allows one more address withou
   expect(stage.mock.calls[1][1]?.command).toMatchObject({kind:"EMAIL",draft_key:expect.stringMatching(/^new:[a-f0-9]{32}$/)});
 });
 
+it("labels and edits primary email independently of the primary phone",()=>{
+  const person=profile(5,["first@example.org","second@example.org","+12025550101","+12025550102"].map((value,i)=>({
+    contact_source_id:"source"+i,contact_type:i<2?"EMAIL":"PHONE",contact_value:value,contact_primary:i===0||i===3,
+  })));
+  const {stage}=show(person);
+  const emails=screen.getAllByRole("checkbox",{name:"Primær e-post"});
+  const phones=screen.getAllByRole("checkbox",{name:"Primær telefon"});
+  expect(emails[0]).toBeChecked();
+  expect(emails[1]).not.toBeChecked();
+  expect(phones[0]).not.toBeChecked();
+  expect(phones[1]).toBeChecked();
+  fireEvent.click(emails[1]);
+  expect(stage).toHaveBeenCalledTimes(1);
+  expect(stage.mock.calls[0][1]?.command).toMatchObject({type:"CONTACT",source_id:"source1",kind:"EMAIL",primary:true});
+});
+
 it("requires the specific removal confirmation and preserves the CRM contact stamp",()=>{
   const person=profile();
   person.existing_contacts=[{id:4,type:"PHONE",value:"+12025550101",is_primary:false,normalization_region:null,stamp:"verified"}];
@@ -112,7 +128,7 @@ it("keeps a changed type, country and primary together on the right source row",
   fill(screen.getByLabelText("Telefonland"),"NO");
   const [,national]=stage.mock.calls[2];
   update(person,{[key]:national!});
-  fireEvent.click(screen.getAllByRole("checkbox",{name:"Primær intern kontakt"})[0]);
+  fireEvent.click(screen.getAllByRole("checkbox",{name:"Primær telefon"})[0]);
   expect(stage).toHaveBeenLastCalledWith(key,expect.objectContaining({command:expect.objectContaining({
     source_id:"one",kind:"PHONE",value:"41234567",country:"NO",primary:true,
   })}),2);

@@ -48,12 +48,10 @@ async function search(page: Page, name: string) {
 async function chooseVik(page:Page, originalName:string) {
   const section=page.locator('[data-section="places"]').first();
   await expect(section.getByRole("button",{name:"Åpne sted · Vik",exact:true})).toHaveCount(0);
-  const confirm=section.getByRole("button",{name:"Bekreft Vik",exact:true});
+  const confirm=section.getByRole("button",{name:"Godkjenn Vik",exact:true});
   if(await confirm.isVisible()) {
     await confirm.click();
   } else {
-    const alternate=section.getByRole("button",{name:"Endre",exact:true});
-    if(await alternate.isVisible())await alternate.click();
     await findVik(page);
   }
   await expect(section.getByRole("status").filter({hasText:"Bekreftet · Vik"})).toBeVisible();
@@ -64,7 +62,8 @@ async function chooseVik(page:Page, originalName:string) {
 async function findVik(page:Page) {
   const found=page.waitForResponse(response=>response.request().method()==="GET"&&response.status()===200
     && /\/places\/\?/.test(response.url())&&new URL(response.url()).searchParams.get("q")==="Vik");
-  await page.getByRole("button",{name:"Søk etter steder",exact:true}).click();
+  const alternate=page.locator('[data-section="places"]').first().getByRole("button",{name:/^Endre( sted)?$/});
+  await alternate.click();
   const results=await(await found).json();
   if(results.places.some((place:{name:string;country_code:string;region:string;municipality:string})=>
     place.name==="Vik"&&place.country_code==="NO"&&place.region==="Nordland"&&place.municipality==="Sortland")) {
@@ -185,7 +184,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await screenshot(page,"7c-stedsavklaring.png");
   await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await section(page,"Offentlig synlighet");
-  await expect(page.getByRole("switch",{name:"Vis aktøren offentlig"})).not.toBeChecked();
+  await expect(page.getByRole("switch",{name:`Vis ${revisedName} offentlig`})).not.toBeChecked();
   await screenshot(page,"7c-offentlig-synlighet.png");
 
   await search(page,"Saga Lund");

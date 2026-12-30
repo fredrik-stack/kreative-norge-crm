@@ -2,7 +2,7 @@ import type {ImportResearch, ImportV2Context} from "../api";
 import {importCategorySlug} from "../editorTaxonomy";
 
 type Offer=ImportResearch["fields"][string];
-const providers={MODEL:"OpenAI",OFFICIAL:"Offisiell nettside",BRREG:"Brønnøysundregistrene"};
+const providers={DIRECTORY:"Bransjeoversikt",MODEL:"OpenAI",OFFICIAL:"Offisiell nettside",BRREG:"Brønnøysundregistrene"};
 
 function sourceLink(url:string){
   try{
@@ -44,7 +44,7 @@ export function researchSelection(
     const offer=research.fields[field];
     if(!offer||!available(field)||!offer.urls?.length||!offer.urls.every(sourceLink)||offer.url!==offer.urls[0])continue;
     if(field==="org_number" ? offer.provider!=="BRREG" : field==="email"||field==="phone" ?
-      offer.provider!=="OFFICIAL" : offer.provider!=="MODEL"&&offer.provider!=="OFFICIAL")continue;
+      offer.provider!=="OFFICIAL" : field.endsWith("_url") ? (offer.provider==="DIRECTORY")!==!!offer.confirm : offer.provider!=="MODEL"&&offer.provider!=="OFFICIAL")continue;
     const included=!excluded.includes(field);
     let value=Array.isArray(offer.value)?offer.value.join(", "):offer.value;
     if(!value.trim())continue;
@@ -66,9 +66,11 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
 }){
   const {label,value,offer,included,toggle}=choice;
   return <div className="import-review-source-value"><p>
+    {offer.confirm&&!included?<><span className="meta">Profilen står i en oversikt. Kontroller at den tilhører aktøren. </span>
+      <button type="button" className="ghost-button" onClick={toggle} disabled={disabled}>Bruk profil</button></>:
     <label className="meta"><input type="checkbox" disabled={disabled} checked={included}
       aria-label={"Ta med forslag til "+label} onChange={toggle}/>
-      {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>
+      {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
     {(collapsed||!included)&&<> · {value}</>}
     <small className="meta"> · <ResearchSources {...offer}/></small>
   </p></div>;

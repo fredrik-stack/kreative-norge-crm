@@ -75,10 +75,17 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_state
         facts["places"].update(review.review_choices.current_places(proposals))
     if card_state is not None:
         ctx = dict(user_id=user_id, tenant_id=tenant_id, sharing_domain_id=domain_id)
-        offers = profile_places.single_options(
+        from . import completion_plan
+        suggestions = profile_places.single_options(
             ((i, c["fields"]) for i, c in enumerate(candidates)
              if c["type"] == "place" and planned[i].outcome != "SKIPPED" and planned[i].pk not in latest),
-            ctx, run.agreement_id)
+            ctx, run.agreement_id, catalog=completion_plan.model_trial(card_state.job_id))
+        offers = set()
+        for siblings in related_places.values():
+            selected = [profile_places.place_key(latest[row.pk].decisions.get("place", {}))
+                        for row, _ in siblings if row.pk in latest and latest[row.pk].status == "APPROVED"]
+            offers.update(profile_places.singular(
+                {row.ordinal: suggestions[row.ordinal] for row, _ in siblings if row.ordinal in suggestions}, selected))
         queue = review_links.queue_context(card_state, link_dependencies.values(), facts)
     views = []
     for ordinal, candidate in enumerate(candidates):

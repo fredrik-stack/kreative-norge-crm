@@ -119,6 +119,8 @@ def _profiles(state, run, user_id, rows):
             profile.private_stamp = managed_profiles._token(managed_profiles._snapshot(entity, profile_ctx))
             profile.place_stamp = _hash(place_relations._state(entity, profile_ctx))
         extra = decisions.get("profile_place", {})
+        if extra.get("mode") == "CATALOG":
+            raise jobs.DraftError("PLACE_REQUIRES_CHOICE")
         if extra.get("mode") == "SELECT":
             if extra["owner"] != jobs.digest(decisions["identity"]):
                 raise jobs.DraftError("PLACE_IDENTITY_CHANGED")
@@ -134,6 +136,8 @@ def _profiles(state, run, user_id, rows):
         if any(key not in profiles for key in refs):
             raise jobs.DraftError("DEPENDENCY_REQUIRED")
         decisions = latest[ordinal].decisions
+        if candidate["type"] == "place" and decisions["place"]["mode"] == "CATALOG":
+            raise jobs.DraftError("PLACE_REQUIRES_CHOICE")
         if candidate["type"] == "place" and decisions["place"]["mode"] == "OMIT":
             rows[ordinal]["actions"] = []
         if candidate["type"] == "link":
