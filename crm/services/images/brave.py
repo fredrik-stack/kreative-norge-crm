@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 import http.client
 import json
 import re
@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
-from .discovery import UNRELATED, _tokens, best_pair_first, classify, import_kind, suitability
+from .discovery import UNRELATED, _tokens, best_pair_first, campaign_hint, classify, image_key, suitability
 from crm.services.open_graph import ImageCandidate
 
 
@@ -70,6 +70,7 @@ class BraveImageResult:
     width: int | None
     height: int | None
     provider_index: int
+    campaign_hint: bool = field(default=False, compare=False, repr=False)
 
 
 BraveTransport = Callable[[str, dict[str, str], float], tuple[int, str, bytes]]
@@ -487,22 +488,29 @@ def _search_brave_images(
 
     results: list[BraveImageResult] = []
     seen: set[str] = set()
+    campaigns = set()
     for provider_index, raw_result in enumerate(payload["results"]):
         result = _parse_result(raw_result, provider_index)
-        if result is None or result.image_url is None or result.image_url in seen:
+        if result is None or result.image_url is None:
+            continue
+        if campaign_hint(result.image_url, result.title):
+            campaigns.add(image_key(result.image_url))
+        if result.image_url in seen:
             continue
         seen.add(result.image_url)
         results.append(result)
         if len(results) == BRAVE_RESULT_COUNT:
             break
-    return tuple(results)
+    return tuple(replace(item, campaign_hint=True) if image_key(item.image_url) in campaigns else item
+                 for item in results)
 
 
 def brave_kind(result: BraveImageResult, *, import_review=False) -> str | None:
     if not result.image_url:
         return None
-    kind = import_kind if import_review else classify
-    return kind(ImageCandidate(result.image_url, "brave", result.width, result.height, result.title))
+    if import_review and (result.campaign_hint or campaign_hint(result.image_url, result.title)):
+        return None
+    return classify(ImageCandidate(result.image_url, "brave", result.width, result.height, result.title))
 
 
 def rank_brave_results(
@@ -567,20 +575,22 @@ def rank_for_actor(results, name, official_domain="", prepared_query=None, *, im
         )
 
     seen, known, uncertain = set(), [], []
-    for result in sorted(results, key=rank, reverse=True):
+    ordered = sorted(results, key=rank, reverse=True)
+    campaigns = {image_key(i.image_url) for i in ordered
+                 if i.image_url and (i.campaign_hint or campaign_hint(i.image_url, i.title))} if import_review else set()
+    for result in ordered:
         kind = brave_kind(result)
         if not kind:
             continue
         identified = _identity(result, name, official_domain)
         if kind == "logo" and (not identified or UNRELATED.search(_tokens(urlsplit(result.source_page_url or "").path))):
             continue
-        url = urlsplit(result.image_url)
-        key = url._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", url.path, flags=re.I), fragment="")
+        key = image_key(result.image_url)
         if key in seen:
             continue
         seen.add(key)
-        if import_review and not brave_kind(result, import_review=True):
-            uncertain.append(result)
+        if key in campaigns:
+            uncertain.append(replace(result, campaign_hint=True))
         else:
             (known if identified else uncertain).append(result)
     return tuple(best_pair_first(known, brave_kind) + uncertain)

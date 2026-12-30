@@ -157,10 +157,21 @@ CAMPAIGN = re.compile(
 )
 
 
+def image_key(url):
+    """Responsive variants share context. Query parameters may identify different files."""
+    parts = urlsplit(url)
+    return parts._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", parts.path, flags=re.I), fragment="")
+
+
+def campaign_hint(url, label, context=""):
+    return bool(CAMPAIGN.search(_tokens(" ".join([urlsplit(url).path, label or "", context or ""]))))
+
+
 def import_kind(image):
     """An explicit campaign hint disqualifies a recommendation, not a manual preview."""
-    hints = _tokens(" ".join([urlsplit(image.url).path, image.alt or "", image.css_hint or ""]))
-    return None if CAMPAIGN.search(hints) else classify(image)
+    if image.campaign_hint or campaign_hint(image.url, image.alt, image.css_hint):
+        return None
+    return classify(image)
 
 
 def best_pair_first(ranked, kind):
@@ -221,15 +232,15 @@ def website_candidates(page, body, name="", *, import_review=False):
     seen = set()
     ranked = []
     uncertain = []
+    campaigns = {image_key(i.url) for i in parser.images
+                 if campaign_hint(i.url, i.alt, i.css_hint)} if import_review else set()
     for image in sorted(parser.images, key=rank, reverse=True):
-        # Collapse responsive duplicates, retaining the best semantic match.
-        parts = urlsplit(image.url)
-        # Query parameters often identify the actual file at a CDN or image proxy.
-        path = parts._replace(path=re.sub(r"-\d+x\d+(?=\.[a-z]+$)", "", parts.path, flags=re.I))
+        path = image_key(image.url)
         if path in seen or not classify(image):
             continue
         seen.add(path)
-        if import_review and import_kind(image) is None:
+        if path in campaigns:
+            image.campaign_hint = True
             uncertain.append(image)
         else:
             ranked.append(image)

@@ -54,3 +54,28 @@ class CampaignImageTests(SimpleTestCase):
         with patch.object(lookup.fetch, "fetch_external_resource",
                           return_value=SimpleNamespace(final_url=self.page, body=html)):
             self.assertEqual([h["suggested_kind"] for h in lookup.official_image_lookup(self.page)], ["logo",None])
+
+    def test_open_graph_cannot_hide_a_campaign_label_on_the_same_responsive_image(self):
+        for suffix in ("", "-300x200"):
+            html = (f'<meta property="og:image" content="/a{suffix}.jpg">'
+                    '<img src="/a.jpg" alt="Kampanjeplakat"><img src="/b.jpg" alt="Pressefoto">')
+            with patch.object(lookup.fetch, "fetch_external_resource",
+                              return_value=SimpleNamespace(final_url=self.page, body=html.encode())):
+                hits = lookup.official_image_lookup(self.page)
+            self.assertEqual([(h["suggested_kind"]) for h in hits], ["photo", None])
+            self.assertEqual(hits[0]["url"], self.page+"b.jpg")
+
+    def test_provider_duplicate_keeps_first_url_but_never_hides_campaign(self):
+        import json
+        from django.test import override_settings
+        for suffix in ("", "-300x200"):
+            rows = [dict(title="Prøvescenen "+label, properties={"url": self.page+file})
+                    for label, file in [("Pressefoto", "a.jpg"), ("Kampanje", f"a{suffix}.jpg"),
+                                        ("Pressefoto", "b.jpg")]]
+            with override_settings(BRAVE_IMAGE_SEARCH_API_KEY="synthetic"):
+                items = brave._search_brave_images("Prøvescenen", transport=lambda *_: (
+                    200, "application/json", json.dumps(dict(results=rows)).encode()))
+            self.assertEqual(brave.rank_for_actor(items, "Prøvescenen")[0].provider_index, 0)
+            ranked = brave.rank_for_actor(items, "Prøvescenen", import_review=True)
+            self.assertEqual([i.provider_index for i in ranked], [2, 0])
+            self.assertIsNone(brave.suggestion(ranked[1], "Prøvescenen", import_review=True))
