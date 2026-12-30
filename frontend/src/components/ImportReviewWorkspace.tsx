@@ -440,7 +440,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   }, [queue, activeOrdinal, position]);
 
   const research=active?.card?.research;
-  const researchKey=[tenantId,jobId,active?.analysis_id,activeOrdinal].join("/");
+  const researchKey=JSON.stringify([tenantId,jobId,active?.analysis_id,activeOrdinal,active?.review.decisions.identity]);
+  const canOmit=(field:string)=>optionalText.has(field)||!!active?.card?.discovery;
   const [toggled,setToggled]=useState<Record<string,string[]>>({});
   useSearchExpiry(research?Date.parse(research.expires_at):undefined,()=>{
     if(!research)return;
@@ -451,7 +452,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     &&Date.parse(research.expires_at)>Date.now()?
     researchSelection(research,fields,context,field=>selectedValue(active,field),
       field=>!drafts[field]&&(!active.review.decisions.fields?.[field]||
-        (optionalText.has(field)&&active.review.decisions.fields[field].mode==="KEEP"))&&!active.candidate.conflicts[field]?.length
+        (canOmit(field)&&active.review.decisions.fields[field].mode==="KEEP"))&&!active.candidate.conflicts[field]?.length
         &&!active.review.problems.some(p=>p.field===field&&p.severity!=="ADVISORY"&&!(field==="category"&&p.code==="INVALID_CATEGORY"))
         &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
       Object.keys(research.fields).filter(field=>
@@ -459,7 +460,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       field=>{
         // A checkbox exclusion has the same durable meaning as clearing the
         // editable proposal. Re-inclusion still requires informed CARD approval.
-        if(!research.fields[field].confirm&&optionalText.has(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
+        if(!research.fields[field].confirm&&canOmit(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
           stage(field,{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,
             expected_stamp:active.crm_field_stamps[field]}});
           return;

@@ -12,6 +12,7 @@ MAX_ROUNDS = 3
 MAX_PAGES = 4
 STRATEGIES = {
     "identity": "Check if the brand has its own official site via public operator or municipal pages. Do not conflate the owner with its units.",
+    "municipal": "Look for the exact local branch via public municipal culture pages. Check the town and disambiguate its official website. No street address.",
     "website": "Seek a missing official homepage through public trade registers, venue listings and documented aliases.",
     "channels": "Seek direct first-party social links in the organisation's footer and about pages. Cite the exact page.",
     "directory": "Seek an independent named member or artist entry with explicit links, not a publisher's own channels.",
@@ -103,9 +104,11 @@ def choose(status, gaps, leads, registry, tried, *, control=False):
     channels = missing(SOCIAL)
     brand = leads.get("brand", {}).get("value")
     legal = leads.get("legal", {}).get("value")
-    if gaps["website"] == "NOT_FOUND" and not tried.intersection({"website", "identity"}):
+    if gaps["website"] == "NOT_FOUND" and not tried.intersection({"website", "identity", "municipal"}):
         if brand and legal and not enrichment.same_name(brand, legal):
             available.append(("identity", ("website", "brand", "legal")))
+        elif gaps["place"] == "NOT_FOUND" and registry.get("units") and not registry.get("selected"):
+            available.append(("municipal", ("website", "place", *channels)))
         else:
             available.append(("website", ("website", *channels)))
     if gaps["website"] == "VERIFIED":

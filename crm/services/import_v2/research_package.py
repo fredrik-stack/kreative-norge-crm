@@ -251,12 +251,12 @@ def _profile(root, actor):
     return profile
 
 
-def _available_choice(decisions, field):
+def _available_choice(decisions, field, *, discovery=False):
     # Only omitted text can be reselected. The fresh, stamped proposal still
     # requires explicit inclusion at CARD approval. Never replace a saved value.
     choice = decisions.get("fields", {}).get(field)
     return choice is None or (
-        field not in {"category", "subcategory", "editorial_tags"} and choice.get("mode") == "KEEP"
+        (discovery or field not in {"category", "subcategory", "editorial_tags"}) and choice.get("mode") == "KEEP"
     )
 
 
@@ -289,7 +289,7 @@ def offer(run, basis, root, stamp, user_id):
 
     def vacant(field):
         return (field not in blocked and not profile.get(field) and not candidate["fields"].get(field)
-                and _available_choice(decisions, field) and field not in candidate["conflicts"])
+                and _available_choice(decisions, field, discovery=context is not None) and field not in candidate["conflicts"])
 
     context = actor.get("discovery")
     fields = {field: item for field, item in actor["fields"].items() if vacant(field)}
@@ -392,7 +392,7 @@ def bind(state, run, candidate, decisions, current, selection):
                       model_name=proposal["model_id"],
                       model_context=context, model_url=source["url"], model_urls=source["urls"],
                       model_source=source["provider"])
-        if not _available_choice(decisions, field) or current.get(field) or candidate["fields"].get(field):
+        if not _available_choice(decisions, field, discovery="units" in proposal) or current.get(field) or candidate["fields"].get(field):
             raise review.ReviewError("STALE_REVISION")
         decisions.setdefault("fields", {})[field] = review._bind_field(
             state, run, candidate, decisions, field, choice, stamps.get(field))

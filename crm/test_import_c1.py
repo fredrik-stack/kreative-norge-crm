@@ -278,6 +278,24 @@ class DiscoveryTests(TransactionTestCase):
         os.environ["IMPORT_C1_SHA256"] = "0"*64
         self.assertNotIn("discovery", review.detail(**self.card_scope)["card"])
 
+    def test_unresolved_identity_waits_for_explicit_choice_without_spending_or_replaying(self):
+        self.pin(self.grant | {"rounds": 1})
+        base.ResearchCardTests.start(self)
+        with patch.object(worker, "_paid", return_value=("NONE",{})) as paid, patch.object(
+                worker,"check_sources",return_value=(("NONE",{}),{},[],None)):
+            with patch.object(review, "_proposes_create",return_value=False):
+                self.assertTrue(worker.run_one())
+                self.assertFalse(worker.run_one())
+                self.assertEqual(ImportModelOffer.objects.get().status, worker.AWAIT_IDENTITY)
+                self.assertNotIn("research_status", review.detail(**self.card_scope)["card"])
+                paid.assert_not_called()
+            review.save(**self.args, operation_id=uuid4(), command=dict(
+                type="IDENTITY", mode="CREATE", target_id=None, target_stamp=None))
+            self.assertTrue(worker.run_one())
+            self.assertFalse(worker.run_one())
+            self.assertIn("research", review.detail(**self.card_scope)["card"])
+            paid.assert_called_once()
+
     def test_one_approval_for_all_rounds_never_replaces_a_manual_value(self):
         from .services.import_v2 import research_fixture
         # No browser visit or MODEL dispatch after the sole start approval.

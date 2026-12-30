@@ -45,3 +45,16 @@ visningsfrist. Offentlig registerinformasjon fra den uavhengige arbeideren
 og dokumenterte forslag følger den separate prøvefristen på høyst 24 timer.
 Godkjente felt, belegg og bildevalg følger utkastet. Ny innlasting gir
 ingen ny bestilling. [Bildekontrollen](IMPORT_C2_IMAGE.md) beskriver retur.
+
+Før en ekstern bestilling kan en uavklart CRM-identitet vente på eksplisitt
+identitetsvalg. Bare ubrukt og fortsatt gyldig tillatelse kan da gå videre.
+Et allerede startet forsøk får ingen ny start. Fravalg av taksonomi følger
+utkastet på samme måte som fravalg av tekst. Nytt valg er mulig mens
+kildebelegget fortsatt er tilgjengelig.
+
+Et lokalt bekreftet felt kan kreve et redaksjonelt valg eller være opptatt.
+Tell katalogalternativer separat fra forhåndsutfylte profiler. Kontrollsøk
+måler mulig tap av sekundærkanaler ved tidlig stopp på trygge saker.
+Resultatet sier ingenting om effekten av å passere en identitetskonflikt,
+teknisk stans eller brukt sidekvote. Strategiene kan være ulike selv om
+leverandørens interne søkehandlinger overlapper.

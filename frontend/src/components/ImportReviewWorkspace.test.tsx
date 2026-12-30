@@ -560,6 +560,30 @@ describe("Del B · ferdige feltforslag",()=>{
       abstentions:{org_number:"Flere mulige arrangører",phone:"Fant ikke et sikkert fellesnummer"}}}});
   const submit=()=>fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
 
+  it("gjenåpner et eksplisitt fravalg etter nye forslag og utelater også skjult underkategori",async()=>{
+    const row=sample();
+    row.card!.discovery=true;
+    const saved=structuredClone(row);
+    saved.review.revision=2;
+    saved.review.decisions.fields={category:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByLabelText("Ta med forslag til Hovedkategori"));
+    await waitFor(()=>expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({
+      type:"FIELD",mode:"KEEP",field:"category"}));
+    cleanup();
+    saved.card!.research!.stamp="after";
+    saved.card!.research!.fields.instagram_url=offer("https://instagram.com/scene");
+    mount([saved]);
+    expect(await screen.findByLabelText("Ta med forslag til Hovedkategori")).not.toBeChecked();
+    expect(screen.queryByLabelText("Ta med forslag til Underkategori")).toBeNull();
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,review:{...saved.review,revision:3,status:"APPROVED"},committed_revision:3});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(saveImportReview).mock.calls[1][3].command.research).toEqual({
+      stamp:"after",fields:["email","website","description","instagram_url","editorial_tags"]});
+  });
+
   it("viser alternativ med kilde uten å erstatte filen før et eksplisitt valg",async()=>{
     const row=sample();
     const study=row.card!.research!;

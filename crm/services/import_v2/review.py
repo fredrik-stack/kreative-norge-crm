@@ -1138,6 +1138,9 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
         job_id=state.job_id, candidate=result, reviewer_id=scope["user_id"], agreement_id=run.agreement_id,
         revision=expected_revision + 1, operation_id=op, request_digest=request_digest, status=status, decisions=decisions,
     )
+    if kind == "IDENTITY" and candidate["type"] == "actor":
+        from . import research_automation
+        research_automation.resolved_identity(run, ordinal, scope["user_id"])
     return saved
 
 

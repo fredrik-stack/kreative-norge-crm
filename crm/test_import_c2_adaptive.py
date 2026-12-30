@@ -186,3 +186,14 @@ class AdaptiveTests(SimpleTestCase):
                                  ("channels", (FB,)), ("identity", ("address",)), ("control", ())):
             with self.assertRaises(ValueError):
                 adaptive.Focus(strategy, fields).instruction()
+
+
+class MunicipalFocusTest(SimpleTestCase):
+    def test_unplaced_branch_uses_public_municipal_site_but_not_a_rejected_location(self):
+        gaps = dict.fromkeys(adaptive.MEASURE, "NOT_FOUND")
+        registry = {"units":[{"kind":"underenhet"}]}
+        focus = adaptive.choose("NONE", gaps, {}, registry, set())
+        self.assertEqual(focus.strategy, "municipal")
+        self.assertIn("place", focus.missing)
+        gaps["place"] = "REJECTED_LOCALLY"
+        self.assertNotIn("place", adaptive.choose("NONE", gaps, {}, registry, set()).missing)

@@ -18,6 +18,7 @@ FIRST_JOB = 77
 ROOT = Path("/run/kn-c1")
 READY = "C1_READY"
 WAIT = "C1_WAIT"
+AWAIT_IDENTITY = "C1_IDENTITY"
 ACTIVE = "C1_ACTIVE"
 FAILED = "C1_STOP"
 
@@ -127,7 +128,7 @@ def discovery_allowed(run, ordinal, user_id):
     return bool(plan and plan.mode == "live" and plan.actors.get(ordinal, {}).get("discover")
                 and plan.actors[ordinal]["agreement"] == run.agreement_id
                 and Offer.objects.filter(run=run, ordinal=ordinal, grant=plan.grant,
-                    expires_at=plan.expires, status__in=[READY, WAIT, ACTIVE, FAILED, "RESEARCH"]).exists())
+                    expires_at=plan.expires, status__in=[READY, WAIT, AWAIT_IDENTITY, ACTIVE, FAILED, "RESEARCH"]).exists())
 
 
 def source_window(run, ordinal, user_id):
@@ -192,6 +193,14 @@ def request(state, run, ordinal, expected, *, enqueue):
     return "FOUND" if row.status == "RESEARCH" else "UNAVAILABLE"
 
 
+def resolved_identity(run, ordinal, user_id):
+    # Called only on the explicit identity write, in its transaction.
+    if discovery_allowed(run, ordinal, user_id):
+        Offer.objects.filter(run=run, ordinal=ordinal, status=AWAIT_IDENTITY,
+            started_at__isnull=True, context_key="", expires_at__gt=timezone.now()).update(
+                status=WAIT, queued_at=timezone.now())
+
+
 def _identity(detail):
     # Local edits to unrelated fields need not abandon an otherwise valid
     # request. A changed target must never inherit another identity's work.
@@ -213,8 +222,14 @@ def _context(row, scope, status):
             actor["discovery"] = {}
         if case["registry"]:
             actor["fields"]["org_number"] = dict(value=case["registry"])
-        if (case["agreement"] != run.agreement_id or package._profile(detail, actor) is None
-                or detail["review"]["status"] != "OPEN"):
+        if case["agreement"] != run.agreement_id or detail["review"]["status"] != "OPEN":
+            raise PermissionError()
+        if package._profile(detail, actor) is None:
+            if (status == WAIT and case.get("discover") and not offer.context_key and not offer.started_at
+                    and any(p["code"] in review.IDENTITY_PROBLEMS for p in detail["review"]["problems"])):
+                offer.status = AWAIT_IDENTITY
+                offer.save(update_fields=["status"])
+                return None
             raise PermissionError()
         if status == WAIT and case.get("discover") and not offer.context_key:
             # The first possible identity snapshot is after REVIEW_PREP.
@@ -305,7 +320,10 @@ def process(row):
     start = monotonic()
     claimed = False
     try:
-        case, mode, private, tags = _context(row, scope, WAIT)
+        context = _context(row, scope, WAIT)
+        if context is None:
+            return
+        case, mode, private, tags = context
         claimed = True
 
         def authorize():
