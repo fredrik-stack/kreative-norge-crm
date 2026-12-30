@@ -1,4 +1,6 @@
 """Resolve the contact editor's channel choices inside one authorized import link."""
+from collections import defaultdict
+
 from django.core.exceptions import ValidationError
 
 from crm.models import OrganizationPersonContactPublication, PersonContact
@@ -7,7 +9,34 @@ from crm.services.phone_writes import PhoneWriteValidationError
 from . import completion_contacts, jobs, review_choices
 
 
-def _basis(dependency, state, user_id):
+def queue_context(state, dependencies, facts):
+    """Batch the same office-scoped channels for the authorized queue only.
+
+    decision_facts already restricts profiles to assignments in the active
+    office and sharing domain. Never load contacts for a foreign target.
+    """
+    profiles = facts["profiles"]
+    people = {dep["target_id"] for group in dependencies for dep in group
+              if dep["key"].startswith("person:") and ("person", dep["target_id"]) in profiles}
+    contacts, selected = defaultdict(list), defaultdict(list)
+    ctx = dict(tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
+    if people:
+        for row in PersonContact.objects.filter(
+            tenant_id=ctx["tenant_id"], person_id__in=people, person__sharing_domain_id=ctx["sharing_domain_id"]
+        ).order_by("id").values(*review_choices.CONTACT_FIELDS):
+            contacts[row["person_id"]].append(row)
+    edges = [pk for pk, _ in facts["links"].values()]
+    if edges:
+        publications = OrganizationPersonContactPublication.objects.filter(
+            organization_person_id__in=edges, contact__tenant_id=ctx["tenant_id"], contact__person_id__in=people,
+        ).values_list("organization_person_id", "contact__person_id", "contact_id")
+        for edge, person, pk in publications:
+            selected[edge, person].append(str(pk))
+    preferred = contact_writes.office_emails(ctx, people) if edges else {}
+    return dict(profiles=profiles, contacts=contacts, selected=selected, preferred=preferred)
+
+
+def _basis(dependency, state, user_id, queue):
     from . import review
 
     candidate, decisions, propose = dependency["_link_context"]
@@ -19,7 +48,9 @@ def _basis(dependency, state, user_id):
     if problem == "DEPENDENCY_REQUIRED" and propose and not decisions.get("identity"):
         problem = None
     profile = {}
-    if target:
+    if target and queue is not None:
+        profile = queue["profiles"].get((candidate["type"], target), {})
+    elif target:
         name, profile = review._visible_profile(candidate["type"], target, state, user_id)
         profile = profile or {}
     values = completion_contacts.fields_for(candidate, decisions)
@@ -33,7 +64,7 @@ def owner(dependencies):
                         if row["key"].startswith(("actor:", "person:"))])
 
 
-def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *, aliases=None, omitted=None):
+def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *, aliases=None, omitted=None, queue=None):
     """A preview never grants contact access or approves a dependency."""
     if candidate["type"] != "link":
         return None
@@ -42,9 +73,9 @@ def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *,
         return None
     actor, person = deps["actor"], deps["person"]
     actor_id, person_id = actor["target_id"], person["target_id"]
-    actor_name, profile, values, problem = _basis(actor, state, user_id)
+    actor_name, profile, values, problem = _basis(actor, state, user_id, queue)
     published = values.get("is_published", profile.get("is_published", False))
-    person_name, allowed, _, person_problem = _basis(person, state, user_id)
+    person_name, allowed, _, person_problem = _basis(person, state, user_id, queue)
     problem = problem or person_problem
     scope = owner(dependencies)
     fields = decisions.get("fields", {})
@@ -57,7 +88,14 @@ def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *,
     rows = []
     old = {}
     preferred = []
-    if person_id and allowed:
+    if queue is not None:
+        if person_id and allowed:
+            rows = queue["contacts"][person_id]
+            if profile and actor_id and crm:
+                edge_id, old = crm
+                old = dict(old, public_contact_keys=queue["selected"][edge_id, person_id])
+                preferred = queue["preferred"].get(edge_id, [])
+    elif person_id and allowed:
         rows = list(PersonContact.objects.filter(person_id=person_id, tenant_id=tenant_id).order_by("id")
                     .values(*review_choices.CONTACT_FIELDS))
         if profile and actor_id:
@@ -97,6 +135,8 @@ def link_detail(state, candidate, decisions, dependencies, user_id, crm=None, *,
     preferred_keys, email_stamp, email_problem = completion_contacts.link_emails(
         candidate, decisions, actor_id or 0, person_id, preferred, tokens, parsed)
     problem = problem or channel_problem or email_problem
+    if queue is not None:
+        return {"problem": problem}
     dismissible = []
     if problem == "CONTACT_CHANNEL_UNAVAILABLE":
         # The file's publication request can outlive an explicitly omitted

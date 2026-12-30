@@ -1,4 +1,5 @@
 import {ImportSearchWindow,offerScope,type FieldOffers} from "./ImportSearchWindow";
+import {ResearchChoice,ResearchSources,researchSelection,type ResearchSelection} from "./ImportResearch";
 import {formatTagInput,parseTagInput} from "../tagInput";
 import {PublicSwitch} from "./PublicSwitch";
 import {ImportProfilePlaces,ImportPlaceVisibility} from "./ImportProfilePlaces";
@@ -429,7 +430,29 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     }
   }, [queue, activeOrdinal, position]);
 
-  const required = active ? remaining(active) : [];
+  const research=active?.card?.research;
+  const researchKey=[tenantId,jobId,active?.analysis_id,activeOrdinal].join("/");
+  const [omitted,setOmitted]=useState<Record<string,string[]>>({});
+  useEffect(()=>{
+    if(!research)return;
+    const delay=Date.parse(research.expires_at)-Date.now();
+    const timer=window.setTimeout(()=>{
+      setActive(row=>row?.card?.research===research?{...row,card:{...row.card,research:undefined}}:row);
+      setError("Forslagene har utløpt. Lagrede valg er bevart.");
+    },Number.isFinite(delay)?Math.max(0,delay):0);
+    return ()=>window.clearTimeout(timer);
+  },[research]);
+  const proposals=active&&active.candidate.type==="actor"&&research&&(selection||active.proposed_identity)
+    &&Date.parse(research.expires_at)>Date.now()?
+    researchSelection(research,fields,context,field=>selectedValue(active,field),
+      field=>!drafts[field]&&!active.review.decisions.fields?.[field]&&!active.candidate.conflicts[field]?.length
+        &&!active.review.problems.some(p=>p.field===field&&p.severity!=="ADVISORY"&&!(field==="category"&&p.code==="INVALID_CATEGORY"))
+        &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
+      omitted[researchKey]??[],field=>setOmitted(prev=>{
+        const old=prev[researchKey]??[];
+        return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
+      })):undefined;
+  const required = active ? remaining(active).filter(p=>!(p.code==="INVALID_CATEGORY"&&proposals?.validParent)) : [];
   const openChoices=required.length+(active?.card?.contacts.reduce((count,pair)=>
     count+remaining(pair.person).length+remaining(pair.link).length,0)??0);
   const focusProblem = (problem: ImportReviewProblem) => {
@@ -656,6 +679,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       return false;
     } finally {
       saving.current = false;
+      // A fast FIELD receipt can render before this finally releases the
+      // writer. Wake a queued approval even if no more state changes follow.
+      if(operation.draftField)setAfterSave(waiting=>waiting?{...waiting}:null);
     }
   }
 
@@ -787,7 +813,10 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   // identity, proposed places, image or a different decision changes, ask again.
   function approvalBasis(root:ImportReviewDetail,keys:Set<string>){
     const rows=[root,...(root.card?.contacts.flatMap(c=>[c.person,c.link])??[])];
-    return JSON.stringify([root.card?.image_revision,rows.map(d=>{
+    // A FIELD receipt refreshes the server stamp. Compare the included
+    // values and their sources, never add a proposal after the click.
+    const included=proposals?.included.map(field=>[field,proposals.choices[field].offer]);
+    return JSON.stringify([root.card?.image_revision,included,root.card?.research?.model_id,rows.map(d=>{
       const {fields:fieldValues,contacts,...rest}=d.review.decisions;
       const prefix=d===root?"":d.review.ordinal+":";
       return [d.review.ordinal,d.matches,d.proposed_identity,d.existing_contacts,d.related_places,
@@ -821,6 +850,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     if(!active)return;
     if(!active.card)return change(action==="SKIP"?{type:action,reason:skipReason}:{type:action},true);
     if(action==="APPROVE"){
+      if(research&&!(Date.parse(research.expires_at)>Date.now())){
+        setError("Forslagene har utløpt. Kontroller kortet før godkjenning.");return;
+      }
       if(required.length){focusProblem(required[0]);return;}
       for(const {person,link} of active.card.contacts){
         const target=[person,link].find(d=>remaining(d).length);
@@ -833,6 +865,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     }
     return change({type:"CARD",action,stamp:active.card.stamp,
       image_revision:imageState?.key===imageKey?imageState.state.revision:active.card.image_revision,
+      ...(action==="APPROVE"&&proposals&&research?{research:{stamp:research.stamp,fields:proposals.included}}:{}),
       ...(action==="SKIP"?{reason:skipReason}:{})},true);
   }
   const approvedImage = imageState?.key === imageKey ? imageState.state.image : null;
@@ -978,7 +1011,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                 ? active.related_places.map(place=>place.selected?.name??place.label).join(" · ")
                 : section==="image" ? approvedImage?"Godkjent bildevalg":"Valgfritt bilde"
                 : section==="contacts" ? `${active.candidate.contacts.length} i kilden · ${active.existing_contacts.length} i CRM`
-                : summaryFields.filter(field=>field!=="tenant_note").map(field => display(selectedValue(active, field)) || fields[field]).join(" · ")
+                : summaryFields.filter(field=>field!=="tenant_note"&&!active.review.decisions.fields?.[field]?.model_source)
+                  .map(field => display(selectedValue(active, field)) || fields[field]).join(" · ")
                   || ({core:"Navn, offisiell kontakt og nettsted",classification:"Kategorier, tags og internt notat",visibility:"Hva kan vises offentlig?",places:"Ingen stedsopplysninger",sources:"Lenker fra kildene",relationships:"Tittel og tilknytning"} as Record<string,string>)[section];
               const tableFields = (sectionFields[section] ?? []).filter(field =>
                 editableFields[active.candidate.type].includes(field)
@@ -997,8 +1031,21 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                     onClick={() => focusProblem(problems[0])}>{problemText(problems[0])}{problems.length > 1 ? ` · ${problems.length}` : ""}</button>}
                 </div>
                 {!opened.includes(section) && sectionSummary && <p className="meta import-review-section-summary">{sectionSummary}</p>}
+                {!opened.includes(section)&&proposals&&tableFields.map(field=>proposals.choices[field]&&
+                  <ResearchChoice key={field} choice={proposals.choices[field]} disabled={navigationDisabled} collapsed/>)}
+                {!opened.includes(section)&&tableFields.map(field=>{
+                  const saved=active.review.decisions.fields?.[field];
+                  if(!saved?.model_source||!saved.model_urls?.length)return null;
+                  const value=display(selectedValue(active,field));
+                  return <div key={field} className="import-review-source-value"><p>
+                    <strong>{fields[field]}</strong> · {field==="category"?context.contract?.categories[value]??value:value}
+                    <small className="meta"> · <ResearchSources provider={saved.model_source} urls={saved.model_urls}/></small>
+                  </p></div>;
+                })}
                 {opened.includes(section) && <div className="import-review-fields">
                   {section==="identity"&&<>
+                    {active.candidate.type==="actor"&&active.matches.length>1&&!selection&&
+                      <strong>Hvilken virksomhet gjelder dette?</strong>}
                     <div className="import-identity-actions">
                       <ProfileMatches key={active.review.ordinal+":"+active.review.revision} detail={active} change={change} disabled={navigationDisabled}/>
                       {active.candidate.type==="person"&&!active.matches.length&&active.proposed_identity==="CREATE"?
@@ -1017,7 +1064,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                     {active.matches.length>0&&<ImportTip>Ingen profiler slås sammen automatisk. Velg riktig oppføring og avklar forskjellene.</ImportTip>}
                   </>}
                   <div className={section==="core"?"import-review-core":"import-review-fields"}>
-                    {tableFields.map(field => <ReviewField offers={offers} key={`${activeOrdinal}:${field}`} detail={active} field={field} context={context}
+                    {tableFields.map(field => <ReviewField offers={offers} proposals={proposals} key={`${activeOrdinal}:${field}`} detail={active} field={field} context={context}
                       disabled={(disabled&&!(saveState==="saving"&&pending?.draftField)) || choiceSaving}
                       error={fieldError?.ordinal===activeOrdinal&&fieldError?.field===field?fieldError.message:undefined} writing={pending?.draftField===field}
                       draft={drafts[field]} choosingDisabled={navigationDisabled} change={change} stage={stage}/>)}
@@ -1075,13 +1122,15 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
               <div className="import-review-source">
                 <strong>Godkjennes i utkastet</strong>
                 <p>{candidateName(active)} · {plannedAction(active)}</p>
+                {proposals&&<p className="meta">{proposals.included.length} forslag tas med i utkastet. Ingen nye modellkall.</p>}
                 {active.related_places.map(p=><p key={p.ordinal}>{p.selected?.name??p.offer?.name??p.label} · {p.offer?"foreslått sted":p.status==="SKIPPED"?"utelatt":"sted"}</p>)}
                 {active.card.contacts.map(({person,link})=><p key={link.review.ordinal}>
                   {candidateName(person)} · {person.review.status==="SKIPPED"?"utelatt":plannedAction(person)}
                   {link.review.status==="SKIPPED"?" · tilknytning utelatt":link.link_preview&&
                    " · "+(link.link_preview.status==="ACTIVE"?"aktiv":"inaktiv")+" · "+(link.link_preview.visible?"vises offentlig":"skjult")}
                 </p>)}
-                <p className="meta">CRM endres først ved fullføring.</p>
+                <p className="meta">{research||Object.values(active.review.decisions.fields??{}).some(field=>field.model_source)
+                  ?"Prøven endrer ingen CRM-profiler.":"CRM endres først ved fullføring."}</p>
               </div>
             </>}
           </div>
@@ -1285,8 +1334,8 @@ function ContactCard({pair,tenant,actor,writing,context,disabled,locked,edit,dra
   </section>;
 }
 
-function ReviewField({offers,detail, field, context, disabled, choosingDisabled, draft, change, stage, error, writing}: {
-  offers?:FieldOffers; error?:string; writing:boolean;
+function ReviewField({offers,proposals,detail, field, context, disabled, choosingDisabled, draft, change, stage, error, writing}: {
+  offers?:FieldOffers; proposals?:ResearchSelection; error?:string; writing:boolean;
   detail: ImportReviewDetail; field: string; context:ImportV2Context; disabled: boolean; draft?:FieldDraft;
   choosingDisabled:boolean;
   change: (command: ImportReviewCommand) => Promise<boolean>; stage:(field:string,entry:Omit<FieldDraft,"ordinal">|null)=>void;
@@ -1296,15 +1345,17 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
   const decision = detail.review.decisions.fields?.[field];
   const existing = existingValue(detail,field);
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
-  const category = importCategorySlug(selectedValue(detail,"category"));
+  const category = proposals?.category??importCategorySlug(selectedValue(detail,"category"));
   const isTag = field==="editorial_tags" || field==="internal_tags";
   const tagRule = isTag && detail.candidate.tag_rule_fields?.includes(field);
   const confirmClear = isTag && detail.review.problems.some(p=>p.code==="TAG_CLEAR_REQUIRES_CONFIRMATION" && p.field===field);
   const expected_stamp = detail.crm_field_stamps[field];
-  const effective = selectedValue(detail,field);
+  const choice=proposals?.choices[field];
+  const effective = choice?.included?choice.offer.value:selectedValue(detail,field);
+  const reason=proposals&&!choice&&!draft&&!decision&&!display(effective)?detail.card?.research?.abstentions[field]:undefined;
   const text = isTag ? formatTagInput(Array.isArray(effective)?effective:display(effective).split(";").map(t=>t.trim()).filter(Boolean)) : display(effective);
   const [typed,setTyped]=useState<string|null>(null);
-  const proposal=field==="website"&&!decision&&!existing&&!text&&!conflicts.length?
+  const proposal=field==="website"&&!choice&&!decision&&!existing&&!text&&!conflicts.length?
     detail.sources.find(source=>source.provider==="BRREG"&&source.fields.website):undefined;
   const options: [string,string][] | undefined = booleanField ? [["true","Ja"],["false","Nei"]]
     : field==="category" ? Object.entries(context.contract?.categories??{})
@@ -1344,10 +1395,15 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
         onChange={event=>{
           const next=event.target.value;
           if(isTag)setTyped(next);
+          if(!next&&choice?.included&&!writing){choice.toggle();return;}
           stage(field,next === text&&!writing ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
             value:isTag?parseTagInput(next):next}});
         }}/>}
     </Field>}
+    {choice&&<ResearchChoice choice={choice} disabled={choosingDisabled}/>}
+    {reason&&<small className="meta">{reason}</small>}
+    {proposals&&(draft||decision?.mode==="VALUE"&&decision.model_id===undefined&&decision.official_id===undefined&&
+      decision.source_id===undefined)&&<small className="meta">Manuelt endret</small>}
     {isTag&&<small className="meta">{field==="internal_tags"?"Skill interne tags med komma":"Skill tags med komma"}</small>}
     {proposal&&!draft&&<div className="actions">
       <button type="button" className="ghost-button" disabled={choosingDisabled}
@@ -1355,10 +1411,12 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
       <button type="button" className="ghost-button" disabled={choosingDisabled}
         onClick={()=>change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}>Avvis forslag</button>
     </div>}
-    {decision?.model_id!==undefined&&<span className="meta">Valgt fra KI-vurdert kilde
+    {decision?.model_source&&decision.model_urls?.length?<small className="meta">Valgt fra{" "}
+      <ResearchSources provider={decision.model_source} urls={decision.model_urls}/></small>:
+    decision?.model_id!==undefined&&<span className="meta">Valgt fra KI-vurdert kilde
       {decision.model_url?.startsWith("https://")&&<> · <a href={decision.model_url} target="_blank" rel="noreferrer">Se kilde</a></>}
     </span>}
-    {!draft&&detail.candidate.type==="actor"&&<FieldSuggestions detail={detail} field={field} offers={offers}
+    {!draft&&detail.candidate.type==="actor"&&<FieldSuggestions detail={detail} field={field} offers={offers} proposed={choice?.offer.value}
       disabled={choosingDisabled} change={change}/>}
     {isTag&&draft&&!parseTagInput(draft.text).length&&<small>Fjerner valgte merker ved fullføring.</small>}
     <div className="import-review-values">
@@ -1370,8 +1428,9 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
       {draft && draft.command.expected_stamp!==expected_stamp &&
         <button type="button" className="ghost-button" disabled={disabled} data-review-field={field}
           onClick={()=>stage(field,{text:draft.text,command:{...draft.command,expected_stamp}})}>Bekreft utkast mot vist CRM-verdi</button>}
-      {!draft && reviewAgain && <button type="button" className="ghost-button" disabled={choosingDisabled}
-        data-review-field={field} onClick={confirm}>Bekreft valget mot vist CRM-verdi</button>}
+      {!draft && reviewAgain && (decision.model_source?<small className="meta">Rediger verdien eller behold opplysningen i CRM.</small>:
+        <button type="button" className="ghost-button" disabled={choosingDisabled}
+          data-review-field={field} onClick={confirm}>Bekreft valget mot vist CRM-verdi</button>)}
       {conflicts.map((item, index) => <button key={index} type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} aria-pressed={decision?.mode === "SOURCE_OPTION" && decision.index === index}
         onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index,expected_stamp})}>{display(item)}</button>)}
@@ -1388,8 +1447,8 @@ function ReviewField({offers,detail, field, context, disabled, choosingDisabled,
 }
 
 // A provider can offer alternatives but cannot change the draft by arriving late.
-function FieldSuggestions({detail,field,offers,disabled,change}:{
-  detail:ImportReviewDetail;field:string;offers?:FieldOffers;disabled:boolean;
+function FieldSuggestions({detail,field,offers,proposed,disabled,change}:{
+  detail:ImportReviewDetail;field:string;offers?:FieldOffers;proposed?:string|string[];disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;
 }){
   const results=offers?.scope===offerScope(detail)?offers.results:[];
@@ -1397,7 +1456,7 @@ function FieldSuggestions({detail,field,offers,disabled,change}:{
   if(decision)return null;
   const values=new Map<string,{label:string;url?:string;command?:ImportReviewCommand}>();
   const use=(value:string,label:string,type:string,id:number,url?:string)=>{
-    if(!value||values.has(value)||value===selectedValue(detail,field))return;
+    if(!value||values.has(value)||value===selectedValue(detail,field)||value===proposed)return;
     values.set(value,{label,url,command:{type,field,source_id:id,expected_stamp:detail.crm_field_stamps[field]}});
   };
   for(const source of detail.sources){
@@ -1415,12 +1474,14 @@ function FieldSuggestions({detail,field,offers,disabled,change}:{
     }
     for(const hit of result.hits??[]){
       const value=field==="org_number"?hit.org_number:field==="website"?hit.website_url:undefined;
-      if(value&&!values.has(value)&&value!==selectedValue(detail,field))
+      if(value&&!values.has(value)&&value!==selectedValue(detail,field)&&value!==proposed)
         values.set(value,{label:"Brønnøysundregistrene · "+hit.name,command:{type:"FIELD",mode:"VALUE",field,value,
           expected_stamp:detail.crm_field_stamps[field]}});
     }
     for(const item of result.domains??[]){
-      const target=item.url?(item.domain==="instagram.com"?"instagram_url":item.domain==="facebook.com"?"facebook_url":""):"website";
+      const socials:Record<string,string>={"instagram.com":"instagram_url","facebook.com":"facebook_url",
+        "linkedin.com":"linkedin_url","youtube.com":"youtube_url","tiktok.com":"tiktok_url"};
+      const target=item.url?socials[item.domain]:"website";
       if(target!==field)continue;
       const value=item.url||item.domain;
       if(!values.has(value))values.set(value,{label:"Brave · midlertidig treff. Kontroller i en uavhengig kilde."});

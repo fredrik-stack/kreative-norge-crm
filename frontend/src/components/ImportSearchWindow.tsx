@@ -43,24 +43,29 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   return <fieldset disabled={disabled}>
     <legend>Utvidet beriket søk</legend>
     <p>Kontroller virksomhetsnavnene. Fjern private eller usikre oppføringer.</p>
-    {overview.rows.map(({name,ordinal})=><div key={ordinal}><label>
+    {overview.rows.map(({name,ordinal,place})=><div key={ordinal}><label>
       <input type="checkbox" checked={chosen.includes(ordinal)} onChange={e=>{
         confirm(false,false);
         setChosen(e.target.checked?[...chosen,ordinal]:chosen.filter(i=>i!==ordinal));
-      }}/> {name}</label>{overview.model?.ordinals.includes(ordinal)&&<small> · Klarert KI-grunnlag</small>}</div>)}
+      }}/> {name}{overview.model?.research&&place?" · "+place:""}</label>{overview.model?.ordinals.includes(ordinal)&&<small> · Klarert KI-grunnlag</small>}</div>)}
     {overview.brave_available!==false&&<>
     <p>{chosen.length} aktører · inntil {limit} automatiske Brave-oppslag · maks {(limit*0.005).toFixed(3)} USD.
       Felles prøvegrense 25 USD. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
     <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
       Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label></>}
     {overview.model&&<>
+      {overview.model.research?<p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
+        {" "}Gjenbruk av ferdige forslag fra nettsøk på offentlig virksomhetsnavn og eventuelt sted.
+        {" "}Ingen nye modellkall eller kostnader ved gjenbruk. Ingen Brave-treff deles med OpenAI.
+        {" "}Inntil {overview.model.max_tools} søkehandlinger per forespørsel. Minst {overview.model.max_usd} USD reservert til eiertesten. Samlet ramme 25 USD.</p>:
       <p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter · inntil {Math.min(overview.model.remaining,actors.length)} kall.
         Bare godkjente, uavhengige virksomhetsutdrag og feltalternativer. Ingen personopplysninger, CRM-uttrekk eller Brave-treff.
         {overview.model.selectable?" Du velger forslag før godkjenning.":" Isolert sammenligning uten overføring til felt."}
-        {" "}Delramme 2 USD. Samlet ramme 10 USD.</p>
+        {" "}Delramme 2 USD. Samlet ramme 10 USD.</p>}
       {overview.model.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
       <label><input type="checkbox" checked={model} disabled={!actors.length||!overview.model.remaining}
-        onChange={e=>confirm(checked,e.target.checked)}/> Jeg godkjenner KI-vurdering av det klarerte utvalget.</label>
+        onChange={e=>confirm(checked,e.target.checked)}/> {overview.model.research?
+          "Jeg vil bruke ferdige KI-forslag for det klarerte utvalget.":"Jeg godkjenner KI-vurdering av det klarerte utvalget."}</label>
     </>}
     {!model&&!checked&&<p className="meta">Uten godkjenning gjøres bare intern sammenligning for disse aktørene.</p>}
   </fieldset>;
@@ -92,7 +97,7 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
   const current=queue.rows.findIndex(r=>r.ordinal===ordinal);
   const approved=current>=0&&queue.rows[current].search_approved&&detail.review.status==="OPEN";
   const next=current<0?undefined:queue.rows[current+1];
-  const nextOrdinal=current>=0&&next?.search_approved&&next.match_status==="NONE"?next.ordinal:undefined;
+  const nextOrdinal=current>=0&&next?.search_approved&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const ready=!!(detail.proposed_identity||detail.review.decisions.identity);
   const version=detail.analysis_revision;
   useEffect(()=>{if(searchVisit)delete searchVisit.run;},[searchVisit]);
@@ -109,7 +114,13 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
     setOffers(old=>old.filter(o=>list.some(row=>row.ordinal===o.ordinal&&row.revision===o.revision)));
     if(!enabled||current<0||!list.length){setPending(false);return;}
     const run=async()=>{
-      for(const row of list)for(const purpose of order){
+      // Give the next approved image a turn before slower, optional source lookups.
+      // Still serial, so the provider lease is released before the next call.
+      const work=[...list.map(row=>({row,purpose:order[0]})),
+        ...list.flatMap(row=>order.slice(1).map(purpose=>({row,purpose})))];
+      const failed=new Set<number>();
+      for(const {row,purpose} of work){
+        if(failed.has(row.ordinal))continue;
         if(closed)return;
         if(document.hidden){setPending(false);setEnabled(false);return;}
         const key=[id,row.ordinal,row.revision,purpose].join("/");
@@ -126,7 +137,7 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
           if(Date.now()<expires)setOffers(old=>[...old,{...row,expires,purpose,result}]);
         }catch{
           if(!closed&&row.ordinal===ordinal)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
-          break;
+          failed.add(row.ordinal);
         }
       }
       if(!closed)setPending(false);

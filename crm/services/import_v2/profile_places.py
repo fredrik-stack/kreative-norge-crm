@@ -1,6 +1,9 @@
 """Place decisions made on a profile. Frozen source candidates never change."""
+from collections import defaultdict
+import json
 from uuid import uuid4
 
+from django.db import connection
 from django.db.models import Q
 
 from crm.models import (ImportReviewRevision, OrganizationPlace, OrganizationTenantAssignment,
@@ -74,31 +77,66 @@ def _existing(candidate, decisions, state):
                                      role="BASE", active=True).values_list("place_id", "is_public"))
 
 
+def _query(fields):
+    value = next((fields.get(k) for k in ("locality", "original_place_value", "municipality", "region") if fields.get(k)), "")
+    query = value.strip()[:100] if isinstance(value, str) else ""
+    return query, place_sources.normalize(query), (fields.get("country_code") or "").upper()
+
+
+def _matches(fields, name, row):
+    names = {place_sources.normalize(v) for v in [row["name"], *row["aliases"]]}
+    return name in names and all(
+        not fields.get(k) or not row[k] or place_sources.normalize(fields[k]) == place_sources.normalize(row[k])
+        for k in ("region", "municipality")
+    )
+
+
 def _options(fields):
-    query = next((fields.get(k) for k in ("locality", "original_place_value", "municipality", "region") if fields.get(k)), "")
-    if not isinstance(query, str):
-        return "", []
-    query = query.strip()[:100]
-    name = place_sources.normalize(query)
+    query, name, country = _query(fields)
     if not name:
         return query, []
     rows = Place.objects.filter(status="ACTIVE").filter(Q(normalized_name=name) | Q(aliases__icontains=query))
-    if fields.get("country_code"):
-        rows = rows.filter(country_code=fields["country_code"].upper())
-    result = []
+    if country:
+        rows = rows.filter(country_code=country)
     rows = list(rows.order_by("kind", "region", "municipality", "id").values(*DISPLAY, "aliases")[:41])
     # A truncated result can never establish an unambiguous choice.
     if len(rows) > 40:
         return query, []
-    for row in rows:
-        names = {place_sources.normalize(v) for v in [row["name"], *row.pop("aliases")]}
-        if name not in names:
-            continue
-        if any(fields.get(k) and row[k] and place_sources.normalize(fields[k]) != place_sources.normalize(row[k])
-               for k in ("region", "municipality")):
-            continue
-        result.append(row)
-    return query, result
+    return query, [{k: row[k] for k in DISPLAY} for row in rows if _matches(fields, name, row)]
+
+
+def single_options(candidates, ctx, agreement_id):
+    """Find unambiguous places for the whole queue in one authorized read.
+
+    Same preliminary filter and 41-row cutoff as _options. Ordering does not
+    matter for the count since a truncated set never yields an offer.
+    """
+    requests = defaultdict(list)
+    for ordinal, fields in candidates:
+        key = _query(fields)
+        if key[1]:
+            requests[key].append((ordinal, fields))
+    if not requests or not permitted(ctx, agreement_id):
+        return set()
+    keys = list(requests)
+    params = [dict(i=i, query=q, name=n, country=c) for i, (q, n, c) in enumerate(keys)]
+    rows = defaultdict(list)
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT req.i, p.name, p.region, p.municipality, p.aliases::text
+            FROM jsonb_to_recordset(%s::jsonb) AS req(i int, query text, name text, country text)
+            JOIN LATERAL (
+                SELECT name, region, municipality, aliases FROM crm_place
+                WHERE status='ACTIVE' AND (req.country='' OR country_code=req.country)
+                  AND (normalized_name=req.name OR strpos(upper(aliases::text), upper(req.query)) > 0)
+                LIMIT 41
+            ) p ON true
+        """, [json.dumps(params)])
+        for i, name, region, municipality, aliases in cursor:
+            rows[i].append(dict(name=name, region=region, municipality=municipality, aliases=json.loads(aliases)))
+    return {ordinal for i, values in rows.items() if len(values) <= 40
+            for ordinal, fields in requests[keys[i]]
+            if sum(_matches(fields, keys[i][1], row) for row in values) == 1}
 
 
 def describe(candidate, dependencies, decisions, facts, state, run, user_id):

@@ -103,6 +103,7 @@ function siteStatus(detail:ImportReviewDetail) {
   if(pages.some(row=>row.outcome==="NO_RESULT"))return "Ingen feltforslag fra den kontrollerte siden.";
   if(pages.some(row=>row.outcome&&row.outcome!=="FOUND"))return "Den offisielle siden kunne ikke leses.";
   if(pages.length)return "Se de kontrollerte sidene under Kilder.";
+  if(detail.card?.research?.fields.website||detail.review.decisions.fields?.website?.model_source)return "";
   switch (detail.enrichment_status) {
     case "NOT_REQUESTED":return "Ingen profilberikelse valgt. Du kan redigere nettside og lenker selv.";
     case "NOT_PLANNED":return "Ingen lagret plan for profilberikelse. Du kan fylle ut feltene selv.";

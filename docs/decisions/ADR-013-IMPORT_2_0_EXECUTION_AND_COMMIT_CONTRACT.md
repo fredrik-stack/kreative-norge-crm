@@ -389,3 +389,34 @@ Ingen automatisk retur til ett-tenant-eierskap etter multiassignment, global kon
 ## Åpne operative porter
 
 Legacytag-/privatdatapolicy, tittel-/kontaktpubliseringsmapping og retensjon har sine navngitte senere dataporter. Gjeldende avtale, personvern, providerrettigheter, produksjonsmålinger og staging-/restorebevis må oppfylles ved relevant aktivering. Godkjent målretning er ikke bevis på at disse er gjennomført.
+
+## 30. desember 2026 · Del B, felt og selvstendig søk · vedtatt
+
+Eier godkjenner egen, begrenset stagingprøve under
+[ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md). Eldre jobber, CRM, PUBLIC,
+godkjent øvrig design og typografi bevares. Kontorfordeling er utsatt.
+
+Brave har eget tak på 25 USD inklusive tidligere bruk. Maksimalt åtte
+nettsøk og to bildesøk per klarert virksomhet etter behov, 2 USD for
+40 virksomheter og 0,25 USD for fem separate eiergrupper. Varsel ved
+75 prosent. Kontroller nettsted, offentlige navne- og stedsvarianter,
+Facebook, Instagram, LinkedIn, TikTok, YouTube, logo og foto. Bare
+midlertidig visning, lokal kontroll og tillatte driftssummer. Ingen
+lagring av treff, modellinput, modelltesting eller sammenstilling med
+KI-prøven. Det gjelder også domener, rangering, fravær og avledede spor.
+Avtalegrenser, tekniske feil og manglende treff rapporteres separat.
+OpenAI-bildesøk og visuell modellvurdering utsettes for rettighetsavklaring.
+
+Innen Utvidet beriket søk vises separate valg og tak. I kortet vises
+redigerbare dokumenterte forslag med kilde, fravalg, kort årsak ved
+avståelse og gyldig kategoripar samlet. Vis én avklaring ved tvetydig
+virksomhet og samme reelle behov for valg i kø og kort. Ingen nye hovedsteg.
+Innhent generell e-post og sentralbord lokalt fra tillatt offisiell side.
+Hold personopplysninger og intern informasjon utenfor. Bevar manuelt arbeid.
+Godkjenn og gå videre kan ta med alle synlige, inkluderte, konfliktfrie
+forslag i én informert godkjenning av utkastet. Kontroller tilgang, revisjon,
+identitet, gyldighet og kilder på serveren. Offentlig virkning og konflikter
+krever særskilt valg. Godkjente felt og nødvendige kildehenvisninger følger
+vanlig utkastretensjon. Bevar sperren mot fullføring etter utløp.
+Varig CRM-bruk og publisering krever egen beslutning. Slå av ny prøve ved
+svikt uten å gjenaktivere betalte søk eller fjerne godkjente valg.

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from crm.models import ImportAnalysisResult, ImportModelOffer, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
 from crm.services import brave_budget
-from . import analysis, image_discovery, image_preparation, image_renewal, jobs, model_package, official_site, registry_search, review, rules, site_search
+from . import analysis, image_discovery, image_preparation, image_renewal, jobs, model_package, official_site, research_package, registry_search, review, rules, site_search
 
 PURPOSES = ("IMAGE", "REGISTRY", "OFFICIAL", "SOCIAL", "PAGE", "MODEL")
 
@@ -30,7 +30,7 @@ def _enabled(user_id):
 
 def preview(*, job_id, user_id, tenant_id):
     brave = _enabled(user_id)
-    if not brave and not model_package.enabled():
+    if not brave and not model_package.enabled() and not (research_package.designated(job_id) and research_package.enabled()):
         return {"available": False}
     with jobs.boundary():
         state, draft, decision = analysis._scope(job_id, user_id, tenant_id, payload=True, lock_reviewer=True)
@@ -42,8 +42,9 @@ def preview(*, job_id, user_id, tenant_id):
         basis = rules.effective(payload)
         rows = [dict(ordinal=i, name=name) for i, name in _eligible(payload, basis)]
         digest = jobs.digest(basis)
-        package = model_package.load(dict(job_id=job_id, user_id=user_id, tenant_id=tenant_id,
-                                          revision=state.revision, basis=digest), payload, basis)
+        loader = research_package if research_package.staging_job(job_id) else model_package
+        package = loader.load(dict(job_id=job_id, user_id=user_id, tenant_id=tenant_id,
+                                   revision=state.revision, basis=digest), payload, basis)
         if not brave and not package:
             return {"available": False}
         if not brave:
@@ -55,7 +56,9 @@ def preview(*, job_id, user_id, tenant_id):
 
 def record(run, payload, basis, selection):
     brave = _enabled(run.requested_by_id)
-    package = model_package.for_run(run, basis) if model_package.enabled() else None
+    research = research_package.staging_job(run.draft.job_id)
+    loader = research_package if research else model_package
+    package = loader.for_run(run, basis) if loader.enabled() else None
     approved = []
     if selection is None:
         ordinals = []
@@ -77,10 +80,11 @@ def record(run, payload, basis, selection):
                     or len(set(model["ordinals"])) != len(model["ordinals"])):
                 raise analysis.AnalysisError("ACCESS_DENIED")
             approved = model["ordinals"]
-    trial = package is not None or model_package.staging_job(run.draft.job_id)
+    trial = research or package is not None or model_package.staging_job(run.draft.job_id)
     if approved:
         ImportModelOffer.objects.bulk_create([
-            ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires)
+            ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires,
+                             status="RESEARCH" if research else "READY")
             for i in approved
         ])
     elif trial:
@@ -141,7 +145,7 @@ def image_basis(run, ordinal, detail, plan):
 
 def annotate(run, user_id, rows):
     if run.requested_by_id == user_id and model_package.enabled():
-        approved = set(ImportModelOffer.objects.filter(run=run).exclude(status="CLOSED").values_list("ordinal", flat=True))
+        approved = set(ImportModelOffer.objects.filter(run=run).exclude(status__in=("CLOSED", "RESEARCH")).values_list("ordinal", flat=True))
         for row in rows:
             if row["ordinal"] in approved and row["status"] == "OPEN":
                 row["model_approved"] = True

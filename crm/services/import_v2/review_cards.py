@@ -3,7 +3,7 @@ from collections import defaultdict
 from uuid import uuid4
 
 from crm.models import ImportPreparedImageApproval
-from . import jobs, review, review_basis, rules
+from . import jobs, research_package, review, review_basis, rules
 
 
 def index(basis):
@@ -65,8 +65,10 @@ def queue(basis, rows):
             if open_rows:
                 if row["status"] == "APPROVED":
                     card["status"] = "STALE" if any(r["status"] == "STALE" for r in open_rows) else "OPEN"
-                card["problem_count"] = sum(r["problem_count"] for r in open_rows)
-                if any(r["group"] == "BLOCKED" for r in open_rows):
+                # Attached places are counted once, on the owning profile.
+                visible = [r for r in open_rows if r["kind"] != "place"]
+                card["problem_count"] = sum(r["problem_count"] for r in visible)
+                if any(r["group"] == "BLOCKED" for r in visible):
                     card["group"] = "BLOCKED"
                 elif card["problem_count"]:
                     card["group"] = "NEEDS_CHOICE"
@@ -104,19 +106,25 @@ def detail(state, run, ordinal, user_id):
              for item in shown]
     image = ImportPreparedImageApproval.objects.filter(run=run, ordinal=ordinal).order_by("-revision").values_list(
         "revision", flat=True).first() or 0
-    return dict(root, card=dict(contacts=related, stamp=jobs.digest([run.pk, facts]), image_revision=image))
+    card = dict(contacts=related, stamp=jobs.digest([run.pk, facts]), image_revision=image)
+    proposal = research_package.offer(run, basis, root, card["stamp"], user_id)
+    if proposal:
+        card["research"] = proposal
+    return dict(root, card=card)
 
 
 def apply(state, run, ordinal, scope, command, expected_revision, op, request_digest):
     action = command.get("action")
-    if (action not in ("APPROVE", "SKIP") or set(command) !=
-            {"type", "action", "stamp", "image_revision"} | ({"reason"} if action == "SKIP" else set())):
+    keys = {"type", "action", "stamp", "image_revision"}
+    variants = (keys | {"reason"},) if action == "SKIP" else (keys, keys | {"research"})
+    if action not in ("APPROVE", "SKIP") or set(command) not in variants:
         raise review.ReviewError("INVALID_REVIEW_COMMAND")
     root = detail(state, run, ordinal, scope["user_id"])
     card = root.get("card")
     if (not card or root["review"]["revision"] != expected_revision or card["stamp"] != command["stamp"]
             or type(command["image_revision"]) is not int or card["image_revision"] != command["image_revision"]):
         raise review.ReviewError("STALE_REVISION")
+    selection = research_package.selected(root, command["research"]) if "research" in command else None
     choice = {"type": action}
     if action == "SKIP":
         choice["reason"] = command["reason"]
@@ -124,7 +132,8 @@ def apply(state, run, ordinal, scope, command, expected_revision, op, request_di
     def write(item, decision, revision, *, main=False):
         idx = item["review"]["ordinal"]
         digest = request_digest if main else jobs.digest([str(op), idx, revision, decision])
-        return review._write(state, run, idx, scope, decision, revision, op if main else uuid4(), digest)
+        return review._write(state, run, idx, scope, decision, revision, op if main else uuid4(), digest,
+                             research=selection if main else None)
 
     def confirm(item, *, main=False):
         current = item["review"]

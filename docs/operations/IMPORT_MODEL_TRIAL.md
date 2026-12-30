@@ -226,3 +226,60 @@ Før produksjon må [den samlede vurderingen](../development/STAGING_AND_DEPLOYM
 være fullført. Ved fremtidig valg av Europe må prosjekt, behandling,
 ZDR, eget endepunkt, nye satser og blokkerende tester tilpasses samlet.
 Det er ingen automatisk veksling mellom regioner.
+
+## Del B fra 30. desember 2026
+
+[ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) styrer denne
+prøven. De gamle plassene, oppdragene og nøklene skal stå urørt. Ingen
+produksjonsaktivering. Bruk den dedikerte Global-nøkkelen i en kortlivet
+operatørprosess uten loggføring av forespørsler eller svar. API og nettleser
+skal aldri ha nøkkelen. Monter verken Brave-nøkkel eller fasit i modellprøven.
+Bruk separat prosess uten modellnøkkel for Brave. Tillat bare driftsmål.
+
+1. Kontroller faktisk aktivering, Nord, avtalerevisjon, eier, datamiljø,
+   tidligere reservasjoner og modellpriser før kjøring. Les CRM med
+   tilgangskontroll og lesetransaksjon. Ikke bruk treffene i ekstern trafikk.
+2. Opprett kun ved førstegangsoppsett et varig regnskap med
+   `research_campaign.provision`. Ikke opprett på nytt ved manglende fil,
+   tilbakeføring eller utløp. Monter regnskapet under /ledger. Første grunnlag
+   er 48 296 mikro-USD og hele tidligere reservasjonen på 254 800 mikro-USD.
+   Avstemt historisk bruk er 58 200 mikro-USD. Ingen dobbeltføring av den
+   bekreftede delen. Nye beløp reserveres innen 25 USD, 3 holdes av til
+   eiergruppene. Varsel ved 18,75. Brave har eget tak på 5 000 endelige
+   reservasjoner. Start med elleve brukte. Maks 400 nye i prøven og 50
+   i eierdelen. Ikke kjør både operatør og ordinær bilde-/søkejobb på samme sak.
+3. Monter en operatørkontrollert, eierlesbar fil /grant/approved.json
+   uten gruppetilgang, med separat SHA-256 i KN_RESEARCH_PIN. Bruk kun
+   versjon fra research_web.VERSION, issued og expiry i sekunder UTC,
+   owner, office, agreement, cases med plassnummer som tekst og kun
+   name og place, og strategies med modell, handlingstak og utdatatak.
+   Bind samme navn og sted til hvert nummer i hele forsøket. Plassene
+   1–8 er kalibrering, 9–40 låst metode og 41–45 avtalt eiertest.
+   Utløp og styrt sletting innen 24 timer. Ikke monter kontrollfasit.
+4. Kjør research_campaign.run per klarert forsøk. Ingen betaling ved
+   gjenåpning. Tell søk, åpning og tekstfunn separat. Webkontekst 128k,
+   ekstra innramming 8 192, inntil 8 192 ut. Ved åtte handlinger reserveres
+   440 448 mikro-USD for Sol, 1 521 792 for Astra. Hver handling avsettes
+   konservativt til 10 000 mikro-USD. Avstem fakturerte søk og tokenbruk
+   mot prosjektets Analytics i UTC. Oppgi forskjell mellom beregnet og
+   fakturert beløp. Se [priser](https://developers.openai.com/api/docs/pricing)
+   og [søkegrenser](https://developers.openai.com/api/docs/guides/tools-web-search).
+5. Ved PENDING beholdes full reservasjon og videre modellkjøring stanses.
+   Les prosjektets tidsavgrensede bruk, antall kall, tokenfordeling, verktøy,
+   modell, cache og beløp. Bare entydig avstemming kan lukke posten, med
+   opprinnelig maksimum, kontrollerte tellere og referanse til periode.
+   Ukjent resultat gir aldri ny plass. Ingen omkjøring ved manglende belegg.
+6. Kontroller identiteten uavhengig før feltbygging. Kjør
+   research_sources.official på bekreftet full adresse og kombiner dens
+   svar med det isolerte modellresultatet i research_build.build_actor.
+   Operatøren kontrollerer fakta, lenker, tilhørighet, rettigheter og
+   fravær av persondata før manifestet bindes. Ingen automatisk publisering.
+   Ingen råtreff eller resultater fra Brave i manifestet.
+7. Knytt bare den nye Nord-jobben til IMPORT_RESEARCH_STAGING_JOB_ID.
+   IMPORT_RESEARCH_MANIFEST og IMPORT_RESEARCH_SHA256 skal peke på
+   kontrollert, skrivebeskyttet og tidsavgrenset materiale. Bruk nøyaktig
+   job_id, tenant_id, user_id, revision, basis, issued_at, expires_at,
+   actors og model_id. Se kontrakt i research_package.load. Verifiser
+   fravalg, utløp, godkjent utkast og sperret sluttplan. Ved avvik, fjern
+   tilgangen til materialet og stopp videre forsøk. Bevar sperremarkør,
+   regnskap, eierjobber og redaksjonelle valg ved tilbakeføring.

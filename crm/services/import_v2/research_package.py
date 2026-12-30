@@ -1,0 +1,320 @@
+"""Del B. A pre-screened, short-lived owner test, independent of the paid worker.
+
+The digest is pinned separately by operations, never submitted by the browser.
+The file contains cleared field proposals, not provider output or search results.
+Only approval can copy fields and citations to a draft. There is no transport here.
+"""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+import hashlib
+import os
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.utils import timezone
+
+from crm.models import ImportDraftState, ImportJob, ImportModelOffer, SharedEditorialTag
+from . import (enrichment, jobs, model_package, model_provider, model_trial, research_web, review,
+               review_choices, rules, schema, site_search)
+
+MODELS = (research_web.SOL, research_web.ASTRA)
+FIELDS = ("website", *review_choices.SOCIAL_FIELDS, "description", "category",
+          "subcategory", "editorial_tags", "email", "phone", "org_number")
+REASONS = {
+    "AMBIGUOUS": "Flere mulige virksomheter.",
+    "INSUFFICIENT": "For svakt kildegrunnlag.",
+    "NO_BASIS": "Mangler bekreftet grunnlag.",
+    "UNSUITABLE": "Kilden kan ikke brukes.",
+    "WRONG_ENTITY": "Treffet gjelder en annen virksomhet.",
+    "NO_RESULT": "Fant ingen dokumenterte opplysninger.",
+}
+FIRST_NEW_JOB = 76
+
+
+@dataclass(frozen=True)
+class Package:
+    grant: str
+    model_id: str
+    actors: dict
+    expires: datetime
+
+    def preview(self):
+        return dict(basis=self.grant, model_id=self.model_id, tasks=["RESEARCH"],
+                    ordinals=list(self.actors), selectable=True, research=True,
+                    remaining=len(self.actors), warning=False, max_usd=3, max_tools=8)
+
+
+def designated(job_id):
+    return (type(job_id) is int and job_id >= FIRST_NEW_JOB
+            and os.environ.get("IMPORT_RESEARCH_STAGING_JOB_ID") == str(job_id)
+            and settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no")
+
+
+def staging_job(job_id):
+    # A safety designation, even when disabled, declined or expired.
+    return designated(job_id) and ImportJob.objects.filter(pk=job_id, tenant__slug="musikkontoretnord").exists()
+
+
+def enabled():
+    return (settings.PUBLIC_SITE_ORIGIN == "https://staging.northernsound.no"
+            and settings.IMPORT_WORKER_ENVIRONMENT == "staging" and settings.DEBUG is False
+            and settings.IMPORT_V2_ENRICHMENT_ENABLED is True and settings.IMPORT_V2_REVIEW_ENABLED is True
+            and bool(re.fullmatch(r"[a-f0-9]{64}", os.environ.get("IMPORT_RESEARCH_SHA256", ""))))
+
+
+def _path(url):
+    """A shared host is not an identity. Compare canonical path segments, never a raw prefix."""
+    if not url or re.search(r"[\\\s%?#]", url):
+        return None
+    parsed = urlsplit(url if "://" in url else "https://" + url)
+    if parsed.scheme != "https" or "//" in parsed.path or set(parsed.path.split("/")) & {".", ".."}:
+        return None
+    return tuple(parsed.path.strip("/").split("/")) if parsed.path.strip("/") else ()
+
+
+def _official(url, private):
+    host = enrichment.website_host(url)
+    if (not host or _path(url) is None or host == "brave.com" or host.endswith(".brave.com")
+            or enrichment.registry_website(url) != url or research_web._source(url) != url
+            or site_search.private_overlap(private, url)):
+        raise ValueError()
+    return host
+
+
+def _field(field, item, actor, host, private):
+    if set(item) != {"value", "urls", "provider"} or field not in FIELDS:
+        raise ValueError()
+    source, urls = item["provider"], item["urls"]
+    value = review_choices.validated_value(field, item["value"], kind="actor")
+    if (not value or value != item["value"] or not isinstance(urls, list)
+            or not 1 <= len(urls) <= 5 or len(set(urls)) != len(urls)):
+        raise ValueError()
+    if field == "org_number":
+        if source != "BRREG" or not re.fullmatch(r"[0-9]{9}", value):
+            raise ValueError()
+    elif field in ("email", "phone"):
+        if source != "OFFICIAL" or not host:
+            raise ValueError()
+        if field == "phone" and not re.fullmatch(r"\+47[23567][0-9]{7}", value):
+            raise ValueError()
+        if field == "email":
+            local, domain = value.lower().split("@")
+            if domain != host or local not in ("post", "info", "kontakt", "contact", "hei", "hello",
+                                              "postmottak", "kontor", "office"):
+                raise ValueError()
+    elif source not in ("MODEL", "OFFICIAL"):
+        raise ValueError()
+    if field == "website" and value != actor["url"]:
+        raise ValueError()
+    if field == "description":
+        if not enrichment._description(value):
+            raise ValueError()
+        model_package._text(value, private, actor["name"])
+    if field in review_choices.SOCIAL_FIELDS:
+        parsed = urlsplit(value)
+        if not enrichment.organization_profile(parsed.hostname.removeprefix("www."), parsed.path):
+            raise ValueError()
+    for text in value if isinstance(value, list) else [value]:
+        if not text.isprintable() or site_search.private_overlap(private, text):
+            raise ValueError()
+    for url in urls:
+        if (not url or research_web._source(url) != url or site_search.private_overlap(private, url)
+                or _path(url) is None):
+            raise ValueError()
+        if field in review_choices.SOCIAL_FIELDS and source == "MODEL" and url == value:
+            continue
+        origin = enrichment.website_host(url)
+        if source == "BRREG":
+            if not origin or not (origin == "brreg.no" or origin.endswith(".brreg.no")) or value not in urlsplit(url).path.split("/"):
+                raise ValueError()
+        else:
+            branch = _path(actor["url"])
+            if not host or origin != host or _path(url)[:len(branch)] != branch:
+                raise ValueError()
+    return dict(item, url=urls[0])
+
+
+def _actor(item, allowed, private):
+    if set(item) != {"ordinal", "name", "url", "require_website", "fields", "abstentions"}:
+        raise ValueError()
+    ordinal, name, url = item["ordinal"], item["name"], item["url"]
+    if (type(ordinal) is not int or not name or allowed.get(ordinal) != name or not isinstance(url, str)
+            or type(item["require_website"]) is not bool or item["require_website"] and not url):
+        raise ValueError()
+    host = _official(url, private) if url else None
+    fields = {key: _field(key, value, item, host, private) for key, value in item["fields"].items()}
+    reasons = {key: REASONS[value] for key, value in item["abstentions"].items()}
+    if (not set(reasons) <= set(FIELDS) - fields.keys() or not (fields or reasons)
+            or "subcategory" in fields and fields["subcategory"]["value"] not in
+            schema.SUBCATEGORIES.get(fields["category"]["value"], ())):
+        raise ValueError()
+    return dict(item, fields=fields, abstentions=reasons)
+
+
+def load(scope, payload, basis):
+    if (not enabled() or not staging_job(scope["job_id"])
+            or payload["settings"]["reviewer_id"] != scope["user_id"]
+            or settings.BRAVE_IMAGE_SEARCH_USER_ID != scope["user_id"]):
+        return None
+    from .search_selection import _eligible
+    try:
+        raw = model_provider.private_bytes(Path(os.environ["IMPORT_RESEARCH_MANIFEST"]), 1024 * 1024)
+        checksum = hashlib.sha256(raw).hexdigest()
+        if checksum != os.environ["IMPORT_RESEARCH_SHA256"]:
+            return None
+        manifest = model_provider.parse(raw)
+        if (set(manifest) != model_package.SCOPE_KEYS | {"issued_at", "expires_at", "actors", "model_id"}
+                or any(manifest[k] != scope[k] or type(manifest[k]) is not type(scope[k]) for k in model_package.SCOPE_KEYS)
+                or manifest["model_id"] not in MODELS):
+            return None
+        issued, expires = (datetime.fromisoformat(manifest[k]) for k in ("issued_at", "expires_at"))
+        items = manifest["actors"]
+        if (not issued <= timezone.now() < expires <= issued + timedelta(hours=24)
+                or not isinstance(items, list) or not 1 <= len(items) <= 5):
+            return None
+        allowed = dict(_eligible(payload, basis))
+        private = site_search.sensitive_terms(payload)
+        actors = {item["ordinal"]: _actor(item, allowed, private) for item in items}
+        if len(actors) != len(items):
+            return None
+        tags = {tag for actor in actors.values()
+                for tag in actor["fields"].get("editorial_tags", {}).get("value", [])}
+        if tags:
+            domain = ImportDraftState.objects.filter(job_id=scope["job_id"]).values("sharing_domain_id")
+            if SharedEditorialTag.objects.filter(sharing_domain_id__in=domain, name__in=tags).count() != len(tags):
+                return None
+        return Package(jobs.digest(["RESEARCH", checksum]), manifest["model_id"], actors, expires)
+    except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, OverflowError, jobs.DraftError):
+        return None
+
+
+def for_run(run, basis):
+    if run.stop_code or jobs.digest(basis) != run.basis_digest:
+        return None
+    draft = run.draft
+    scope = dict(job_id=draft.job_id, tenant_id=draft.job.tenant_id, revision=draft.revision,
+                 basis=run.basis_digest, user_id=run.requested_by_id)
+    return load(scope, draft.payload, basis)
+
+
+def _profile(root, actor):
+    current = root["review"]
+    decisions = current["decisions"]
+    if (current["status"] not in ("OPEN", "UNRESOLVED") or not (decisions.get("identity") or root["proposed_identity"])
+            or any(p["code"] in review.IDENTITY_PROBLEMS | {"ORGANIZATION_NUMBER_MISMATCH"}
+                   for p in current["problems"])):
+        return None
+    identity = model_trial._identity(decisions)
+    profile = {}
+    if identity["mode"] == "EXISTING":
+        hit = next((m for m in root["matches"] if m["id"] == identity["target_id"]
+                    and m["stamp"] == identity["stamp"] and not m.get("conflicts")), None)
+        profile = (hit or {}).get("profile") or {}
+        if not profile.get("is_published") or profile.get("name") != actor["name"]:
+            return None
+    candidate = root["candidate"]
+    name, website, number = model_trial._anchors(candidate, decisions, profile)
+    if name != actor["name"] or "name" in decisions.get("fields", {}):
+        return None
+    host = enrichment.website_host(actor["url"])
+    if actor["require_website"] and not website:
+        return None
+    if any(value and (not host or enrichment.website_host(value) != host or _path(value) != _path(actor["url"]))
+           for value in (website, profile.get("website"), candidate["fields"].get("website"))):
+        return None
+    numbers = {enrichment.organization_number(value) for value in
+               (number, profile.get("org_number"), candidate["fields"].get("org_number"),
+                actor["fields"].get("org_number", {}).get("value")) if value}
+    if None in numbers or len(numbers) > 1:
+        return None
+    return profile
+
+
+def offer(run, basis, root, stamp, user_id):
+    if (not enabled() or not designated(run.draft.job_id) or run.requested_by_id != user_id
+            or root["candidate"]["type"] != "actor"):
+        return None
+    ordinal = root["review"]["ordinal"]
+    row = ImportModelOffer.objects.filter(run=run, ordinal=ordinal, status="RESEARCH",
+                                           expires_at__gt=timezone.now()).first()
+    if not row:
+        return None
+    package = for_run(run, basis)
+    if (not package or row.grant != package.grant or row.expires_at != package.expires
+            or ordinal not in package.actors):
+        return None
+    actor = package.actors[ordinal]
+    profile = _profile(root, actor)
+    if profile is None:
+        return None
+    candidate, decisions = root["candidate"], root["review"]["decisions"]
+
+    blocked = {p["field"] for p in root["review"]["problems"]
+               if p["severity"] != "ADVISORY" and p["code"] != "INVALID_CATEGORY"}
+
+    def vacant(field):
+        return (field not in blocked and not profile.get(field) and not candidate["fields"].get(field)
+                and field not in decisions.get("fields", {}) and field not in candidate["conflicts"])
+
+    fields = {field: item for field, item in actor["fields"].items() if vacant(field)}
+    if "category" in fields:
+        children = review_choices.effective_value(candidate, decisions, "subcategory") or profile.get("subcategory")
+        if children and not set(children if isinstance(children, list) else [children]).issubset(
+                schema.SUBCATEGORIES[fields["category"]["value"]]):
+            del fields["category"]
+    if "subcategory" in fields and "category" not in fields:
+        parent = review_choices.effective_value(candidate, decisions, "category")
+        if not parent and ("category" not in decisions.get("fields", {}) or decisions["fields"]["category"]["mode"] == "KEEP"):
+            parent = profile.get("category")
+        if "category" in blocked or rules.category_slug(parent) != actor["fields"]["category"]["value"]:
+            del fields["subcategory"]
+    abstentions = {key: reason for key, reason in actor["abstentions"].items() if vacant(key)}
+    return dict(stamp=jobs.digest([stamp, row.pk, row.grant, fields, abstentions]), fields=fields,
+                abstentions=abstentions, expires_at=package.expires.isoformat(), model_id=package.model_id)
+
+
+def selected(root, request):
+    """Resolve field names on the server from the fresh, scoped card. Never take values from the client."""
+    proposal = root["card"].get("research")
+    if (not isinstance(request, dict) or set(request) != {"stamp", "fields"}
+            or not isinstance(request["fields"], list) or len(request["fields"]) > len(FIELDS)
+            or any(not isinstance(key, str) for key in request["fields"])
+            or len(set(request["fields"])) != len(request["fields"])):
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
+    if (not proposal or proposal["stamp"] != request["stamp"]
+            or not set(request["fields"]) <= proposal["fields"].keys()):
+        raise review.ReviewError("STALE_REVISION")
+    # Serialize against expiry cleanup. A stale or replaced grant cannot authorize even
+    # identical values. The only persistent material will be the accepted fields.
+    row = ImportModelOffer.objects.select_for_update().filter(
+        run_id=root["analysis_id"], ordinal=root["review"]["ordinal"], status="RESEARCH").first()
+    if (not row or row.expires_at != datetime.fromisoformat(proposal["expires_at"])
+            or proposal["stamp"] != jobs.digest([root["card"]["stamp"], row.pk, row.grant,
+                                                  proposal["fields"], proposal["abstentions"]])):
+        raise review.ReviewError("STALE_REVISION")
+    return row, proposal, root["crm_field_stamps"], request["fields"]
+
+
+def bind(state, run, candidate, decisions, current, selection):
+    row, proposal, stamps, fields = selection
+    target = decisions["identity"].get("target_id")
+    live = {key: review_choices.profile_stamp(target, {key: value}) for key, value in current.items()}
+    if row.expires_at <= timezone.now() or live != stamps:
+        raise review.ReviewError("STALE_REVISION")
+    context = model_trial._context(candidate, decisions, current)
+    for field in fields:
+        source = proposal["fields"][field]
+        choice = dict(mode="VALUE", value=source["value"], model_id=row.pk * 100 + FIELDS.index(field),
+                      model_name=proposal["model_id"],
+                      model_context=context, model_url=source["url"], model_urls=source["urls"],
+                      model_source=source["provider"])
+        if field in decisions.get("fields", {}) or current.get(field) or candidate["fields"].get(field):
+            raise review.ReviewError("STALE_REVISION")
+        decisions.setdefault("fields", {})[field] = review._bind_field(
+            state, run, candidate, decisions, field, choice, stamps.get(field))
+    # A later manual edit must not silently re-select an explicitly declined
+    # field. A failed group approval rolls back this consumption as well.
+    model_trial.mark_trial(run.pk)
+    row.delete()

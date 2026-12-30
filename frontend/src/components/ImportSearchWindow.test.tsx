@@ -121,3 +121,46 @@ it("continues reading a slow model response without resending the paid request",
     expect(importSearchOffer).toHaveBeenCalledTimes(1);
   }finally{vi.useRealTimers();}
 });
+
+it("separates paid Brave consent from reuse of completed research and never starts a model",async()=>{
+  vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:8,basis:"web",revision:1,
+    rows:[{name:"Scene",ordinal:0,place:"Tromsø"},{name:"Festival",ordinal:1}],
+    model:{model_id:"gpt-6.3-astra",basis:"ready",ordinals:[0],remaining:1,tasks:["RESEARCH"],selectable:true,
+      warning:false,research:true,max_usd:3,max_tools:8}});
+  const onSelect=vi.fn();
+  render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
+  const model=await screen.findByLabelText(/Jeg vil bruke ferdige KI/);
+  expect(screen.getByText(/GPT-6.3 Astra/)).toHaveTextContent(/Ingen nye modellkall.*8 søkehandlinger.*3 USD.*25 USD/);
+  const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
+  fireEvent.click(web);
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[0,1]});
+  fireEvent.click(model);
+  fireEvent.click(web);
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[],model:{basis:"ready",ordinals:[0]}});
+  fireEvent.click(screen.getByLabelText(/Scene · Tromsø/));
+  expect(model).not.toBeChecked();
+  expect(model).toBeDisabled();
+  expect(onSelect).toHaveBeenLastCalledWith(undefined);
+  expect(importSearchOffer).not.toHaveBeenCalled();
+  expect(readImportModel).not.toHaveBeenCalled();
+});
+
+it("queues the next approved image before optional sources without overlapping or retrying",async()=>{
+  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true}));
+  let finish!:()=>void;
+  vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,i,_r,purpose)=>{
+    if(i===0&&purpose==="IMAGE")await new Promise<void>(resolve=>{finish=resolve});
+    if(i===1)throw new Error("offline");
+    return {status:"NOT_PLANNED"};
+  });
+  render(<ImportSearchWindow tenant={2} job={7} disabled={false} change={vi.fn()} onImage={vi.fn()}
+    searchVisit={{run:23}} queue={{rows} as ImportReviewQueue}
+    detail={{analysis_id:23,analysis_revision:1,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>);
+  await waitFor(()=>expect(finish).toBeDefined());
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  finish();
+  await waitFor(()=>expect(importSearchOffer).toHaveBeenCalledTimes(6));
+  expect(vi.mocked(importSearchOffer).mock.calls.map(c=>[c[3],c[5]])).toEqual([
+    [0,"IMAGE"],[1,"IMAGE"],[0,"REGISTRY"],[0,"PAGE"],[0,"OFFICIAL"],[0,"SOCIAL"]
+  ]);
+});
