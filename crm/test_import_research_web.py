@@ -86,6 +86,23 @@ class ResearchTests(SimpleTestCase):
                 campaign.run(2,web.SOL,8,"x")
             send.assert_called_once()
 
+    def test_extra_events_preserve_counters_and_full_debit(self):
+        grant = {"strategies": [[web.ASTRA, 1, 8192]]}
+        reply = fixture("private", ("search","open_page"), model=web.ASTRA)
+        reply["output"][1]["status"] = "failed"
+        with patch.object(campaign,"authorized",return_value=({"name":"Prøvescenen","place":""},grant)), \
+             patch.object(campaign,"PATH",self.path), patch.object(campaign.model_provider,"credential",return_value="mock"), \
+             patch.object(campaign.model_provider,"send",return_value=reply):
+            result = campaign.run(1,web.ASTRA,1,"x")
+        self.assertEqual(result["status"], "HALTED")
+        self.assertEqual(result["observed"]["open_page_other"], 1)
+        with closing(sqlite3.connect(self.path)) as db:
+            state, amount, metrics = db.execute("SELECT state,amount,metrics FROM debit").fetchone()
+        self.assertEqual((state,amount), ("PENDING",1451792))
+        self.assertNotIn("private",metrics)
+        with self.assertRaisesRegex(ValueError, "reconcile_first"):
+            campaign.reserve(self.path,2,web.SOL,8,8192)
+
     def test_parallel_books_only_one(self):
         def book(_):
             try:return campaign.reserve(self.path,1,web.SOL,1,8192)[0]

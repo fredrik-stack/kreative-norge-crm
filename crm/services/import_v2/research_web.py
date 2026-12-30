@@ -55,7 +55,10 @@ def request(name, place, *, model, tools, outputs=8192):
     data = {"name": name}
     if place:
         data["place"] = place
-    body = dict(model=model, instructions=INSTRUCTION, input=json.dumps(data, ensure_ascii=False),
+    instructions = INSTRUCTION + ("\nExactly one search. No additional tool calls are available. "
+        "Answer from the returned sources or abstain." if tools == 1 else
+        "\nAt most eight tool actions. Open official pages when necessary, stop early when sufficient.")
+    body = dict(model=model, instructions=instructions, input=json.dumps(data, ensure_ascii=False),
                 tools=[dict(type="web_search", external_web_access=True)], tool_choice="required",
                 max_tool_calls=tools, max_output_tokens=outputs, store=False, service_tier="default",
                 prompt_cache_options={"mode": "explicit"}, reasoning={"effort": "medium"})

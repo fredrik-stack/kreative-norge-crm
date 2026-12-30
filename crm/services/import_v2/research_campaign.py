@@ -116,7 +116,28 @@ def run(index, model, tools, digest, *, outputs=8192, retry=False):
     elapsed = round((time.monotonic()-start)*1000)
     if not response:
         return dict(status="HALTED", warning=warning, http=status.get("http"), elapsed_ms=elapsed)
-    metrics = web.account(response, model=model, tools=tools, outputs=outputs)
+    try:
+        metrics = web.account(response, model=model, tools=tools, outputs=outputs)
+    except (KeyError, TypeError, AttributeError, ValueError):
+        # Keep the PENDING debit. Record only typed counters for operator reconciliation.
+        observed = {"elapsed_ms": elapsed}
+        usage = response.get("usage")
+        if isinstance(usage, dict):
+            for k in ("input_tokens", "output_tokens"):
+                if type(usage.get(k)) is int and 0 <= usage[k] < 10**7:
+                    observed[k] = usage[k]
+        for item in response.get("output") or []:
+            if not isinstance(item, dict) or item.get("type") != "web_search_call":
+                continue
+            action = item.get("action")
+            kind = action.get("type") if isinstance(action, dict) else None
+            key = kind if kind in ("search", "open_page", "find_in_page") else "unknown"
+            key += "_completed" if item.get("status") == "completed" else "_other"
+            observed[key] = observed.get(key, 0) + 1
+        with closing(sqlite3.connect(PATH.as_uri()+"?mode=rw", uri=True)) as db, db:
+            db.execute("UPDATE debit SET metrics=? WHERE id=? AND state='PENDING' AND metrics IS NULL",
+                       (json.dumps(observed), ticket))
+        return dict(status="HALTED", warning=warning, observed=observed)
     metrics["elapsed_ms"] = elapsed
     if authorized(digest, index) != (entry, grant):
         raise PermissionError()
