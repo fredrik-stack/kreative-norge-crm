@@ -361,8 +361,9 @@ def _effects(profiles, state, run, user_id, rows):
 
 
 def model_trial(job_id):
-    from . import model_package
-    return model_package.staging_job(job_id) or ImportModelOffer.objects.filter(run__draft__job_id=job_id).exists()
+    from . import model_package, research_package
+    return (model_package.staging_job(job_id) or research_package.staging_job(job_id)
+            or ImportModelOffer.objects.filter(run__draft__job_id=job_id).exists())
 
 
 def build(state, run, user_id):

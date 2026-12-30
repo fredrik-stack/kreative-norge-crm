@@ -44,7 +44,10 @@ function mount(candidates:ImportReviewDetail[], position:ImportReviewPosition = 
   vi.mocked(getImportReviewDetail).mockImplementation(async (_tenant,_job,_revision,ordinal) => structuredClone(candidates.find(row=>row.review.ordinal===ordinal)!));
   vi.mocked(getImportReviewQueue).mockResolvedValue(queue(candidates[0],{office_advice:advice}));
   render(<ImportReviewWorkspace tenantId={2} jobId={13} revision={4} office="Syntetisk kontor" jobName="Syntetisk importjobb" position={position}
-    context={{enabled:true,countries:["NO","SE"]}} register={register} onBack={vi.fn()}/>);
+    context={{enabled:true,countries:["NO","SE"],contract:candidates[0].card?.research?
+      {version:"test",sheets:{},types:{},categories:{musikk:"Musikk",film:"Film"},
+        subcategories:{musikk:["Konsertarrangører","Musikere"],film:["Produsent"]}}:undefined}}
+    register={register} onBack={vi.fn()}/>);
 }
 beforeEach(()=>{
   vi.clearAllMocks();
@@ -457,4 +460,144 @@ it("retains the documented business source after transient choices have expired"
   expect(screen.getByRole("link",{name:"Se kilde"})).toHaveAttribute("href","https://scene.example/om");
   expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("Kulturhus");
   expect(saveImportReview).not.toHaveBeenCalled();
+});
+
+describe("Del B · ferdige feltforslag",()=>{
+  const url="https://scene.example/om";
+  const offer=(value:string|string[])=>({value,url,urls:[url],provider:"MODEL" as const});
+  const sample=()=>detail(1,{proposed_identity:"CREATE",card:{stamp:"card-v1",image_revision:0,contacts:[],
+    research:{model_id:"gpt-6.2-sol",stamp:"result-v1",expires_at:new Date(Date.now()+60000).toISOString(),
+      fields:{website:offer("https://scene.example/"),description:{...offer("Festival"),urls:[url,url+"/historie"]},
+        email:{...offer("post@scene.example"),provider:"OFFICIAL"},category:offer("musikk"),
+        subcategory:offer("Konsertarrangører"),editorial_tags:offer(["jazz","festival"])},
+      abstentions:{org_number:"Flere mulige arrangører",phone:"Fant ikke et sikkert fellesnummer"}}}});
+  const submit=()=>fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
+
+  it("viser også sammenfoldede forslag med kilder og godkjenner bare inkluderte felt samlet",async()=>{
+    const row=sample();
+    mount([row]);
+    expect(await screen.findByText(/Konsertarrangører/)).toBeVisible();
+    expect(screen.getByText(/· Musikk$/)).toBeVisible();
+    expect(screen.getByRole("link",{name:/Kilde 2/})).toHaveAttribute("href",url+"/historie");
+    fireEvent.click(screen.getByRole("button",{name:"Identitet og matching"}));
+    expect(screen.getByText("Flere mulige arrangører")).toBeVisible();
+    fireEvent.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue("https://scene.example/");
+    expect(screen.getByRole("textbox",{name:"Offisiell e-post"})).toHaveValue("post@scene.example");
+    expect(screen.getByText("Fant ikke et sikkert fellesnummer")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Ta med forslag til Beskrivelse"));
+    expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("");
+    fireEvent.click(screen.getByRole("button",{name:"Kategorier og tags"}));
+    expect(screen.getByLabelText("Underkategori")).toHaveValue("Konsertarrangører");
+    fireEvent.click(screen.getByLabelText("Ta med forslag til Hovedkategori"));
+    expect(screen.getByLabelText("Underkategori")).toBeDisabled();
+    expect(screen.queryByLabelText("Ta med forslag til Underkategori")).toBeNull();
+    expect(saveImportReview).not.toHaveBeenCalled();
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({
+      type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0,
+      research:{stamp:"result-v1",fields:["email","website","editorial_tags"]},
+    });
+  });
+
+  it("viser ett spørsmål ved tvetydig identitet og foreslår ingen felt før avklaring",async()=>{
+    const row=sample();
+    row.proposed_identity=null;
+    row.matches=[1,2].map(id=>({id,stamp:"m"+id,signals:["NAME"],conflicts:[],label:"Lydvik Eksempel"}));
+    row.review.problems=[problem({code:"IDENTITY_REQUIRES_CHOICE",section:"identity",field:null,dependency:null})];
+    mount([row]);
+    expect(await screen.findByText("Hvilken virksomhet gjelder dette?")).toBeVisible();
+    expect(screen.getByText("1 valg gjenstår")).toBeVisible();
+    expect(screen.getByText("Aktør · 1 valg")).toBeVisible();
+    expect(screen.queryByLabelText(/Ta med forslag/)).toBeNull();
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("tar ikke med skjulte, ugyldige, ubekreftede eller allerede utfylte felt",async()=>{
+    const row=sample(),fields=row.card!.research!.fields;
+    row.candidate.fields.website="https://bevart.example/";
+    fields.subcategory=offer("Produsent");
+    fields.phone=offer("+4700000000");
+    fields.youtube_url={...offer("https://youtube.com/@scene"),url:"javascript:void(0)",urls:["javascript:void(0)"]};
+    fields.internal_tags=offer(["test"]);
+    fields.is_published=offer("true");
+    mount([row]);
+    expect(await screen.findByLabelText("Ta med forslag til Hovedkategori")).toBeChecked();
+    expect(screen.queryByLabelText("Ta med forslag til Underkategori")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue("https://bevart.example/");
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command.research).toEqual({
+      stamp:"result-v1",fields:["category","email","description","editorial_tags"]});
+  });
+
+  it("sperrer bare feltet med konflikt og viser ikke samme dokumenterte verdi to ganger ved feltet",async()=>{
+    const row=sample();
+    row.review.problems=[problem({code:"SOURCE_CONFLICT",section:"core",field:"website",dependency:null})];
+    row.sources=[{id:7,provider:"OFFICIAL",url,fields:{email:"post@scene.example"}}];
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    expect(screen.queryByLabelText("Ta med forslag til Nettside")).toBeNull();
+    expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue("");
+    expect(screen.getByLabelText("Ta med forslag til Offisiell e-post")).toBeChecked();
+    expect(screen.queryByRole("button",{name:"Bruk i Offisiell e-post"})).toBeNull();
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("lar en gyldig foreslått hovedkategori løse en manuelt valgt underkategori",async()=>{
+    const row=sample();
+    row.review.problems=[problem({code:"INVALID_CATEGORY",section:"classification",field:"category",dependency:null})];
+    row.review.decisions.fields={subcategory:{mode:"VALUE",value:"Musikere"}};
+    mount([row]);
+    expect(await screen.findByText("Ingen nødvendige valg gjenstår")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Ta med forslag til Hovedkategori"));
+    expect(screen.getByText("1 valg gjenstår")).toBeVisible();
+    expect(screen.getByText("Aktør · 1 valg")).toBeVisible();
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it.each([true,false])("bevarer retting og fravalg ved mellomlagring, endrede kilder %s",async changed=>{
+    const row=sample(),saved=structuredClone(row);
+    mount([row]);
+    fireEvent.click(await screen.findByLabelText("Ta med forslag til Beskrivelse"));
+    fireEvent.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    const website="https://scene.example/program";
+    saved.card!.research!.stamp="result-v2";
+    saved.card!.stamp="card-v2";
+    delete saved.card!.research!.fields.website;
+    if(changed)Object.assign(saved.card!.research!.fields.email,{url:url+"/kontakt",urls:[url+"/kontakt"]});
+    saved.review.decisions.fields={website:{mode:"VALUE",value:website}};
+    saved.review.revision=2;
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    if(!changed)vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,review:{...saved.review,revision:3,status:"APPROVED"},committed_revision:3});
+    fireEvent.change(screen.getByRole("textbox",{name:"Nettside"}),{target:{value:website}});
+    submit();
+    if(changed){
+      expect(await screen.findByText(/Kortet fikk nye opplysninger/)).toBeVisible();
+      expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue(website);
+      expect(screen.getByLabelText("Ta med forslag til Beskrivelse")).not.toBeChecked();
+      expect(saveImportReview).toHaveBeenCalledTimes(1);
+    }else{
+      await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(saveImportReview).mock.calls[1][3].command).toMatchObject({
+        type:"CARD",stamp:"card-v2",research:{stamp:"result-v2",fields:["category","subcategory","email","editorial_tags"]}});
+    }
+  });
+
+  it("fjerner utløpte forslag og beholder flere kilder for allerede godkjent tekst",async()=>{
+    const row=sample();
+    row.card!.research!.expires_at=new Date(Date.now()-100).toISOString();
+    row.review.decisions.fields={description:{mode:"VALUE",value:"Lagret festivaltekst",
+      model_source:"MODEL",model_urls:[url,url+"/historie"]}};
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    expect(screen.queryByLabelText(/Ta med forslag/)).toBeNull();
+    expect(screen.getByRole("link",{name:/Kilde 2/})).toHaveAttribute("href",url+"/historie");
+    expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("Lagret festivaltekst");
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
 });

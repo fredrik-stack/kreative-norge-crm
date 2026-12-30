@@ -934,8 +934,9 @@ const analysisPath = (tenant: number, job: number) => importV2Path(tenant) + `jo
 export const getImportAnalysisStatus = (tenant: number, job: number, signal?: AbortSignal) =>
   request<{analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job), {signal}, {forbiddenIsLocal: true});
 export type SearchConsent={basis:string;ordinals:number[];model?:{basis:string;ordinals:number[]}};
-export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string}[];remaining:number;
-  brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean}};
+export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string;place?:string}[];remaining:number;
+  brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean;
+    research?:boolean;max_usd?:number;max_tools?:number}};
 export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
 export type SearchOffer={status:string;selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
 export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>
@@ -1036,7 +1037,14 @@ export type ImportReviewQueue = {
   anchor_in_filter: boolean; focus:number|null; reviewed: number; approved: number;
   candidate_groups: Record<ImportAnalysisGroup, number>; rows: ImportReviewRow[];
 };
-export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string};
+type ResearchProvider="MODEL"|"OFFICIAL"|"BRREG";
+export type ImportResearch={
+  stamp:string; model_id:string; expires_at:string;
+  fields:Record<string,{value:string|string[];url:string;urls:string[];provider:ResearchProvider}>;
+  abstentions:Record<string,string>;
+};
+export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string;
+  model_urls?:string[];model_source?:ResearchProvider};
 export type OfficialSiteResult = {status:string;website:string;remaining:number;sources:ImportReviewDetail["sources"]};
 export const readImportOfficialSite = (tenant:number, job:number, revision:number, ordinal:number, website:string, expected_revision:number) =>
   request<OfficialSiteResult>(`${importReviewPath(tenant,job)}${ordinal}/official-site/`,
@@ -1069,7 +1077,7 @@ export type ImportReviewDetail = {
   match_status?:MatchStatus;
   matches_truncated?:boolean;
   enrichment_status?:string|null;
-  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[]};
+  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch};
   link_preview?:{
     existing:boolean;email_stamp:string;
     actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;

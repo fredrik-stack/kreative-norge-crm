@@ -121,3 +121,26 @@ it("continues reading a slow model response without resending the paid request",
     expect(importSearchOffer).toHaveBeenCalledTimes(1);
   }finally{vi.useRealTimers();}
 });
+
+it("separates paid Brave consent from reuse of completed research and never starts a model",async()=>{
+  vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:8,basis:"web",revision:1,
+    rows:[{name:"Scene",ordinal:0,place:"Tromsø"},{name:"Festival",ordinal:1}],
+    model:{model_id:"gpt-6.3-astra",basis:"ready",ordinals:[0],remaining:1,tasks:["RESEARCH"],selectable:true,
+      warning:false,research:true,max_usd:3,max_tools:8}});
+  const onSelect=vi.fn();
+  render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
+  const model=await screen.findByLabelText(/Jeg vil bruke ferdige KI/);
+  expect(screen.getByText(/GPT-6.3 Astra/)).toHaveTextContent(/Ingen nye modellkall.*8 søkehandlinger.*3 USD.*25 USD/);
+  const web=screen.getByLabelText(/Jeg bekrefter offentlige/);
+  fireEvent.click(web);
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[0,1]});
+  fireEvent.click(model);
+  fireEvent.click(web);
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"web",ordinals:[],model:{basis:"ready",ordinals:[0]}});
+  fireEvent.click(screen.getByLabelText(/Scene · Tromsø/));
+  expect(model).not.toBeChecked();
+  expect(model).toBeDisabled();
+  expect(onSelect).toHaveBeenLastCalledWith(undefined);
+  expect(importSearchOffer).not.toHaveBeenCalled();
+  expect(readImportModel).not.toHaveBeenCalled();
+});

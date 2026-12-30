@@ -3,7 +3,7 @@ from collections import defaultdict
 from uuid import uuid4
 
 from crm.models import ImportPreparedImageApproval
-from . import jobs, review, review_basis, rules
+from . import jobs, research_package, review, review_basis, rules
 
 
 def index(basis):
@@ -104,19 +104,25 @@ def detail(state, run, ordinal, user_id):
              for item in shown]
     image = ImportPreparedImageApproval.objects.filter(run=run, ordinal=ordinal).order_by("-revision").values_list(
         "revision", flat=True).first() or 0
-    return dict(root, card=dict(contacts=related, stamp=jobs.digest([run.pk, facts]), image_revision=image))
+    card = dict(contacts=related, stamp=jobs.digest([run.pk, facts]), image_revision=image)
+    proposal = research_package.offer(run, basis, root, card["stamp"], user_id)
+    if proposal:
+        card["research"] = proposal
+    return dict(root, card=card)
 
 
 def apply(state, run, ordinal, scope, command, expected_revision, op, request_digest):
     action = command.get("action")
-    if (action not in ("APPROVE", "SKIP") or set(command) !=
-            {"type", "action", "stamp", "image_revision"} | ({"reason"} if action == "SKIP" else set())):
+    keys = {"type", "action", "stamp", "image_revision"}
+    variants = (keys | {"reason"},) if action == "SKIP" else (keys, keys | {"research"})
+    if action not in ("APPROVE", "SKIP") or set(command) not in variants:
         raise review.ReviewError("INVALID_REVIEW_COMMAND")
     root = detail(state, run, ordinal, scope["user_id"])
     card = root.get("card")
     if (not card or root["review"]["revision"] != expected_revision or card["stamp"] != command["stamp"]
             or type(command["image_revision"]) is not int or card["image_revision"] != command["image_revision"]):
         raise review.ReviewError("STALE_REVISION")
+    selection = research_package.selected(root, command["research"]) if "research" in command else None
     choice = {"type": action}
     if action == "SKIP":
         choice["reason"] = command["reason"]
@@ -124,7 +130,8 @@ def apply(state, run, ordinal, scope, command, expected_revision, op, request_di
     def write(item, decision, revision, *, main=False):
         idx = item["review"]["ordinal"]
         digest = request_digest if main else jobs.digest([str(op), idx, revision, decision])
-        return review._write(state, run, idx, scope, decision, revision, op if main else uuid4(), digest)
+        return review._write(state, run, idx, scope, decision, revision, op if main else uuid4(), digest,
+                             research=selection if main else None)
 
     def confirm(item, *, main=False):
         current = item["review"]
@@ -154,3 +161,50 @@ def apply(state, run, ordinal, scope, command, expected_revision, op, request_di
             done.add(idx)
         confirm(pair["link"])
     return saved
+
+
+def display_counts(state, run, user_id, basis, rows, inputs):
+    """Mirror the open card's remaining choices for this page only.
+
+    A place is handled on its owner and a dependency can be resolved by the same
+    approval. Neither changes the stored problems or the finalization checks.
+    """
+    from . import profile_places, review_links
+    members, _, _ = index(basis)
+    counts = {}
+    places = {}
+    allowed = None
+
+    def count(i):
+        nonlocal allowed
+        if i in counts:
+            return counts[i]
+        candidate, current, deps, edge = inputs[i]
+        needed = [item for item in current["problems"] if item["severity"] != "ADVISORY"]
+        total = len(needed)
+        if candidate["type"] == "link" and current["status"] != "SKIPPED":
+            preview = review_links.link_detail(state, candidate, current["decisions"], deps, user_id, edge)
+            if preview and not preview["problem"]:
+                total -= sum(p["code"] == "DEPENDENCY_REQUIRED" for p in needed)
+            elif preview and not any(p["code"] == preview["problem"] for p in needed):
+                total += 1
+        if candidate["type"] in ("actor", "person"):
+            for dep in deps:
+                if dep.get("problem") != "PLACE_REQUIRES_CHOICE" or dep["excluded"] or dep["revision"]:
+                    continue
+                if allowed is None:
+                    ctx = dict(user_id=user_id, tenant_id=state.job.tenant_id, sharing_domain_id=state.sharing_domain_id)
+                    allowed = profile_places.permitted(ctx, run.agreement_id)
+                if allowed and any((p["dependency"] or {}).get("ordinal") == dep["ordinal"]
+                                   and p["code"] == "PLACE_REQUIRES_CHOICE" for p in needed):
+                    key = tuple(dep["fields"].get(k) for k in (
+                        "locality", "original_place_value", "municipality", "region", "country_code"))
+                    if key not in places:
+                        places[key] = len(profile_places._options(dep["fields"])[1]) == 1
+                    total -= places[key]
+        counts[i] = total
+        return total
+
+    for row in rows:
+        i = row["ordinal"]
+        row["problem_count"] = count(i) + sum(count(person) + count(link) for person, link in members[i])

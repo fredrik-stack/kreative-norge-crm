@@ -33,7 +33,7 @@ def _reviewed(row):
     return row["status"] == "APPROVED" or row["status"] == "SKIPPED" and row["revision"] > 0
 
 
-def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
+def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_inputs=None):
     payload = run.draft.payload
     candidates = rules.effective(payload)
     tag_rules = rules.tag_rules(payload["rules"])
@@ -98,6 +98,17 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None):
             candidate, result, match, active_targets, len(active_targets) != len(match.data["targets"]),
             latest.get(result.pk), dependencies, facts,
         )
+        if card_inputs is not None:
+            edge = None
+            if candidate["type"] == "link":
+                edge = facts["links"].get(review.link_pair(dependencies))
+                for dep in dependencies:
+                    i = dep["ordinal"]
+                    if i in planned and i in matches:
+                        saved = latest.get(planned[i].pk)
+                        dep["_link_context"] = (candidates[i], saved.decisions if saved else {},
+                                                review._proposes_create(matches[i]))
+            card_inputs[ordinal] = (candidate, current, dependencies, edge)
         views.append({
             "ordinal": ordinal,
             "kind": candidate["type"],
@@ -218,8 +229,9 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
 
     with review._current(**scope) as (state, run):
         advice = {}
+        card_inputs = {} if cards else None
         rows = snapshot(run, tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
-                        user_id=scope["user_id"], advice=advice)
+                        user_id=scope["user_id"], advice=advice, card_inputs=card_inputs)
         if cards:
             from . import review_cards
             basis = rules.effective(run.draft.payload)
@@ -250,6 +262,9 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
             if position is not None:
                 offset = position // PAGE_SIZE * PAGE_SIZE
         present = any(row["ordinal"] == anchor for row in filtered)
+        page_rows = filtered[offset:offset + PAGE_SIZE]
+        if cards:
+            review_cards.display_counts(state, run, scope["user_id"], basis, page_rows, card_inputs)
         return {
             "analysis_id": run.pk,
             "analysis_revision": state.revision,
@@ -263,7 +278,7 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
             "anchor": anchor,
             "focus": focus,
             "anchor_in_filter": present,
-            "rows": filtered[offset:offset + PAGE_SIZE],
+            "rows": page_rows,
             **({"office_advice": advice} if advice else {}),
             **summary(rows),
         }

@@ -972,7 +972,7 @@ def save(*, ordinal, expected_revision, operation_id, command, card=False, **sco
                 **_shown(state, run, ordinal, scope["user_id"], card)}
 
 
-def _write(state, run, ordinal, scope, command, expected_revision, op, request_digest):
+def _write(state, run, ordinal, scope, command, expected_revision, op, request_digest, *, research=None):
     """One revision under _current. The entire card shares this lock and transaction."""
     result, match = _results(run, ordinal)
     latest = _latest(result)
@@ -1087,6 +1087,9 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
                                domain_id=state.sharing_domain_id, pairs=(pair,))
         _, current = _crm_context(candidate["type"], decisions, dependencies, facts)
         candidate = rules.review_tags(candidate, tag_rules, current)
+        if research is not None:
+            from . import research_package
+            research_package.bind(state, run, candidate, decisions, current, research)
         if candidate["type"] == "link":
             preview = review_links.link_detail(state, candidate, decisions, dependencies, scope["user_id"], facts["links"].get(pair))
             if preview:
