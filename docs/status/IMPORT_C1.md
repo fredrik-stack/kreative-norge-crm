@@ -123,7 +123,12 @@ skjer ved CARD med fersk revisjon og idempotent kvittering. Slå av
 arbeider og tilgang separat ved feil. Behold sperren i ImportModelOffer
 og alle kvitteringer. Ved utrullingsfeil gjenopprettes tidligere verifisert
 kode og tjenestekonfigurasjon etter driftsrutinen, uten å rulle tilbake
-redaksjonelle data. Ingen migrasjon.
+redaksjonelle data. Ingen migrasjon av redaksjonelle opplysninger.
+[Brave-skjemaet](../operations/BRAVE_BUDGET.md) krever 0078. Behold
+skjemaet ved senere tilbakeføring av kode. En reversering under selve
+utrullingen krever fortsatt stengt skrivetilgang og bevis for at ingen
+reservasjoner eller andre data er endret. Ved tvil skal drift stanse
+og avstemme før videre handling.
 
 ## Måleprotokoll før reell prøve
 
