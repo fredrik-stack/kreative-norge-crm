@@ -3,7 +3,7 @@
 ## 30. desember 2026 – fortsett avbrutt Del B
 
 Prioriter [arbeidsflyten etter prøve 76](IMPORT_ETTER_76.md). Fortsett
-fra andre gruppe etter verifisert staging. Vent med ordinær integrasjon
+fra andre gruppe på verifisert staging 3f98559. Vent med ordinær integrasjon
 av Astra og fordeling mellom kontorer. Tidligere trinn er historikk.
 
 ## 30. desember 2026 – Del B vedtatt

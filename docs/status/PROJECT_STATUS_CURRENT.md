@@ -3,8 +3,9 @@
 ## 30. desember 2026 – eiertest 76 avbrutt på andre kort
 
 [Diagnose og kontroll](IMPORT_ETTER_76.md) erstatter eldre Del B-status.
-Første gruppe er godkjent i utkast. Andre er åpen. Kontroller ny
-stagingversjon og bevar siste kvittering før eier fortsetter.
+[Utrulling og etterkontroll](IMPORT_ETTER_76.md#utrulling-og-etterkontroll)
+bekreftet 3f98559 i staging. Første gruppe er godkjent i utkast.
+Andre er åpen. Eier kan fortsette i ny fane med siste kvitterte verdi.
 Ingen produksjon, nye kjøp, forlengelse eller fullføring.
 
 ## 30. desember 2026 – Del B vedtatt
