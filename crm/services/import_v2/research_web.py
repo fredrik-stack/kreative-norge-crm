@@ -5,7 +5,7 @@ untrusted leads for a separate evidence review, never commands or profile values
 """
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from . import enrichment, model_rates, schema
 
@@ -15,7 +15,7 @@ ASTRA = "gpt-6.3-astra"
 PROMPT_ALLOWANCE = 8192
 INPUT_LIMIT = 131_072 + PROMPT_ALLOWANCE
 TOOL_PRICE = 10_000  # micro-USD per action, including open and find conservatively
-VERSION = "KN-R1"
+VERSION = "KN-R2"
 FIELD_NAMES = (
     "name", "brand", "legal", "org_number", "website", "place",
     *enrichment.SOCIAL_FIELDS.values(), "press", "description", "category", "subcategory", "tags",
@@ -60,7 +60,8 @@ def request(name, place, *, model, tools, outputs=8192):
         "\nAt most eight tool actions. Open official pages when necessary, stop early when sufficient.")
     body = dict(model=model, instructions=instructions, input=json.dumps(data, ensure_ascii=False),
                 tools=[dict(type="web_search", external_web_access=True)], tool_choice="required",
-                max_tool_calls=tools, max_output_tokens=outputs, store=False, service_tier="default",
+                include=["web_search_call.action.sources"], max_tool_calls=tools,
+                max_output_tokens=outputs, store=False, service_tier="default",
                 prompt_cache_options={"mode": "explicit"}, reasoning={"effort": "medium"})
     payload = json.dumps(body, ensure_ascii=False).encode()
     if len(payload) + 512 > PROMPT_ALLOWANCE:
@@ -97,8 +98,15 @@ def account(response, *, model, tools, outputs=8192):
 
 
 def _source(url):
-    if not isinstance(url, str) or ("?" in url and not re.fullmatch(
-            r"utm_source=chatgpt[.]com", url.split("?", 1)[1])):
+    if not isinstance(url, str) or not url.startswith("https://") or re.search(r"[\\\s]",url):
+        return None
+    # Drop known tracking only. A query may itself identify the record.
+    try:
+        query = parse_qsl(urlsplit(url).query, keep_blank_values=True, strict_parsing=True, max_num_fields=8)
+    except ValueError:
+        return None
+    if any(k not in {"utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"}
+           for k, _ in query):
         return None
     safe = enrichment._url(url)
     if not safe or len(safe) > 400:
@@ -177,8 +185,14 @@ def read(response):
         start, end = ann.get("start_index"), ann.get("end_index")
         if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
             return "INVALID", {}
+        # Citation spans may include whitespace or the trailing newline.
+        # Never transfer a citation from another non-empty line.
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end-1].isspace():
+            end -= 1
         url = _source(ann.get("url"))
-        if url:
+        if url and start < end:
             citations.append((start, end, url))
     offset = 0
     fields, rejected = {}, set()
@@ -188,8 +202,9 @@ def read(response):
             key = segments[0].strip().strip("-* ").lower()
             if key in FIELD_NAMES:
                 start_field = offset+len(segments[0])+len(segments[1])+2
+                right = offset+len(line.rstrip("\r\n"))
                 urls = list(dict.fromkeys(u for a,b,u in citations
-                                         if start_field <= a and b <= offset+len(line.rstrip("\r\n"))))
+                                         if start_field <= a and b <= right))
                 value = _value(key, segments[1])
                 if key in fields:
                     rejected.add(key)

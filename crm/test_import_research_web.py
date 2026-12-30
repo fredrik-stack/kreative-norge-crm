@@ -60,11 +60,22 @@ class ResearchTests(SimpleTestCase):
         for host in ("tiktok", "youtube"):
             self.assertTrue(web._value(host+"_url", "https://"+host+".com/@scene"))
 
+    def test_citation_with_whitespace_and_tracking_stays_on_its_line(self):
+        reply = fixture("category | musikk | [source]\nbrand | Ikke dokumentert | tom")
+        ann = reply["output"][-1]["content"][0]["annotations"][0]
+        ann["end_index"] += 1
+        ann["url"] = "https://scene.example.org/festival?utm_source=openai&utm_medium=web"
+        self.assertEqual(set(web.read(reply)[1]), {"category"})
+        ann["end_index"] += 1
+        self.assertFalse(web.read(reply)[1])
+        self.assertFalse(web._source("https://scene.example.org/?utm_source=openai&id=1"))
+
     def test_request_projection_and_cost_rejection(self):
         for model in (web.SOL,web.ASTRA):
             body=json.loads(web.request("Prøvescenen","",model=model,tools=8))
             self.assertEqual(json.loads(body["input"]),{"name":"Prøvescenen"})
             self.assertFalse(body["store"])
+            self.assertEqual(body["include"], ["web_search_call.action.sources"])
             self.assertEqual(body["tools"],[dict(type="web_search",external_web_access=True)])
         with self.assertRaises(ValueError):
             web.request("kontakt@example.org","",model=web.SOL,tools=1)
