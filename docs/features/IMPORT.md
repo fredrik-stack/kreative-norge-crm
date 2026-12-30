@@ -1,5 +1,9 @@
 # Feature: Import
 
+## Kontroll av virksomhetsprofiler
+
+Ved ny innhenting filtreres blant annet enkeltinnlegg, Facebook-hendelser og personlige LinkedIn-adresser. Sjekk alltid at profilen tilhører virksomheten. En lenke uten partnermerking kan likevel vise til en annen arrangør.
+
 ## Hurtigveiledning for kortet
 
 Velg riktig profil ved tvil. Skriv kontaktverdier og tittel hos aktøren.
