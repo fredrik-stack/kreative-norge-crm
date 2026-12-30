@@ -1,5 +1,14 @@
 # ADR-014 – avgrenset modellprøve i Import 2.0
 
+## Presisering etter prøve 76, 30. desember 2026
+
+Fravalg ved tømt frivillig tekstfelt skal bli stående ved gjenåpning.
+Et fortsatt gyldig forslag kan aktivt velges igjen mot oppdatert
+feltgrunnlag og ny kvittering. Ingen overskriving av CRM eller manuelt
+arbeid. Sosiale profiler vurderes hver for seg mot bekreftet nettsted
+og entydig lokalt samsvar. Ingen lemping av beviskrav. Se
+[kilde- og tidsgrenser](../status/IMPORT_ETTER_76.md).
+
 **Vedtatt 29. desember 2026, oppdatert etter PR #229.** MUSIKKONTORET AS
 har bekreftet avtalene og godkjent **Global gjennom hele stagingperioden**
 for det avgrensede grunnlaget nedenfor. Denne beslutningen erstatter

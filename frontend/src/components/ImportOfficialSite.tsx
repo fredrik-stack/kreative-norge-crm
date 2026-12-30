@@ -4,7 +4,7 @@ import {ApiError, readImportOfficialSite, type ImportReviewCommand, type ImportR
 type Source=ImportReviewDetail["sources"][number];
 type Props={detail:ImportReviewDetail;disabled:boolean;change:(command:ImportReviewCommand)=>unknown};
 const labels:Record<string,string>={
-  description:"Beskrivelse",facebook_url:"Facebook",instagram_url:"Instagram",
+  email:"Offisiell e-post",phone:"Telefon",description:"Beskrivelse",facebook_url:"Facebook",instagram_url:"Instagram",
   youtube_url:"YouTube",linkedin_url:"LinkedIn",tiktok_url:"TikTok",
 };
 
@@ -31,7 +31,7 @@ export function ImportSourceField({detail,disabled,change,source,field,label,off
 
 const messages:Record<string,string>={
   BUSY:"Et oppslag pågår. Åpne kortet igjen for å lese status.",
-  FAILED:"Nettsiden kunne ikke leses. Du kan fylle ut feltene selv.",
+  FAILED:"Kunne ikke lese nettsiden. Du kan fylle ut feltene selv.",
   NOT_FOUND:"Fant ikke nettsiden. Kontroller adressen.",
   EXHAUSTED:"Alle sideoppslag for denne aktøren er brukt.",
   USED:"Dette nettstedet er allerede kontrollert i analysen.",
@@ -43,7 +43,7 @@ const messages:Record<string,string>={
   PENDING:"Henter forslag fra offisiell nettside …",
 };
 
-export function ImportOfficialSite({tenant,job,detail,disabled,change}:Props & {tenant:number;job:number}) {
+export function ImportOfficialSite({tenant,job,detail,disabled,change,group}:Props & {tenant:number;job:number;group?:boolean}) {
   const [response,setResponse]=useState<OfficialSiteResult>();
   const inFlight=useRef(false);
   const option=detail.official_site;
@@ -62,6 +62,10 @@ export function ImportOfficialSite({tenant,job,detail,disabled,change}:Props & {
     }finally{inFlight.current=false;}
   };
   const permitted=result.status==="AVAILABLE" && result.remaining>0 && detail.review.status!=="APPROVED";
+  const contact=result.contact_status;
+  const message=contact==="FAILED"?"Kunne ikke lese nettsiden. Du kan fylle ut feltene selv.":
+    contact==="EMPTY"?"Ingen kontaktinfo funnet.":messages[result.status];
+  if(!permitted&&!message&&(group||!result.sources.length))return null;
   return <div className="import-review-source import-site-search">
     {permitted&&<>
       <p className="meta">Bekreft at {result.website} er aktørens offisielle nettsted.
@@ -70,8 +74,8 @@ export function ImportOfficialSite({tenant,job,detail,disabled,change}:Props & {
         Bekreft nettside og hent forslag
       </button>
     </>}
-    {messages[result.status]&&<p role="status" className="meta">{messages[result.status]}</p>}
-    {result.sources.map(source=><section key={source.id} className="import-review-source-offer"
+    {message && <p role="status" className="meta">{message}</p>}
+    {!group&&result.sources.map(source=><section key={source.id} className="import-review-source-offer"
       aria-label="Forslag fra bekreftet nettside">
       <strong>Offisiell nettside</strong>
       <p><a href={source.url} target="_blank" rel="noreferrer">{source.url}</a></p>

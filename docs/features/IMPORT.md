@@ -1,5 +1,20 @@
 # Feature: Import
 
+## Fortsett etter avbrudd
+
+Sammenlign gammel fane med lagret utkast i ny fane før gammel fane
+lukkes. Skriv bare i den nye. Tøm valgfri e-post for å utelate den.
+Eventuell CRM-verdi beholdes. «Angre endring» henter forrige kvitterte
+verdi. «Forkast endringen og gå videre» legger gruppen til senere.
+Kontroller kvittering ved brudd. Logg inn igjen i en annen fane ved behov.
+
+Bekreft entydig sted eller ta med synlig forslag ved samlet godkjenning
+der det er tillatt. Ved tvil velger du blant treff eller utelater sted.
+Oppretting i fellesregisteret er sperret i prøven. «Flere søk» inneholder
+ekstra kontaktsidesøk når det er tillatt. «Om søk og forbruk» viser
+kostnader og bruk. Treff merket «Kun til kontroll» krever uavhengig kilde.
+Se [prøvestatus](../status/IMPORT_ETTER_76.md).
+
 ## Del B i egen prøve hos Nord
 
 Når den avgrensede prøven er klargjort, kan du velge forhåndsinnhentede

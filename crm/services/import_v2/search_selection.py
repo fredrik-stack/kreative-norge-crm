@@ -3,7 +3,10 @@ import re
 from time import monotonic
 from uuid import uuid4
 
-from crm.models import ImportAnalysisResult, ImportModelOffer, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt
+from crm.models import (
+    BraveTrialReservation, ImportRegistrySearch, ImportReviewRevision, ImportImageRenewal, ImportAnalysisResult,
+    ImportModelOffer, ImportSearchSelection as Selection, ImportSearchAttempt as Attempt,
+)
 from crm.services import brave_budget
 from . import analysis, image_discovery, image_preparation, image_renewal, jobs, model_package, official_site, research_package, registry_search, review, rules, site_search
 
@@ -145,16 +148,63 @@ def image_basis(run, ordinal, detail, plan):
 
 def annotate(run, user_id, rows):
     if run.requested_by_id == user_id and model_package.enabled():
-        approved = set(ImportModelOffer.objects.filter(run=run).exclude(status__in=("CLOSED", "RESEARCH")).values_list("ordinal", flat=True))
+        approved = dict(ImportModelOffer.objects.filter(run=run, expires_at__gt=analysis.clock())
+                        .exclude(status__in=("CLOSED", "RESEARCH")).values_list("ordinal", "status"))
         for row in rows:
             if row["ordinal"] in approved and row["status"] == "OPEN":
                 row["model_approved"] = True
+                row["model_pending"] = approved[row["ordinal"]] == "READY"
     if not _enabled(user_id) or run.requested_by_id != user_id:
         return
     selected = set(Selection.objects.filter(run=run).values_list("ordinals", flat=True).first() or [])
+    if not selected or run.stop_code:
+        return
+    # No provider calls on queue reads. Only unused reservations can be proposed.
+    # The current card and dispatch recheck per-source eligibility and live identity.
+    consumed = set(Attempt.objects.filter(run=run).values_list("ordinal", "purpose"))
+    consumed.update((i, "REGISTRY") for i in ImportRegistrySearch.objects.filter(run=run).values_list("ordinal", flat=True))
+    consumed.update((i, "IMAGE") for i in ImportImageRenewal.objects.filter(run=run).values_list("ordinal", flat=True))
+    images = {i for i, plan in ImportAnalysisResult.objects.filter(
+        task__run=run, task__kind="IMAGE_PLAN", data__deferred=True
+    ).values_list("ordinal", "data") if i in selected and image_discovery.lookup_operation(plan)}
+    # A manual search also spends the allowance for the next card. Match
+    # the same opaque keys as the online check, without a query per actor.
+    basis = rules.effective(run.draft.payload)
+    remaining = brave_budget.remaining()
+    changed = dict(ImportReviewRevision.objects.filter(candidate__task__run=run)
+                   .order_by("candidate_id", "-revision").distinct("candidate_id")
+                   .values_list("candidate__ordinal", "decisions__fields"))
+    spent = set()
+    for debit in BraveTrialReservation.objects.filter(purpose__in=("OFFICIAL", "SOCIAL")).values(
+            "purpose", "name_key", "candidate", "number_key", "query_key"):
+        purpose = debit.pop("purpose")
+        spent.update((purpose, key, value) for key, value in debit.items() if value)
     for row in rows:
-        if row["ordinal"] in selected and row["status"] == "OPEN":
-            row["search_approved"] = True
+        i = row["ordinal"]
+        if i not in selected or row["status"] != "OPEN":
+            continue
+        row["search_approved"] = True
+        fields = basis[i]["fields"]
+        edited = set(changed.get(i) or {})
+        plan = []
+        if remaining and not edited & {"name", "website", "org_number"}:
+            name = " ".join(fields["name"].split())
+            keys = site_search._keys(run, i, name, basis[i])
+            for purpose in ("SOCIAL", "OFFICIAL"):
+                if purpose == "OFFICIAL" and fields.get("website"):
+                    continue
+                if purpose == "SOCIAL" and all(fields.get(k) or k in edited for k in ("facebook_url", "instagram_url")):
+                    continue
+                tokens = brave_budget._tokens(keys, site_search._query(name, purpose))
+                if not any((purpose, k, v) in spent for k, v in tokens.items()):
+                    plan.append(purpose)
+        if not fields.get("org_number") and not edited & {"name", "org_number"}:
+            plan.append("REGISTRY")
+        if row.get("match_status") != "NONE":
+            plan.append("PAGE")
+        if remaining and i in images and not edited & {"name", "website", "org_number", "is_published"}:
+            plan.append("IMAGE")
+        row["search_pending"] = [purpose for purpose in plan if (i, purpose) not in consumed]
 
 
 def dispatch(*, ordinal, expected_revision, purpose, feedback=None, **scope):

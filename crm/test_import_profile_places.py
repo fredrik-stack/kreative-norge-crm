@@ -71,6 +71,77 @@ class ProfilePlaceTests(TransactionTestCase):
         self.assertEqual(link.organization.name, "Syntetisk scene")
         self.assertEqual((link.is_public, link.is_primary, link.raw_text), (False, False, "Alta"))
 
+    def test_trial_no_register_match_can_omit_and_continue_without_creating_a_place(self):
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from crm.models import ImportModelOffer, Place, PlaceChange
+        scope = self.actor()
+        detail = review.detail(**scope, card=True)
+        self.assertEqual(detail["job_id"], scope["job_id"])
+        self.assertFalse(detail["model_trial"])
+        ImportModelOffer.objects.create(run_id=detail["analysis_id"], ordinal=0, grant="z"*64,
+                                        expires_at=timezone.now(), status="EXPIRED")
+        self.assertTrue(review.detail(**scope, card=True)["model_trial"])
+        self.assertTrue(review.detail(**(scope | {"ordinal": 1}))["model_trial"])
+        row, = detail["related_places"]
+        self.assertIsNone(row["offer"])
+        self.assertEqual(row["options"], [])
+        api = APIClient()
+        api.force_authenticate(self.user)
+        endpoint = f"/api/tenants/{self.tenant.pk}/places/"
+        create = dict(operation_id=str(uuid4()),
+                      manual=dict(name="Syntetisk by", country_code="NO", region="Finnmark", kind="CITY",
+                                  locality="", municipality="", confirmed=True),
+                      import_review=dict(job_id=scope["job_id"], revision=scope["revision"]))
+        self.assertEqual(api.post(endpoint, create, format="json").status_code, 403)
+        self.assertFalse(Place.objects.exists())
+        self.assertFalse(PlaceChange.objects.exists())
+        self.save(scope, 0, self.choice(None, row["ordinal"], row["revision"]))
+        updated = review.detail(**scope, card=True)
+        self.assertEqual(updated["related_places"][0]["status"], "SKIPPED")
+        card = updated["card"]
+        review.save(**scope, card=True, expected_revision=1, operation_id=uuid4(),
+                    command=dict(type="CARD", action="APPROVE", stamp=card["stamp"], image_revision=0))
+        self.assertEqual(review.detail(**scope, card=True)["review"]["status"], "APPROVED")
+        self.assertFalse(Place.objects.exists())
+
+    def test_manual_place_creation_from_import_requires_current_review(self):
+        from rest_framework.test import APIClient
+        from crm.models import Place
+        api = APIClient()
+        api.force_authenticate(self.user)
+        scope = self.actor()
+        endpoint = f"/api/tenants/{self.tenant.pk}/places/"
+        payload = dict(operation_id=str(uuid4()),
+                       manual=dict(name="Syntetisk by", country_code="NO", region="Finnmark", kind="CITY",
+                                   locality="", municipality="", confirmed=True))
+        current = dict(job_id=scope["job_id"], revision=scope["revision"])
+        for invalid in (None, {}, current | {"revision": 1000}, current | {"job_id": True}):
+            response = api.post(endpoint, payload | {"import_review": invalid}, format="json")
+            self.assertIn(response.status_code, [400, 403])
+        self.assertFalse(Place.objects.exists())
+        self.assertEqual(api.post(endpoint, payload | {"import_review": current}, format="json").status_code, 201)
+        self.assertEqual(Place.objects.count(), 1)
+        self.assertFalse(OrganizationPlace.objects.exists())
+
+    def test_no_place_guess_from_profile_name_or_from_mismatched_type_in_queue_or_card(self):
+        self.place(kind="MUNICIPALITY")
+        _, scope = self.ready({
+            "AKTØRER": [{"actor_source_id": "a", "name": "Alta uten sted"},
+                        {"actor_source_id": "b", "name": "Syntetisk scene"}],
+            "STEDER": [{"place_assignment_source_id": "s", "entity_type": "actor", "entity_source_id": "b",
+                        "original_place_value": "Alta", "country_code": "NO", "kind": "LOCALITY"}],
+        })
+        first = review.detail(**scope, card=True)
+        self.assertFalse(first["related_places"])
+        self.assertIsNone(first["additional_place"])
+        second = review.detail(**(scope | {"ordinal": 1}), card=True)
+        row, = second["related_places"]
+        self.assertIsNone(row["offer"])
+        self.assertEqual(row["options"], [])
+        queue = review_queue.page(cards=True, **{k:v for k,v in scope.items() if k != "ordinal"})
+        self.assertGreater(queue["rows"][1]["problem_count"], 0)
+
     def test_person_without_source_row_can_add_edit_and_remove(self):
         first = self.place()
         second = self.place("Tromsø", "Troms")

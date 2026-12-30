@@ -62,10 +62,27 @@ it("separates no basis, depleted budget and no results without an automatic retr
   const read=vi.mocked(api.readImportOfficialSite).mockReset();
   const view=render(<ImportSiteSearch {...props} change={change} detail={{...detail,official_site:null}}/>);
   expect(screen.getByText(/ingen bekreftet nettside/)).toBeVisible();
-  for(const [status,expectation] of [["EXHAUSTED",/brukt/],["NO_RESULT",/Ingen egnede|ingen egnede/],["FAILED",/kunne ikke leses/]] as const){
+  for(const [status,expectation] of [["EXHAUSTED",/brukt/],["NO_RESULT",/Ingen egnede|ingen egnede/],["FAILED",/Kunne ikke lese nettsiden/]] as const){
     view.rerender(<ImportSiteSearch {...props} change={change} detail={{...detail,official_site:{...option,status}}}/>);
     expect(screen.getByText(expectation)).toBeVisible();
     expect(screen.queryByRole("button",{name:label})).toBeNull();
   }
   expect(read).not.toHaveBeenCalled();
+});
+
+it("distinguishes a checked site with no public contact info from a failed read and missing identity",()=>{
+  const change=vi.fn();
+  const group=(contact_status:"EMPTY"|"FAILED")=>({
+    scope:"1/1/3",results:[],group:{PAGE:{status:"FOUND",contact_status,sources:[]}},
+  });
+  const view=render(<ImportSiteSearch {...props} change={change} offers={group("EMPTY")}/>);
+  expect(screen.getByText("Ingen kontaktinfo funnet.")).toBeVisible();
+  expect(screen.queryByRole("button",{name:label})).toBeNull();
+  view.rerender(<ImportSiteSearch {...props} change={change} offers={group("FAILED")}/>);
+  expect(screen.getByText(/Kunne ikke lese nettsiden/)).toBeVisible();
+  expect(screen.queryByText(/Ingen kontaktinfo/)).toBeNull();
+  view.rerender(<ImportSiteSearch {...props} change={change} detail={{...detail,proposed_identity:null,
+    matches:[{} as api.ImportReviewDetail["matches"][number]],official_site:null}}/>);
+  expect(screen.getByText(/Velg riktig aktør først/)).toBeVisible();
+  expect(change).not.toHaveBeenCalled();
 });

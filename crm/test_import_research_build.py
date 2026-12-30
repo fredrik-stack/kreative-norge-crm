@@ -47,6 +47,21 @@ tags | jazz, UKJENT, festival; Jazz | [source]""")
         self.assertEqual(set(actor["fields"]) | set(actor["abstentions"]), set(research_package.FIELDS))
         return actor
 
+    def test_five_independent_first_party_channels_and_irrelevant_namesake(self):
+        websites = {"facebook_url":"https://facebook.com/scene", "instagram_url":"https://instagram.com/scene",
+                    "youtube_url":"https://youtube.com/@scene", "linkedin_url":"https://linkedin.com/company/scene",
+                    "tiktok_url":"https://tiktok.com/@scene"}
+        for field, url in websites.items():
+            with self.subTest(field=field):
+                source = {"provider":"MODEL", "value":url, "urls":[SITE+"om"]}
+                official = self.kw["official"] | {"profiles":{field:[url]}}
+                result = self.build(research=("LEADS",{field:source}), official=official)
+                self.assertEqual(result["fields"][field]["value"], url)
+                self.assertNotIn(field, self.build(research=("LEADS",{field:source}),
+                                 official=official, identity_confirmed=False)["fields"])
+                self.assertNotIn(field, self.build(research=("LEADS",{field:source}),
+                                 official=official | {"profiles":{field:[url+"other"]}})["fields"])
+
     def test_real_parsers_and_manifest_roundtrip_without_writing_or_mutating_inputs(self):
         original = deepcopy(self.kw)
         fields = self.build()["fields"]

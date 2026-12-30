@@ -50,6 +50,40 @@ class SearchSelectionTests(TransactionTestCase):
                 pass
         return dict(self.scope, revision=self.state["revision"], expected_revision=0, ordinal=0)
 
+    def test_queue_offers_only_remaining_approved_work(self):
+        from crm.models import ImportAnalysisRun, ImportSearchAttempt
+        self.grant([0])
+        run = ImportAnalysisRun.objects.get(draft__job_id=self.scope["job_id"])
+        rows = [dict(ordinal=i, status="OPEN", match_status="NONE") for i in (0, 1)]
+        self.selection.annotate(run, self.user.pk, rows)
+        plan = rows[0]["search_pending"]
+        self.assertIn("SOCIAL", plan)
+        self.assertNotIn("PAGE", plan)
+        self.assertNotIn("search_pending", rows[1])
+        for purpose in plan:
+            ImportSearchAttempt.objects.create(run=run, ordinal=0, purpose=purpose)
+        self.selection.annotate(run, self.user.pk, rows)
+        self.assertEqual(rows[0]["search_pending"], [])
+
+    def test_manual_search_consumes_only_that_purpose_in_the_prefetch_plan(self):
+        from django.db import transaction
+        from crm.models import ImportAnalysisRun
+        from crm.services import brave_budget
+        from crm.services.import_v2 import rules
+        self.grant([0, 1])
+        run = ImportAnalysisRun.objects.get(draft__job_id=self.scope["job_id"])
+        candidate = rules.effective(run.draft.payload)[1]
+        name = candidate["fields"]["name"]
+        with transaction.atomic():
+            status, _ = brave_budget.reserve_web(site_search._keys(run, 1, name, candidate), "SOCIAL",
+                                                site_search._query(name, "SOCIAL"), analysis.clock()+analysis.LEASE)
+            self.assertEqual(status, "AVAILABLE")
+        rows = [dict(ordinal=i, status="OPEN", match_status="NONE") for i in (0, 1)]
+        self.selection.annotate(run, self.user.pk, rows)
+        self.assertIn("SOCIAL", rows[0]["search_pending"])
+        self.assertNotIn("SOCIAL", rows[1]["search_pending"])
+        self.assertIn("OFFICIAL", rows[1]["search_pending"])
+
     def test_group_does_not_dispatch_before_approval_or_for_people(self):
         self.assertEqual([r["ordinal"] for r in self.offer["rows"]], [0, 1])
         for bad in ([2], [3], [0, 0], [False]):

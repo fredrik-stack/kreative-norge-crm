@@ -40,28 +40,28 @@ function PlaceChoice({row,...props}:Editor & {row?:ImportPlaceRelation}){
   }
   const select=(item?:PlaceRecord)=>submit(placeCommand(row,item));
   return <div className="import-review-fields">
-    {row&&<p className="meta">{row.label}</p>}
     {value?.problem==="PLACE_IDENTITY_CHANGED"&&<p role="alert">Profilen er endret. Bekreft stedet på nytt.</p>}
     {value?.problem==="PLACE_CHANGED"&&<p role="alert">Stedet er endret. Søk på nytt eller fjern valget.</p>}
     {needsIdentity&&<p>Velg hvilken profil stedet tilhører først.</p>}
-    {confirmed&&<p role="status">Bekreftet · {placeLabel(chosen)}
+    {confirmed&&<p role="status">Bekreftet · {placeLabel(chosen,true)}
       {value?.origin==="RULE"?" · fra jobbregler":""}{value?.existing?" · finnes på profilen":""}</p>}
-    {omitted&&<p role="status">Sted utelatt fra importen.</p>}
+    {omitted&&<p role="status">{row.label} er utelatt fra importen.</p>}
+    {editing&&row?.offer&&<p className="meta">Foreslått ved godkjenning · {placeLabel(row.offer,true)}</p>}
     {!confirmed&&!omitted&&!editing&&row&&options.length===1&&<>
-      <span>{placeLabel(options[0])}</span>
+      <span>{placeLabel(options[0],true)}</span>
       <button data-review-field={focus} type="button" className="primary-button"
         disabled={disabled||needsIdentity} onClick={()=>void select(options[0])}>
-        Bekreft {[options[0].name,options[0].region||row.fields?.region].filter(Boolean).join(", ")}
+        Bekreft {options[0].name}
       </button>
     </>}
     {!confirmed&&!omitted&&!editing&&options.length>1&&<>
       <p>Velg hvilken oppføring du mener.</p>
       {options.map((place,i)=><button key={place.id} type="button" data-review-field={i===0?focus:undefined}
-        className="ghost-button" disabled={disabled||needsIdentity} onClick={()=>void select(place)}>{placeLabel(place)}</button>)}
+        className="ghost-button" disabled={disabled||needsIdentity} onClick={()=>void select(place)}>{placeLabel(place,true)}</button>)}
     </>}
     <div className="actions">
       {!editing&&(confirmed||omitted||options.length>0)&&<button type="button" className="ghost-button"
-        disabled={disabled} onClick={()=>setEditing(true)}>{confirmed?"Endre sted":omitted?"Velg sted":"Søk etter annet sted"}</button>}
+        disabled={disabled} onClick={()=>setEditing(true)}>{omitted?"Velg sted":"Endre"}</button>}
       {!editing&&(confirmed||row&&!omitted&&options.length>0||!row&&value?.problem)&&<button type="button"
         className="ghost-button" disabled={disabled} onClick={()=>void select()}>{row?"Utelat stedsopplysningen":"Fjern sted"}</button>}
       {editing&&<button type="button" className="ghost-button" disabled={disabled} onClick={()=>setEditing(false)}>Avbryt</button>}
@@ -80,7 +80,7 @@ export function ImportProfilePlaces(props:Editor){
     {detail.related_places.length?detail.related_places.map(row=>row.excluded?
       <p key={row.ordinal}>{row.label} · Utelatt før analyse</p>:
       <PlaceChoice key={row.ordinal} row={row} {...props}/>):<PlaceChoice {...props}/>}
-    <p className="meta">Nye steder er private og endrer ikke primærsted eller Musikkontor.</p>
+    <p className="meta">Ny stedstilknytning er privat og endrer ikke primærsted eller Musikkontor.</p>
   </div>;
 }
 

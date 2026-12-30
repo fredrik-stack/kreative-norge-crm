@@ -85,8 +85,12 @@ def _query(fields):
 
 def _matches(fields, name, row):
     names = {place_sources.normalize(v) for v in [row["name"], *row["aliases"]]}
+    # Never propose a municipality in place of a settlement just because
+    # their names coincide. A free-text type can still be resolved by hand.
+    if fields.get("kind") and fields["kind"].strip().upper() != row["kind"]:
+        return False
     return name in names and all(
-        not fields.get(k) or not row[k] or place_sources.normalize(fields[k]) == place_sources.normalize(row[k])
+        not fields.get(k) or place_sources.normalize(fields[k]) == place_sources.normalize(row[k])
         for k in ("region", "municipality")
     )
 
@@ -123,17 +127,17 @@ def single_options(candidates, ctx, agreement_id):
     rows = defaultdict(list)
     with connection.cursor() as cursor:
         cursor.execute("""
-            SELECT req.i, p.name, p.region, p.municipality, p.aliases::text
+            SELECT req.i, p.name, p.region, p.municipality, p.kind, p.aliases::text
             FROM jsonb_to_recordset(%s::jsonb) AS req(i int, query text, name text, country text)
             JOIN LATERAL (
-                SELECT name, region, municipality, aliases FROM crm_place
+                SELECT name, region, municipality, kind, aliases FROM crm_place
                 WHERE status='ACTIVE' AND (req.country='' OR country_code=req.country)
                   AND (normalized_name=req.name OR strpos(upper(aliases::text), upper(req.query)) > 0)
                 LIMIT 41
             ) p ON true
         """, [json.dumps(params)])
-        for i, name, region, municipality, aliases in cursor:
-            rows[i].append(dict(name=name, region=region, municipality=municipality, aliases=json.loads(aliases)))
+        for i, name, region, municipality, kind, aliases in cursor:
+            rows[i].append(dict(name=name, region=region, municipality=municipality, kind=kind, aliases=json.loads(aliases)))
     return {ordinal for i, values in rows.items() if len(values) <= 40
             for ordinal, fields in requests[keys[i]]
             if sum(_matches(fields, keys[i][1], row) for row in values) == 1}

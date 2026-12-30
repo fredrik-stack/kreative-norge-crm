@@ -129,7 +129,11 @@ def _history(run, basis):
     rows = list(ImportOfficialLookup.objects.filter(run=run, ordinal=basis.ordinal).order_by("slot"))
     active = [row for row in rows if row.context_key == basis.context]
     remaining = max(0, basis.limit-original-len(rows))
-    sources = [dict(id=row.pk, provider="OFFICIAL", **row.proposal) for row in active if row.proposal]
+    # A new, completed contact check can have no fields. Older rows have no
+    # marker and must not be presented as a negative contact search.
+    sources = [dict(id=row.pk, provider="OFFICIAL", url=row.proposal["url"],
+                    fields=row.proposal["fields"], music=row.proposal.get("music", []))
+               for row in active if row.proposal.get("fields") or row.proposal.get("music")]
     if active:
         status = "FOUND" if sources else active[-1].outcome
         if status == "LEASED":
@@ -142,7 +146,10 @@ def _history(run, basis):
         status = "USED"
     else:
         status = "AVAILABLE"
-    return dict(status=status, website=basis.website, sources=sources, remaining=remaining, automatic=basis.automatic)
+    result = dict(status=status, website=basis.website, sources=sources, remaining=remaining, automatic=basis.automatic)
+    if active and active[-1].proposal.get("contact_status"):
+        result["contact_status"] = active[-1].proposal["contact_status"]
+    return result
 
 
 def option(state, run, ordinal, candidate, user_id):
@@ -177,13 +184,28 @@ def _fetch_page(url, **policy):
     return response
 
 
-def _read(url):
-    """No raw HTML, contact collection, arbitrary paths or model in this route."""
+def _read(url, *, contacts=None):
+    """Read once through the same network boundary. Never persist the page."""
+    from . import research_sources
+
+    def read_once(address, **policy):
+        response = _fetch_page(address, **policy)
+        final = research_sources._confirmed_url(response.final_url)
+        if (not final or enrichment.website_host(final) != enrichment.website_host(url)
+                or urlsplit(final).path.rstrip("/") != urlsplit(url).path.rstrip("/")):
+            raise ValueError("unconfirmed_page")
+        page = research_sources._Page(final, "")
+        page.feed(response.body.decode("utf-8", errors="replace"))
+        page.close()
+        page._flush()
+        contacts.update(url=final, values=page.contacts)
+        return response
+
     try:
-        outcome, data = enrichment.official_lookup(url, fetch=_fetch_page)
+        outcome, data = enrichment.official_lookup(url, fetch=_fetch_page if contacts is None else read_once)
     except SecureImageFetchError as exc:
         return ("NOT_FOUND" if exc.http_status==404 else "FAILED"), {}, []
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RecursionError, AssertionError):
         return "FAILED", {}, []
     if outcome not in ("FOUND", "NO_RESULT"):
         return "FAILED", {}, []
@@ -199,6 +221,54 @@ def _read(url):
     if not fields and not music:
         return "NO_RESULT", {}, pages
     return "FOUND", dict(url=source, fields=fields, music=music), pages
+
+
+def _contact_terms(run, basis):
+    from . import research_package, research_sources
+
+    # The ordinary reader is restricted to the site root and fixed links.
+    # A confirmed branch URL alone cannot authorize the parent site's contacts.
+    if not research_sources.enabled() or research_sources._confirmed_url(basis.website) != basis.root:
+        return None
+    terms = site_search.sensitive_terms(run.draft.payload)
+    try:
+        research_package._official(basis.root, terms)
+    except ValueError:
+        return None
+    return terms
+
+
+def _finish_contacts(pages, basis, private):
+    """Only in the final, reauthorized transaction. Never expose provisional
+    values while another page may still contradict them."""
+    from . import research_package
+
+    found = False
+    failed = any(row.outcome not in ("FOUND", "NO_RESULT") or not data for row, data in pages)
+    uncertain = False
+    for field in ("email", "phone"):
+        candidates = {value: (row, data["url"]) for row, data in pages if data
+                      for value in data["values"][field]}
+        if not candidates:
+            continue
+        if len(candidates) > 1:
+            uncertain = True
+            continue
+        value, (row, url) = next(iter(candidates.items()))
+        try:
+            research_package._field(field, dict(value=value, urls=[url], provider="OFFICIAL"),
+                                    {"url": basis.root}, enrichment.website_host(basis.root), private)
+        except (jobs.DraftError, ValueError):
+            uncertain = True
+            continue
+        row.proposal.setdefault("url", url)
+        row.proposal.setdefault("fields", {})[field] = value
+        row.outcome = "FOUND"
+        found = True
+    if failed or found or not uncertain:
+        pages[-1][0].proposal["contact_status"] = "FAILED" if failed else "FOUND" if found else "EMPTY"
+    for row, _ in pages:
+        row.save(update_fields=("outcome", "proposal"))
 
 
 def lookup(*, ordinal, expected_revision, website, confirmed, **scope):
@@ -223,6 +293,8 @@ def lookup(*, ordinal, expected_revision, website, confirmed, **scope):
         if latest and latest.status == "APPROVED":
             raise review.ReviewError("OFFICIAL_SITE_ACCESS_DENIED")
 
+    private = _contact_terms(run, basis)
+    contact_pages = []
     pending = [basis.root]
     while pending:
         url = pending.pop(0)
@@ -240,19 +312,26 @@ def lookup(*, ordinal, expected_revision, website, confirmed, **scope):
             )
         # Release database and storage locks during transport. Recheck on return
         # and before each follow-up. A lost response permanently spends its slot.
-        status, proposal, pages = _read(url)
+        contacts = {} if private is not None else None
+        status, proposal, pages = _read(url, contacts=contacts)
+        if url == basis.root:
+            pending = pages[:history["remaining"]-1]
         try:
             with review._current(**scope) as (state, active):
                 if active.pk != run.pk or check(state,active) != basis or analysis.clock() >= reservation.lease_until:
                     raise review.ReviewError("STALE_REVISION")
                 reservation.outcome, reservation.proposal = status, proposal
-                reservation.save(update_fields=("outcome","proposal"))
+                if contacts is not None:
+                    contact_pages.append((reservation, contacts if status in ("FOUND", "NO_RESULT") else {}))
+                if (contacts is not None and (not pending or status not in ("FOUND", "NO_RESULT"))
+                        and _contact_terms(active, basis) == private):
+                    _finish_contacts(contact_pages, basis, private)
+                else:
+                    reservation.save(update_fields=("outcome","proposal"))
                 history = _history(active,basis)
         except review.ReviewError:
             ImportOfficialLookup.objects.filter(pk=reservation.pk, outcome="LEASED").update(outcome="STALE")
             raise
         if status not in ("FOUND","NO_RESULT") or not history["remaining"]:
             break
-        if url == basis.root:
-            pending = pages[:history["remaining"]]
     return history

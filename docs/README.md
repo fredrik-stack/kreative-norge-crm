@@ -1,5 +1,11 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import etter eiertest 76, 30. desember 2026
+
+[Avbrudd, bevarte valg og kontrollgrunnlag](status/IMPORT_ETTER_76.md).
+Påvist staging før retting var cd22a34 med skjema 0077.
+Eierprøven er ikke godkjent. Eldre statusavsnitt er historikk.
+
 ## Staging 29. desember 2026 – Import 2.0
 
 Staging kjører `bba1a9e` med skjema 0077.

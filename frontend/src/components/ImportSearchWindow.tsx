@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {hintLifetime, useSearchExpiry} from "./useSearchExpiry";
 import {
   importSearchOffer,importSearchOverview,readImportModel,type ImportReviewCommand,type ImportReviewDetail,type ImportReviewQueue,
   type SearchConsent,type SearchOffer,type SearchOverview,type SearchPurpose,
@@ -71,101 +72,156 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
   </fieldset>;
 }
 
-export type FieldOffers={scope:string;results:SearchOffer[]};
+export type FieldOffers={
+  scope:string;
+  results:SearchOffer[];
+  group?:Partial<Record<SearchPurpose,SearchOffer>>;
+  serviceInfo?:string[];
+};
 export const offerScope=(detail:ImportReviewDetail)=>[detail.analysis_id,detail.review.ordinal,detail.review.revision].join("/");
 type Props={onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
-type Offer={purpose:SearchPurpose;result:SearchOffer;expires:number;ordinal:number;revision:number};
+type Offer={purpose:SearchPurpose;result:SearchOffer;expires?:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
 const messages:Record<string,string>={FOUND:"Treff",EMPTY:"Ingen treff",NO_RESULT:"Ingen treff",USED:"Oppslag brukt",
-  BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Kvoten er brukt",EXPIRED:"Treffene er utløpt",
+  BUSY:"Tjenesten er opptatt",RATE_LIMITED:"Begrenset av leverandøren",EXHAUSTED:"Kvoten er brukt",EXPIRED:"Søket er utløpt",
   IDENTITY_REQUIRED:"Venter på identitetsvalg",UNAVAILABLE:"Tjenesten er utilgjengelig",
   AVAILABLE:"Klar for behandling",PENDING:"Vurderer godkjente kilder …",ABSTAINED:"Ingen sikre forslag",
   NO_BASIS:"Ingen sikker kilde",FAILED:"Forslagene kunne ikke hentes",STALE:"Kontroller grunnlaget"};
 const order:SearchPurpose[]=["IMAGE","REGISTRY","PAGE","OFFICIAL","SOCIAL"];
 
+// A grant permits a search, it does not say whether a reservation is spent.
+// The queue reports remaining purposes. A fresh card can narrow that set further.
+function planned(detail:ImportReviewDetail, purpose:SearchPurpose){
+  switch(purpose){
+    case "IMAGE":return true;
+    case "REGISTRY":return detail.brreg_search?.status==="AVAILABLE";
+    case "PAGE":return detail.official_site?.automatic&&detail.official_site.status==="AVAILABLE";
+    case "OFFICIAL":return detail.site_search?.status==="AVAILABLE";
+    case "SOCIAL":return detail.site_search?.purposes?.SOCIAL==="AVAILABLE";
+  }
+}
+
 export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
-  const [enabled,setEnabled]=useState(()=>searchVisit?.run===detail.analysis_id);
+  const [enabled,setEnabled]=useState(()=>!document.hidden&&searchVisit?.run===detail.analysis_id);
   const [offers,setOffers]=useState<Offer[]>([]);
   const [pending,setPending]=useState(false);
   const [rated,setRated]=useState<Record<string,string>>({});
   const [error,setError]=useState("");
   const {ordinal,revision}=detail.review;
   const attempted=useRef(new Set<string>());
+  const previous=useRef(Promise.resolve());
   const image=useRef(onImage);image.current=onImage;
   const current=queue.rows.findIndex(r=>r.ordinal===ordinal);
-  const approved=current>=0&&queue.rows[current].search_approved&&detail.review.status==="OPEN";
+  const row=queue.rows[current];
+  const approved=!!row?.search_approved&&detail.review.status==="OPEN";
   const next=current<0?undefined:queue.rows[current+1];
   const nextOrdinal=current>=0&&next?.search_approved&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
-  const ready=!!(detail.proposed_identity||detail.review.decisions.identity);
+  const ready=!!(detail.proposed_identity||detail.review.decisions.identity)
+    &&!detail.review.decisions.fields?.name
+    &&!detail.review.problems?.some(p=>["STALE_MATCH_CONTEXT","IDENTITY_REQUIRES_CHOICE","ORGANIZATION_NUMBER_MISMATCH"].includes(p.code));
   const version=detail.analysis_revision;
   useEffect(()=>{if(searchVisit)delete searchVisit.run;},[searchVisit]);
+  // A hidden tab stops the automatic visit. Returning to the tab never buys
+  // another lookup. A submitted request still belongs to its original card.
+  useEffect(()=>{
+    const pause=()=>{if(document.hidden)setEnabled(false);};
+    document.addEventListener("visibilitychange",pause);
+    return ()=>document.removeEventListener("visibilitychange",pause);
+  },[]);
+  const currentPlan=approved&&ready?order.filter(p=>row.search_pending?.includes(p)&&planned(detail,p)):[];
+  const nextPlan=nextOrdinal!==undefined?order.filter(p=>next?.search_pending?.includes(p)):[];
+  const currentKey=currentPlan.join("/");
+  const nextKey=nextPlan.join("/");
+  const keyFor=(index:number,purpose:SearchPurpose|"MODEL")=>[id,index,purpose].join("/");
+  const available=(index:number,purpose:SearchPurpose|"MODEL")=>!attempted.current.has(keyFor(index,purpose));
   const visible=useRef<string[]>([]);
   const visibleRoot=useRef(ordinal);
+  useEffect(()=>setError(""),[ordinal,revision]);
   useEffect(()=>{
     let closed=false;
-    setError("");
     const active=approved&&ready;
-    const list=active?[{ordinal,revision}]:[];
-    if(next&&nextOrdinal!==undefined)list.push({ordinal:nextOrdinal,revision:next.revision});
-    visible.current=enabled?list.map(row=>row.ordinal+"/"+row.revision):[];
+    const list=active?[{ordinal,revision,plan:currentPlan}]:[];
+    if(next&&nextOrdinal!==undefined)list.push({ordinal:nextOrdinal,revision:next.revision,plan:nextPlan});
+    visible.current=list.map(row=>row.ordinal+"/"+row.revision);
     visibleRoot.current=ordinal;
     setOffers(old=>old.filter(o=>list.some(row=>row.ordinal===o.ordinal&&row.revision===o.revision)));
-    if(!enabled||current<0||!list.length){setPending(false);return;}
+    setPending(false);
+    if(!enabled||current<0||!list.length)return;
     const run=async()=>{
+      if(closed)return;
       // Give the next approved image a turn before slower, optional source lookups.
       // Still serial, so the provider lease is released before the next call.
       const work=[...list.map(row=>({row,purpose:order[0]})),
         ...list.flatMap(row=>order.slice(1).map(purpose=>({row,purpose})))];
       const failed=new Set<number>();
       for(const {row,purpose} of work){
-        if(failed.has(row.ordinal))continue;
+        if(!row.plan.includes(purpose)||failed.has(row.ordinal))continue;
         if(closed)return;
         if(document.hidden){setPending(false);setEnabled(false);return;}
-        const key=[id,row.ordinal,row.revision,purpose].join("/");
+        const key=keyFor(row.ordinal,purpose);
         if(attempted.current.has(key))continue;
         attempted.current.add(key);
         setPending(true);
-        const expires=Date.now()+120000;
+        // Start before transport, including prefetch. Opening the next card
+        // cannot extend the original deadline. Page fields and image status
+        // have their own lifetimes, not the web hint timer.
+        const expires=purpose==="PAGE"||purpose==="IMAGE"?undefined:Date.now()+hintLifetime;
         try{
-          const result=await importSearchOffer(tenant,job,version,row.ordinal,row.revision,purpose);
+          const response=await importSearchOffer(tenant,job,version,row.ordinal,row.revision,purpose);
+          // Temporary web hints cannot supply selectable fields or registry data.
+          const result=purpose==="OFFICIAL"||purpose==="SOCIAL"?
+            {status:response.status,remaining:response.remaining,domains:response.domains}:response;
           // Navigation may have promoted an in-flight prefetch to the active card.
           if(!visible.current.includes(row.ordinal+"/"+row.revision))return;
-          if(result.status==="NOT_PLANNED"||result.status==="USED")continue;
-          if(purpose==="IMAGE"&&row.ordinal===visibleRoot.current)image.current();
-          if(Date.now()<expires)setOffers(old=>[...old,{...row,expires,purpose,result}]);
+          if(result.status==="NOT_PLANNED"){
+            // Keep the pending indicator in sync even when the server narrows
+            // every queued task after this view was loaded.
+            setOffers(old=>old.slice());
+            continue;
+          }
+          if(purpose==="IMAGE"&&result.status!=="USED"&&row.ordinal===visibleRoot.current)image.current();
+          const timed=expires!==undefined&&result.status==="FOUND";
+          setOffers(old=>[...old,{ordinal:row.ordinal,revision:row.revision,purpose,
+            expires:timed?expires:undefined,result:timed&&Date.now()>=expires?{status:"EXPIRED"}:result}]);
         }catch{
-          if(!closed&&row.ordinal===ordinal)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
+          if(!closed)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
           failed.add(row.ordinal);
         }
       }
-      if(!closed)setPending(false);
+      if(!closed){
+        setPending(false);
+        if(failed.size)setEnabled(false);
+      }
     };
-    const timer=window.setTimeout(()=>void run(),150);
+    // Pausing or navigating does not cancel a request already accepted by the
+    // server. Do not overlap it with the next provider request on resume.
+    const timer=window.setTimeout(()=>{previous.current=previous.current.then(run);},150);
     return ()=>{closed=true;visible.current=[];window.clearTimeout(timer);};
-  },[enabled,id,tenant,job,version,ordinal,revision,approved,ready,current,nextOrdinal,next?.revision]);
-  useEffect(()=>{
-    const deadlines=offers.filter(o=>o.result.status!=="EXPIRED").map(o=>o.expires);
-    if(!deadlines.length)return;
-    const timer=window.setTimeout(()=>setOffers(old=>old.map(o=>Date.now()>=o.expires?
-      {...o,result:{status:"EXPIRED"}}:o)),Math.max(0,Math.min(...deadlines)-Date.now()));
-    return ()=>window.clearTimeout(timer);
-  },[offers]);
+  },[enabled,id,tenant,job,version,ordinal,revision,approved,ready,current,nextOrdinal,next?.revision,currentKey,nextKey]);
+  const deadlines=offers.flatMap(o=>o.expires===undefined?[]:[o.expires]);
+  useSearchExpiry(deadlines.length?Math.min(...deadlines):undefined,()=>{
+    setOffers(old=>old.map(o=>o.expires!==undefined&&Date.now()>=o.expires
+      ?{...o,expires:undefined,result:{status:"EXPIRED",remaining:o.result.remaining}}:o));
+  });
   const scope=offerScope(detail);
   const aiApproved=!!queue.rows[current]?.model_approved&&detail.review.status==="OPEN";
-  const aiNext=next?.model_approved&&next.match_status==="NONE"?next.ordinal:undefined;
+  const aiNext=next?.model_approved&&next.model_pending&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const [ai,setAi]=useState<{scope:string;result:SearchOffer}>();
+  const [prefetching,setPrefetching]=useState(false);
   useEffect(()=>{
+    setPrefetching(false);
     if(!aiApproved&&(!enabled||aiNext===undefined))return;
     const controller=new AbortController();
     const signal=controller.signal;
     let poll=0;
     async function check(i:number,r:number,start:boolean,round=0){
       if(signal.aborted||document.hidden)return;
-      const key=[id,i,r,"MODEL"].join("/");
+      const key=keyFor(i,"MODEL");
       const send=start&&!attempted.current.has(key);
       if(send)attempted.current.add(key);
+      if(i!==ordinal)setPrefetching(true);
       try{
         const result=send?await importSearchOffer(tenant,job,version,i,r,"MODEL"):
           await readImportModel(tenant,job,version,i,r,signal);
@@ -175,26 +231,46 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
           poll=window.setTimeout(()=>void check(i,r,false,round+1),1500);
       }catch{
         if(!signal.aborted&&i===ordinal)setAi({scope,result:{status:"UNAVAILABLE"}});
+      }finally{
+        if(!signal.aborted&&i!==ordinal)setPrefetching(false);
       }
     }
     function resume(){
       if(document.hidden)return;
       window.clearTimeout(poll);
-      if(aiApproved&&ready)void check(ordinal,revision,enabled);
-      if(enabled&&aiNext!==undefined&&next)void check(aiNext,next.revision,true);
+      if(aiApproved&&ready)void check(ordinal,revision,enabled&&!!row.model_pending);
+      if(enabled&&aiNext!==undefined&&next&&available(aiNext,"MODEL"))void check(aiNext,next.revision,true);
     }
     const timer=window.setTimeout(resume,150);
     document.addEventListener("visibilitychange",resume);
     return ()=>{controller.abort();window.clearTimeout(timer);window.clearTimeout(poll);
       document.removeEventListener("visibilitychange",resume);};
-  },[scope,tenant,job,version,ordinal,revision,id,enabled,aiApproved,ready,aiNext,next?.revision]);
+  },[scope,tenant,job,version,ordinal,revision,id,enabled,aiApproved,ready,aiNext,next?.revision,row?.model_pending]);
   const model=aiApproved&&ready&&ai?.scope===scope?ai.result:undefined;
+  const siteInfo=!!detail.site_search?.purposes;
+  const aiInfo=aiApproved?"OpenAI · "+(!ready?"Velg riktig aktør først":
+    model?messages[model.status]??messages.UNAVAILABLE:"Kontrollerer grunnlaget …"):"";
+  const status=(o:Offer)=>services[o.purpose]+" · "+(messages[o.result.status]??"Ingen tilgjengelige forslag");
+  useEffect(()=>()=>onFields?.({scope:"",results:[]}),[onFields]);
   useEffect(()=>{
-    const results=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision&&o.result.status==="FOUND").map(o=>o.result);
+    const here=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision);
+    const results=here.filter(o=>o.result.status==="FOUND").map(o=>o.result);
     if(model?.selectable)results.unshift(model);
-    onFields?.({scope,results});
-  },[offers,ordinal,revision,model,scope,onFields]);
-  if(!approved&&!next?.search_approved&&!aiApproved&&aiNext===undefined)return null;
+    const group=Object.fromEntries(here.map(o=>[o.purpose,o.result]));
+    const serviceInfo=[aiInfo,...here.map(status)].filter(Boolean);
+    onFields?.({scope,results,...(here.length?{group}:{}),...(siteInfo?{serviceInfo}:{})});
+  },[offers,ordinal,revision,model,scope,onFields,siteInfo,aiInfo]);
+  const remaining=currentPlan.some(p=>available(ordinal,p))||
+    (nextOrdinal!==undefined&&nextPlan.some(p=>available(nextOrdinal,p)))||
+    (aiApproved&&ready&&row.model_pending&&available(ordinal,"MODEL"))||
+    (aiNext!==undefined&&available(aiNext,"MODEL"));
+  const here=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision);
+  const active=enabled&&(pending||prefetching||remaining||model?.status==="PENDING");
+  const expired=here.some(o=>o.result.status==="EXPIRED");
+  const attention=here.filter(o=>["BUSY","RATE_LIMITED","EXHAUSTED","FAILED","UNAVAILABLE"].includes(o.result.status));
+  const found=here.filter(o=>o.result.status==="FOUND");
+  const showInfo=!siteInfo&&(aiApproved||here.length>0);
+  if(!remaining&&!active&&!error&&!expired&&!found.length&&!showInfo&&!attention.length&&!model?.warning)return null;
   const rate=async(purpose:SearchPurpose,value:string)=>{
     try{
       await importSearchOffer(tenant,job,version,ordinal,revision,purpose,value);
@@ -202,32 +278,41 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
     }catch{setError("Vurderingen ble ikke lagret.");}
   };
   return <div className="import-review-source">
-    <button type="button" className="ghost-button" onClick={()=>setEnabled(value=>!value)}>
-      {enabled?"Pause gruppeoppslag":"Fortsett godkjente gruppeoppslag"}</button>
-    {aiApproved&&<p className="meta" role="status">OpenAI · {!ready?messages.IDENTITY_REQUIRED:
-      model?messages[model.status]??messages.UNAVAILABLE:"Kontrollerer grunnlaget …"}
-      {model?.warning?" · Minst 75 % av prøvekvoten er brukt":""}</p>}
-    {pending&&<span role="status"> Henter forslag …</span>}
+    {active?<><span role="status">Henter forslag …</span>{" "}
+      <button type="button" className="ghost-button" onClick={()=>setEnabled(false)}>Pause</button></>:
+      remaining&&<>
+        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>{setError("");setEnabled(true);}}>Fortsett å hente forslag</button>
+        <p className="meta">Henter godkjente forslag til denne og neste aktør der det er mulig.</p>
+      </>}
     {error&&<p role="alert">{error}</p>}
-    {offers.filter(o=>o.ordinal===ordinal&&o.revision===revision).map(({purpose,result})=>
-      <details key={purpose} open={result.status==="FOUND"}>
-        <summary>{services[purpose]} · {messages[result.status]??"Ingen tilgjengelige forslag"}</summary>
+    {expired&&<p role="status">Søket er utløpt. Du kan fylle inn felt fra en uavhengig kilde eller gå videre.</p>}
+    {model?.warning&&<p role="status">Minst 75 % av prøvekvoten er brukt.</p>}
+    {attention.map(({purpose,result})=><p key={purpose} role="status">{services[purpose]} · {messages[result.status]}</p>)}
+    {showInfo&&<details>
+      <summary>Om søk og forbruk</summary>
+      {aiInfo&&<p className="meta" role="status">{aiInfo}</p>}
+      {here.map(o=><p className="meta" key={o.purpose}>{status(o)}</p>)}
+    </details>}
+    {found.map(({purpose,result})=>
+      <details key={purpose} open>
+        <summary>{services[purpose]} · Treff</summary>
         {result.hits?.map(hit=><div key={hit.org_number}>
           <strong>{hit.name}</strong> · {hit.municipalities} · {hit.unit_type==="underenhet"?"Underenhet":"Hovedenhet"}
           {([["org_number",hit.org_number],["website",hit.website_url]] as const).map(([field,value])=>value&&
             !detail.review.decisions.fields?.[field]&&<button type="button" disabled={disabled} key={field} className="ghost-button"
               onClick={()=>change({type:"FIELD",field,mode:"VALUE",value,expected_stamp:detail.crm_field_stamps[field]})}>Bruk {value}</button>)}
         </div>)}
-        {result.domains?.map(d=><p key={d.url||d.domain}>{d.url||d.domain} · kontroller i en uavhengig kilde</p>)}
-        {result.sources?.map(source=><div key={source.id}><p>{source.url}</p>
+        {!!result.domains?.length&&<p className="meta">Kun til kontroll · Bekreft lenken i en uavhengig kilde.</p>}
+        {result.domains?.map(d=><p key={d.url||d.domain}>{d.url||d.domain}</p>)}
+        {result.sources?.map(source=><div key={source.id}><p><a href={source.url} target="_blank" rel="noreferrer">{source.url}</a></p>
           {Object.entries(source.fields).map(([field,value])=>!detail.review.decisions.fields?.[field]&&
             <button key={field} type="button" disabled={disabled} className="ghost-button"
               onClick={()=>change({type:"OFFICIAL_SOURCE",field,source_id:source.id,expected_stamp:detail.crm_field_stamps[field]})}>Bruk {value}</button>)}
         </div>)}
-        {result.status==="FOUND"&&<div className="actions">
+        <div className="actions">
           {(["RELEVANT","WRONG"] as const).map(v=><button key={v} type="button" className="ghost-button"
             aria-pressed={rated[ordinal+purpose]===v} onClick={()=>rate(purpose,v)}>{v==="RELEVANT"?"Relevant":"Feil treff"}</button>)}
-        </div>}
+        </div>
       </details>)}
   </div>;
 }

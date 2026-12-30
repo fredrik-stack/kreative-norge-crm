@@ -8,6 +8,13 @@ ett lokalt felt. Eksplisitt forkasting med videre navigasjon skal la
 gruppen stå uavklart. Ukjent utfall krever kontroll av samme operasjon.
 Ingen automatisk godkjenning etter feil. Ingen endring av fryst analyse.
 
+Godkjent forenkling samler forbruk og ekstra søk, viser reelt
+gjenstående arbeid og skiller kontaktfunn fra teknisk avvisning.
+Gjenbruk kun tillatt lesing av offisiell side for generell kontakt.
+Bevar krav til stedstype og identitet. Ingen oppretting av felles sted
+fra sperret prøve. Større trykkflate gir ingen forhåndsgodkjenning
+av bilder. Se [etterkontroll](../status/IMPORT_ETTER_76.md).
+
 ## Eierbeslutning 29. desember 2026 etter avbrutt tredje brukertest
 
 Velg betydning én gang per blandet ark. Ved bekreftet par opprettes

@@ -35,7 +35,9 @@ class PlaceCatalogView(PlaceView):
         return Response(places.search(query=request.query_params.get('q',''),country_code=request.query_params.get('country_code') or None,kind=request.query_params.get('kind') or None,**ctx))
     def post(self,request,tenant_id):
         ctx=self.context(request,tenant_id);data=request.data
-        if not isinstance(data,dict) or set(data) not in ({'operation_id','manual'},{'operation_id','source_key'},{'operation_id','confirmation_token'}):raise ValidationError({'code':'EXPLICIT_PLACE_BASIS_REQUIRED'})
+        if not isinstance(data,dict) or set(data)-{'import_review'} not in ({'operation_id','manual'},{'operation_id','source_key'},{'operation_id','confirmation_token'}):raise ValidationError({'code':'EXPLICIT_PLACE_BASIS_REQUIRED'})
+        if 'import_review' in data and not isinstance(data['import_review'],dict):
+            raise ValidationError({'code':'INVALID_IMPORT_REVIEW'})
         return Response(places.create(**data,**ctx),status=201)
 
 

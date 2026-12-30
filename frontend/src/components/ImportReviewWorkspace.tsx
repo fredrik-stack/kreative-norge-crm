@@ -1,3 +1,4 @@
+import {useSearchExpiry} from "./useSearchExpiry";
 import {ImportSearchWindow,offerScope,type FieldOffers} from "./ImportSearchWindow";
 import {ResearchChoice,ResearchSources,researchSelection,type ResearchSelection} from "./ImportResearch";
 import {formatTagInput,parseTagInput} from "../tagInput";
@@ -78,7 +79,7 @@ const problemNames: Record<string, string> = {
   POSSIBLE_SOURCE_DUPLICATE: "Mulig dublett · rett filen eller utelat raden",
   IDENTITY_REQUIRES_CHOICE: "Kontroller treff", STALE_MATCH_CONTEXT: "Kontroller endret treff",
   ORGANIZATION_NUMBER_MISMATCH: "Avklar organisasjonsnummer", INVALID_ORGANIZATION_NUMBER: "Kontroller organisasjonsnummer",
-  PHONE_COUNTRY_REQUIRED: "Velg telefonland", INVALID_PHONE: "Kontroller telefonnummer", PLACE_REQUIRES_CHOICE: "Bekreft sted",
+  PHONE_COUNTRY_REQUIRED: "Velg telefonland", INVALID_PHONE: "Kontroller telefonnummer", PLACE_REQUIRES_CHOICE: "Avklar sted",
   DEPENDENCY_REQUIRED: "Avklar tilknyttet kandidat", DEPENDENCY_CHANGED: "Kontroller endret tilknytning",
   DEPENDENCY_EXCLUDED: "Tilknyttet kandidat er utelatt", INVALID_REFERENCE: "Kontroller referansen til en annen kandidat",
   INVALID_BOOLEAN: "Velg Ja eller Nei", NAME_REQUIRES_REVIEW: "Kontroller navn", CONFLICTING_SOURCE_VALUES: "Velg riktig verdi",
@@ -132,6 +133,13 @@ function existingValue(detail: ImportReviewDetail, field: string) {
   if (detail.candidate.type === "link") return detail.crm_link?.[field];
   const target = detail.review.decisions.identity?.target_id;
   return detail.matches.find(match => match.id === target)?.profile?.[field];
+}
+function sharedEdit(detail:ImportReviewDetail){
+  if(detail.review.decisions.identity?.mode!=="EXISTING")return false;
+  const local=new Set(["internal_tags","tenant_note","phone_country"]);
+  return Object.keys(detail.crm_field_stamps).some(key=>!local.has(key)&&
+    detail.review.decisions.fields?.[key]?.mode!=="KEEP"&&
+    display(selectedValue(detail,key))!==display(existingValue(detail,key)));
 }
 function Classification({detail, context}:{detail:ImportReviewDetail;context:ImportV2Context}){
   const styles={category:"category",subcategory:"subcategory",editorial_tags:"tag",internal_tags:"internal-tag"};
@@ -435,26 +443,34 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
 
   const research=active?.card?.research;
   const researchKey=[tenantId,jobId,active?.analysis_id,activeOrdinal].join("/");
-  const [omitted,setOmitted]=useState<Record<string,string[]>>({});
-  useEffect(()=>{
+  const [toggled,setToggled]=useState<Record<string,string[]>>({});
+  useSearchExpiry(research?Date.parse(research.expires_at):undefined,()=>{
     if(!research)return;
-    const delay=Date.parse(research.expires_at)-Date.now();
-    const timer=window.setTimeout(()=>{
-      setActive(row=>row?.card?.research===research?{...row,card:{...row.card,research:undefined}}:row);
-      setError("Forslagene har utløpt. Lagrede valg er bevart.");
-    },Number.isFinite(delay)?Math.max(0,delay):0);
-    return ()=>window.clearTimeout(timer);
-  },[research]);
+    setActive(row=>row?.card?.research===research?{...row,card:{...row.card,research:undefined}}:row);
+    setError(previous=>previous||"Forslagene har utløpt. Lagrede valg er bevart.");
+  });
   const proposals=active&&active.candidate.type==="actor"&&research&&(selection||active.proposed_identity)
     &&Date.parse(research.expires_at)>Date.now()?
     researchSelection(research,fields,context,field=>selectedValue(active,field),
-      field=>!drafts[field]&&!active.review.decisions.fields?.[field]&&!active.candidate.conflicts[field]?.length
+      field=>!drafts[field]&&(!active.review.decisions.fields?.[field]||
+        (optionalText.has(field)&&active.review.decisions.fields[field].mode==="KEEP"))&&!active.candidate.conflicts[field]?.length
         &&!active.review.problems.some(p=>p.field===field&&p.severity!=="ADVISORY"&&!(field==="category"&&p.code==="INVALID_CATEGORY"))
         &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
-      omitted[researchKey]??[],field=>setOmitted(prev=>{
-        const old=prev[researchKey]??[];
-        return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
-      })):undefined;
+      Object.keys(research.fields).filter(field=>
+        (active.review.decisions.fields?.[field]?.mode==="KEEP")!==!!toggled[researchKey]?.includes(field)),
+      field=>{
+        // A checkbox exclusion has the same durable meaning as clearing the
+        // editable proposal. Re-inclusion still requires informed CARD approval.
+        if(optionalText.has(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
+          stage(field,{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,
+            expected_stamp:active.crm_field_stamps[field]}});
+          return;
+        }
+        setToggled(prev=>{
+          const old=prev[researchKey]??[];
+          return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
+        });
+      }):undefined;
   const required = active ? remaining(active).filter(p=>!(p.code==="INVALID_CATEGORY"&&proposals?.validParent)) : [];
   const openChoices=required.length+(active?.card?.contacts.reduce((count,pair)=>
     count+remaining(pair.person).length+remaining(pair.link).length,0)??0);
@@ -679,6 +695,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
           setError("Kontaktverdien er i bruk. Kontroller aktørkoblingene i Editor før du fjerner den.");
           revealDraft(operation);
         }else if(command.type==="CONTACT"||command.type==="CONTACT_CLEAR"){
+          if(operation.draftField&&failure.status===400&&code==="INVALID_REVIEW_COMMAND")
+            setFieldError({field:operation.draftField,message:"Kontroller kontaktverdien.",ordinal:operation.ordinal});
           setError("Kontakten er ikke lagret. Kontroller e-post, telefonnummer og telefonland.");
           if(operation.owner===undefined&&mayReveal())setOpened(list=>list.includes("contacts")?list:[...list,"contacts"]);
           revealDraft(operation);
@@ -727,6 +745,14 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         setError("Feltgrunnlaget er endret. Kontroller den viste CRM-verdien og bekreft feltvalget.");
         return false;
       }
+      // A rejected first save leaves no manual draft for CONTACT_CLEAR.
+      if(entry.command.type==="CONTACT_CLEAR"&&!current.review.decisions.contacts?.[String(entry.command.key)]){
+        const next={...draftBuffer.current};
+        delete next[field];
+        updateDrafts(next);
+        if(!Object.keys(next).length)setSaveState("ready");
+        continue;
+      }
       // Do not send obvious partial addresses, including during slow typing.
       // The API still validates the full address and all identity constraints.
       if(entry.command.type==="FIELD"&&entry.command.field==="email"&&entry.command.mode==="VALUE"
@@ -758,6 +784,10 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   function stage(field:string, entry:Omit<FieldDraft,"ordinal">|null,ordinal=activeOrdinal,confirmedRevision?:number) {
     if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
     advancing.current=false;
+    if(entry?.command.mode==="KEEP"&&ordinal===activeOrdinal){
+      setToggled(prev=>prev[researchKey]?.includes(field)
+        ?{...prev,[researchKey]:prev[researchKey].filter(key=>key!==field)}:prev);
+    }
     setAfterSave(null);
     const next = {...draftBuffer.current};
     const member=memberOf(activeRef.current,ordinal??activeOrdinal);
@@ -980,7 +1010,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
           onClick={() => void select(activeOrdinal,{reload:true})}>Hent lagret revisjon</button>}
         {draft && saveState === "failed" && !pending && <div className="actions">
           {fieldError&&active?.card&&!conflicts.length&&!choiceDirty&&!choiceSaving&&!imageEditing.dirty&&!imageEditing.saving&&
-            Object.entries(drafts).filter(([,entry])=>entry.ordinal===fieldError.ordinal&&entry.command.field===fieldError.field)
+            Object.entries(drafts).filter(([key,entry])=>entry.ordinal===fieldError.ordinal&&(entry.command.field??key)===fieldError.field)
               .map(([key])=><button key={"discard-"+key} type="button" className="ghost-button"
                 onClick={()=>omitInvalidEdit(key)}>Forkast endringen og gå videre</button>)}
           {!conflicts.length&&<button type="button" className="ghost-button" onClick={() => void draftSaver.current()}>Prøv å lagre feltvalg</button>}
@@ -1029,6 +1059,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                     {openChoices ? `${openChoices} valg gjenstår` : "Ingen nødvendige valg gjenstår"}
                   </span>
                 </div>
+                {active.model_trial?<p className="meta">Kun i prøveutkastet</p>:
+                  [active,...(active.card?.contacts.map(pair=>pair.person)??[])].some(sharedEdit)&&
+                  <p className="meta">Ved fullføring endres også opplysningene for andre musikkontor.</p>}
                 {active.can_reuse_fields.length>0&&<button type="button" className="ghost-button" disabled={navigationDisabled}
                   onClick={()=>change({type:"REUSE_FIELDS"})}>Gjenbruk uendrede feltvalg fra tidligere analyse</button>}
               </div>
@@ -1109,7 +1142,6 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                       error={fieldError?.ordinal===activeOrdinal&&fieldError?.field===field?fieldError.message:undefined} writing={pending?.draftField===field}
                       draft={drafts[field]} choosingDisabled={navigationDisabled} change={change} stage={stage}/>)}
                   </div>
-                  {section==="core"&&active.candidate.type==="actor"&&<p className="meta">Endringer i opplysningene gjelder den felles aktørprofilen.</p>}
                   {section==="office"&&<ImportTip>Ved fullføring knyttes profilen til {office}. Selve tilknytningen bevarer opplysninger og bilde.</ImportTip>}
                   {section === "contacts" && active.candidate.type==="person" && <ReviewContactChoices key={`${activeOrdinal}:${choiceEpoch}`} detail={active}
                     context={context} disabled={editingBlocked} writing={pending?.draftField} drafts={drafts} stage={stage} locked={navigationDisabled} change={change}/>}
@@ -1121,7 +1153,10 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                   {section==="places"&&["actor","person"].includes(active.candidate.type)&&<>
                     <ImportProfilePlaces key={`${activeOrdinal}:${choiceEpoch}`} tenantId={tenantId} detail={active}
                       disabled={disabled||draft} change={change} onEditing={rememberChoice}/>
-                    {active.related_places.map(place=>
+                    {active.related_places.filter(place=>!place.excluded && (
+                      (place.problem && place.problem!=="PLACE_REQUIRES_CHOICE")
+                      || problems.some(p=>p.dependency?.ordinal===place.ordinal&&p.code!=="PLACE_REQUIRES_CHOICE")
+                    )).map(place=>
                       <button type="button" className="ghost-button" key={place.ordinal} data-review-field={`dependency:${place.ordinal}`} disabled={navigationDisabled} onClick={()=>jump(place.ordinal)}>
                         Åpne sted · {place.label}
                       </button>)}
@@ -1145,7 +1180,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                     </button>}
                   </>}
                   {section === "image" && !imageAllowed && <p>Avklar hvilken aktør bildevalget tilhører først.</p>}
-                  {section==="core" && active.candidate.type==="actor" && <ImportSiteSearch change={change}
+                  {section==="core" && active.candidate.type==="actor" && <ImportSiteSearch offers={offers} change={change}
                     key={`${tenantId}:${jobId}:${revision}:${activeOrdinal}`} disabled={navigationDisabled}
                     tenant={tenantId} job={jobId} detail={active} confirmedPublicName={confirmedPublicName}/>}
                   {problems.filter(problem => problem.dependency?.ordinal != null && !active.related_places.some(place=>place.ordinal===problem.dependency?.ordinal)).map(problem =>
@@ -1538,7 +1573,7 @@ function FieldSuggestions({detail,field,offers,proposed,disabled,change}:{
       const target=item.url?socials[item.domain]:"website";
       if(target!==field)continue;
       const value=item.url||item.domain;
-      if(!values.has(value))values.set(value,{label:"Brave · midlertidig treff. Kontroller i en uavhengig kilde."});
+      if(!values.has(value))values.set(value,{label:"Kun til kontroll · Brave. Kontroller i en uavhengig kilde."});
     }
   }
   const rows=Array.from(values,([value,{label,url,command}])=>
