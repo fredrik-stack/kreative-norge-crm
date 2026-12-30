@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from crm.services import geography, places
 from crm.services.shared_editorial_tags import SharedTagError
 from crm.models import ImportAnalysisResult, ImportReviewRevision
-from . import live_matches, matching, profile_places, review, review_basis, rules
+from . import live_matches, matching, profile_places, review, review_basis, review_links, rules
 
 PAGE_SIZE = 50
 FILTERS = ("ALL", "NEEDS_CHOICE", "NOT_REVIEWED", "REVIEWED")
@@ -33,7 +33,7 @@ def _reviewed(row):
     return row["status"] == "APPROVED" or row["status"] == "SKIPPED" and row["revision"] > 0
 
 
-def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_inputs=None):
+def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_state=None):
     payload = run.draft.payload
     candidates = rules.effective(payload)
     tag_rules = rules.tag_rules(payload["rules"])
@@ -73,6 +73,13 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_input
     ]
     if proposals:
         facts["places"].update(review.review_choices.current_places(proposals))
+    if card_state is not None:
+        ctx = dict(user_id=user_id, tenant_id=tenant_id, sharing_domain_id=domain_id)
+        offers = profile_places.single_options(
+            ((i, c["fields"]) for i, c in enumerate(candidates)
+             if c["type"] == "place" and planned[i].outcome != "SKIPPED" and planned[i].pk not in latest),
+            ctx, run.agreement_id)
+        queue = review_links.queue_context(card_state, link_dependencies.values(), facts)
     views = []
     for ordinal, candidate in enumerate(candidates):
         issue_indices = {
@@ -94,21 +101,31 @@ def snapshot(run, *, tenant_id, domain_id, advice=None, user_id=None, card_input
         selected = latest[result.pk].decisions if result.pk in latest else {}
         _, profile = review._crm_context(candidate["type"], selected, dependencies, facts)
         candidate = rules.review_tags(candidate, tag_rules, profile)
+        preview = None
+        if card_state is not None and ordinal in link_dependencies:
+            for dep in dependencies:
+                i = dep["ordinal"]
+                if i in planned and i in matches:
+                    saved = latest.get(planned[i].pk)
+                    dep["_link_context"] = (candidates[i], saved.decisions if saved else {},
+                                            review._proposes_create(matches[i]))
+            preview = review_links.link_detail(card_state, candidate, selected, dependencies, user_id,
+                                               facts["links"].get(review.link_pair(dependencies)), queue=queue)
         current = review._candidate_state(
             candidate, result, match, active_targets, len(active_targets) != len(match.data["targets"]),
-            latest.get(result.pk), dependencies, facts,
+            latest.get(result.pk), dependencies, facts | {"link_problem": preview["problem"]} if preview else facts,
         )
-        if card_inputs is not None:
-            edge = None
-            if candidate["type"] == "link":
-                edge = facts["links"].get(review.link_pair(dependencies))
-                for dep in dependencies:
-                    i = dep["ordinal"]
-                    if i in planned and i in matches:
-                        saved = latest.get(planned[i].pk)
-                        dep["_link_context"] = (candidates[i], saved.decisions if saved else {},
-                                                review._proposes_create(matches[i]))
-            card_inputs[ordinal] = (candidate, current, dependencies, edge)
+        if card_state is not None and current["status"] != "SKIPPED":
+            # Mirror the editable card before grouping and paging. Finalization,
+            # approval and non-card queues still use the unmodified problems.
+            current["problems"] = [
+                p for p in current["problems"]
+                if not (p["code"] == "PLACE_REQUIRES_CHOICE" and (p["dependency"] or {}).get("ordinal") in offers)
+                and not (p["code"] == "DEPENDENCY_REQUIRED" and preview and not preview["problem"])
+            ]
+            required = [p for p in current["problems"] if p["severity"] != "ADVISORY"]
+            blocked = any(p["code"] in review_basis.HARD_PROBLEMS for p in required)
+            current["group"] = "BLOCKED" if blocked else "NEEDS_CHOICE" if required else "READY"
         views.append({
             "ordinal": ordinal,
             "kind": candidate["type"],
@@ -229,9 +246,8 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
 
     with review._current(**scope) as (state, run):
         advice = {}
-        card_inputs = {} if cards else None
         rows = snapshot(run, tenant_id=state.job.tenant_id, domain_id=state.sharing_domain_id,
-                        user_id=scope["user_id"], advice=advice, card_inputs=card_inputs)
+                        user_id=scope["user_id"], advice=advice, card_state=state if cards else None)
         if cards:
             from . import review_cards
             basis = rules.effective(run.draft.payload)
@@ -262,9 +278,6 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
             if position is not None:
                 offset = position // PAGE_SIZE * PAGE_SIZE
         present = any(row["ordinal"] == anchor for row in filtered)
-        page_rows = filtered[offset:offset + PAGE_SIZE]
-        if cards:
-            review_cards.display_counts(state, run, scope["user_id"], basis, page_rows, card_inputs)
         return {
             "analysis_id": run.pk,
             "analysis_revision": state.revision,
@@ -278,7 +291,7 @@ def page(*, cards=False, query="", filter_name="ALL", offset=0, anchor=None, loc
             "anchor": anchor,
             "focus": focus,
             "anchor_in_filter": present,
-            "rows": page_rows,
+            "rows": filtered[offset:offset + PAGE_SIZE],
             **({"office_advice": advice} if advice else {}),
             **summary(rows),
         }

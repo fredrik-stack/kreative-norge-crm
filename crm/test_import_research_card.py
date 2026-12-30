@@ -7,11 +7,14 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.db import connection
 from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from crm import test_import_cards as cards, test_import_model_trial as trial, test_import_v2_start as fixture
-from crm.models import ImportModelOffer, ImportReviewRevision, Organization, Tenant
+from crm.models import Category, ImportModelOffer, ImportReviewRevision, Organization, OrganizationTenantAssignment, Tenant
+from crm.test_phase6a1_foundation import fixture_assignment, fixture_bound
 from crm.services.import_v2 import (analysis, completion, jobs, model_provider, model_trial, research_package,
                                     review, review_queue, rules, search_selection, transient_image)
 
@@ -51,7 +54,7 @@ class ResearchCardTests(TransactionTestCase):
         self.enterContext(patch.object(research_package, "FIRST_NEW_JOB", 1))
         self.enterContext(override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.user.pk))
         self.fields = dict(website=proposed(trial.URL),
-                           description=proposed(trial.TEXT, urls=[trial.URL, "https://scene.example.org/"]),
+                           description=proposed(trial.TEXT, urls=[trial.URL, trial.URL + "/program"]),
                            facebook_url=proposed("https://www.facebook.com/scene"),
                            email=proposed("post@scene.example.org", "OFFICIAL"),
                            phone=proposed("+4722000000", "OFFICIAL"),
@@ -113,6 +116,47 @@ class ResearchCardTests(TransactionTestCase):
             self.assertIsNone(plan["version"])
             self.assertEqual(plan["counts"]["approved"], 3)
 
+    def existing(self, website):
+        actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name=trial.NAME,
+                              is_published=True, website_url=website)
+        fixture_assignment(OrganizationTenantAssignment, tenant=self.tenant, organization=actor)
+        category, _ = Category.objects.get_or_create(slug="musikk", defaults={"name": "Musikk"})
+        actor.categories.add(category)
+        self.start()
+        hit, = review.detail(**self.card_scope)["matches"]
+        review.save(**self.args, operation_id=uuid4(), command=dict(type="IDENTITY", mode="EXISTING",
+                    target_id=hit["id"], target_stamp=hit["stamp"]))
+        return actor
+
+    def test_published_profile_parent_allows_supported_child_and_keeps_category(self):
+        actor = self.existing(trial.URL + "/")
+        card = review.detail(**self.card_scope)
+        fields = card["card"]["research"]["fields"]
+        self.assertNotIn("category", fields)
+        self.assertIn("subcategory", fields)
+        saved = review.save(**dict(self.args, expected_revision=1), operation_id=uuid4(),
+                            command=self.command(["subcategory"]))
+        selected = saved["review"]["decisions"]["fields"]
+        self.assertNotIn("category", selected)
+        self.assertEqual(selected["subcategory"]["value"], "Konsertarrangører")
+        self.assertEqual(saved["review"]["status"], "APPROVED")
+        self.assertEqual(list(actor.categories.values_list("slug", flat=True)), ["musikk"])
+        self.assertFalse(actor.subcategories.exists())
+
+    def test_same_host_different_profile_branch_blocks_proposal(self):
+        self.existing(trial.URL + "-annen")
+        self.assertNotIn("research", review.detail(**self.card_scope)["card"])
+
+    def test_required_website_cannot_be_confirmed_with_a_sibling_url(self):
+        self.file.unlink()
+        self.configure(actors=[dict(self.actor, require_website=True)])
+        self.start()
+        self.assertNotIn("research", review.detail(**self.card_scope)["card"])
+        for rev, url in enumerate([trial.URL + "-annen", trial.URL]):
+            review.save(**dict(self.args, expected_revision=rev), operation_id=uuid4(),
+                        command=dict(type="FIELD", field="website", mode="VALUE", value=url))
+            self.assertEqual("research" in review.detail(**self.card_scope)["card"], url == trial.URL)
+
     def test_deselected_proposals_do_not_reappear_when_approved_card_is_edited(self):
         self.start()
         review.save(**self.args, operation_id=uuid4(), command=self.command(["website"]))
@@ -158,6 +202,9 @@ class ResearchCardTests(TransactionTestCase):
                             dict(email=proposed("person@scene.example.org", "OFFICIAL")),
                             dict(phone=proposed("+4722000000", "BRAVE")),
                             dict(website=proposed("https://elsewhere.no/")),
+                            dict(description=proposed(trial.TEXT, urls=[trial.URL + "-annen"])),
+                            dict(description=proposed(trial.TEXT, urls=[trial.URL + "/../annen"])),
+                            dict(description=proposed(trial.TEXT, urls=["https://scene.example.org/"])),
                             dict(description=proposed("Privatnotat")),
                             dict(description=proposed(trial.TEXT, urls=["https://search.brave.com/"])),
                             dict(editorial_tags=proposed(["Ukjent"])),
@@ -232,6 +279,61 @@ class CardCountTests(TransactionTestCase):
         individual = review_queue.page(**scope)
         self.assertGreater(sum(r["problem_count"] for r in individual["rows"]), 0)
         self.assertEqual([r["problem_count"] for r in review_queue.page(**scope, cards=True)["rows"]], [0, 0, 0])
+        needs = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE")
+        self.assertEqual(needs["total"], 0)
+        self.assertEqual(needs["candidate_groups"], {"READY":3, "NEEDS_CHOICE":0, "BLOCKED":0, "SKIPPED":0})
         with patch("crm.services.import_v2.profile_places.permitted", return_value=False):
+            needs = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE")
+            self.assertEqual(needs["total"], 1)
+            self.assertEqual(needs["candidate_groups"]["NEEDS_CHOICE"], 1)
+            self.assertEqual(needs["rows"][0]["group"], "NEEDS_CHOICE")
             self.assertEqual([r["problem_count"] for r in review_queue.page(**scope, cards=True)["rows"]], [1, 0, 0])
         self.assertEqual(review_queue.page(**scope), individual)
+
+    def test_omitted_public_channel_moves_card_to_needs_choice(self):
+        _, scope = self.ready({
+            "AKTØRER": [dict(actor_source_id="a", name="Testscene")],
+            "PERSONER": [dict(person_source_id="p", full_name="Test Eksempel", contact_source_id="c",
+                               contact_type="EMAIL", contact_value="test@example.org")],
+            "KOBLINGER": [dict(link_source_id="l", person_source_id="p", actor_source_id="a",
+                               contact_source_id="c", publish_contact="true")],
+        })
+        scope.pop("ordinal")
+        before = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE")
+        self.assertEqual(before["total"], 0)
+        omit = dict(type="CONTACT", source_id="c", contact_id=None, mode="OMIT", kind="EMAIL",
+                    value="", country="", primary=False, confirmed=True)
+        review.save(**scope, ordinal=1, operation_id=uuid4(), expected_revision=0, command=omit)
+        detail = review.detail(**scope, ordinal=0, card=True)
+        link = detail["card"]["contacts"][0]["link"]
+        self.assertEqual(link["link_preview"]["problem"], "CONTACT_CHANNEL_UNAVAILABLE")
+        page = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE")
+        self.assertEqual(page["total"], 1)
+        self.assertEqual(page["candidate_groups"]["NEEDS_CHOICE"], 1)
+        self.assertEqual(page["rows"][0]["problem_count"],
+                         sum(p["severity"] != "ADVISORY" for p in link["review"]["problems"]))
+
+    def test_filter_precedes_paging_with_constant_queries_for_distinct_places_and_links(self):
+        counts = []
+        for size in (2, 52):
+            _, scope = self.ready({
+                "AKTØRER": [dict(actor_source_id=f"a{i}", name=f"Scene {i}") for i in range(size)],
+                "PERSONER": [dict(person_source_id=f"p{i}", full_name=f"Person {i}") for i in range(size)],
+                "KOBLINGER": [dict(link_source_id=f"l{i}", person_source_id=f"p{i}", actor_source_id=f"a{i}")
+                               for i in range(size)],
+                "STEDER": [dict(place_assignment_source_id=f"s{i}", entity_type="actor", entity_source_id=f"a{i}",
+                                original_place_value=f"Ukjent {i}", country_code="NO") for i in range(1, size)],
+            })
+            scope.pop("ordinal")
+            with CaptureQueriesContext(connection) as queries:
+                page = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE")
+            counts.append(len(queries))
+            self.assertEqual(page["total"], size - 1)
+            self.assertEqual(page["candidate_groups"]["READY"], 1)
+            self.assertEqual(page["candidate_groups"]["NEEDS_CHOICE"], size - 1)
+            self.assertEqual(page["rows"][0]["ordinal"], 1)
+            if size > 50:
+                self.assertEqual(page["next_offset"], 50)
+                last = review_queue.page(**scope, cards=True, filter_name="NEEDS_CHOICE", offset=50)
+                self.assertEqual([row["ordinal"] for row in last["rows"]], [51])
+        self.assertEqual(counts[0], counts[1])

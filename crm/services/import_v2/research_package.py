@@ -64,9 +64,19 @@ def enabled():
             and bool(re.fullmatch(r"[a-f0-9]{64}", os.environ.get("IMPORT_RESEARCH_SHA256", ""))))
 
 
+def _path(url):
+    """A shared host is not an identity. Compare canonical path segments, never a raw prefix."""
+    if not url or re.search(r"[\\\s%?#]", url):
+        return None
+    parsed = urlsplit(url if "://" in url else "https://" + url)
+    if parsed.scheme != "https" or "//" in parsed.path or set(parsed.path.split("/")) & {".", ".."}:
+        return None
+    return tuple(parsed.path.strip("/").split("/")) if parsed.path.strip("/") else ()
+
+
 def _official(url, private):
     host = enrichment.website_host(url)
-    if (not host or host == "brave.com" or host.endswith(".brave.com")
+    if (not host or _path(url) is None or host == "brave.com" or host.endswith(".brave.com")
             or enrichment.registry_website(url) != url or research_web._source(url) != url
             or site_search.private_overlap(private, url)):
         raise ValueError()
@@ -111,7 +121,7 @@ def _field(field, item, actor, host, private):
             raise ValueError()
     for url in urls:
         if (not url or research_web._source(url) != url or site_search.private_overlap(private, url)
-                or re.search(r"[\\\s%]", url) or set(urlsplit(url).path.split("/")) & {".", ".."}):
+                or _path(url) is None):
             raise ValueError()
         if field in review_choices.SOCIAL_FIELDS and source == "MODEL" and url == value:
             continue
@@ -119,8 +129,10 @@ def _field(field, item, actor, host, private):
         if source == "BRREG":
             if not origin or not (origin == "brreg.no" or origin.endswith(".brreg.no")) or value not in urlsplit(url).path.split("/"):
                 raise ValueError()
-        elif not host or origin != host:
-            raise ValueError()
+        else:
+            branch = _path(actor["url"])
+            if not host or origin != host or _path(url)[:len(branch)] != branch:
+                raise ValueError()
     return dict(item, url=urls[0])
 
 
@@ -209,7 +221,7 @@ def _profile(root, actor):
     host = enrichment.website_host(actor["url"])
     if actor["require_website"] and not website:
         return None
-    if any(value and (not host or enrichment.website_host(value) != host)
+    if any(value and (not host or enrichment.website_host(value) != host or _path(value) != _path(actor["url"]))
            for value in (website, profile.get("website"), candidate["fields"].get("website"))):
         return None
     numbers = {enrichment.organization_number(value) for value in
@@ -254,7 +266,9 @@ def offer(run, basis, root, stamp, user_id):
             del fields["category"]
     if "subcategory" in fields and "category" not in fields:
         parent = review_choices.effective_value(candidate, decisions, "category")
-        if rules.category_slug(parent) != actor["fields"]["category"]["value"]:
+        if not parent and ("category" not in decisions.get("fields", {}) or decisions["fields"]["category"]["mode"] == "KEEP"):
+            parent = profile.get("category")
+        if "category" in blocked or rules.category_slug(parent) != actor["fields"]["category"]["value"]:
             del fields["subcategory"]
     abstentions = {key: reason for key, reason in actor["abstentions"].items() if vacant(key)}
     return dict(stamp=jobs.digest([stamp, row.pk, row.grant, fields, abstentions]), fields=fields,

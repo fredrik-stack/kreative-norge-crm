@@ -469,7 +469,8 @@ def _problems(candidate, result, match, targets, changed, decisions, dependencie
     if kind in schema.PROFILES:
         category = review_choices.effective_value(candidate, decisions, "category")
         subcategory = review_choices.effective_value(candidate, decisions, "subcategory")
-        if used.get("category", {}).get("mode") == "KEEP":
+        if (used.get("category", {}).get("mode") == "KEEP"
+                or not category and "category" not in used and used.get("subcategory", {}).get("model_source")):
             category = profile.get("category")
         slug = rules.category_slug(category)
         subcategories = subcategory if isinstance(subcategory, list) else [subcategory] if subcategory else []
