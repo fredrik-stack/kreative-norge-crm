@@ -144,3 +144,23 @@ it("separates paid Brave consent from reuse of completed research and never star
   expect(importSearchOffer).not.toHaveBeenCalled();
   expect(readImportModel).not.toHaveBeenCalled();
 });
+
+it("queues the next approved image before optional sources without overlapping or retrying",async()=>{
+  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true}));
+  let finish!:()=>void;
+  vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,i,_r,purpose)=>{
+    if(i===0&&purpose==="IMAGE")await new Promise<void>(resolve=>{finish=resolve});
+    if(i===1)throw new Error("offline");
+    return {status:"NOT_PLANNED"};
+  });
+  render(<ImportSearchWindow tenant={2} job={7} disabled={false} change={vi.fn()} onImage={vi.fn()}
+    searchVisit={{run:23}} queue={{rows} as ImportReviewQueue}
+    detail={{analysis_id:23,analysis_revision:1,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>);
+  await waitFor(()=>expect(finish).toBeDefined());
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  finish();
+  await waitFor(()=>expect(importSearchOffer).toHaveBeenCalledTimes(6));
+  expect(vi.mocked(importSearchOffer).mock.calls.map(c=>[c[3],c[5]])).toEqual([
+    [0,"IMAGE"],[1,"IMAGE"],[0,"REGISTRY"],[0,"PAGE"],[0,"OFFICIAL"],[0,"SOCIAL"]
+  ]);
+});

@@ -97,7 +97,7 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
   const current=queue.rows.findIndex(r=>r.ordinal===ordinal);
   const approved=current>=0&&queue.rows[current].search_approved&&detail.review.status==="OPEN";
   const next=current<0?undefined:queue.rows[current+1];
-  const nextOrdinal=current>=0&&next?.search_approved&&next.match_status==="NONE"?next.ordinal:undefined;
+  const nextOrdinal=current>=0&&next?.search_approved&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const ready=!!(detail.proposed_identity||detail.review.decisions.identity);
   const version=detail.analysis_revision;
   useEffect(()=>{if(searchVisit)delete searchVisit.run;},[searchVisit]);
@@ -114,7 +114,13 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
     setOffers(old=>old.filter(o=>list.some(row=>row.ordinal===o.ordinal&&row.revision===o.revision)));
     if(!enabled||current<0||!list.length){setPending(false);return;}
     const run=async()=>{
-      for(const row of list)for(const purpose of order){
+      // Give the next approved image a turn before slower, optional source lookups.
+      // Still serial, so the provider lease is released before the next call.
+      const work=[...list.map(row=>({row,purpose:order[0]})),
+        ...list.flatMap(row=>order.slice(1).map(purpose=>({row,purpose})))];
+      const failed=new Set<number>();
+      for(const {row,purpose} of work){
+        if(failed.has(row.ordinal))continue;
         if(closed)return;
         if(document.hidden){setPending(false);setEnabled(false);return;}
         const key=[id,row.ordinal,row.revision,purpose].join("/");
@@ -131,7 +137,7 @@ export function ImportSearchWindow({onFields,searchVisit,tenant,job,detail,queue
           if(Date.now()<expires)setOffers(old=>[...old,{...row,expires,purpose,result}]);
         }catch{
           if(!closed&&row.ordinal===ordinal)setError("Oppslaget ble avbrutt. Kontroller felt og tilgang.");
-          break;
+          failed.add(row.ordinal);
         }
       }
       if(!closed)setPending(false);

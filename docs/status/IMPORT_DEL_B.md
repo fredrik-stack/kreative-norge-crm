@@ -203,3 +203,11 @@ sitater, bevar forskjell på store og små bokstaver i sti, tillat
 kjente sporingsparametre uten dokument-ID og trim bare blanktegn i
 sitatets ytterkant. Ikke bruk listen over besøkte sider som feltbevis.
 Valget er en hypotese. Ingen automatisk åpning av andre jobber.
+
+Etter rettingen får neste åpne og godkjente kort sitt bildeoppslag etter
+det aktive bildet og før øvrige valgfrie kilder. Kallene forblir serielle.
+I samme simulering med tre sekunders forsinkelse startet neste bilde etter
+3,15 i stedet for 15,15 sekunder. Uten forsinkelse var begge 0,15 sekunder.
+Ingen økning i antall kall. Avbrudd hos naboen utløste ingen gjentakelse.
+Målingen gjelder oppstart av en forespørsel, ikke rendret bilde eller
+lagring av utsnitt.
