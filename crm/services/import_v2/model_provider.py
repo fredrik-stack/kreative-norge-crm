@@ -193,7 +193,7 @@ def credential():
         return None
 
 
-def send(body, credential, *, timeout=TIMEOUT, status=None):
+def send(body, credential, *, timeout=TIMEOUT, status=None, research=False):
     """Only for the worker or isolated comparison main thread. No redirects, retries or exception logging."""
     previous = signal.signal(signal.SIGALRM, enrichment._timeout)
     connection = None
@@ -208,8 +208,9 @@ def send(body, credential, *, timeout=TIMEOUT, status=None):
         if status is not None:
             status["http"] = response.status
         if response.status == 200:
-            raw = response.read(65537)
-            if len(raw) <= 65536:
+            limit = 512 * 1024 if research else 65536
+            raw = response.read(limit + 1)
+            if len(raw) <= limit:
                 value = parse(raw)
                 if isinstance(value, dict):
                     return value

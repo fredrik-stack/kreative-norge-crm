@@ -37,8 +37,8 @@ class ResearchTests(SimpleTestCase):
         self.assertEqual(set(fields),{"website","instagram_url","category"})
         self.assertTrue(fields["website"]["value"].endswith("/festival"))
         self.assertEqual(web.account(reply,model=web.SOL,tools=8)["cost"],66000)
-        self.assertEqual(web.limits(web.SOL,8,8192),424064)
-        self.assertEqual(web.limits(web.ASTRA,8,8192),1456256)
+        self.assertEqual(web.limits(web.SOL,8,8192),440448)
+        self.assertEqual(web.limits(web.ASTRA,8,8192),1521792)
         with self.assertRaises(ValueError):
             web.account(reply,model=web.SOL,tools=1)
 
@@ -46,9 +46,19 @@ class ResearchTests(SimpleTestCase):
         for calls,status in [((),"NO_SEARCH"), (("open_page",),"NO_SEARCH"), (("search",),"NO_CITATIONS")]:
             self.assertEqual(web.read(fixture("website | https://scene.example.org/ | missing", calls)),(status,{}))
         self.assertEqual(web.read(fixture("AMBIGUOUS")),("AMBIGUOUS",{}))
-        self.assertEqual(web.read(fixture("NONE",status="incomplete")),("TRUNCATED",{}))
+        self.assertEqual(web.read(fixture("NONE",status="incomplete",incomplete_details={"reason":"max_output_tokens"})),("TRUNCATED",{}))
         self.assertEqual(web.read(fixture("website | https://scene.example.org/ | [source]\n"*2))[1],{})
         self.assertFalse(web.read(fixture("description | post@example.org | [source]"))[1])
+
+    def test_filter_and_unknown_action_are_not_a_depth_signal(self):
+        self.assertEqual(web.read(fixture("NONE", status="incomplete",
+            incomplete_details={"reason": "content_filter"})), ("FAILED", {}))
+        with self.assertRaises(ValueError):
+            web.account(fixture("NONE", ("search", "unpriced")), model=web.SOL, tools=8)
+        self.assertEqual(web.read(fixture("AMBIGUOUS\nbrand | Eksempel | [source]"))[1], {})
+        self.assertFalse(web._source("https://example.org/view?id=2"))
+        for host in ("tiktok", "youtube"):
+            self.assertTrue(web._value(host+"_url", "https://"+host+".com/@scene"))
 
     def test_request_projection_and_cost_rejection(self):
         for model in (web.SOL,web.ASTRA):
@@ -88,11 +98,11 @@ class ResearchTests(SimpleTestCase):
             db.execute("INSERT INTO debit(slot,model,tools,outputs,state,amount) VALUES (1,'prior',1,1,'DONE',21000000)")
         key,warn=campaign.reserve(self.path,2,web.SOL,8,8192)
         self.assertTrue(warn)
-        campaign.settle(self.path,key,"NONE",dict(cost=424064))
+        campaign.settle(self.path,key,"NONE",dict(cost=440448))
         with self.assertRaisesRegex(ValueError,"capacity"):
             campaign.reserve(self.path,3,web.SOL,8,8192)
         for slot in (41,42):
             k,_=campaign.reserve(self.path,slot,web.ASTRA,8,8192)
-            campaign.settle(self.path,k,"NONE",dict(cost=1456256))
+            campaign.settle(self.path,k,"NONE",dict(cost=1521792))
         with self.assertRaisesRegex(ValueError,"capacity"):
             campaign.reserve(self.path,43,web.ASTRA,8,8192)

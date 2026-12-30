@@ -112,7 +112,7 @@ def run(index, model, tools, digest, *, outputs=8192, retry=False):
         raise PermissionError()
     status = {}
     start = time.monotonic()
-    response = model_provider.send(body, key, timeout=240, status=status)
+    response = model_provider.send(body, key, timeout=240, status=status, research=True)
     elapsed = round((time.monotonic()-start)*1000)
     if not response:
         return dict(status="HALTED", warning=warning, http=status.get("http"), elapsed_ms=elapsed)

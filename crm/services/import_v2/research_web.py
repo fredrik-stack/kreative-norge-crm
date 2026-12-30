@@ -11,7 +11,9 @@ from . import enrichment, model_rates, schema
 
 SOL = "gpt-6.2-sol"
 ASTRA = "gpt-6.3-astra"
-INPUT_LIMIT = 131_072
+# Hosted web search has a 128k context. Also cover the entire local request and framing.
+PROMPT_ALLOWANCE = 8192
+INPUT_LIMIT = 131_072 + PROMPT_ALLOWANCE
 TOOL_PRICE = 10_000  # micro-USD per action, including open and find conservatively
 VERSION = "KN-R1"
 FIELD_NAMES = (
@@ -57,7 +59,10 @@ def request(name, place, *, model, tools, outputs=8192):
                 tools=[dict(type="web_search", external_web_access=True)], tool_choice="required",
                 max_tool_calls=tools, max_output_tokens=outputs, store=False, service_tier="default",
                 prompt_cache_options={"mode": "explicit"}, reasoning={"effort": "medium"})
-    return json.dumps(body, ensure_ascii=False).encode()
+    payload = json.dumps(body, ensure_ascii=False).encode()
+    if len(payload) + 512 > PROMPT_ALLOWANCE:
+        raise ValueError("prompt_size")
+    return payload
 
 
 def account(response, *, model, tools, outputs=8192):
@@ -74,7 +79,10 @@ def account(response, *, model, tools, outputs=8192):
     actions = []
     for item in response["output"]:
         if item["type"] == "web_search_call":
-            actions.append((item.get("action") or {}).get("type", "unknown"))
+            action = (item.get("action") or {}).get("type")
+            if action not in ("search", "open_page", "find_in_page"):
+                raise ValueError("unknown_action")
+            actions.append(action)
         elif item["type"] not in {"reasoning", "message"}:
             raise ValueError("unknown_tool")
     cost = model_rates.cost(model, inputs, billed, cached) + len(actions)*TOOL_PRICE
@@ -86,12 +94,19 @@ def account(response, *, model, tools, outputs=8192):
 
 
 def _source(url):
+    if not isinstance(url, str) or ("?" in url and not re.fullmatch(
+            r"utm_source=chatgpt[.]com", url.split("?", 1)[1])):
+        return None
     safe = enrichment._url(url)
     if not safe or len(safe) > 400:
         return None
     parts = urlsplit(safe)
+    if "@" in safe:
+        host = (parts.hostname or "").removeprefix("www.")
+        if host not in ("tiktok.com", "youtube.com") or not enrichment.organization_profile(host, parts.path):
+            return None
     if (parts.username or parts.password or not parts.hostname or
-            re.search(r"@|%40|/in/|/people/|/person/|/ansatte/|/staff/|/users/|/author/", safe, re.I)):
+            re.search(r"%40|/in/|/people/|/person/|/ansatte/|/staff/|/users/|/author/", safe, re.I)):
         return None
     return safe
 
@@ -129,7 +144,9 @@ def _value(field, text):
 def read(response):
     """Parse cited lines only. Never infer a citation from a visited domain or another field."""
     if response.get("status") == "incomplete":
-        return "TRUNCATED", {}
+        if (response.get("incomplete_details") or {}).get("reason") == "max_output_tokens":
+            return "TRUNCATED", {}
+        return "FAILED", {}
     if response.get("status") != "completed" or response.get("error") or response.get("incomplete_details"):
         return "FAILED", {}
     events = [e for e in response["output"] if e.get("type") != "reasoning"]
@@ -146,7 +163,9 @@ def read(response):
         return "REFUSED", {}
     part = parts[0]
     text = part["text"]
-    if text.strip() in ("AMBIGUOUS", "NONE"):
+    if re.search(r"(?i)\bAMBIGUOUS\b", text):
+        return "AMBIGUOUS", {}
+    if text.strip() == "NONE":
         return text.strip(), {}
     citations = []
     for ann in part.get("annotations", []):
