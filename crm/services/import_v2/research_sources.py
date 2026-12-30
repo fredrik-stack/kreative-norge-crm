@@ -215,6 +215,8 @@ def _official(website, *, authorize, name, read):
             if status in {"RATE_LIMITED", "FAILED", "CONFLICT"}:
                 break
             continue
+        if name:
+            result.setdefault("verified_pages", []).append(page.url)
         if url == first:
             result["fields"]["website"] = dict(value=page.url, url=page.url, role="OFFICIAL")
             branch = page.branch

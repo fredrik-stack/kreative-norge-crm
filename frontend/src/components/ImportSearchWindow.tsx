@@ -76,7 +76,7 @@ export type FieldOffers={
   serviceInfo?:string[];
 };
 export const offerScope=(detail:ImportReviewDetail)=>[detail.analysis_id,detail.review.ordinal,detail.review.revision].join("/");
-type Props={controls?:HTMLElement|null;onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+type Props={onResearch?:(scope:string)=>void;controls?:HTMLElement|null;onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
 type Offer={purpose:SearchPurpose;result:SearchOffer;expires?:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
@@ -99,7 +99,7 @@ function planned(detail:ImportReviewDetail, purpose:SearchPurpose){
   }
 }
 
-export function ImportSearchWindow({controls,onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
+export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
   const [enabled,setEnabled]=useState(()=>!document.hidden&&searchVisit?.run===detail.analysis_id);
   const [offers,setOffers]=useState<Offer[]>([]);
@@ -208,6 +208,7 @@ export function ImportSearchWindow({controls,onFields,searchVisit,tenant,job,det
   const aiApproved=!!queue.rows[current]?.model_approved&&detail.review.status==="OPEN";
   const aiNext=next?.model_approved&&next.model_pending&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const [ai,setAi]=useState<{scope:string;result:SearchOffer}>();
+  const notify=useRef(onResearch);notify.current=onResearch;
   const [prefetching,setPrefetching]=useState(false);
   useEffect(()=>{
     setPrefetching(false);
@@ -225,6 +226,8 @@ export function ImportSearchWindow({controls,onFields,searchVisit,tenant,job,det
         const result=send?await importSearchOffer(tenant,job,version,i,r,"MODEL"):
           await readImportModel(tenant,job,version,i,r,signal);
         if(signal.aborted||i!==ordinal)return;
+        if(row.automatic_research&&(result.status==="PENDING"||result.status==="FOUND"))
+          notify.current?.(scope);
         setAi({scope,result});
         if(result.status==="PENDING"&&round<100)
           poll=window.setTimeout(()=>void check(i,r,false,round+1),1500);
@@ -244,10 +247,10 @@ export function ImportSearchWindow({controls,onFields,searchVisit,tenant,job,det
     document.addEventListener("visibilitychange",resume);
     return ()=>{controller.abort();window.clearTimeout(timer);window.clearTimeout(poll);
       document.removeEventListener("visibilitychange",resume);};
-  },[scope,tenant,job,version,ordinal,revision,id,enabled,aiApproved,ready,aiNext,next?.revision,row?.model_pending]);
+  },[scope,tenant,job,version,ordinal,revision,id,enabled,aiApproved,ready,aiNext,next?.revision,row?.model_pending,row?.automatic_research]);
   const model=aiApproved&&ready&&ai?.scope===scope?ai.result:undefined;
   const siteInfo=!!detail.site_search?.purposes;
-  const aiInfo=aiApproved?"OpenAI · "+(!ready?"Velg riktig aktør først":
+  const aiInfo=aiApproved?(detail.card?.simulated?"Simulert · ":"OpenAI · ")+(!ready?"Velg riktig aktør først":
     model?messages[model.status]??messages.UNAVAILABLE:"Kontrollerer grunnlaget …"):"";
   const status=(o:Offer)=>services[o.purpose]+" · "+(messages[o.result.status]??"Ingen tilgjengelige forslag");
   useEffect(()=>()=>onFields?.({scope:"",results:[]}),[onFields]);

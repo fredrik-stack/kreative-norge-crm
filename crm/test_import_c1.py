@@ -26,7 +26,23 @@ from crm.services.import_v2 import (
 )
 class AutomaticTests(TransactionTestCase):
     create = base.ResearchCardTests.create
-    start = base.ResearchCardTests.start
+    def start(self, selected=True, *, ordinals=None):
+        base.ResearchCardTests.start(self, selected, ordinals=ordinals)
+        if selected:
+            for ordinal in ordinals or [0]:
+                self.assertEqual(search_selection.dispatch(**dict(self.args, ordinal=ordinal),
+                                 purpose="MODEL")["status"], "PENDING")
+
+    def test_analysis_and_reads_never_start_worker(self):
+        base.ResearchCardTests.start(self)
+        self.assertFalse(worker.run_one())
+        self.assertNotIn("research_status", review.detail(**self.card_scope)["card"])
+        self.assertFalse(worker.run_one())
+        for _ in range(2):
+            self.assertEqual(search_selection.dispatch(**self.args, purpose="MODEL")["status"], "PENDING")
+        self.assertTrue(worker.run_one())
+        self.assertFalse(worker.run_one())
+
     command = base.ResearchCardTests.command
     configure = base.ResearchCardTests.configure
 
@@ -141,6 +157,16 @@ class AutomaticTests(TransactionTestCase):
 
 
 class EvidenceTests(SimpleTestCase):
+    def test_unseen_model_citation_is_not_a_verified_local_page(self):
+        site = "https://scene.example.org/"
+        case = dict(name="Eksempelscenen", site=site, directories=[], registry="")
+        leads = {"category":{"urls":[site]}, "description":{"urls":[site, site+"andre"]}}
+        with patch.object(worker, "_paid", return_value=("LEADS",leads)), \
+                patch.object(worker.research_sources,"enabled",return_value=True), \
+                patch.object(worker.research_sources,"official",return_value={"verified_pages":[site]}):
+            research, _, _, _ = worker._gather(case, "live", lambda: True)
+        self.assertEqual(list(research[1]), ["category"])
+
     def test_register_without_a_website_and_catalogue_disagreement(self):
         url = "https://data.brreg.no/enhetsregisteret/api/enheter/999999999"
         profile = "https://facebook.com/profile.php?id=123456"

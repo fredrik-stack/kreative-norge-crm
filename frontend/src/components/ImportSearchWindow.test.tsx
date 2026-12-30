@@ -326,3 +326,27 @@ it("serializes a resumed lookup behind the prior request without retrying it",as
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.queryByText("Henter forslag …")).toBeNull();
 });
+
+it("only releases automatic research for this card and its next neighbour during an active visit",async()=>{
+  vi.useFakeTimers();
+  const rows=[0,1,2,3].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",
+    model_approved:true,model_pending:true,automatic_research:true}));
+  const onResearch=vi.fn();
+  const props={tenant:2,job:77,disabled:false,change:vi.fn(),onImage:vi.fn(),onResearch,
+    queue:{rows} as ImportReviewQueue};
+  const card=(i:number)=>({...openActor,review:{...rows[i],decisions:{}}} as ImportReviewDetail);
+  vi.mocked(importSearchOffer).mockResolvedValue({status:"PENDING"});
+  vi.mocked(readImportModel).mockResolvedValue({status:"AVAILABLE"});
+  const mounted=render(<ImportSearchWindow {...props} detail={card(0)} searchVisit={{run:23}}/>);
+  const sent=()=>vi.mocked(importSearchOffer).mock.calls.map(c=>c[3]);
+  await act(()=>vi.advanceTimersByTimeAsync(200));
+  expect(sent()).toEqual([0,1]);
+  expect(onResearch).toHaveBeenCalledWith("23/0/0");
+  fireEvent.click(screen.getByRole("button",{name:"Pause"}));
+  mounted.rerender(<ImportSearchWindow {...props} detail={card(1)}/>);
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  expect(sent()).toEqual([0,1]);
+  fireEvent.click(screen.getByRole("button",{name:"Fortsett søk"}));
+  await act(()=>vi.advanceTimersByTimeAsync(200));
+  expect(sent()).toEqual([0,1,2]);
+});

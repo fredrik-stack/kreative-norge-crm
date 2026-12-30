@@ -16,6 +16,7 @@ from . import (enrichment, jobs, model_provider, research_build, research_campai
 
 FIRST_JOB = 77
 ROOT = Path("/run/kn-c1")
+READY = "C1_READY"
 WAIT = "C1_WAIT"
 ACTIVE = "C1_ACTIVE"
 FAILED = "C1_STOP"
@@ -42,6 +43,8 @@ def annotate(card, run, ordinal, user_id):
     if run.requested_by_id != user_id or not designated(run.draft.job_id):
         return
     row = Offer.objects.filter(run=run, ordinal=ordinal, expires_at__gt=timezone.now()).first()
+    if row and isolated(run.draft.job_id):
+        card["simulated"] = True
     if row and row.status in (WAIT, ACTIVE, FAILED):
         card["research_status"] = "PENDING" if enabled() and row.status != FAILED else "UNAVAILABLE"
 
@@ -112,6 +115,35 @@ def read(row, case, payload):
         return None
 
 
+def request(state, run, ordinal, expected, *, enqueue):
+    # Only the active visit requests work. Analysis, polling, navigation
+    # and reopening never move an unused grant into the worker queue.
+    row = Offer.objects.select_for_update().filter(run=run, ordinal=ordinal,
+        expires_at__gt=timezone.now()).first()
+    if not enabled() or not row:
+        return "UNAVAILABLE"
+    if row.status == READY:
+        if not enqueue:
+            return "AVAILABLE"
+        detail = review._detail(state, run, ordinal, run.requested_by_id)
+        if detail["review"]["revision"] != expected or detail["review"]["status"] != "OPEN":
+            return "STALE"
+        row.context_key = _identity(detail)
+        row.queued_at = timezone.now()
+        row.status = WAIT
+        row.review_revision = expected
+        row.save(update_fields=["status", "queued_at", "review_revision", "context_key"])
+    if row.status in (WAIT, ACTIVE):
+        return "PENDING"
+    return "FOUND" if row.status == "RESEARCH" else "UNAVAILABLE"
+
+
+def _identity(detail):
+    # Local edits to unrelated fields need not abandon an otherwise valid
+    # request. A changed target must never inherit another identity's work.
+    return jobs.digest(detail["review"]["decisions"].get("identity") or detail["proposed_identity"])
+
+
 def _context(row, scope, status):
     with review._current(**scope) as (state, run):
         offer = Offer.objects.select_for_update().get(pk=row.pk, run=run, status=status)
@@ -126,6 +158,8 @@ def _context(row, scope, status):
             actor["fields"]["org_number"] = dict(value=case["registry"])
         if (case["agreement"] != run.agreement_id or package._profile(detail, actor) is None
                 or detail["review"]["status"] != "OPEN"):
+            raise PermissionError()
+        if offer.context_key != _identity(detail):
             raise PermissionError()
         if status == WAIT:
             offer.status = ACTIVE
@@ -177,6 +211,11 @@ def _gather(case, mode, authorize):
             registry = dict(confirmed=True, value=number, url=data["source"]["url"],
                             profiles=data["registry"].get("profiles", {}))
     site = research_sources.official(case["site"], authorize=authorize, name=case["name"]) if case["site"] else {}
+    # In an automatic job a plausible URL is insufficient. The cited page
+    # must have survived the independent first-party fetch in this run.
+    pages = set(site.get("verified_pages", ()))
+    research = (research[0], {field:lead for field, lead in research[1].items()
+                            if lead.get("urls") and set(lead["urls"]) <= pages})
     allowance = max(0, 4 - site.get("pages", 0))
     directories = [research_sources.directory(url, authorize=authorize, name=case["name"])
                    for url in case["directories"][:allowance]]

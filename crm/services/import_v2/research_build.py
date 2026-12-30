@@ -66,6 +66,9 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
     if identity_confirmed is not True or status == "AMBIGUOUS":
         actor["abstentions"] = dict.fromkeys(package.FIELDS, "AMBIGUOUS")
         return actor
+    if official.get("status") == "CONFLICT":
+        # A rejected branch cannot be rehabilitated by a model citation.
+        website, leads, official = "", {}, {}
     if website and official.get("language_home") is True:
         final = official["fields"]["website"]["url"]
         if _location(website) == (_location(final)[0], ()) and package._path(final) == ("no",):

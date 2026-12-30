@@ -1025,7 +1025,7 @@ export type ImportReviewProblem = {
 };
 export type MatchStatus = "CONFIRMED" | "POSSIBLE" | "MULTIPLE" | "NONE" | "STALE";
 export type ImportReviewRow = {
-  search_pending?:SearchPurpose[]; model_pending?:boolean;
+  search_pending?:SearchPurpose[]; model_pending?:boolean; automatic_research?:boolean;
   search_approved?:boolean; model_approved?:boolean; match_status?:MatchStatus; person_count?:number;
   office_filters?:string[];
   ordinal: number; kind: string; label: string; status: ImportReviewStatus; group: ImportAnalysisGroup;
@@ -1081,7 +1081,7 @@ export type ImportReviewDetail = {
   match_status?:MatchStatus;
   matches_truncated?:boolean;
   enrichment_status?:string|null;
-  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;research_status?:"PENDING"|"UNAVAILABLE"};
+  card?:{stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;simulated?:boolean;research_status?:"PENDING"|"UNAVAILABLE"};
   link_preview?:{
     existing:boolean;email_stamp:string;
     actor_name:string;person_name:string;title:string;status:string;actor_published:boolean;

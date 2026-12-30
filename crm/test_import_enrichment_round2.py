@@ -158,7 +158,7 @@ class ReviewSuggestionTests(TransactionTestCase):
             html=(b'<meta name="description" content="Offentlig beskrivelse"/>'
                   b'<a href="/om">Om</a><a href="/kontakt">Kontakt</a><a href="/musikk">Musikk</a>'
                   b'<a href="https://other.example.org/om">Ignored</a>'
-                  b'<a href="https://instagram.com/syntetisk/?ref=token">Instagram</a>'
+                  b'<a href="https://instagram.com/arena/?ref=token">Instagram</a>'
                   b'<a href="https://open.spotify.com/artist/example">Music</a><p>private@example.org</p>')
             return SecureFetchResult(url,url,"text/html",html if url.endswith("/") else b"<p>Nothing</p>",0)
 
@@ -183,7 +183,7 @@ class ReviewSuggestionTests(TransactionTestCase):
                 self.assertEqual(pages,["https://arena.example.org/"+path for path in ("","om","kontakt","musikk")[:count]])
             offer,=response.data["sources"]
             self.assertEqual(offer["fields"],dict(description="Offentlig beskrivelse",
-                instagram_url="https://instagram.com/syntetisk/"))
+                instagram_url="https://instagram.com/arena/"))
             self.assertEqual(offer["music"],["https://open.spotify.com/artist/example"])
             self.assertNotIn("private@",str(ImportOfficialLookup.objects.values().all()))
             self.assertEqual(review.detail(**scope)["review"]["revision"],0)

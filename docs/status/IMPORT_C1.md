@@ -105,6 +105,15 @@ styrer API og egen arbeider run_import_research_worker med eksplisitt
 databaseidentitet. Fixture bruker syntetisk HTML og simulert modell uten
 leverandørtilgang. Live krever eget mandat, separat prosess med
 IMPORT_C1_PAID, nøkkel bare i arbeideren og eksisterende kostnadsbok.
+Godkjenning av utvalget setter C1_READY. Bare en aktiv forespørsel fra
+søkevinduet kan sette C1_WAIT. Arbeideren henter aldri en ubrukt plass.
+Pause stanser nye bestillinger. Allerede bestilt arbeid kan avsluttes.
+Arbeideren kontrollerer identitet på nytt og behandler et svar bare én
+gang. En avvist gren sperrer modellforslag derfra. I den automatiske
+prøven må alle siterte sider også være hentet lokalt. Dette kontrollerer
+adressen, mens redaktøren fortsatt må vurdere innholdet. Ved ordinær
+innhenting uten bekreftet aktørnavn kreves samsvar med virksomhetens
+vertsnavn. Det kan redusere dekningen for avvikende profilnavn.
 En timer må fjerne det private arbeidsområdet på tmpfs innen fristen.
 Arbeideren skriver bare midlertidige kontrollerte felt der. API leser
 med sjekksum. Avslåtte felt og rå leverandørsvar skal ikke inn i backup.

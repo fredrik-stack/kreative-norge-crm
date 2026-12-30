@@ -228,6 +228,18 @@ class OfficialPage(HTMLParser):
     def _profile(self, link):
         self.social.add(link)
 
+    def _business_profile(self, link):
+        # The ordinary lookup has no separately cleared actor name. Require
+        # an organization identifier on this host, never a numeric personal
+        # Facebook account, an unscoped shared site or an arbitrary slug.
+        parsed = urlsplit(link)
+        if parsed.hostname.removeprefix("www.") in MUSIC_HOSTS:
+            return True
+        slug = parsed.path.strip("/").split("/")[-1].lstrip("@")
+        host = (urlsplit(self.url).hostname or "").removeprefix("www.")
+        return bool(not self.branch and not slug.isnumeric() and slug != "profile.php"
+                    and same_name(host.split(".")[0], slug))
+
     def handle_endtag(self, tag):
         if tag == "script" and self.structured is not None:
             if len(self.structured) <= 65536:
@@ -382,8 +394,9 @@ def official_lookup(url, *, fetch=fetch_external_resource):
     values = {}
     if parser.excerpt or parser.description:
         values["description"] = parser.excerpt or parser.description
-    if parser.social:
-        values["social_links"] = sorted(parser.social)
+    confirmed = sorted(link for link in parser.social if parser._business_profile(link))
+    if confirmed:
+        values["social_links"] = confirmed
     data = {"source": _provenance(response), "values": values, "official_links": parser.links}
     return ("FOUND" if values else "NO_RESULT"), data
 

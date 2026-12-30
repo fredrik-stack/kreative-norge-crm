@@ -1101,6 +1101,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                     {openChoices ? `${openChoices} valg gjenstår` : "Ingen nødvendige valg gjenstår"}
                   </span>
                 </div>
+                {active.card?.simulated&&<p className="meta">Simulert research · Ingen eksterne oppslag</p>}
                 {active.card?.research_status&&<p className="meta" role="status">{active.card.research_status==="PENDING"?
                   "Undersøker kilder … Du kan redigere imens.":"Forslag er utilgjengelige. Du kan fylle ut feltene selv."}</p>}
                 {active.model_trial?<p className="meta">Kun i prøveutkastet</p>:
@@ -1251,7 +1252,13 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
               </div>
             </>}
             {queue&&active.candidate.type==="actor"&&
-              <ImportSearchWindow controls={searchControls} onFields={setOffers} searchVisit={searchVisit} key={tenantId+":"+jobId+":"+active.analysis_id} tenant={tenantId} job={jobId} detail={active} queue={queue} disabled={navigationDisabled}
+              <ImportSearchWindow onResearch={scope=>{
+                const current=activeRef.current;
+                if(!current?.card||offerScope(current)!==scope||current.card.research_status||current.card.research)return;
+                const updated:ImportReviewDetail={...current,card:{...current.card,research_status:"PENDING"}};
+                activeRef.current=updated;
+                setActive(updated);
+              }} controls={searchControls} onFields={setOffers} searchVisit={searchVisit} key={tenantId+":"+jobId+":"+active.analysis_id} tenant={tenantId} job={jobId} detail={active} queue={queue} disabled={navigationDisabled}
                 change={change} onImage={()=>{if(!imageEditing.dirty&&!imageEditing.saving)setImageEpoch(n=>n+1);}}/>}
           </div>
           <footer className="import-review-actions">
