@@ -152,6 +152,17 @@ def classify(image):
     return "logo" if logo else "photo"
 
 
+CAMPAIGN = re.compile(
+    r"\b(?:kampanje\w*|campaign\w*|\w*plakat\w*|poster(?:s)?|flyer(?:s)?|line ?up)\b"
+)
+
+
+def import_kind(image):
+    """An explicit campaign hint disqualifies a recommendation, not a manual preview."""
+    hints = _tokens(" ".join([urlsplit(image.url).path, image.alt or "", image.css_hint or ""]))
+    return None if CAMPAIGN.search(hints) else classify(image)
+
+
 def best_pair_first(ranked, kind):
     """Limit only after finding both types. Preserve the ranking within each."""
     groups = {"logo": [], "photo": []}
@@ -209,6 +220,7 @@ def website_candidates(page, body, name="", *, import_review=False):
 
     seen = set()
     ranked = []
+    uncertain = []
     for image in sorted(parser.images, key=rank, reverse=True):
         # Collapse responsive duplicates, retaining the best semantic match.
         parts = urlsplit(image.url)
@@ -217,5 +229,8 @@ def website_candidates(page, body, name="", *, import_review=False):
         if path in seen or not classify(image):
             continue
         seen.add(path)
-        ranked.append(image)
-    return best_pair_first(ranked, classify)[:LIMIT], parser.has_svg
+        if import_review and import_kind(image) is None:
+            uncertain.append(image)
+        else:
+            ranked.append(image)
+    return (best_pair_first(ranked, classify) + uncertain)[:LIMIT], parser.has_svg

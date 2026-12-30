@@ -15,6 +15,15 @@ kilder ligger under kortet. Oppstart og sluttkontroll krever datamaskin.
 Modellvalg er bare tilgjengelige for særskilt åpnet prøve.
 En midlertidig Brave-adresse må bekreftes fra uavhengig kilde.
 
+### Bilder i nye oppslag i Import
+
+En logo på en plakat kan være knyttet til én kampanje. Når filsti eller
+bildetekst viser dette, får bildet ingen anbefaling som logo eller
+representativt foto. Slike treff kan fremdeles vises for manuell kontroll
+etter tydeligere kandidater. Et årstall i en opplastingsmappe er alene
+utilstrekkelig til å avgjøre hva bildet viser. Sjekk avsender, motiv,
+utsnitt og bruksrett før du velger. Et tidligere godkjent bilde beholdes.
+
 ### Når den avgrensede KI-prøven er åpnet
 
 I den nye prøvejobben hos Nord kan du tillate KI for de klarerte

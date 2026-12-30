@@ -8,7 +8,7 @@ from django.db.models import Exists, F, OuterRef, Q
 
 from crm.models import ImageReviewEvent, Organization, OrganizationImageSelection
 from crm.services.images import brave, candidates, fetch, publication, safety_guards
-from crm.services.images.discovery import classify, website_candidates
+from crm.services.images.discovery import import_kind, website_candidates
 from . import enrichment, transient_image
 
 
@@ -158,7 +158,7 @@ def official_image_lookup(url, name=""):
         source_type = (ImageReviewEvent.SourceType.OPEN_GRAPH if image.source in {"og:image", "twitter:image"}
                        else ImageReviewEvent.SourceType.WEBSITE_IMAGE)
         hits.append(dict(url=image.url, page=page.final_url, source_type=source_type, provider="OFFICIAL",
-                         suggested_kind=classify(image)))
+                         suggested_kind=import_kind(image)))
     return hits
 
 
@@ -170,7 +170,7 @@ def brave_image_lookup(query, leader_id, actor_name=None):
     name = actor_name or query
     ranked = brave.rank_for_actor(images, name, import_review=True)
     return [dict(url=image.image_url, preview=image.thumbnail_url, source_type=ImageReviewEvent.SourceType.BRAVE_IMAGE_SEARCH,
-                 provider="BRAVE", suggested_kind=brave.suggestion(image, name), domain=image.source_domain)
+                 provider="BRAVE", suggested_kind=brave.suggestion(image, name, import_review=True), domain=image.source_domain)
             for image in ranked[:6]]
 
 

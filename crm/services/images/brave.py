@@ -16,7 +16,7 @@ from django.contrib.auth import get_user_model
 from crm.models import Organization, OrganizationPerson
 
 from .fetch import SecureImageFetchError, normalize_external_url
-from .discovery import UNRELATED, _tokens, best_pair_first, classify, suitability
+from .discovery import UNRELATED, _tokens, best_pair_first, classify, import_kind, suitability
 from crm.services.open_graph import ImageCandidate
 
 
@@ -498,10 +498,11 @@ def _search_brave_images(
     return tuple(results)
 
 
-def brave_kind(result: BraveImageResult) -> str | None:
+def brave_kind(result: BraveImageResult, *, import_review=False) -> str | None:
     if not result.image_url:
         return None
-    return classify(ImageCandidate(result.image_url, "brave", result.width, result.height, result.title))
+    kind = import_kind if import_review else classify
+    return kind(ImageCandidate(result.image_url, "brave", result.width, result.height, result.title))
 
 
 def rank_brave_results(
@@ -544,8 +545,8 @@ def _identity(result, name, official_domain):
     return 0
 
 
-def suggestion(result, name, official_domain=""):
-    return brave_kind(result) if _identity(result, name, official_domain) else None
+def suggestion(result, name, official_domain="", *, import_review=False):
+    return brave_kind(result, import_review=import_review) if _identity(result, name, official_domain) else None
 
 
 def rank_for_actor(results, name, official_domain="", prepared_query=None, *, import_review=False):
@@ -578,5 +579,8 @@ def rank_for_actor(results, name, official_domain="", prepared_query=None, *, im
         if key in seen:
             continue
         seen.add(key)
-        (known if identified else uncertain).append(result)
+        if import_review and not brave_kind(result, import_review=True):
+            uncertain.append(result)
+        else:
+            (known if identified else uncertain).append(result)
     return tuple(best_pair_first(known, brave_kind) + uncertain)
