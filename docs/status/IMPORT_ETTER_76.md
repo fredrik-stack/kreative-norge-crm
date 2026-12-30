@@ -7,7 +7,7 @@ med skjema 0077 samsvarte med aktiv staging.
 gjelder før redaksjonelt arbeid. Den separate
 [lagringsrettingen](https://github.com/fredrik-stack/kreative-norge-crm/pull/235)
 er grunnlag for øvrige kortendringer. Faktisk utrulling og etterkontroll
-dokumenteres i leveranse-PR-en.
+er [dokumentert i leveranse-PR-en](https://github.com/fredrik-stack/kreative-norge-crm/pull/236#issuecomment-8227734569).
 
 ## Hva stoppet arbeidet
 
@@ -89,3 +89,34 @@ neste redigerbare kort etter 336 og 316 ms. Forberedelse av utsnitt før
 bekreftelse tok 212 og 144 ms. Prøven bruker eget testbilde.
 Aktiv redaktørtid og manuell forberedelsestid er ikke målt pålitelig.
 Avbruddet gir ikke grunnlag for påstand om 30 prosent tidsgevinst.
+
+## Utrulling og etterkontroll
+
+30. desember 2026. Etter uavhengig gjennomgang, rettelser og ny vurdering
+ble [#235](https://github.com/fredrik-stack/kreative-norge-crm/pull/235) og
+[#236](https://github.com/fredrik-stack/kreative-norge-crm/pull/236) merget
+ordinært. Alle seks kontroller var grønne på hver PR og på begge
+mergecommitene. Aktiv versjon i staging er
+[3f98559](https://github.com/fredrik-stack/kreative-norge-crm/commit/3f98559c88340ef0dc5e037a7babbccffa46251b)
+med skjema 0077. Ingen produksjonsendring.
+
+Første byggkontroll stoppet på arkiveierskap. Korrigert i ny katalog
+før samme kontroller ble kjørt på nytt. Skrivepause 17.32.46–17.38.59
+norsk tid. Før- og etterkopi ble verifisert med isolert gjenoppretting.
+Sammenligning av 111 tabeller med 12 111 rader, medier, sikkerhetslogg,
+123 offentlige sider og 181 personkort besto. Tidsstyring gjenopprettet.
+
+[Siste lokale kontroll](https://github.com/fredrik-stack/kreative-norge-crm/pull/236#issuecomment-8225813695)
+ga 351 ms i median og 386 ms ved p95 til redigerbart kort over 30 bytter.
+De fire kildevariantene besto igjen.
+
+I ny Chrome-fane hos Nord tok e-postfeltet på andre kort fokus og viste
+en utfylt, redigerbar verdi uten adressefeil. Én prøvemelding, kilde ved
+profilforslag, søkeinformasjon og stedsavklaring var tilgjengelig.
+Faneveksling avbrøt kontroll av den utvidede stedsseksjonen. Tømming,
+utelatelse av sted, bildevalg, godkjenning og ny åpning ble prøvd
+isolert. Ingen felt ble skrevet i eierjobben. Kontrollsummer og
+revisjonsantall i 69, 73, 75 og 76 var uendret etter kontrollen.
+Ingen nye kjøp. Fire gjenværende tilbud hadde opprinnelig frist.
+Eier kan fortsette fra andre gruppe. Behold eventuell gammel fane til
+lokale endringer er sammenlignet. Samlet eiergodkjenning gjenstår.

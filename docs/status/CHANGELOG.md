@@ -2,6 +2,12 @@
 
 ## 30. desember 2026
 
+Et tomt valgfritt e-postfelt i Import kan nå utelates etter mellomlagring.
+Fravalg av tekstforslag bevares også fra lukket seksjon. Ved feil kan
+redaktøren angre én endring og beholde resten av gruppen. Kortet skiller
+midlertidige treff fra dokumenterte felt, forenkler sted og søk og har
+større trykkflate ved bildebekreftelse. [Stagingkontroll](IMPORT_ETTER_76.md#utrulling-og-etterkontroll).
+
 Del B har egen operatørprøve for søk med Sol og Astra, separat Brave-prøve,
 lokal lesing av virksomhetssider og samlet valg av dokumenterte felt i
 et eget prøveutkast. Køen beregner nødvendige valg før filtrering.
