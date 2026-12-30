@@ -128,7 +128,7 @@ class OfficialPage(HTMLParser):
         self.social = set()
         self.ignore_links = []
         self.sections = []
-        self.partner_depth = None
+        self.partner_section = None
         self.heading = None
         self.anchor = None
         self.anchor_label = ""
@@ -167,14 +167,18 @@ class OfficialPage(HTMLParser):
 
     def handle_endtag(self, tag):
         if self.heading is not None and tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
-            if _UNRELATED.search(self.heading):
-                self.partner_depth = len(self.sections)
-            elif self.partner_depth == len(self.sections):
-                self.partner_depth = None
+            depth, level = len(self.sections), int(tag[1])
+            # A subheading (e.g. a sponsor tier) belongs to the outer list.
+            if self.partner_section is not None:
+                outer_depth, outer_level = self.partner_section
+                if depth == outer_depth and level <= outer_level:
+                    self.partner_section = None
+            if self.partner_section is None and _UNRELATED.search(self.heading):
+                self.partner_section = (depth, level)
             self.heading = None
         if self.sections and tag == self.sections[-1]:
-            if self.partner_depth == len(self.sections):
-                self.partner_depth = None
+            if self.partner_section is not None and self.partner_section[0] == len(self.sections):
+                self.partner_section = None
             self.sections.pop()
         if tag == "a":
             if self.anchor and not self.ignore_links:
@@ -216,7 +220,7 @@ class OfficialPage(HTMLParser):
             if tag not in _VOID:
                 self.blocked.append(tag)
             self.paragraph = None
-        if self.partner_depth is not None:
+        if self.partner_section is not None:
             return
         if tag in {"p", "h2", "h3"} and self.about and not self.blocked and not self.ignore_links:
             self.text_tag = tag

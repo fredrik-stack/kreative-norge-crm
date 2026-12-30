@@ -44,6 +44,14 @@ class SourceProfilesTests(SimpleTestCase):
                          '<svg aria-hidden="true"><path></path></svg></a></footer>')
         self.assertEqual(page.social, {"https://instagram.com/scene"})
 
+    def test_nested_heading_does_not_end_outer_sponsor_list(self):
+        for heading in ("<h3>Gull</h3>", "<section><h3>Partnere</h3></section>", "<div><h2>Andre</h2></div>"):
+            with self.subTest(heading=heading):
+                page = self.page(f'<section><h2>Sponsorer</h2>{heading}'
+                                 '<a href="https://instagram.com/other">Instagram</a>'
+                                 '<h2>Følg oss</h2><a href="https://instagram.com/scene">Instagram</a></section>')
+                self.assertEqual(page.social, {"https://instagram.com/scene"})
+
     def test_hidden_links_are_not_decorative_icons(self):
         page = self.page('<div><h3>Sponsorer</h3><a href="https://instagram.com/other">Instagram</a>'
                          '<h3>Følg oss</h3><a href="https://instagram.com/scene"><span hidden>Ikon</span></a></div>'

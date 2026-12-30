@@ -43,8 +43,11 @@ bestod de samme tre og en ny kontroll av avsnitt og kontaktsti i en
 sponsorseksjon. Uavhengig gjennomgang avdekket at et skjult ikon i en
 synlig lenke også skjulte lenken, og at en partneroverskrift uten klassenavn
 kunne slippe gjennom en uvedkommende profil. To nye regresjonstester
-gjenskapte avvikene og bestod etter retting. Lokal PostgreSQL 16 med
-syntetiske data ga 95 beståtte
+gjenskapte avvikene og bestod etter retting. Ny gjennomgang avdekket også
+at en underoverskrift eller indre seksjon kunne avslutte en ytre
+sponsorliste for tidlig. Begge er gjenskapt og dekket av samme regresjonstest.
+Lokal PostgreSQL 16 med
+syntetiske data ga 96 beståtte
 tester i `test_import_source_profiles`, `test_import_enrichment_round2`,
 `test_import_model_trial`, `test_import_site_search`,
 `test_import_search_selection`, `test_import_v2_enrichment`,
