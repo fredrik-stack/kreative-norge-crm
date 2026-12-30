@@ -42,9 +42,11 @@ def enabled():
 def annotate(card, run, ordinal, user_id):
     if run.requested_by_id != user_id or not designated(run.draft.job_id):
         return
-    row = Offer.objects.filter(run=run, ordinal=ordinal, expires_at__gt=timezone.now()).first()
-    if row and isolated(run.draft.job_id):
+    if isolated(run.draft.job_id):
         card["simulated"] = True
+    if card.get("research"):
+        return
+    row = Offer.objects.filter(run=run, ordinal=ordinal, expires_at__gt=timezone.now()).first()
     if row and row.status in (WAIT, ACTIVE, FAILED):
         card["research_status"] = "PENDING" if enabled() and row.status != FAILED else "UNAVAILABLE"
 

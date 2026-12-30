@@ -152,3 +152,23 @@ redigerbart neste kort (median under ett sekund, p95 under to), venting,
 operatørtid og aktiv redaktørtid mot tilsvarende manuell jobb. Tell
 beskrivelser uten retting. Ingen påstand om 30 prosent besparelse,
 kildekvalitet eller eiergodkjenning før reell måling.
+
+## Lokal prøve fra fil til gjenåpning
+
+Isolert Chromium ved 1440 × 960, Django-testserver og PostgreSQL 16.
+Ordinær firearksfil med fem syntetiske aktører, fem personer, ti
+kontaktverdier, seks koblinger og fire stedstilknytninger. Simulert HTML,
+katalog og modellsvar, ingen eksterne kall. Innlogging, opplasting,
+pakkekontroll, jobbregler, analyse og gjennomgang gikk gjennom Editor.
+Prøvehjelperen bandt tillatelsen til den nye jobben før analyse og kjørte
+arbeiderne lokalt. Ingen ferdig feltfil.
+
+Første kjøring avdekket at et stedsvalg oppfrisket køen og frigjorde
+tredje kort før redaktøren forlot det første. Etter retting beholder et
+ferdig forhåndshentet kort plassen som neste nabo. Ny prøve ga to
+bestillinger før første godkjenning og fem totalt etter gjenåpning.
+Personens utypede Alta ble utelatt. Larvik og Voss fulgte med kortet.
+Redaktøren valgte kommune for Oslo og «Bruk profil» for en aktør uten
+nettsted. Fem gruppegodkjenninger, 24 lagrede revisjoner og null nye
+CRM-aktører, personer eller steder. Dette måler ikke leverandørkvalitet,
+bilder, reell arbeidstid eller nettverksforhold på staging.

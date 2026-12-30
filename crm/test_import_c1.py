@@ -101,6 +101,10 @@ class AutomaticTests(TransactionTestCase):
         self.assertFalse(worker.run_one())
         self.assertFalse(model_provider.send.called)
         card = review.detail(**self.card_scope)["card"]
+        self.assertTrue(card["simulated"])
+        queue = base.review_queue.page(**{k:v for k,v in self.card_scope.items() if k not in ("ordinal","card")},cards=True)
+        self.assertTrue(queue["rows"][0]["automatic_research"])
+        self.assertFalse(queue["rows"][0].get("model_pending"))
         self.assertEqual(set(card["research"]["fields"]), {"website", "category", "instagram_url"})
         request = dict(self.args, card=True, operation_id=uuid4(), command=self.command())
         saved = review.save(**request)

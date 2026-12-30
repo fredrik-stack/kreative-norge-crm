@@ -115,7 +115,7 @@ export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,ten
   const approved=!!row?.search_approved&&detail.review.status==="OPEN";
   const next=current<0?undefined:queue.rows.slice(current+1).find(item=>
     item.status==="OPEN"&&item.match_status==="NONE"&&
-    ((item.search_approved&&item.search_pending?.length)||(item.model_approved&&item.model_pending)));
+    (item.search_approved||item.automatic_research||item.model_approved));
   const nextOrdinal=current>=0&&next?.search_approved&&next.status==="OPEN"&&next.match_status==="NONE"?next.ordinal:undefined;
   const ready=!!(detail.proposed_identity||detail.review.decisions.identity)
     &&!detail.review.decisions.fields?.name

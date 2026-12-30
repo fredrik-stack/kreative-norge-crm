@@ -116,7 +116,7 @@ def detail(state, run, ordinal, user_id):
     proposal = research_package.offer(run, basis, root, card["stamp"], user_id)
     if proposal:
         card["research"] = proposal
-    elif research_package.designated(run.draft.job_id):
+    if research_package.designated(run.draft.job_id):
         from . import research_automation
         research_automation.annotate(card, run, ordinal, user_id)
     return dict(root, card=card)

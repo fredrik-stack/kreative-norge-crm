@@ -349,4 +349,21 @@ it("only releases automatic research for this card and its next neighbour during
   fireEvent.click(screen.getByRole("button",{name:"Fortsett søk"}));
   await act(()=>vi.advanceTimersByTimeAsync(200));
   expect(sent()).toEqual([0,1,2]);
+  const refreshed=rows.map((r,i)=>i<3?{...r,model_pending:false,model_approved:false}:r);
+  mounted.rerender(<ImportSearchWindow {...props} queue={{rows:refreshed} as ImportReviewQueue} detail={card(1)}/>);
+  await delay(500);
+  expect(sent()).toEqual([0,1,2]);
+});
+
+it("does not advance image prefetch on a save that refreshes the queue",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["IMAGE"],["IMAGE"]);
+  const rows=[...props.queue.rows,{...props.queue.rows[1],ordinal:2}];
+  vi.mocked(importSearchOffer).mockResolvedValue({status:"FOUND"});
+  const mount=render(<ImportSearchWindow {...props} queue={{...props.queue,rows}} searchVisit={{run:23}}/>);
+  await delay(300);
+  const refreshed=rows.map((r,i)=>i<2?{...r,search_pending:[]}:r);
+  mount.rerender(<ImportSearchWindow {...props} queue={{...props.queue,rows:refreshed}}/>);
+  await delay(500);
+  expect(vi.mocked(importSearchOffer).mock.calls.map(c=>c[3])).toEqual([0,1]);
 });

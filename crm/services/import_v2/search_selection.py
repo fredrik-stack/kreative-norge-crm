@@ -160,11 +160,15 @@ def image_basis(run, ordinal, detail, plan):
 def annotate(run, user_id, rows):
     from . import research_automation as c1
     if run.requested_by_id == user_id and c1.designated(run.draft.job_id) and c1.enabled():
-        pending = set(ImportModelOffer.objects.filter(run=run, status=c1.READY,
-                      expires_at__gt=analysis.clock()).values_list("ordinal", flat=True))
+        # A completed prefetch is still the neighbour of this card. Keep
+        # its position across queue refreshes after saving unrelated fields.
+        assigned = dict(ImportModelOffer.objects.filter(run=run, expires_at__gt=analysis.clock())
+                        .values_list("ordinal", "status"))
         for row in rows:
-            if row["ordinal"] in pending and row["status"] == "OPEN":
-                row.update(model_approved=True, model_pending=True, automatic_research=True)
+            if row["ordinal"] in assigned and row["status"] == "OPEN":
+                row["automatic_research"] = True
+                if assigned[row["ordinal"]] == c1.READY:
+                    row.update(model_approved=True, model_pending=True)
     if run.requested_by_id == user_id and model_package.enabled():
         approved = dict(ImportModelOffer.objects.filter(run=run, expires_at__gt=analysis.clock())
                         .exclude(status__in=("CLOSED", "RESEARCH")).exclude(status__startswith="C1_").values_list("ordinal", "status"))
