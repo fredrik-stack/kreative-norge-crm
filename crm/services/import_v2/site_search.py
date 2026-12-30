@@ -265,7 +265,7 @@ def _lookup(name, transport, purpose="OFFICIAL"):
             if purpose == "SOCIAL":
                 url = urlsplit(enrichment._url(hit.get("url")))
                 host = (url.hostname or "").removeprefix("www.")
-                if host not in ("instagram.com", "facebook.com") or not enrichment._profile_path(url.path):
+                if host not in ("instagram.com", "facebook.com") or not enrichment.organization_profile(host, url.path):
                     continue
                 social = "https://" + host + url.path
             else:

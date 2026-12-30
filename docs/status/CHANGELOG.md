@@ -1,5 +1,9 @@
 # Changelog
 
+## 30. desember 2026
+
+Import filtrerer hendelser, personlige LinkedIn-adresser og merkede partnerlenker ved ny innhenting. Se [avgrensning og test](IMPORT_DEL_B.md).
+
 ## 29. desember 2026 – første reelle modellprøve
 
 Staging har prøvd fem modeller på samme grunnlag. I én egen prøvejobb

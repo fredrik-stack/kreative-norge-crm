@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 30. desember 2026 – del B, første kildekontroll
+
+[Førmåling og avgrenset rettelse](IMPORT_DEL_B.md) gjelder filtrering av nye profilforslag. Ingen aktivering av nye tjenester. Nettleserprøven av de fem forslagene i skrivebordsappen er gjennomført. Samlet eiertest gjenstår.
+
 ## 29. desember 2026 – Global vedtatt for hele stagingperioden
 
 [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md) avklarer bruk av
