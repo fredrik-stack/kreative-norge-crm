@@ -79,6 +79,37 @@ class ResearchCardTests(TransactionTestCase):
                     research=dict(stamp=card["research"]["stamp"],
                                   fields=list(card["research"]["fields"]) if fields is None else fields))
 
+    def test_omitted_text_can_be_explicitly_reselected_with_current_independent_channel(self):
+        self.fields["instagram_url"] = proposed("https://instagram.com/scene")
+        self.file.unlink()
+        self.configure()
+        self.start()
+        before = self.command(["facebook_url", "instagram_url"])
+        review.save(**self.args, operation_id=uuid4(),
+                    command=dict(type="FIELD", field="facebook_url", mode="KEEP", index=None))
+        after = review.detail(**self.card_scope)
+        self.assertEqual(after["review"]["decisions"]["fields"]["facebook_url"]["mode"], "KEEP")
+        for key in ("instagram_url", "facebook_url"):
+            self.assertIn(key, after["card"]["research"]["fields"])
+        args = dict(self.args, expected_revision=1)
+        with self.assertRaisesMessage(review.ReviewError, "STALE_REVISION"):
+            review.save(**args, operation_id=uuid4(), command=before)
+        saved = review.save(**args, operation_id=uuid4(), command=self.command(["facebook_url", "instagram_url"]))
+        for key in ("instagram_url", "facebook_url"):
+            field = saved["review"]["decisions"]["fields"][key]
+            self.assertEqual(field["value"], self.fields[key]["value"])
+            self.assertEqual(field["model_urls"], [trial.URL])
+
+    def test_keep_after_autosave_does_not_erase_other_channel_or_reinstate_email(self):
+        self.start()
+        for rev, command in enumerate([dict(mode="VALUE", value="test@example.org"), dict(mode="KEEP", index=None)]):
+            review.save(**dict(self.args, expected_revision=rev), operation_id=uuid4(),
+                        command=dict(type="FIELD", field="email", **command))
+        saved = review.save(**dict(self.args, expected_revision=2), operation_id=uuid4(),
+                            command=self.command(["facebook_url"]))
+        self.assertEqual(saved["review"]["decisions"]["fields"]["email"], {"mode":"KEEP"})
+        self.assertEqual(saved["review"]["decisions"]["fields"]["facebook_url"]["model_source"], "MODEL")
+
     def test_one_click_preserves_selected_sources_after_expiry_without_reopening_paid_search(self):
         overview = search_selection.preview(**self.scope)
         self.assertEqual(overview["model"]["tasks"], ["RESEARCH"])

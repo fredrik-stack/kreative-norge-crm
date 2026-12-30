@@ -46,22 +46,37 @@ async function search(page: Page, name: string) {
 }
 
 async function chooseVik(page:Page, originalName:string) {
+  const section=page.locator('[data-section="places"]').first();
+  await expect(section.getByRole("button",{name:"Åpne sted · Vik",exact:true})).toHaveCount(0);
+  const confirm=section.getByRole("button",{name:"Bekreft Vik",exact:true});
+  if(await confirm.isVisible()) {
+    await confirm.click();
+  } else {
+    const alternate=section.getByRole("button",{name:"Endre",exact:true});
+    if(await alternate.isVisible())await alternate.click();
+    await findVik(page);
+  }
+  await expect(section.getByRole("status").filter({hasText:"Bekreftet · Vik"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:originalName,exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Sted",exact:true})).toHaveAttribute("aria-expanded","true");
+}
+
+async function findVik(page:Page) {
   const found=page.waitForResponse(response=>response.request().method()==="GET"&&response.status()===200
     && /\/places\/\?/.test(response.url())&&new URL(response.url()).searchParams.get("q")==="Vik");
   await page.getByRole("button",{name:"Søk etter steder",exact:true}).click();
   const results=await(await found).json();
   if(results.places.some((place:{name:string;country_code:string;region:string;municipality:string})=>
     place.name==="Vik"&&place.country_code==="NO"&&place.region==="Nordland"&&place.municipality==="Sortland")) {
-    await page.getByRole("button",{name:"Vik · Tettsted/sted · Sortland · Nordland · NO",exact:true}).click();
+    await page.getByRole("button",{name:"Vik · Tettsted/sted · Sortland · Nordland · Norge",exact:true}).click();
   } else {
-    await page.getByRole("button",{name:"Nytt felles sted",exact:true}).click();
+    await page.getByRole("button",{name:"Opprett nytt sted",exact:true}).click();
     await page.getByRole("textbox",{name:"Region",exact:true}).fill("Nordland");
     await page.getByRole("textbox",{name:"Kommune",exact:true}).fill("Sortland");
-    await expect(page.getByRole("button",{name:`Tilbake til ${originalName}`,exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Neste uten godkjenning",exact:true})).toBeDisabled();
     await page.getByRole("checkbox",{name:/Jeg bekrefter at stedet lagres/}).check();
     await page.getByRole("button",{name:"Opprett eller gjenbruk felles sted",exact:true}).click();
   }
-  await expect(page.getByText("Stedet er valgt for denne kandidaten.",{exact:true})).toBeVisible();
 }
 
 test("7C: trippelpanel, 500-kandidatkjø, nabo over puljegrensen og tapt lagringssvar",async ({page})=>{
@@ -166,12 +181,8 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
   await expect(page.getByRole("button",{name:"Opprett ny aktør",exact:true})).toHaveAttribute("aria-pressed","true");
   await section(page,"Sted");
-  await page.getByRole("button",{name:"Åpne sted · Vik",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Vik",exact:true})).toBeVisible();
-  await section(page,"Sted");
   await chooseVik(page,revisedName);
   await screenshot(page,"7c-stedsavklaring.png");
-  await page.getByRole("button",{name:`Tilbake til ${revisedName}`,exact:true}).click();
   await expect(page.getByRole("heading",{name:revisedName,exact:true})).toBeVisible();
   await section(page,"Offentlig synlighet");
   await expect(page.getByRole("switch",{name:"Vis aktøren offentlig"})).not.toBeChecked();
@@ -214,7 +225,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   if (evidence) await writeFile(join(evidence,"browser-timing.json"),JSON.stringify({synthetic_only:true,measurements_ms:measurements},null,2));
 });
 
-test("7C: godkjenning returnerer fra avhengighet og faktisk bildeutsnitt overlever gjenåpning",async({page})=>{
+test("7C: stedsvalg beholder aktørkort og kø, og faktisk bildeutsnitt overlever gjenåpning",async({page})=>{
   test.skip(!enabled,"Requires the dedicated 7C browser database and API");
   test.setTimeout(90_000);
   await page.setViewportSize({width:1366,height:768});
@@ -226,27 +237,14 @@ test("7C: godkjenning returnerer fra avhengighet og faktisk bildeutsnitt overlev
   await page.getByRole("button",{name:"Opprett ny aktør",exact:true}).click();
   await expect(page.getByRole("button",{name:"Opprett ny aktør",exact:true})).toHaveAttribute("aria-pressed","true");
   await section(page,"Sted");
-  const dependencyButton=page.getByRole("button",{name:"Åpne sted · Vik",exact:true});
-  await dependencyButton.scrollIntoViewIfNeeded();
-  await dependencyButton.evaluate(button=>button.addEventListener("click",()=>{
-    document.documentElement.dataset.reviewScrollAtNavigation=String(button.closest(".import-review-candidate")!.scrollTop);
-  },{once:true}));
-  await dependencyButton.click();
-  const originalScroll=Number(await page.locator("html").getAttribute("data-review-scroll-at-navigation"));
-  await expect(page.getByRole("heading",{name:"Vik",exact:true})).toBeVisible();
-  await section(page,"Sted");
-  if(!await page.getByText("Stedet er valgt for denne kandidaten.",{exact:true}).isVisible()) {
-    await chooseVik(page,originalName);
-  }
-  await expect(page.getByRole("button",{name:`Tilbake til ${originalName}`,exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Godkjenn og tilbake",exact:true}).click();
-  await expect(page.getByRole("heading",{name:originalName,exact:true})).toBeVisible();
+  await chooseVik(page,originalName);
+  await expect(page.getByLabel("Søk oppføring",{exact:true})).toBeEnabled();
   await expect(page.getByLabel("Søk oppføring",{exact:true})).toHaveValue("Nordlys");
-  await expect(dependencyButton).toBeFocused();
-  const restoredScroll=await page.locator(".import-review-candidate").evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight}));
-  expect(restoredScroll).toEqual({top:Math.min(originalScroll,restoredScroll.max),max:restoredScroll.max});
-  await expect(page.getByRole("button",{name:"Sted",exact:true})).toHaveAttribute("aria-expanded","true");
-  await screenshot(page,"7c-avhengighet-godkjent-tilbake.png");
+  await open(page,2);
+  await expect(page.getByRole("heading",{name:originalName,exact:true})).toBeVisible();
+  await section(page,"Sted");
+  await expect(page.getByText(/Bekreftet · Vik/)).toBeVisible();
+  await screenshot(page,"7c-sted-bekreftet-pa-aktor.png");
 
   const jpg=process.env.IMPORT_REVIEW_E2E_IMAGE;
   if(!jpg)throw new Error("Requires a synthetic JPEG");
@@ -286,5 +284,5 @@ test("7C: godkjenning returnerer fra avhengighet og faktisk bildeutsnitt overlev
   expect(reopened).toEqual(variants.Kvadrat);
   await screenshot(page,"7c-utsnitt-dekodet-gjenapnet.png");
   if(evidence)await writeFile(join(evidence,"review-extra-proof.json"),JSON.stringify({synthetic_only:true,runtime:url,
-    job:jobIds[2],dependency_return:true,queue_context_preserved:true,crop_controls:cropControls,decoded_variants:variants,reopened},null,2));
+    job:jobIds[2],place_on_profile:true,queue_context_preserved:true,crop_controls:cropControls,decoded_variants:variants,reopened},null,2));
 });

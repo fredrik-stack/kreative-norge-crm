@@ -4,3 +4,20 @@
 .import-image-prep .image-candidate-card { overflow-wrap: anywhere; }
 .import-image-search summary { width: fit-content; cursor: pointer; }
 .import-image-search[open] summary { margin-bottom: 8px; }
+.import-image-prep .import-image-rights {
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.import-image-prep .import-image-rights input[type="checkbox"] {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0 10px;
+  cursor: inherit;
+}
+.import-image-prep .import-image-rights input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

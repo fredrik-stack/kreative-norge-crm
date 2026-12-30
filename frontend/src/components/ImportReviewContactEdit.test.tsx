@@ -130,3 +130,27 @@ it("lets the editor discard only the orphaned draft when a contact disappears at
   fireEvent.click(screen.getByRole("button",{name:/Forkast endringen for den fjernede/}));
   expect(stage).toHaveBeenLastCalledWith(key,null,8);
 });
+
+it.each(["E-post","Telefon"])("keeps a manually emptied %s blank across blur and a late receipt",label=>{
+  const person=profile();
+  const {stage,update}=show(person);
+  const value=label==="E-post"?"test@example.org":"+12025550101";
+  fill(input(label),value);
+  const [key,entry]=stage.mock.calls[0];
+  const slot=String(entry!.command.draft_key);
+  update(person,{[key]:entry!},key);
+  fill(input(label)," ");
+  const clear=stage.mock.calls[1][1]!;
+  expect(clear.command).toEqual({type:"CONTACT_CLEAR",key:slot});
+  const saved=structuredClone(person);
+  saved.review.decisions.contacts={[slot]:{mode:"USE",kind:label==="E-post"?"EMAIL":"PHONE",
+    raw:value,source_id:null,contact_id:null}};
+  update(saved,{[key]:clear});
+  fireEvent.blur(input(label));
+  expect(input(label)).toHaveValue("");
+  update(saved);
+  fill(input(label),"");
+  expect(stage).toHaveBeenLastCalledWith(key,clear,1);
+  update(person);
+  expect(input(label)).toHaveValue("");
+});

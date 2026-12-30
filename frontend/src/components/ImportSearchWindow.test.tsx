@@ -1,10 +1,18 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {ImportSearchWindow,SearchApproval} from "./ImportSearchWindow";
-import {readImportModel,importSearchOffer,importSearchOverview,type ImportReviewDetail,type ImportReviewQueue} from "../api";
+import {readImportModel,importSearchOffer,importSearchOverview,type ImportReviewDetail,type ImportReviewQueue,type SearchPurpose} from "../api";
 
 vi.mock("../api",()=>({readImportModel:vi.fn(),importSearchOffer:vi.fn(),importSearchOverview:vi.fn()}));
-afterEach(()=>{cleanup();vi.clearAllMocks();});
+afterEach(()=>{cleanup();vi.clearAllMocks();vi.useRealTimers();vi.restoreAllMocks();});
+
+const plan:SearchPurpose[]=["IMAGE","REGISTRY","PAGE","OFFICIAL","SOCIAL"];
+const openActor:Pick<ImportReviewDetail,"analysis_id"|"analysis_revision"|"proposed_identity"|"brreg_search"|"official_site"|"site_search">={
+  analysis_id:23,analysis_revision:1,proposed_identity:"CREATE",
+  brreg_search:{name:"Test",status:"AVAILABLE"},
+  official_site:{website:"https://demo.example/",status:"AVAILABLE",automatic:true,sources:[],remaining:2},
+  site_search:{name:"Test",status:"AVAILABLE",purposes:{SOCIAL:"AVAILABLE"}},
+};
 
 it("requires another confirmation after removing a name and never starts a provider in the overview",async()=>{
   vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:10,basis:"frozen",revision:1,
@@ -24,9 +32,9 @@ it("requires another confirmation after removing a name and never starts a provi
 });
 
 it("only prepares the approved current and next card, never on a later visit",async()=>{
-  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true}));
+  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true,search_pending:plan}));
   const props={tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),
-    detail:{analysis_id:23,analysis_revision:1,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
+    detail:{...openActor,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
     queue:{rows} as ImportReviewQueue};
   vi.mocked(importSearchOffer).mockResolvedValue({status:"NOT_PLANNED"});
   const searchVisit={run:23};
@@ -35,15 +43,15 @@ it("only prepares the approved current and next card, never on a later visit",as
   expect(new Set(vi.mocked(importSearchOffer).mock.calls.map(c=>c[3]))).toEqual(new Set([0,1]));
   mounted.unmount();
   render(<ImportSearchWindow {...props} searchVisit={searchVisit}/>);
-  expect(screen.getByText("Fortsett godkjente gruppeoppslag")).toBeEnabled();
+  expect(screen.getByText("Fortsett å hente forslag")).toBeEnabled();
   expect(importSearchOffer).toHaveBeenCalledTimes(10);
 });
 
 it("keeps a paid response when moving to the prefetched card and drops abandoned starts",async()=>{
-  const rows=[0,1].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true}));
+  const rows=[0,1].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true,search_pending:plan}));
   const card=(index:number,searchVisit:{run?:number})=><ImportSearchWindow tenant={2} job={7} disabled={false}
     change={vi.fn()} onImage={vi.fn()} searchVisit={searchVisit} queue={{rows} as ImportReviewQueue}
-    detail={{analysis_id:23,analysis_revision:1,review:{...rows[index],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>;
+    detail={{...openActor,review:{...rows[index],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>;
   let deliver!:()=>void;
   vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,i,_r,purpose)=>{
     if(i===1&&purpose==="OFFICIAL"){
@@ -54,7 +62,7 @@ it("keeps a paid response when moving to the prefetched card and drops abandoned
   });
   const abandoned={run:23};
   const reopened=render(card(0,{}));
-  expect(screen.getByText("Fortsett godkjente gruppeoppslag")).toBeEnabled();
+  expect(screen.getByText("Fortsett å hente forslag")).toBeEnabled();
   reopened.unmount();
   const window=render(card(0,abandoned));
   await waitFor(()=>expect(deliver).toBeDefined());
@@ -85,7 +93,7 @@ it("binds the model grant separately and excludes actors outside its approved sc
 });
 
 it("keeps isolated model results out of fields and reads without requesting another operation on reopen",async()=>{
-  const row={ordinal:0,revision:2,status:"OPEN",model_approved:true};
+  const row={ordinal:0,revision:2,status:"OPEN",model_approved:true,model_pending:true};
   const props={tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),onFields:vi.fn(),
     detail:{analysis_id:23,analysis_revision:1,review:{...row,decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
     queue:{rows:[row]} as ImportReviewQueue};
@@ -107,7 +115,7 @@ it("keeps isolated model results out of fields and reads without requesting anot
 it("continues reading a slow model response without resending the paid request",async()=>{
   vi.useFakeTimers();
   try{
-    const row={ordinal:0,revision:2,status:"OPEN",model_approved:true};
+    const row={ordinal:0,revision:2,status:"OPEN",model_approved:true,model_pending:true};
     const props={tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),
       detail:{analysis_id:23,analysis_revision:1,review:{...row,decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail,
       queue:{rows:[row]} as ImportReviewQueue};
@@ -117,6 +125,7 @@ it("continues reading a slow model response without resending the paid request",
     await act(async()=>{await vi.advanceTimersByTimeAsync(45000);});
     vi.mocked(readImportModel).mockResolvedValue({status:"FOUND"});
     await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+    fireEvent.click(screen.getByText("Om søk og forbruk"));
     expect(screen.getByText(/OpenAI · Treff/)).toBeVisible();
     expect(importSearchOffer).toHaveBeenCalledTimes(1);
   }finally{vi.useRealTimers();}
@@ -146,7 +155,7 @@ it("separates paid Brave consent from reuse of completed research and never star
 });
 
 it("queues the next approved image before optional sources without overlapping or retrying",async()=>{
-  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true}));
+  const rows=[0,1,2].map(ordinal=>({ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true,search_pending:plan}));
   let finish!:()=>void;
   vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,i,_r,purpose)=>{
     if(i===0&&purpose==="IMAGE")await new Promise<void>(resolve=>{finish=resolve});
@@ -155,7 +164,7 @@ it("queues the next approved image before optional sources without overlapping o
   });
   render(<ImportSearchWindow tenant={2} job={7} disabled={false} change={vi.fn()} onImage={vi.fn()}
     searchVisit={{run:23}} queue={{rows} as ImportReviewQueue}
-    detail={{analysis_id:23,analysis_revision:1,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>);
+    detail={{...openActor,review:{...rows[0],decisions:{}},proposed_identity:"CREATE"} as ImportReviewDetail}/>);
   await waitFor(()=>expect(finish).toBeDefined());
   expect(importSearchOffer).toHaveBeenCalledTimes(1);
   finish();
@@ -163,4 +172,157 @@ it("queues the next approved image before optional sources without overlapping o
   expect(vi.mocked(importSearchOffer).mock.calls.map(c=>[c[3],c[5]])).toEqual([
     [0,"IMAGE"],[1,"IMAGE"],[0,"REGISTRY"],[0,"PAGE"],[0,"OFFICIAL"],[0,"SOCIAL"]
   ]);
+});
+
+function groupProps(first:SearchPurpose[],second?:SearchPurpose[]){
+  const rows=[first,...(second?[second]:[])].map((search_pending,ordinal)=>({
+    ordinal,revision:0,status:"OPEN",match_status:"NONE",search_approved:true,search_pending,
+  }));
+  const actor=(ordinal=0)=>({...openActor,review:{...rows[ordinal],decisions:{}}} as ImportReviewDetail);
+  return {actor,props:{tenant:2,job:7,disabled:false,change:vi.fn(),onImage:vi.fn(),onFields:vi.fn(),
+    queue:{rows} as ImportReviewQueue,detail:actor()}};
+}
+const delay=async(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+
+it("does not offer a continuation for spent searches, identity blocks or a manually confirmed website",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps([],[]);
+  const view=render(<ImportSearchWindow {...props}/>);
+  expect(screen.queryByRole("button")).toBeNull();
+  const restricted=groupProps(["SOCIAL","PAGE"]).props;
+  const changed={...restricted.detail,official_site:{...openActor.official_site!,automatic:false},
+    site_search:{...openActor.site_search!,purposes:{SOCIAL:"USED"}}};
+  view.rerender(<ImportSearchWindow {...restricted} detail={changed}/>);
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(<ImportSearchWindow {...restricted} detail={{...restricted.detail,proposed_identity:null}}/>);
+  expect(screen.queryByRole("button")).toBeNull();
+  await delay(300);
+  expect(importSearchOffer).not.toHaveBeenCalled();
+});
+
+it.each([2,15,30,60])("expires temporary prefetch after %i minutes without losing independent official fields",async minutes=>{
+  vi.useFakeTimers();
+  const {actor,props}=groupProps([],["SOCIAL","PAGE"]);
+  const source={id:1,provider:"OFFICIAL",url:"https://example.org/",fields:{description:"Scene"}};
+  vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,_i,_r,purpose)=>
+    purpose==="PAGE"?{status:"FOUND",sources:[source]}:
+      {status:"FOUND",domains:[{domain:"instagram.com",url:"https://instagram.com/syntetisk-scene",name_in_title:true}]});
+  const visit={run:23};
+  const view=render(<ImportSearchWindow {...props} searchVisit={visit}/>);
+  await delay(150);
+  expect(importSearchOffer).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(/syntetisk-scene/)).toBeNull();
+  await delay(60_000);
+  view.rerender(<ImportSearchWindow {...props} searchVisit={visit} detail={actor(1)}/>);
+  expect(screen.getByText(/syntetisk-scene/)).toBeVisible();
+  expect(screen.getByText(/Kun til kontroll/)).toBeVisible();
+  await delay((minutes-1)*60_000);
+  expect(screen.queryByText(/syntetisk-scene/)).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("Søket er utløpt");
+  expect(screen.getByRole("link")).toHaveAttribute("href",source.url);
+  expect(props.onFields.mock.lastCall?.[0].results).toEqual([{status:"FOUND",sources:[source]}]);
+  expect(screen.queryByRole("button",{name:/Fortsett|Pause/})).toBeNull();
+  expect(importSearchOffer).toHaveBeenCalledTimes(2);
+  expect(props.change).not.toHaveBeenCalled();
+});
+
+it("does not display a response that outlived the group deadline while in flight",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["SOCIAL"]);
+  let deliver!:()=>void;
+  vi.mocked(importSearchOffer).mockImplementation(async()=>{
+    await new Promise<void>(resolve=>{deliver=resolve;});
+    return {status:"FOUND",domains:[{domain:"oversittet.example",name_in_title:true}]};
+  });
+  render(<ImportSearchWindow {...props} searchVisit={{run:23}}/>);
+  await delay(121_000);
+  await act(async()=>deliver());
+  expect(screen.queryByText(/oversittet.example/)).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("Søket er utløpt");
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+});
+
+it("pauses before dispatch and resumes only the next unspent purpose after a deliberate click",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["IMAGE","SOCIAL"]);
+  let deliver!:()=>void;
+  vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,_i,_r,purpose)=>{
+    if(purpose==="IMAGE")await new Promise<void>(resolve=>{deliver=resolve;});
+    return {status:"FOUND"};
+  });
+  render(<ImportSearchWindow {...props}/>);
+  const start=()=>fireEvent.click(screen.getByRole("button",{name:"Fortsett å hente forslag"}));
+  expect(screen.getByText(/denne og neste aktør/)).toBeVisible();
+  start();
+  expect(screen.getByText("Henter forslag …")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Pause"}));
+  await delay(300);
+  expect(importSearchOffer).not.toHaveBeenCalled();
+  start();
+  await delay(300);
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  const hidden=vi.spyOn(document,"hidden","get").mockReturnValue(true);
+  fireEvent(document,new Event("visibilitychange"));
+  await act(async()=>deliver());
+  await delay(30*60_000);
+  hidden.mockReturnValue(false);
+  fireEvent(document,new Event("visibilitychange"));
+  await delay(300);
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  start();
+  await delay(300);
+  expect(vi.mocked(importSearchOffer).mock.calls.map(c=>c[5])).toEqual(["IMAGE","SOCIAL"]);
+  expect(screen.queryByRole("button",{name:/Fortsett|Pause/})).toBeNull();
+});
+
+it("reads a previously paid model result without offering another paid operation",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps([]);
+  const row={...props.queue.rows[0],model_approved:true,model_pending:false};
+  vi.mocked(readImportModel).mockResolvedValue({status:"FOUND",selectable:true});
+  render(<ImportSearchWindow {...props} queue={{...props.queue,rows:[row]}} searchVisit={{run:23}}/>);
+  await delay(300);
+  expect(readImportModel).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(importSearchOffer).not.toHaveBeenCalled();
+});
+
+it("never forwards other response shapes from a temporary web result into selectable fields",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["SOCIAL"]);
+  vi.mocked(importSearchOffer).mockResolvedValue({
+    status:"FOUND",domains:[{domain:"hint.example",name_in_title:true}],
+    sources:[{id:17,provider:"OFFICIAL",fields:{description:"skal ikke vises"},url:"https://demo.example/"}],
+    hits:[{org_number:"123456785",unit_type:"enhet",name:"Skal ikke velges"}],
+  });
+  const view=render(<ImportSearchWindow {...props} searchVisit={{run:23}}/>);
+  await delay(500);
+  expect(screen.getByText(/hint.example/)).toBeVisible();
+  expect(screen.queryByText(/skal ikke/i)).toBeNull();
+  expect(screen.queryByRole("button",{name:/Bruk/})).toBeNull();
+  expect(props.onFields.mock.lastCall?.[0].results[0]).not.toHaveProperty("sources");
+  expect(props.onFields.mock.lastCall?.[0].results[0]).not.toHaveProperty("hits");
+  view.unmount();
+  expect(props.onFields).toHaveBeenLastCalledWith({scope:"",results:[]});
+  expect(props.change).not.toHaveBeenCalled();
+});
+
+it("serializes a resumed lookup behind the prior request without retrying it",async()=>{
+  vi.useFakeTimers();
+  const {props}=groupProps(["IMAGE","SOCIAL"]);
+  let finish!:()=>void;
+  vi.mocked(importSearchOffer).mockImplementation(async(_t,_j,_v,_i,_r,purpose)=>{
+    if(purpose==="IMAGE")await new Promise<void>(resolve=>{finish=resolve;});
+    return {status:"NOT_PLANNED"};
+  });
+  render(<ImportSearchWindow {...props} searchVisit={{run:23}}/>);
+  await delay(200);
+  fireEvent.click(screen.getByRole("button",{name:"Pause"}));
+  fireEvent.click(screen.getByRole("button",{name:"Fortsett å hente forslag"}));
+  await delay(200);
+  expect(importSearchOffer).toHaveBeenCalledTimes(1);
+  await act(async()=>finish());
+  expect(vi.mocked(importSearchOffer).mock.calls.map(c=>c[5])).toEqual(["IMAGE","SOCIAL"]);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByText("Henter forslag …")).toBeNull();
 });

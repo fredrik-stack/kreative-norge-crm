@@ -103,7 +103,22 @@ def _validated_manual(payload):
     if data['kind'] not in ('COUNTRY','REGION','TERRITORY') and not (data['region'] or data['municipality']):raise PlaceError('MANUAL_CONTEXT_REQUIRED')
     return data
 
-def create(*,operation_id,manual=None,source_key=None,confirmation_token=None,**ctx):
+def _authorize_import(review_scope, ctx):
+    """Import cannot create a shared place from a trial, even after its offers expire."""
+    from .import_v2 import completion_plan, jobs, review
+    if (not isinstance(review_scope, dict) or set(review_scope) != {'job_id', 'revision'}
+            or any(type(n) is not int or not 0 < n < 2**63 for n in review_scope.values())):
+        raise PlaceError('INVALID_IMPORT_REVIEW')
+    try:
+        review.enabled()
+        state, _ = review._scope(user_id=ctx['user_id'], tenant_id=ctx['tenant_id'], **review_scope)
+    except jobs.DraftError:
+        raise PlaceError('ACCESS_DENIED') from None
+    if state.sharing_domain_id != ctx['sharing_domain_id'] or completion_plan.model_trial(state.job_id):
+        raise PlaceError('ACCESS_DENIED')
+
+
+def create(*,operation_id,manual=None,source_key=None,confirmation_token=None,import_review=None,**ctx):
     enabled(True);op=operation(operation_id)
     if manual is not None:
         if source_key is not None or confirmation_token is not None:raise PlaceError('EXPLICIT_PLACE_BASIS_REQUIRED')
@@ -114,6 +129,8 @@ def create(*,operation_id,manual=None,source_key=None,confirmation_token=None,**
         values={k:source.get(k,'') for k in ('name','country_code','kind','region','municipality','locality')}
     key=_identity(values) if source is None else _hash({k:source[k] for k in ('namespace','external_id','version')})
     with boundary(True):
+        if import_review is not None:
+            _authorize_import(import_review, ctx)
         decision=authorize(ctx,access.Capability.CREATE_PLACE)
         _registry_lock()
         if PlaceChange.objects.filter(operation_id=op).exists():raise PlaceError('OPERATION_ALREADY_COMMITTED')

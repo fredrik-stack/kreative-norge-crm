@@ -938,7 +938,7 @@ export type SearchOverview={available:false}|{available:true;revision:number;bas
   brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean;
     research?:boolean;max_usd?:number;max_tools?:number}};
 export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
-export type SearchOffer={status:string;selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
+export type SearchOffer={status:string;remaining?:number;contact_status?:"EMPTY"|"FAILED"|"FOUND";selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
 export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>
   request<SearchOverview>(analysisPath(tenant,job)+"selection/",{signal},{forbiddenIsLocal:true});
 export const importSearchOffer=(tenant:number,job:number,revision:number,ordinal:number,expected_revision:number,purpose:SearchPurpose|"MODEL",feedback?:string)=>
@@ -1024,6 +1024,7 @@ export type ImportReviewProblem = {
 };
 export type MatchStatus = "CONFIRMED" | "POSSIBLE" | "MULTIPLE" | "NONE" | "STALE";
 export type ImportReviewRow = {
+  search_pending?:SearchPurpose[]; model_pending?:boolean;
   search_approved?:boolean; model_approved?:boolean; match_status?:MatchStatus; person_count?:number;
   office_filters?:string[];
   ordinal: number; kind: string; label: string; status: ImportReviewStatus; group: ImportAnalysisGroup;
@@ -1045,7 +1046,7 @@ export type ImportResearch={
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string;
   model_urls?:string[];model_source?:ResearchProvider};
-export type OfficialSiteResult = {status:string;website:string;remaining:number;sources:ImportReviewDetail["sources"]};
+export type OfficialSiteResult = {status:string;automatic?:boolean;contact_status?:"EMPTY"|"FAILED"|"FOUND";website:string;remaining:number;sources:ImportReviewDetail["sources"]};
 export const readImportOfficialSite = (tenant:number, job:number, revision:number, ordinal:number, website:string, expected_revision:number) =>
   request<OfficialSiteResult>(`${importReviewPath(tenant,job)}${ordinal}/official-site/`,
     {method:"POST",body:JSON.stringify({revision,expected_revision,website,confirmed:true})},{forbiddenIsLocal:true});
@@ -1073,6 +1074,7 @@ export type ImportPlaceRelation = ImportPlaceDecision & {
 };
 
 export type ImportReviewDetail = {
+  job_id?:number; model_trial?:boolean;
   official_site?:OfficialSiteResult|null;
   match_status?:MatchStatus;
   matches_truncated?:boolean;

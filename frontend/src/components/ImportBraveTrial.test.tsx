@@ -31,11 +31,16 @@ it("shows short-lived social hints after deliberate confirmation without changin
     await act(async()=>fireEvent.click(social));
     expect(api.searchImportSite).toHaveBeenCalledWith(2,13,4,1,option.name,1,"SOCIAL");
     expect(screen.getByText(/instagram.com\/scene/)).toBeVisible();
+    expect(screen.getByText(/Kun til kontroll/)).toBeVisible();
+    expect(screen.getByText(/3 igjen/)).not.toBeVisible();
+    fireEvent.click(screen.getByText("Om søk og forbruk"));
     expect(screen.getByText(/3 igjen/)).toBeVisible();
     expect(screen.queryByRole("link")).toBeNull();
     expect(change).not.toHaveBeenCalled();
     act(()=>vi.advanceTimersByTime(120001));
     expect(screen.queryByText(/instagram.com\/scene/)).toBeNull();
+    expect(screen.queryByText(/domene/i)).toBeNull();
+    expect(screen.getByText(/Søket er utløpt/)).toBeVisible();
     expect(screen.queryByRole("button",{name:"Finn sosiale profiler"})).toBeNull();
     expect(api.searchImportSite).toHaveBeenCalledTimes(1);
   } finally {vi.useRealTimers();}
@@ -44,8 +49,60 @@ it("shows short-lived social hints after deliberate confirmation without changin
 it("has a separate fixed refinement and stops other searches when budget is used",async()=>{
   vi.mocked(api.searchImportSite).mockClear().mockResolvedValue({status:"EXHAUSTED",domains:[]});
   render(<ImportSiteSearch {...props} detail={{...props.detail,site_search:{...option,confirmed:true}}}/>);
-  await act(async()=>fireEvent.click(screen.getByRole("button",{name:/offisiell kontakt/})));
+  expect(screen.getByText("Søk etter kontaktside")).not.toBeVisible();
+  fireEvent.click(screen.getByText("Flere søk"));
+  expect(screen.getByText(/Ekstra nettsøk/)).toBeVisible();
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Søk etter kontaktside"})));
   expect(api.searchImportSite).toHaveBeenCalledWith(2,13,4,1,option.name,1,"REFINED");
   expect(screen.getByText(/25 USD er brukt/)).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("preserves a short-lived manual hint across an unrelated edit without renewing it after suspension",async()=>{
+  vi.useFakeTimers();
+  try{
+    const detail={...props.detail,site_search:{...option,confirmed:true}};
+    vi.mocked(api.searchImportSite).mockClear().mockResolvedValue({status:"FOUND",remaining:3,domains:[
+      {domain:"instagram.com",url:"https://instagram.com/syntetisk-eksempel",name_in_title:true},
+    ]});
+    const view=render(<ImportSiteSearch {...props} detail={detail}/>);
+    await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Finn sosiale profiler"})));
+    act(()=>vi.advanceTimersByTime(30_000));
+    const revised={...detail,review:{...detail.review,revision:2},site_search:{...detail.site_search,
+      purposes:{...option.purposes,SOCIAL:"USED"}}};
+    view.rerender(<ImportSiteSearch {...props} detail={revised}/>);
+    expect(screen.getByText(/syntetisk-eksempel/)).toBeVisible();
+    vi.setSystemTime(Date.now()+90_001);
+    fireEvent(document,new Event("visibilitychange"));
+    expect(screen.queryByText(/syntetisk-eksempel/)).toBeNull();
+    expect(screen.getByText(/Søket er utløpt/)).toBeVisible();
+    expect(screen.queryByText(/domen/i)).toBeNull();
+    expect(api.searchImportSite).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<ImportSiteSearch {...props} detail={revised}/>);
+    expect(screen.queryByText(/syntetisk-eksempel/)).toBeNull();
+    expect(screen.queryByRole("button",{name:"Finn sosiale profiler"})).toBeNull();
+    expect(api.searchImportSite).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
+});
+
+it("uses the latest group status for quota and removes already used controls",()=>{
+  const detail={...props.detail,site_search:{...option,confirmed:true}};
+  const offers={scope:"7/1/1",results:[],group:{SOCIAL:{status:"EMPTY",remaining:2}}};
+  render(<ImportSiteSearch {...props} detail={detail} offers={offers}/>);
+  expect(screen.queryByText("Finn sosiale profiler")).toBeNull();
+  expect(screen.getByText(/Søk brukt/)).not.toBeVisible();
+  expect(screen.getByText(/2 igjen/)).not.toBeVisible();
+  fireEvent.click(screen.getByText("Om søk og forbruk"));
+  expect(screen.getByText(/2 igjen/)).toBeVisible();
+  fireEvent.click(screen.getByText("Flere søk"));
+  expect(screen.getByText(/Ett søk koster/)).toBeVisible();
+  expect(screen.getByRole("button",{name:"Søk etter kontaktside"})).toBeEnabled();
+});
+
+it("hides refinement if both contact fields are present",()=>{
+  const candidate={...props.detail.candidate,fields:{...props.detail.candidate.fields,email:"a@example.org",phone:"+12025550123"}};
+  render(<ImportSiteSearch {...props} detail={{...props.detail,candidate}}/>);
+  expect(screen.queryByText("Flere søk")).toBeNull();
+  expect(screen.queryByText("Søk etter kontaktside")).toBeNull();
 });

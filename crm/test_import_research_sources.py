@@ -77,6 +77,15 @@ class OfficialSourceTests(SimpleTestCase):
         self.assertEqual(result["conflicts"], ["email", "facebook_url"])
         self.assertNotIn("22222222", str(result))
 
+    def test_language_path_redirect_and_unavailable_are_not_missing_profiles(self):
+        for destination in (ROOT+"no", "https://sponsor.example/"):
+            self.get.return_value = page(destination, "<p>Festival</p>")
+            self.assertEqual(research_sources.official(ROOT, authorize=lambda: True)["status"], "CONFLICT")
+        self.get.return_value = page(ROOT+"no/", "<p>Festival</p>")
+        self.assertEqual(research_sources.official(ROOT+"no", authorize=lambda: True)["status"], "FOUND")
+        self.get.side_effect = TimeoutError()
+        self.assertEqual(research_sources.official(ROOT, authorize=lambda: True)["status"], "FAILED")
+
     def test_revoke_no_access_and_fetch_limits(self):
         for url in ("http://festival.example/", ROOT+"?tracking=1", ROOT+"%2e%2e/private",
                     "https://facebook.com/name", "https://secret@example.org/"):

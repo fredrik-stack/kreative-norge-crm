@@ -1,5 +1,12 @@
 # Project Status Current
 
+## 30. desember 2026 – eiertest 76 avbrutt på andre kort
+
+[Diagnose og kontroll](IMPORT_ETTER_76.md) erstatter eldre Del B-status.
+Første gruppe er godkjent i utkast. Andre er åpen. Kontroller ny
+stagingversjon og bevar siste kvittering før eier fortsetter.
+Ingen produksjon, nye kjøp, forlengelse eller fullføring.
+
 ## 30. desember 2026 – Del B vedtatt
 
 Innlogget kontroll i Chrome bekreftet alle fem eksisterende treff, uendrede valg og tellere. Nye økonomiske rammer og avgrenset research er vedtatt. Se [kalibrering og separat driftsprøve](IMPORT_DEL_B.md). Låst kvalitetsmåling, utrulling og eieraksept må kontrolleres i leveranse-PR-en. Se [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).

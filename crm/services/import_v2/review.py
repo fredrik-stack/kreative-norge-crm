@@ -792,6 +792,7 @@ def _recoverable_fields(state, run, candidate, user_id):
 
 
 def _detail(state, run, ordinal, user_id):
+    from . import completion_plan
     from . import official_site, registry_search, site_search
     result, match = _results(run, ordinal)
     candidate, tag_rules = _candidate_and_tag_rules(run, ordinal)
@@ -828,6 +829,8 @@ def _detail(state, run, ordinal, user_id):
         facts["link_problem"] = preview["problem"]
     review = _candidate_state(candidate, result, match, targets, changed, latest, dependencies, facts)
     return {
+        "job_id": state.job_id,
+        "model_trial": completion_plan.model_trial(state.job_id),
         "analysis_id": run.pk,
         "analysis_revision": state.revision,
         "source_id": str(state.source_id),

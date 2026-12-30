@@ -473,6 +473,63 @@ describe("Del B · ferdige feltforslag",()=>{
       abstentions:{org_number:"Flere mulige arrangører",phone:"Fant ikke et sikkert fellesnummer"}}}});
   const submit=()=>fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
 
+  it("viser utelatt forslag uten å gjeninnsette teksten, og lar redaktøren velge det igjen",async()=>{
+    const row=sample();
+    row.model_trial=true;
+    const saved=structuredClone(row);
+    saved.review.revision=2;
+    saved.review.decisions.fields={email:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    const input=screen.getByRole("textbox",{name:"Offisiell e-post"});
+    fireEvent.change(input,{target:{value:"x"}});
+    fireEvent.change(input,{target:{value:""}});
+    await waitFor(()=>expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({mode:"KEEP",field:"email"}));
+    expect(input).toHaveValue("");
+    const toggle=await screen.findByLabelText("Ta med forslag til Offisiell e-post");
+    expect(toggle).not.toBeChecked();
+    expect(screen.getAllByText("Kun i prøveutkastet")).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(input).toHaveValue("post@scene.example");
+    expect(screen.getByLabelText("Ta med forslag til Beskrivelse")).toBeChecked();
+  });
+
+  it("bevarer eksisterende CRM-verdi og merker bare en reell endring av felles profil",async()=>{
+    const row=detail(1);
+    row.review.decisions.identity={mode:"EXISTING",target_id:7};
+    row.crm_field_stamps={email:"stamp"};
+    row.matches=[{id:7,stamp:"target",signals:[],conflicts:[],profile:{email:"crm@example.org"}}];
+    const saved=structuredClone(row);
+    saved.review.revision=2;
+    saved.review.decisions.fields={email:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    const input=screen.getByRole("textbox",{name:"Offisiell e-post"});
+    fireEvent.change(input,{target:{value:" "}});
+    expect(await screen.findByText("Beholder e-post i CRM")).toBeVisible();
+    expect(input).toHaveValue("crm@example.org");
+    expect(screen.queryByText(/Ved fullføring endres også/)).toBeNull();
+    const changed=structuredClone(saved);
+    changed.review.revision=3;
+    changed.review.decisions.fields={email:{mode:"VALUE",value:"ny@example.org"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...changed,committed_revision:3});
+    fireEvent.change(input,{target:{value:"ny@example.org"}});
+    expect(await screen.findByText(/Ved fullføring endres også/)).toBeVisible();
+  });
+
+  it("viser ikke adressefeil ved annen 400-feil",async()=>{
+    vi.mocked(saveImportReview).mockRejectedValueOnce(new ApiError(400,"",{code:"IMPORT_FILE_UNAVAILABLE"}));
+    mount([sample()]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    const email=screen.getByRole("textbox",{name:"Offisiell e-post"});
+    fireEvent.change(email,{target:{value:"ok@scene.example"}});
+    expect(await screen.findByText(/Importkilden er ikke tilgjengelig/)).toBeVisible();
+    expect(email).not.toHaveAttribute("aria-invalid");
+    expect(email).toHaveValue("ok@scene.example");
+  });
+
   it("viser også sammenfoldede forslag med kilder og godkjenner bare inkluderte felt samlet",async()=>{
     const row=sample();
     mount([row]);
@@ -586,6 +643,25 @@ describe("Del B · ferdige feltforslag",()=>{
       expect(vi.mocked(saveImportReview).mock.calls[1][3].command).toMatchObject({
         type:"CARD",stamp:"card-v2",research:{stamp:"result-v2",fields:["category","subcategory","email","editorial_tags"]}});
     }
+  });
+
+  it.each([2,15,30,60])("kontrollerer pakkefristen etter %i minutter med skjult fane",async minutes=>{
+    const row=sample();
+    const now=Date.now();
+    row.card!.research!.expires_at=new Date(now+20*60000).toISOString();
+    row.review.decisions.fields={description:{mode:"VALUE",value:"Lagret festivaltekst",
+      model_source:"MODEL",model_urls:[url,url+"/historie"]}};
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    expect(screen.getByLabelText("Ta med forslag til Offisiell e-post")).toBeChecked();
+    const clock=vi.spyOn(Date,"now").mockReturnValue(now+minutes*60000);
+    try{
+      fireEvent(window,new Event("pageshow"));
+      expect(!!screen.queryByLabelText("Ta med forslag til Offisiell e-post")).toBe(minutes<20);
+      expect(screen.getByRole("link",{name:/Kilde 2/})).toHaveAttribute("href",url+"/historie");
+      expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("Lagret festivaltekst");
+      expect(saveImportReview).not.toHaveBeenCalled();
+    }finally{clock.mockRestore();}
   });
 
   it("fjerner utløpte forslag og beholder flere kilder for allerede godkjent tekst",async()=>{

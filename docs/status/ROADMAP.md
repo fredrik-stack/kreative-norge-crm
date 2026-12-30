@@ -1,5 +1,11 @@
 # Roadmap
 
+## 30. desember 2026 – fortsett avbrutt Del B
+
+Prioriter [arbeidsflyten etter prøve 76](IMPORT_ETTER_76.md). Fortsett
+fra andre gruppe etter verifisert staging. Vent med ordinær integrasjon
+av Astra og fordeling mellom kontorer. Tidligere trinn er historikk.
+
 ## 30. desember 2026 – Del B vedtatt
 
 Kjør åtte parvise forsøk, lås metoden før 32 nye virksomheter og avtal fem separate eiergrupper først etter kvalitetskontroll. OpenAI-bildesøk og visuell klassifisering venter på rettighetsavklaring. Se [ADR-014](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md).

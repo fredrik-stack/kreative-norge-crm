@@ -1,14 +1,14 @@
-import {cleanup, render, screen, waitFor} from "@testing-library/react";
+import {act, cleanup, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {
-  createPlace, getPlaceContext, searchPlaces, type ImportPlaceRelation, type ImportReviewDetail,
+  createPlace, getPlaceContext, readBackPlace, searchPlaces, type ImportPlaceRelation, type ImportReviewDetail,
   type ImportV2State, type PlaceRecord,
 } from "../api";
 import {ImportPlaceRule, ImportPlaceVisibility, ImportProfilePlaces} from "./ImportProfilePlaces";
 
 vi.mock("../api", async source=>({...await source<typeof import("../api")>(),
-  createPlace:vi.fn(), getPlaceContext:vi.fn(), searchPlaces:vi.fn(),
+  createPlace:vi.fn(), getPlaceContext:vi.fn(), readBackPlace:vi.fn(), searchPlaces:vi.fn(),
 }));
 const alta:PlaceRecord={id:2,name:"Alta",region:"Finnmark",municipality:"Alta",locality:"",
   country_code:"NO",kind:"MUNICIPALITY",revision:3,status:"ACTIVE"};
@@ -17,7 +17,7 @@ const row:ImportPlaceRelation={ordinal:13,revision:6,label:"Alta",options:[alta]
 const command={type:"PROFILE_PLACE",mode:"SELECT",place_ordinal:13,expected_place_revision:6,place_id:2,place_revision:3};
 const props={tenantId:7,disabled:false,change:vi.fn(async()=>true),onEditing:vi.fn()};
 function detail(related_places:ImportPlaceRelation[], type="actor"):ImportReviewDetail{
-  return {candidate:{type,fields:{}},review:{decisions:{}},proposed_identity:"CREATE",
+  return {candidate:{type,fields:{}},review:{decisions:{}},proposed_identity:"CREATE",job_id:17,analysis_revision:2,model_trial:false,
     related_places,place_available:true} as ImportReviewDetail;
 }
 beforeEach(()=>{
@@ -30,22 +30,23 @@ describe("Sted i profilgjennomgang",()=>{
   it("bekrefter bare én riktig stedsrad og viser bekreftelsen på profilen",async()=>{
     const user=userEvent.setup();
     const view=render(<ImportProfilePlaces {...props} detail={detail([row])}/>);
-    expect(screen.getByText("Alta · Kommune · Finnmark · NO")).toBeVisible();
-    await user.click(screen.getByRole("button",{name:"Bekreft Alta, Finnmark"}));
+    expect(screen.getByText("Alta · Kommune · Finnmark · Norge")).toBeVisible();
+    expect(screen.queryByText("Alta")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Bekreft Alta"}));
     expect(props.change).toHaveBeenCalledOnce();
     expect(props.change).toHaveBeenCalledWith(command);
     expect(searchPlaces).not.toHaveBeenCalled();
     view.rerender(<ImportProfilePlaces {...props} detail={detail([{...row,selected:alta,status:"APPROVED"}])}/>);
     expect(screen.getByRole("status")).toHaveTextContent("Bekreftet · Alta");
-    expect(screen.getByRole("button",{name:"Endre sted"})).toBeVisible();
+    expect(screen.getByRole("button",{name:"Endre"})).toBeVisible();
   });
 
   it("skiller et tettsted fra kommunen uten å velge eller publisere på forhånd",async()=>{
     const user=userEvent.setup();
     render(<ImportProfilePlaces {...props} detail={detail([{...row,options:[alta,{...alta,id:9,kind:"LOCALITY"}]}],"person")}/>);
-    expect(screen.getByRole("button",{name:"Alta · Kommune · Finnmark · NO"})).toBeVisible();
+    expect(screen.getByRole("button",{name:"Alta · Kommune · Finnmark · Norge"})).toBeVisible();
     expect(props.change).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button",{name:"Alta · Tettsted/sted · Finnmark · NO"}));
+    await user.click(screen.getByRole("button",{name:"Alta · Tettsted/sted · Finnmark · Norge"}));
     expect(props.change).toHaveBeenCalledOnce();
     expect(props.change).toHaveBeenCalledWith({...command,place_id:9});
   });
@@ -61,7 +62,7 @@ describe("Sted i profilgjennomgang",()=>{
     expect(props.change).toHaveBeenCalledOnce();
     expect(props.change).toHaveBeenCalledWith(manual);
     view.rerender(<ImportProfilePlaces {...props} detail={{...empty,additional_place:{origin:"USER",selected:tromso}}}/>);
-    await user.click(screen.getByRole("button",{name:"Endre sted"}));
+    await user.click(screen.getByRole("button",{name:"Endre"}));
     expect(screen.getByLabelText("Legg til sted")).toBeVisible();
     await user.click(screen.getByRole("button",{name:"Avbryt"}));
     await user.click(screen.getByRole("button",{name:"Fjern sted"}));
@@ -89,14 +90,16 @@ describe("Sted i profilgjennomgang",()=>{
 
   it("krever særskilt bekreftelse ved oppretting i fellesregisteret og nullstiller ved ny verdi",async()=>{
     vi.mocked(getPlaceContext).mockResolvedValue({enabled:true,can_create:true});
+    vi.mocked(searchPlaces).mockResolvedValue({places:[],history:[],sources:[],countries:{NO:"Norge"}});
     vi.mocked(createPlace).mockResolvedValue({created:true,place:tromso});
     const user=userEvent.setup();
     render(<ImportProfilePlaces {...props} detail={detail([])}/>);
-    await user.click(await screen.findByRole("button",{name:"Nytt felles sted"}));
+    expect(screen.queryByRole("button",{name:"Opprett nytt sted"})).toBeNull();
+    await user.type(screen.getByLabelText("Legg til sted"),"Tromsø{Enter}");
+    await user.click(await screen.findByRole("button",{name:"Opprett nytt sted"}));
     const submit=screen.getByRole("button",{name:"Opprett eller gjenbruk felles sted"});
     const confirm=screen.getByRole("checkbox",{name:/lagres i det felles registeret/});
-    await user.type(screen.getByLabelText("Legg til sted"),"Tromsø");
-    await user.type(screen.getByLabelText("Land"),"NO");
+    await user.selectOptions(screen.getByLabelText("Land"),"NO");
     expect(submit).toBeDisabled();
     await user.click(confirm);
     await user.type(screen.getByLabelText("Region"),"Troms");
@@ -106,6 +109,82 @@ describe("Sted i profilgjennomgang",()=>{
     await user.click(submit);
     await waitFor(()=>expect(props.change).toHaveBeenCalledWith({...command,place_ordinal:null,expected_place_revision:null,place_id:3}));
     expect(createPlace).toHaveBeenCalledOnce();
+    expect(createPlace).toHaveBeenCalledWith(7,expect.objectContaining({import_review:{job_id:17,revision:2}}));
+  });
+
+  it("utelater ukjent kildested direkte uten å opprette noe i en sperret prøve",async()=>{
+    vi.mocked(getPlaceContext).mockResolvedValue({enabled:true,can_create:true});
+    vi.mocked(searchPlaces).mockResolvedValue({places:[],history:[],sources:[],countries:{NO:"Norge"}});
+    const user=userEvent.setup();
+    const trial={...detail([{...row,query:"Alta",options:[],fields:{country_code:"NO"}}]),model_trial:true};
+    render(<ImportProfilePlaces {...props} detail={trial}/>);
+    expect(screen.getByLabelText("Søk etter sted")).toHaveValue("Alta");
+    expect(screen.getByText(/Du kan utelate stedsopplysningen/)).toBeVisible();
+    expect(screen.queryByText("NO")).toBeNull();
+    await user.click(screen.getByRole("button",{name:"Søk etter steder"}));
+    await screen.findByText(/Ingen aktive treff/);
+    expect(screen.queryByRole("button",{name:"Opprett nytt sted"})).toBeNull();
+    await user.click(screen.getByRole("button",{name:"Utelat stedsopplysningen"}));
+    expect(props.change).toHaveBeenCalledWith({...command,mode:"OMIT",place_id:null,place_revision:null});
+    expect(createPlace).not.toHaveBeenCalled();
+  });
+
+  it("leser kvittering for samme sted ved nettbrudd og oppretter ikke på nytt",async()=>{
+    const user=userEvent.setup();
+    vi.mocked(getPlaceContext).mockResolvedValue({enabled:true,can_create:true});
+    vi.mocked(searchPlaces).mockResolvedValue({places:[],history:[],countries:{NO:"Norge"},sources:[
+      {name:alta.name,key:"SSB|2|1",region:alta.region,country_code:"NO",kind:alta.kind,municipality:alta.name,
+       attribution:"Prøvekilde",source_url:"https://example.invalid",current:true,namespace:"SSB",external_id:"2",version:"1"},
+    ]});
+    vi.mocked(createPlace).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(readBackPlace).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({committed:true,current:true,place:alta});
+    render(<ImportProfilePlaces {...props} detail={detail([])}/>);
+    await user.type(screen.getByLabelText("Legg til sted"),"Alta{Enter}");
+    await user.click(await screen.findByRole("button",{name:"Opprett nytt sted"}));
+    const submit=screen.getByRole("button",{name:/Bruk Alta/});
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole("checkbox",{name:/lagres i det felles registeret/}));
+    await user.click(submit);
+    expect(props.change).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button",{name:"Kontroller stedsopprettelse"}));
+    expect(createPlace).toHaveBeenCalledOnce();
+    const op=vi.mocked(createPlace).mock.calls[0][1] as {operation_id:string};
+    expect(op).toMatchObject({source_key:"SSB|2|1",import_review:{job_id:17,revision:2}});
+    expect(vi.mocked(readBackPlace).mock.calls).toEqual([[7,op.operation_id],[7,op.operation_id]]);
+    expect(props.change).toHaveBeenCalledOnce();
+    expect(props.change).toHaveBeenCalledWith({...command,place_ordinal:null,expected_place_revision:null});
+  });
+
+  it("søker mens man skriver og ignorerer sene treff fra en tidligere spørring",async()=>{
+    const user=userEvent.setup();
+    type Results=Awaited<ReturnType<typeof searchPlaces>>;
+    let finish!:(results:Results)=>void;
+    vi.mocked(searchPlaces).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    render(<ImportProfilePlaces {...props} detail={detail([])}/>);
+    const input=screen.getByLabelText("Legg til sted");
+    await user.type(input,"Alta");
+    await waitFor(()=>expect(searchPlaces).toHaveBeenCalledWith(7,"Alta",""));
+    expect(input).toBeEnabled();
+    await user.clear(input);
+    await user.type(input,"Tromsø");
+    const hit=await screen.findByRole("button",{name:/Tromsø · Kommune/});
+    await act(async()=>finish({places:[alta],history:[],sources:[],countries:{NO:"Norge"}}));
+    expect(screen.queryByRole("button",{name:/Alta · Kommune/})).toBeNull();
+    expect(screen.queryByRole("button",{name:"Opprett nytt sted"})).toBeNull();
+    expect(props.change).not.toHaveBeenCalled();
+    await user.click(hit);
+    expect(props.change).toHaveBeenCalledOnce();
+  });
+
+  it("holder stedet valgfritt uten å avlede stedsforslag fra et misvisende navn",async()=>{
+    const profile=detail([]);
+    profile.candidate.fields.name="Alta interiør i Tromsø";
+    render(<ImportProfilePlaces {...props} detail={profile}/>);
+    expect(screen.getByLabelText("Legg til sted")).toHaveValue("");
+    await waitFor(()=>expect(props.onEditing).toHaveBeenCalledWith("place",false,false));
+    expect(searchPlaces).not.toHaveBeenCalled();
+    expect(props.change).not.toHaveBeenCalled();
   });
 
   it("viser antall og avvik før massevalg, velger kun manglende med eksplisitt bekreftelse",async()=>{
