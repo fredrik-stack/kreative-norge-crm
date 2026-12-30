@@ -190,3 +190,25 @@ Redaktøren valgte kommune for Oslo og «Bruk profil» for en aktør uten
 nettsted. Fem gruppegodkjenninger, 24 lagrede revisjoner og null nye
 CRM-aktører, personer eller steder. Dette måler ikke leverandørkvalitet,
 bilder, reell arbeidstid eller nettverksforhold på staging.
+
+## Etterkontroll av artistoppføringer
+
+Grunnversjon 260d125 er verifisert på staging etter [PR 238](https://github.com/fredrik-stack/kreative-norge-crm/pull/238).
+De første seks låste sakene avdekket to tekniske bortfall på
+festivaloppføringer. Den ene siden hadde tittel og lenker i to tilstøtende
+blokker. Den andre hadde tittel i artikkelens toppfelt, i tillegg til
+skjult innhold. En side som angir at hele applikasjonen er usynlig i
+mottatt HTML, må fremdeles gi avståelse. Vi kjører ingen skript hos kilden.
+
+Den avgrensede rettingen gjelder klarerte detaljsider i artistprogram.
+Kontroller sidens sti, én synlig hovedoverskrift, nærmeste avgrensede
+oppføring og profilens eget kanalnavn samlet. Ukjent oppsett på slike
+detaljsider skal ikke prøve en bredere katalogtolkning etter avslag.
+Utelat også eksplisitte personmarkører i strukturerte HTML-attributter.
+Behold «Bruk profil» og separat valg, uten forhåndsutfylling.
+Se test_program_detail_requires_exact_visible_title_path_and_profile_in_one_wrapper.
+Ingen endring av visning, data, budsjett, modell eller forhåndsklarering.
+
+Den låste målingen gjelder fortsatt 260d125. En ny lokal lesing av
+klarerte sider etter retting er en separat diagnose på kjente eksempler.
+Ikke legg den til førstegangsresultatet eller bestill et nytt modellkall.

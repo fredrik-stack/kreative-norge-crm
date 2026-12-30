@@ -138,8 +138,12 @@ class _Page(enrichment.OfficialPage):
 
 
 def _parse(final, branch, text, *, name="", directory_name=""):
-    page = (_Directory(final, directory_name) if directory_name
-            else _Page(final, branch, name=name))
+    if directory_name:
+        parts = urlsplit(final).path.strip("/").split("/")
+        detail = len(parts) == 2 and parts[0] in {"artister", "artists", "lineup", "lineup-archive"}
+        page = (_ArtistDetail if detail else _Directory)(final, directory_name)
+    else:
+        page = _Page(final, branch, name=name)
     page.feed(text)
     page.close()
     if not directory_name:
@@ -247,6 +251,111 @@ def _official(website, *, authorize, name, read):
     return result
 
 
+def _person_scope(attrs):
+    return any(re.search(r"(?:^|[/#:\s])person(?:[/#\s]|$)", value, re.I)
+               for key, value in attrs if key in {"itemtype", "typeof"} and value)
+
+
+def _detail_label(text):
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+class _ArtistDetail(enrichment.OfficialPage):
+    """One named performer on a cleared program page. Never infer a site-wide owner.
+
+    Accepted boundaries: a single article with a direct or header title, or a title
+    and adjacent profile strip in one wrapper. Never bubble links up the DOM.
+    """
+    def __init__(self, url, name):
+        super().__init__(url)
+        self.actor = name
+        self.entries = []
+        self.matched = 0
+        self.headings = 0
+        self.title_text = None
+        self.wrapper = 0
+        self.strip = 0
+        self.layout = ""
+        label = _detail_label(name)
+        self.slugs = {label, re.sub(r"[\W_]+", "-", name.casefold()).strip("-")}
+        parsed = urlsplit(url)
+        self.invalid = (not label or label.isnumeric()
+                        or label in {_detail_label(part) for part in parsed.hostname.split(".")}
+                        or parsed.path.strip("/").split("/")[-1].casefold() not in self.slugs)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "h1":
+            self.headings += 1
+        if self.wrapper and self.layout != "inline" and len(self.entries) == self.wrapper:
+            # Only the immediately following division belongs to this title.
+            if tag == "div" and not self.strip:
+                self.strip = self.wrapper + 1
+            else:
+                self.wrapper = 0
+        labels = " ".join(v for k, v in attrs if v and k in {"id", "class", "title", "aria-label", "alt"})
+        if (_person_scope(attrs) or tag in ("nav", "footer")
+                or (tag == "header" and (self.entries[-1:] != ["article"] or self.wrapper))
+                or re.search(r"\b(?:host|owner|arrangør|related|recommended|venue)\b", labels, re.I)):
+            attrs = [*attrs, ("hidden", "")]
+        if tag in {"article", "div"}:
+            attrs = [(k, re.sub(r"\bartist\b", "", v, flags=re.I) if k == "class" and v else v)
+                     for k, v in attrs]
+        super().handle_starttag(tag, attrs)
+        if tag == "h1":
+            if self.entries[-2:] == ["article", "header"]:
+                self.layout = "article"
+            elif self.entries[-1:] == ["article"]:
+                self.layout = "inline"
+            elif self.entries[-2:] == ["div", "div"]:
+                self.layout = "strip"
+            if self.layout and not self.ignore_links and not self.partner_section:
+                self.title_text = ""
+        if tag in ("h2", "h3", "h4", "h5", "h6") and self.wrapper:
+            self.wrapper = 0
+        if tag not in enrichment._VOID:
+            self.entries.append(tag)
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self.title_text is not None and not self.ignore_links:
+            self.title_text = (self.title_text + data[:257])[:257]
+
+    def _profile(self, link):
+        if not self.wrapper or not self.strip or len(self.social) >= 32:
+            return
+        # A link must identify the same actor independently of its anchor text.
+        path = self.entries[self.strip:-1]
+        if path and (self.layout != "article" or any(t not in ("div", "ul", "li") for t in path)):
+            return
+        slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
+        if slug.casefold() in self.slugs:
+            self.social.add(link)
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if tag in enrichment._VOID:
+            return
+        if not self.entries or self.entries.pop() != tag:
+            self.invalid = True
+            return
+        if tag == "h1" and self.title_text is not None:
+            if " ".join(self.title_text.casefold().split()) == " ".join(self.actor.casefold().split()):
+                if self.layout == "inline":
+                    self.strip = self.wrapper = len(self.entries)
+                else:
+                    self.wrapper = len(self.entries) - 1
+            self.title_text = None
+        if len(self.entries) < self.wrapper:
+            self.wrapper = 0
+
+    def close(self):
+        super().close()
+        if self.invalid or self.entries or self.headings != 1 or not self.social:
+            self.social.clear()
+        else:
+            self.matched = 1
+
+
 @dataclass
 class _Entry:
     tag: str
@@ -279,7 +388,7 @@ class _Directory(enrichment.OfficialPage):
             self.entries.append(_Entry(tag))
             attrs = [(k, re.sub(r"\bartist\b", "", v, flags=re.I) if k == "class" and v else v)
                      for k, v in attrs]
-        if tag in ("footer", "header", "nav"):
+        if tag in ("footer", "header", "nav") or _person_scope(attrs):
             attrs = [*attrs, ("hidden", "")]
         super().handle_starttag(tag, attrs)
         if tag in self._LABELS and self.entries and not self.ignore_links and not self.title_tag:
