@@ -1,5 +1,20 @@
 # Feature: Import
 
+## Del B i egen prøve hos Nord
+
+Når den avgrensede prøven er klargjort, kan du velge forhåndsinnhentede
+forslag i «Utvidet beriket søk». Modellen kjører i den godkjente prøven
+utenfor Editor. Fravalg skjuler forslagene for denne analysen. Brave
+velges separat. Ingen ny modellbestilling ved åpning av kortet.
+
+Kontroller at virksomheten stemmer. Se forslaget i det redigerbare feltet
+og åpne kilden ved siden av. Fjern avkrysningen for å utelate et forslag.
+En omskrevet verdi blir ditt manuelle feltvalg. Behold hovedkategori og
+underkategori sammen. Når alle reelle avvik er løst, lagrer «Godkjenn og
+gå videre» inkluderte forslag med kildene i samme utkast som kontaktpersonene.
+Ved utsatt behandling gjelder tidsfristen for tilbudet. Godkjente valg
+beholdes etter fristen. Fullføring og publisering er sperret i denne prøven.
+
 ## Kontroll av virksomhetsprofiler
 
 Ved ny innhenting filtreres blant annet enkeltinnlegg, Facebook-hendelser og personlige LinkedIn-adresser. Sjekk alltid at profilen tilhører virksomheten. En lenke uten partnermerking kan likevel vise til en annen arrangør.

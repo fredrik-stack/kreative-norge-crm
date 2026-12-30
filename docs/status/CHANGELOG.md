@@ -2,6 +2,11 @@
 
 ## 30. desember 2026
 
+Del B har egen operatørprøve for søk med Sol og Astra, separat Brave-prøve,
+lokal lesing av virksomhetssider og samlet valg av dokumenterte felt i
+et eget prøveutkast. Køen beregner nødvendige valg før filtrering.
+Se [målinger og avgrensninger](IMPORT_DEL_B.md).
+
 Import filtrerer hendelser, personlige LinkedIn-adresser og merkede partnerlenker ved ny innhenting. Se [avgrensning og test](IMPORT_DEL_B.md).
 
 ## 29. desember 2026 – første reelle modellprøve
