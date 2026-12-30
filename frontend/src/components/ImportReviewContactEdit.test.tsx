@@ -139,9 +139,16 @@ it.each(["E-post","Telefon"])("keeps a manually emptied %s blank across blur and
   const [key,entry]=stage.mock.calls[0];
   const slot=String(entry!.command.draft_key);
   update(person,{[key]:entry!},key);
-  fill(input(label)," ");
+  const original=input(label);
+  original.focus();
+  fill(original," ");
   const clear=stage.mock.calls[1][1]!;
   expect(clear.command).toEqual({type:"CONTACT_CLEAR",key:slot});
+  update(person,{[key]:clear},key);
+  expect(screen.getAllByRole("textbox")).toHaveLength(2);
+  expect(input(label)).toBe(original);
+  expect(original).toHaveFocus();
+  expect(original).toHaveValue("");
   const saved=structuredClone(person);
   saved.review.decisions.contacts={[slot]:{mode:"USE",kind:label==="E-post"?"EMAIL":"PHONE",
     raw:value,source_id:null,contact_id:null}};

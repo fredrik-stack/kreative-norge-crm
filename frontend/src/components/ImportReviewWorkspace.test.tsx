@@ -542,21 +542,44 @@ describe("Del B · ferdige feltforslag",()=>{
     expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue("https://scene.example/");
     expect(screen.getByRole("textbox",{name:"Offisiell e-post"})).toHaveValue("post@scene.example");
     expect(screen.getByText("Fant ikke et sikkert fellesnummer")).toBeVisible();
+    const skipped=structuredClone(row);
+    skipped.review.revision=2;
+    skipped.review.decisions.fields={description:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...skipped,committed_revision:2});
     fireEvent.click(screen.getByLabelText("Ta med forslag til Beskrivelse"));
+    expect(await screen.findByLabelText("Ta med forslag til Beskrivelse")).not.toBeChecked();
     expect(screen.getByRole("textbox",{name:"Beskrivelse"})).toHaveValue("");
     fireEvent.click(screen.getByRole("button",{name:"Kategorier og tags"}));
     expect(screen.getByLabelText("Underkategori")).toHaveValue("Konsertarrangører");
     fireEvent.click(screen.getByLabelText("Ta med forslag til Hovedkategori"));
     expect(screen.getByLabelText("Underkategori")).toBeDisabled();
     expect(screen.queryByLabelText("Ta med forslag til Underkategori")).toBeNull();
-    expect(saveImportReview).not.toHaveBeenCalled();
-    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({type:"FIELD",field:"description",mode:"KEEP"});
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...skipped,review:{...skipped.review,revision:3,status:"APPROVED"},committed_revision:3});
     submit();
-    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toEqual({
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(saveImportReview).mock.calls[1][3].command).toEqual({
       type:"CARD",action:"APPROVE",stamp:"card-v1",image_revision:0,
       research:{stamp:"result-v1",fields:["email","website","editorial_tags"]},
     });
+  });
+
+  it("mellomlagrer fravalg i lukket seksjon og lar redaktøren ombestemme seg etter ny åpning",async()=>{
+    const row=sample(),saved=structuredClone(row);
+    saved.review.revision=2;
+    saved.review.decisions.fields={email:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    const label="Ta med forslag til Offisiell e-post";
+    mount([row]);
+    fireEvent.click(await screen.findByLabelText(label));
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledOnce());
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({type:"FIELD",field:"email",mode:"KEEP"});
+    cleanup();
+    mount([saved]);
+    expect(await screen.findByLabelText(label)).not.toBeChecked();
+    expect(screen.getByLabelText("Ta med forslag til Beskrivelse")).toBeChecked();
+    fireEvent.click(screen.getByLabelText(label));
+    expect(screen.getByLabelText(label)).toBeChecked();
   });
 
   it("viser ett spørsmål ved tvetydig identitet og foreslår ingen felt før avklaring",async()=>{
@@ -619,6 +642,10 @@ describe("Del B · ferdige feltforslag",()=>{
 
   it.each([true,false])("bevarer retting og fravalg ved mellomlagring, endrede kilder %s",async changed=>{
     const row=sample(),saved=structuredClone(row);
+    const omitted=structuredClone(row);
+    omitted.review.revision=2;
+    omitted.review.decisions.fields={description:{mode:"KEEP"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...omitted,committed_revision:2});
     mount([row]);
     fireEvent.click(await screen.findByLabelText("Ta med forslag til Beskrivelse"));
     fireEvent.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
@@ -627,20 +654,20 @@ describe("Del B · ferdige feltforslag",()=>{
     saved.card!.stamp="card-v2";
     delete saved.card!.research!.fields.website;
     if(changed)Object.assign(saved.card!.research!.fields.email,{url:url+"/kontakt",urls:[url+"/kontakt"]});
-    saved.review.decisions.fields={website:{mode:"VALUE",value:website}};
-    saved.review.revision=2;
-    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
-    if(!changed)vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,review:{...saved.review,revision:3,status:"APPROVED"},committed_revision:3});
+    saved.review.decisions.fields={description:{mode:"KEEP"},website:{mode:"VALUE",value:website}};
+    saved.review.revision=3;
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:3});
+    if(!changed)vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,review:{...saved.review,revision:4,status:"APPROVED"},committed_revision:4});
     fireEvent.change(screen.getByRole("textbox",{name:"Nettside"}),{target:{value:website}});
     submit();
     if(changed){
       expect(await screen.findByText(/Kortet fikk nye opplysninger/)).toBeVisible();
       expect(screen.getByRole("textbox",{name:"Nettside"})).toHaveValue(website);
       expect(screen.getByLabelText("Ta med forslag til Beskrivelse")).not.toBeChecked();
-      expect(saveImportReview).toHaveBeenCalledTimes(1);
+      expect(saveImportReview).toHaveBeenCalledTimes(2);
     }else{
-      await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(2));
-      expect(vi.mocked(saveImportReview).mock.calls[1][3].command).toMatchObject({
+      await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(3));
+      expect(vi.mocked(saveImportReview).mock.calls[2][3].command).toMatchObject({
         type:"CARD",stamp:"card-v2",research:{stamp:"result-v2",fields:["category","subcategory","email","editorial_tags"]}});
     }
   });

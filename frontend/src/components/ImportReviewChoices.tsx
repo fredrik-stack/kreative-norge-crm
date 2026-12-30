@@ -249,7 +249,10 @@ function ContactRows(props:ContactProps){
     if(key.startsWith("new:"))manual.set(key,{key,kind:kindOf(choice.kind)});
   }
   for(const [key,draft] of Object.entries(drafts)){
-    if(key.startsWith(prefix+"new:"))manual.set(key.slice(prefix.length),{key:key.slice(prefix.length),kind:kindOf(draft.command.kind??saved[key.slice(prefix.length)]?.kind)});
+    if(!key.startsWith(prefix+"new:"))continue;
+    const slot=key.slice(prefix.length);
+    const kind=draft.command.kind??saved[slot]?.kind??defaults.find(row=>row.key===slot)?.kind;
+    manual.set(slot,{key:slot,kind:kindOf(kind)});
   }
   for(const row of extra)manual.set(row.key,row);
   // JSON object order can change after a round trip. Keep the current

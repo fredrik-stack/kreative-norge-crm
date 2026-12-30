@@ -458,10 +458,19 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
       Object.keys(research.fields).filter(field=>
         (active.review.decisions.fields?.[field]?.mode==="KEEP")!==!!toggled[researchKey]?.includes(field)),
-      field=>setToggled(prev=>{
-        const old=prev[researchKey]??[];
-        return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
-      })):undefined;
+      field=>{
+        // A checkbox exclusion has the same durable meaning as clearing the
+        // editable proposal. Re-inclusion still requires informed CARD approval.
+        if(optionalText.has(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
+          stage(field,{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,
+            expected_stamp:active.crm_field_stamps[field]}});
+          return;
+        }
+        setToggled(prev=>{
+          const old=prev[researchKey]??[];
+          return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
+        });
+      }):undefined;
   const required = active ? remaining(active).filter(p=>!(p.code==="INVALID_CATEGORY"&&proposals?.validParent)) : [];
   const openChoices=required.length+(active?.card?.contacts.reduce((count,pair)=>
     count+remaining(pair.person).length+remaining(pair.link).length,0)??0);
