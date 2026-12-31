@@ -15,7 +15,7 @@ HTML = f'<title>{NAME}</title>'
 GOOD = HOME | {"category":lead("musikk"), "subcategory":lead("Konsertarrangører"),
                "description":lead(f"{NAME} viser kunsten i to saler.")}
 SOCIAL = f'<footer><a href="{IG}">Instagram</a><a href="{FB}">Facebook</a></footer>'
-COVERED = HTML + SOCIAL + f"<p>{NAME} viser kunsten i to store saler.</p>"
+COVERED = HTML + SOCIAL + f"<p>{NAME} viser kunsten i to store saler.</p><p>Vi arrangerer konserter gjennom året.</p>"
 
 
 @override_settings(**FLAGS)

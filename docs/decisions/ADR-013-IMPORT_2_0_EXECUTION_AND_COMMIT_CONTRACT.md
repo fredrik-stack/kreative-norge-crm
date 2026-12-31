@@ -1,5 +1,16 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## C4A v3 · eierpresisering 1. januar 2027
+
+[ADR-014](ADR-014-IMPORT_MODEL_TRIAL.md) skiller visning, valg i
+sperret utkast og publisering. Bare synlige inkluderte forslag kan tas
+med i gruppegodkjenningen. Ingen skjult inkludering ved fokus eller sent
+svar. Avklarte alternativer krever eget valg. Valg kontrolleres på serveren
+mot kilde, felt, kontor, revisjon, gjeldende taksonomi og gyldighet.
+Bevar manuelt arbeid, fravalg og godkjente verdier. Uvalgte alternativer
+utløper. Ingen nye datatillatelser, leverandørkall, profilskriving eller
+publisering. C3-avgrensningene gjelder alle innganger.
+
 ## C3 versjon 6 · eierbeslutning 31. desember 2026
 
 Personrader, også deltakere med eget foretak, bruker bare fil og intern

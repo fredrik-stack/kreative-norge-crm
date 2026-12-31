@@ -11,11 +11,11 @@ function sourceLink(url:string){
   }catch{ /* A malformed source must not become a link. */ }
 }
 
-export function ResearchSources({provider,urls}:Pick<Offer,"provider"|"urls">){
-  return <>{providers[provider]}{urls.map((url,index)=>{
+export function ResearchSources({provider,urls,proposal=false}:Pick<Offer,"provider"|"urls">&{proposal?:boolean}){
+  return <>{proposal&&provider==="MODEL"?<strong>KI-forslag</strong>:providers[provider]}{urls.map((url,index)=>{
     const parsed=sourceLink(url);
     return parsed&&<span key={url}> · <a href={url} target="_blank" rel="noopener noreferrer">
-      {urls.length>1?"Kilde "+(index+1):"Kilde"} · {parsed.hostname}</a></span>;
+      {proposal&&index===0?"Åpne kilde":urls.length>1?"Kilde "+(index+1):"Kilde"} · {parsed.hostname}</a></span>;
   })}</>;
 }
 
@@ -36,60 +36,133 @@ export function ResearchAlternative({offer,website,disabled,choose}:{
   </div>;
 }
 
-type Choice={offer:Offer;included:boolean;label:string;value:string;toggle:()=>void};
+type Option={offer:Offer;value:string;index:number};
+type Choice={
+  field:string;offer:Offer;included:boolean;label:string;value:string;preview:boolean;
+  options?:Option[];pick?:number;choose:(index:number)=>void;toggle:()=>void;
+  lockParent?:boolean;
+};
 export type ResearchSelection={
   choices:Record<string,Choice>;
   included:string[];
+  picks:Record<string,number>;
   category?:string;
   validParent:boolean;
+  lockParent:boolean;
 };
+
+// Store only the selected index and the server stamp, never an extra copy
+// of temporary proposal values. -1 means excluded, including late arrivals.
+export type ResearchDecisions=Record<string,{stamp:string;index:number}>;
+
+export function refreshDecisions(previous:ImportResearch|undefined,next:ImportResearch,decisions:ResearchDecisions){
+  const result:ResearchDecisions={};
+  for(const [key,offer] of Object.entries(next.fields)){
+    const unchanged=previous&&previous.model_id===next.model_id&&previous.expires_at===next.expires_at&&
+      JSON.stringify(previous.fields[key])===JSON.stringify(offer);
+    if(!unchanged)result[key]={stamp:next.stamp,index:-1};
+    else if(decisions[key])result[key]={stamp:next.stamp,index:decisions[key].stamp===previous.stamp?decisions[key].index:-1};
+  }
+  return result;
+}
+
+function validOffer(field:string,offer:Offer){
+  if(!offer?.urls?.length||!offer.urls.every(sourceLink)||offer.url!==offer.urls[0])return false;
+  if(field==="org_number")return offer.provider==="BRREG";
+  if(field==="email"||field==="phone")return offer.provider==="OFFICIAL";
+  if(field.endsWith("_url"))return typeof offer.value==="string"&&!!sourceLink(offer.value);
+  return offer.provider==="MODEL"||offer.provider==="OFFICIAL";
+}
 
 // Keep the rendered choices and the CARD payload together. A provider cannot
 // add a field that isn't displayed, or select a hidden parent/category pair.
 export function researchSelection(
   research:ImportResearch, labels:Record<string,string>, context:ImportV2Context,
   selected:(field:string)=>unknown, available:(field:string)=>boolean,
-  excluded:string[], toggle:(field:string)=>void,
+  omitted:(field:string)=>boolean, decisions:ResearchDecisions, choose:(field:string,index:number)=>void,
 ):ResearchSelection{
   const choices:Record<string,Choice>={};
+  const picks:Record<string,number>={};
   let category=importCategorySlug(selected("category"));
+  let lockParent=false;
   const children=selected("subcategory");
   const existingChildren=Array.isArray(children)?children:children?[children]:[];
   const allowed=(slug:string|undefined)=>slug?context.contract?.subcategories[slug]??[]:[];
   for(const field of ["category","subcategory","org_number","email","phone","website","description",
     "facebook_url","instagram_url","youtube_url","linkedin_url","tiktok_url","editorial_tags"]){
-    const offer=research.fields[field];
-    if(!offer||!available(field)||!offer.urls?.length||!offer.urls.every(sourceLink)||offer.url!==offer.urls[0])continue;
-    if(field==="org_number" ? offer.provider!=="BRREG" : field==="email"||field==="phone" ?
-      offer.provider!=="OFFICIAL" : field.endsWith("_url") ? (offer.provider==="DIRECTORY")!==!!offer.confirm : offer.provider!=="MODEL"&&offer.provider!=="OFFICIAL")continue;
-    const included=!excluded.includes(field);
-    let value=Array.isArray(offer.value)?offer.value.join(", "):offer.value;
-    if(!value.trim())continue;
-    if(field==="category"){
-      const slug=importCategorySlug(value);
-      if(!slug||!context.contract?.categories[slug]||existingChildren.some(child=>!allowed(slug).includes(child)))continue;
-      value=context.contract.categories[slug];
-      if(included)category=slug;
+    const source=research.fields[field];
+    if(!source||!available(field))continue;
+    if((source.options||source.review||source.provider==="DIRECTORY")&&!source.confirm)continue;
+    const options:Option[]=[];
+    for(const [index,offer] of (source.options??[source]).entries()){
+      if(!validOffer(field,offer))continue;
+      let value=Array.isArray(offer.value)?offer.value.join(", "):offer.value;
+      if(!value.trim())continue;
+      if(field==="category"){
+        const slug=importCategorySlug(value);
+        if(!slug||!context.contract?.categories[slug]||existingChildren.some(child=>!allowed(slug).includes(child)))continue;
+        value=context.contract.categories[slug];
+      }
+      if(field==="subcategory"&&!allowed(category).includes(value))continue;
+      options.push({index,offer,value});
     }
-    if(field==="subcategory"&&!allowed(category).includes(value))continue;
-    choices[field]={offer,included,label:labels[field],value,toggle:()=>toggle(field)};
+    if(!options.length)continue;
+    const request=decisions[field];
+    const index=request?(request.stamp===research.stamp?request.index:-1):source.confirm||omitted(field)?-1:0;
+    const picked=options.find(option=>option.index===index);
+    const {offer,value}=picked??options[0];
+    if(field==="category"&&picked)category=importCategorySlug(value);
+    if(field==="subcategory"&&picked&&request){
+      lockParent=true;
+      if(choices.category)choices.category.lockParent=true;
+    }
+    if(source.options&&picked)picks[field]=picked.index;
+    choices[field]={field,offer,included:!!picked,label:labels[field],value,
+      preview:!!source.review&&!omitted(field)&&!request,
+      options:source.options?options:undefined,pick:picks[field],
+      choose:i=>choose(field,i),toggle:()=>choose(field,picked?-1:0)};
   }
-  return {choices,category,included:Object.keys(choices).filter(field=>choices[field].included),
+  return {choices,category,picks,lockParent,included:Object.keys(choices).filter(field=>choices[field].included),
     validParent:!!choices.category?.included&&existingChildren.length>0};
+}
+
+function optionLabel(field:string){
+  if(field==="email")return "Bruk e-post";
+  if(field==="phone")return "Bruk nummer";
+  if(field==="category")return "Bruk hovedkategori";
+  if(field==="subcategory")return "Bruk underkategori";
+  return "Bruk profil";
 }
 
 export function ResearchChoice({choice,disabled,collapsed=false}:{
   choice:Choice;disabled:boolean;collapsed?:boolean;
 }){
-  const {label,value,offer,included,toggle}=choice;
-  return <div className="import-review-source-value"><p>
-    {offer.confirm&&!included?<><span className="meta">Profilen står i en oversikt. Kontroller at den tilhører aktøren. </span>
-      <button type="button" className="ghost-button" onClick={toggle} disabled={disabled}>Bruk profil</button></>:
-    <label className="meta"><input type="checkbox" disabled={disabled} checked={included}
-      aria-label={"Ta med forslag til "+label} onChange={toggle}/>
-      {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
-    {label==="Nettside"&&sourceLink(value)?<> · <ResearchLink value={value}/></>:
-      (collapsed||!included)&&<> · {value}</>}
-    <small className="meta"> · <ResearchSources {...offer}/></small>
-  </p></div>;
+  const {field,label,value,offer,included,toggle,options,lockParent}=choice;
+  const link=field==="website"||field.endsWith("_url");
+  const blocked=disabled||lockParent;
+  return <div className="import-review-source-value">
+    {lockParent&&<small className="meta">Velg bort underkategorien før du endrer hovedkategori.</small>}
+    {options&&<>
+      <small className="meta">{field==="email"&&options.length===2?"To fellesadresser funnet":
+        "Flere mulige valg · "+label}</small>
+      {options.map(option=>option.index!==choice.pick&&<p key={option.index}>
+        {link?<ResearchLink value={option.value}/>:option.value}
+        <small className="meta"> · <ResearchSources {...option.offer} proposal/></small>{" "}
+        <button type="button" className="ghost-button" disabled={blocked}
+          onClick={()=>choice.choose(option.index)}>{optionLabel(field)}</button>
+      </p>)}
+    </>}
+    {(!options||included)&&<p>
+      {offer.review&&<><strong>Sjekk formuleringen</strong>{" "}</>}
+      {offer.confirm&&!offer.review&&!included?<>{offer.provider==="DIRECTORY"&&
+        <span className="meta">Profilen står i en oversikt. Kontroller at den tilhører aktøren. </span>}
+        <button type="button" className="ghost-button" onClick={toggle} disabled={blocked}>{optionLabel(field)}</button></>:
+      <label className="meta"><input type="checkbox" disabled={blocked} checked={included}
+        aria-label={"Ta med forslag til "+label} onChange={toggle}/>
+        {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
+      {link?<> · <ResearchLink value={value}/></>:
+        (collapsed||!included&&!choice.preview)&&<> · {value}</>}
+      <small className="meta"> · <ResearchSources {...offer} proposal/></small>
+    </p>}
+  </div>;
 }

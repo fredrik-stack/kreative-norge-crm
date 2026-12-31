@@ -1,5 +1,9 @@
 # Roadmap
 
+## C4 før ny eierprøve
+
+[Lokale kilder og valg](IMPORT_C4.md) først. Deretter egne kontroller av katalog og oppfølging. En ny reell teknisk prøve krever avklaring før start.
+
 ## C3 før ny eierprøve
 
 [Kontroller avgrensning og mål nye forslag](IMPORT_C3.md) før ny avtale.

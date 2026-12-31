@@ -70,7 +70,10 @@ def gaps(leads, actor, site, registry, rounds):
     fields = actor["fields"]
     selected = registry.get("selected") or {}
     for key in MEASURE:
-        if (key in fields or key == "place" and actor["discovery"]["place"]
+        item = fields.get(key, {})
+        if item.get("options") or item.get("review") or item.get("provider") == "DIRECTORY":
+            results[key] = "EDITOR_CHOICE"
+        elif (key in fields or key == "place" and actor["discovery"]["place"]
                 or key == "legal" and selected.get("kind") == "enhet"):
             results[key] = "VERIFIED"
         elif (key in site.get("conflicts", ()) or actor["abstentions"].get(key) == "AMBIGUOUS"

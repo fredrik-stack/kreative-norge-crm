@@ -20,9 +20,11 @@ _MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmo
 _NUMBER = r"((?:(?:\+47|0047|\(\+47\))[ .-]?)?[23567](?:[ .-]?[0-9]){7})"
 _BOARD = re.compile(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?\s*" + _NUMBER, re.I)
 _PHONE = re.compile(r"(?:telefon|tlf\.?)\s*:?\s*" + _NUMBER, re.I)
+_PHONE_LABEL = re.compile(r"(?:telefon|tlf\.?)\s*:?", re.I)
+_MAIL_LABEL = re.compile(r"(?:e-?post(?:adresse)?|post|fellespost|felles e-post|mail|ta kontakt|send e-post)\s*:?", re.I)
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _SECTIONS = {"header", "nav", "footer", "section", "main", "article", "address"}
-_BREAKS = _SECTIONS | _HEADINGS | {"div", "li", "p", "br", "tr", "dt", "dd"}
+_BREAKS = _SECTIONS | _HEADINGS | {"div", "li", "p", "br", "tr", "dt", "dd", "th", "td", "title"}
 _NOT_GENERAL = re.compile(r"\b(?:mobil|privat|ansatt\w*|direkte|daglig leder|personlig|avdeling\w*|"
                           r"presse\w*|billet\w*|booking\w*|staff|employee|department|press)\b", re.I)
 _COMMON = re.compile(
@@ -167,22 +169,29 @@ class _Page(enrichment.OfficialPage):
                                  r"plass|plassen|brygge|brygga) [1-9][0-9]{0,3}[a-z]?", lines[2], re.I)
                 and re.fullmatch(r"[0-9]{4} [a-zæøå-]{2,32}", lines[3], re.I)):
             return
-        if (lines[-4].casefold().strip(" :") != "telefon" or not re.fullmatch(_NUMBER, lines[-3])
-                or lines[-2].casefold().strip(" :") != "e-post" or lines[-1].lower() != mailto):
+        labels = {lines[i].casefold().strip(" :"): lines[i+1] for i in (-4, -2)}
+        if (not re.fullmatch(_NUMBER, labels.get("telefon", "")) or labels.get("e-post", "").lower() != mailto):
             return
-        phone = normalize_phone(lines[-3], "NO").e164
+        phone = normalize_phone(labels["telefon"], "NO").e164
         if phone:
             self.contacts["phone"].add(phone)
             self.contacts["email"].add(mailto)
 
     def _profile(self, link):
-        if RESTRICTED.search(self.anchor_label):
+        if RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
             return
         # For automated proposals, a person-like URL on its own is not evidence.
         # Organization.sameAs has already been scoped separately.
         if self.name:
             slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
-            if not (same_name(self.name, slug) or same_name(self.name, self.anchor_label)
+            # Conflicting labels cannot be overridden by an identical slug.
+            # A business label alone cannot promote an arbitrary handle.
+            named = same_name(self.name, self.anchor_label)
+            remaining = self.anchor_label.replace(self.name, "").strip()
+            if not named and (model_package.PERSON.search(remaining) or _ENTITY_TITLE.search(remaining)):
+                return
+            if not (same_name(self.name, slug)
+                    or named and same_name(self.host.split(".")[0], slug)
                     or not self.shared and same_name(self.host.split(".")[0], slug)
                     and (same_name(self.site_name, self.name)
                          or not any(same_name(part, slug) for part in self.name.split()))):
@@ -193,12 +202,23 @@ class _Page(enrichment.OfficialPage):
         text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
         self.line = self.tel = self.mail = ""
         if not text:
+            if heading or tel or mail:
+                self.pending = ""
+                self.named_contact = False
             return
         pending, self.pending = self.pending, ""
         named_contact, self.named_contact = self.named_contact, False
         if len(text) > 300 or enrichment._UNRELATED.search(text) or _NOT_GENERAL.search(text):
-            if heading:
+            if (heading or _NOT_GENERAL.fullmatch(text.strip(" :"))
+                    or named_contact and not re.fullmatch(r"[^@\s]+@[^@\s]+", text)):
                 self.general = False
+            return
+        # A label can wrap a heading, a definition term or the first table
+        # cell. Only adjacent, recognizable contact lines retain the scope
+        # of a heading naming this exact actor.
+        if named_contact and (_PHONE_LABEL.fullmatch(text) or _MAIL_LABEL.fullmatch(text)) and not (tel or mail):
+            self.named_contact = True
+            self.pending = text
             return
         if heading:
             # A heading changes the audience for all following lines in its
@@ -217,23 +237,39 @@ class _Page(enrichment.OfficialPage):
             return
         if re.fullmatch(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?", text, re.I):
             self.pending = text
+            self.named_contact = named_contact
             return
-        if pending and (number := re.fullmatch(_NUMBER, text) or _PHONE.fullmatch(text)):
+        if pending and not _MAIL_LABEL.fullmatch(pending) and (
+                number := re.fullmatch(_NUMBER, text) or _PHONE.fullmatch(text)):
             text = pending + " " + number[1]
-        for match in _MAIL.finditer(text):
-            if match[1].lower().split("@")[1] == self.host and (not mail or mail == match[1].lower()):
+        # Check the visible address against the target. Appending a mailto
+        # value to the visible text can incorrectly corroborate the target
+        # when the displayed address is different.
+        if mail and mail != "invalid" and _MAIL_LABEL.fullmatch(text):
+            text = mail
+        match = _MAIL.search(text)
+        if match and not tel and (not mail or mail == match[1].lower()) and match[1].lower().endswith("@" + self.host):
+            prefix = text[:match.start()].strip()
+            if (not prefix or _MAIL_LABEL.fullmatch(prefix)) and text[match.end():] in ("", "."):
                 self.contacts["email"].add(match[1].lower())
+                self.named_contact = named_contact
+                return
         common = _COMMON.fullmatch(text)
-        if (common and not self.shared and (not mail or mail == common[1].lower())
+        if (common and not tel and not self.shared and (not mail or mail == common[1].lower())
                 and mailbox(common[1], self.host, self.url)):
             self.contacts["email"].add(common[1].lower())
+            self.named_contact = named_contact
+            return
         number = _BOARD.fullmatch(text)
         if not number and named_contact and not self.shared:
             number = _PHONE.fullmatch(text)
-        if number:
+        if number and not mail:
             phone = normalize_phone(number[1], "NO").e164
-            if phone and (not tel or normalize_phone(tel, "NO").e164 == phone):
+            if phone and (not tel or re.fullmatch(_NUMBER, tel) and normalize_phone(tel, "NO").e164 == phone):
                 self.contacts["phone"].add(phone)
+                self.named_contact = named_contact
+        elif named_contact and "@" not in text:
+            self.general = False
 
     def handle_data(self, data):
         super().handle_data(data)
@@ -251,6 +287,8 @@ class _Page(enrichment.OfficialPage):
     def handle_endtag(self, tag):
         if tag in ("title", "h1") and self.identity_text:
             self._check_label(tag, self.identity_text)
+        if tag == "title":
+            self.line = ""
         if tag == "script" and self.name and self.structured:
             self._check_organization()
         if tag in {"div", "footer"} and self.footer is not None:
@@ -263,7 +301,8 @@ class _Page(enrichment.OfficialPage):
             self._business_link()
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
-            _, self.local, self.general, self.named_contact = self.container.pop()
+            _, self.local, self.general = self.container.pop()
+            self.named_contact = False
             self.pending = ""
 
     def _business_link(self):
@@ -302,7 +341,9 @@ class _Page(enrichment.OfficialPage):
             if self.name and self.site_name and not self.shared and not same_name(self.name, self.site_name):
                 self.identity_conflict = True
         if tag in _SECTIONS:
-            self.container.append((tag, self.local, self.general, self.named_contact))
+            self.container.append((tag, self.local, self.general))
+            if tag != "address":
+                self.named_contact = False
             self.pending = ""
             if tag in {"header", "nav"} or tag == "footer" and self.shared:
                 self.local = False
@@ -311,6 +352,9 @@ class _Page(enrichment.OfficialPage):
         href = data.get("href") or ""
         if _person_scope(attrs) or any(_NOT_GENERAL.search(v) for k,v in attrs if v and
                                         k in {"id", "class", "title", "aria-label"}):
+            if tag in _BREAKS:
+                self.pending = ""
+                self.general = self.named_contact = False
             attrs = [*attrs, ("hidden", "")]
         try:
             super().handle_starttag(tag, attrs)
@@ -340,13 +384,14 @@ class _Page(enrichment.OfficialPage):
             if self.local:
                 value = href[7:].lower()
                 self.mail = value if not self.mail and mailbox(value, self.host, self.url) else "invalid"
-                if self.mail != "invalid":
-                    self.line += " " + value + " "
             return
         if href.lower().startswith("tel:"):
             if self.local:
                 self.tel = href[4:] if not self.tel and 4 < len(href) <= 68 else "invalid"
             return
+        if self.local:
+            # A contact value displayed on an unrelated link is not evidence.
+            self.mail = self.tel = "invalid"
 
 
 def _parse(final, branch, text, *, name="", directory_name=""):
@@ -453,13 +498,20 @@ def _official(website, *, authorize, name, read, discover=False, reserve_listing
         result["profile_sources"] = {}
     for field, candidates in sources.items():
         if len(candidates) > 1:
-            result["conflicts"].append(field)
+            if name and discover and len(candidates) <= 8:
+                role = "MAILBOX" if field == "email" else "SWITCHBOARD"
+                result.setdefault("options", {})[field] = [
+                    dict(value=value, url=url, role=role) for value, url in sorted(candidates.items())
+                ]
+            else:
+                result["conflicts"].append(field)
             continue
         value, source = next(iter(candidates.items()))
         if field == "phone":
             result["fields"]["phone_country"] = dict(value="NO", url=source, role="SWITCHBOARD")
         result["fields"][field] = dict(value=value, url=source, role="MAILBOX" if field == "email" else "SWITCHBOARD")
-    result["conflicts"].extend(k for k, v in result["profiles"].items() if len(v) > 1)
+    limit = 8 if name and discover else 1
+    result["conflicts"].extend(k for k, v in result["profiles"].items() if len(v) > limit)
     result["status"] = "FOUND" if all(s == "FOUND" for s in result["outcomes"]) else "PARTIAL"
     return result
 

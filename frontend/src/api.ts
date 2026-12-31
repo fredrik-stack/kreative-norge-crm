@@ -1045,17 +1045,20 @@ export type ResearchUnit={
   number:string;name:string;kind:"enhet"|"underenhet";url:string;municipality:string;
   parent_number?:string;parent_name?:string;
 };
+type ResearchOffer={
+  value:string|string[];url:string;urls:string[];provider:ResearchProvider;confirm?:boolean;review?:boolean;
+};
 export type ImportResearch={
   units?:ResearchUnit[];
   alternatives?:ImportResearch["fields"];
   place?:{name:string;kind:"MUNICIPALITY"|"CITY"|"LOCALITY";country_code:"NO";source_url:string;option?:PlaceRecord|CatalogPlace};
 
   stamp:string; model_id:string; expires_at:string;
-  fields:Record<string,{value:string|string[];url:string;urls:string[];provider:ResearchProvider;confirm?:boolean}>;
+  fields:Record<string,ResearchOffer&{options?:ResearchOffer[]}>;
   abstentions:Record<string,string>;
 };
 export type ImportReviewFieldChoice = {mode: "IMPORT" | "KEEP" | "SOURCE_OPTION" | "VALUE"; index?: number; value?: unknown; source_id?:number;official_id?:number;model_id?:number;model_url?:string;
-  model_urls?:string[];model_source?:ResearchProvider};
+  model_urls?:string[];model_source?:ResearchProvider;model_edited?:boolean};
 export type OfficialSiteResult = {status:string;automatic?:boolean;contact_status?:"EMPTY"|"FAILED"|"FOUND";website:string;remaining:number;sources:ImportReviewDetail["sources"]};
 export const readImportOfficialSite = (tenant:number, job:number, revision:number, ordinal:number, website:string, expected_revision:number) =>
   request<OfficialSiteResult>(`${importReviewPath(tenant,job)}${ordinal}/official-site/`,
