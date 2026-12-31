@@ -109,12 +109,17 @@ def detail(state, run, ordinal, user_id):
     shown = [root, *people.values(), *(r["link"] for r in related)]
     facts = [{k: item.get(k) for k in ("review", "matches", "crm_field_stamps", "related_places",
                                        "additional_place", "existing_contacts", "link_preview", "proposed_identity")}
+             | ({"linked_places": item["linked_places"]} if item.get("linked_places") else {})
              for item in shown]
     image = ImportPreparedImageApproval.objects.filter(run=run, ordinal=ordinal).order_by("-revision").values_list(
         "revision", flat=True).first() or 0
     card = dict(contacts=related, stamp=jobs.digest([run.pk, facts]), image_revision=image)
     proposal = research_package.offer(run, basis, root, card["stamp"], user_id)
     if proposal:
+        if proposal.get("place"):
+            place = proposal["place"]
+            option = profile_places.research_option(root, place)
+            proposal = dict(proposal, place=dict(place, option=option))
         card["research"] = proposal
     if research_package.designated(run.draft.job_id):
         from . import research_automation

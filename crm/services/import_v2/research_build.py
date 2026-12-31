@@ -1,8 +1,8 @@
 """Assemble one unpinned Del B proposal in memory. No IO, search, scoring key or CRM reads.
 
-The operator must independently resolve the identity and full official URL (including
-any shared-site branch) for this exact case. Use only research_web.read and
-research_sources.official results for that case, never Brave-derived input.
+The legacy paths use operator-cleared URLs. Discovery starts with an empty
+URL and accepts only the independently verified first-party page for the
+approved business. Never use Brave-derived input.
 Before pinning, verify every claim against the cited pages, social account ownership,
 rights to use the material, trial scope and expiry. A valid field is not a fact check.
 """
@@ -69,6 +69,8 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
     if official.get("status") == "CONFLICT":
         # A rejected branch cannot be rehabilitated by a model citation.
         website, leads, official = "", {}, {}
+    if not website and official.get("discovered") and official.get("status") in {"FOUND", "PARTIAL"}:
+        website = official["discovered"]
     if website and official.get("language_home") is True:
         final = official["fields"]["website"]["url"]
         if _location(website) == (_location(final)[0], ()) and package._path(final) == ("no",):

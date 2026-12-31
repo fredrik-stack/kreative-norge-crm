@@ -98,7 +98,10 @@ def record(run, payload, basis, selection):
     if approved:
         ImportModelOffer.objects.bulk_create([
             ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires,
-                             status=research_automation.READY if getattr(package, "mode", "") else "RESEARCH" if research else "READY")
+                             **(dict(status=research_automation.WAIT, queued_at=analysis.clock())
+                                if getattr(package, "mode", "") and package.actors[i].get("discover")
+                                else dict(status=research_automation.READY if getattr(package, "mode", "")
+                                          else "RESEARCH" if research else "READY")))
             for i in approved
         ])
     elif trial:
@@ -179,6 +182,14 @@ def annotate(run, user_id, rows):
     if not _enabled(user_id) or run.requested_by_id != user_id:
         return
     selected = set(Selection.objects.filter(run=run).values_list("ordinals", flat=True).first() or [])
+    package = None
+    if c1.designated(run.draft.job_id):
+        package = research_package.for_run(run, rules.effective(run.draft.payload))
+        if not package or package.mode != "live":
+            return
+        selected.intersection_update(package.actors)
+    elif ImportModelOffer.objects.filter(run=run).exists():
+        return
     if not selected or run.stop_code:
         return
     # No provider calls on queue reads. Only unused reservations can be proposed.
@@ -226,6 +237,10 @@ def annotate(run, user_id, rows):
             plan.append("PAGE")
         if remaining and i in images and not edited & {"name", "website", "org_number", "is_published"}:
             plan.append("IMAGE")
+        # The independent worker owns official pages and both register searches.
+        # Brave web hints are optional and never feed its verified field pipeline.
+        if package and row.get("automatic_research") and package.actors[i].get("discover"):
+            plan = [purpose for purpose in plan if purpose == "IMAGE"]
         row["search_pending"] = [purpose for purpose in plan if (i, purpose) not in consumed]
 
 

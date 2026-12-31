@@ -1,5 +1,23 @@
 # OpenAI-regnskap i staging etter C1
 
+## Tillegg for C2
+
+Et eksplisitt godkjent, versjonsbundet manifest med `discovery` satt til
+`name-only-v1` og heltall `rounds` fra 1 til 3 gjelder bare ny C2-prøve.
+`batch` versjon 2 beskriver første intervall. For hver tilleggsrunde
+forskyves plassene med antall opprinnelige saker. Kontroller hele intervallet
+mot eldre bolker. Lås også ubrukte plasser. Det reserveres penger for ett kall
+om gangen. Neste runde har egen plass og krever avstemt forgjenger.
+Maksbeløpet i Editor inkluderer alle tillatte runder.
+
+Klienten sender ingen fasit. Tillat bare navn og eventuelt offentlig sted
+per virksomhet. Kontroller at arbeiderens `IMPORT_C2_DIRECTORY_HOSTS`
+bare inneholder klarerte vertsnavn for direkte oppføringer, adskilt med
+komma. Tom liste gir ingen katalogoppslag. Kontroller slettefrist, tilgang
+og pris før oppstart. Stopp arbeid ved utløp og slett midlertidig materiale
+senest innen 24 timer. Ikke slett regnskapsboken eller utkastkvitteringer.
+Ikke kjør flere betalende arbeidere samtidig.
+
 [Eierbeslutningen 30. desember](../decisions/ADR-014-IMPORT_MODEL_TRIAL.md)
 erstatter tidligere økonomiske tall i [driftsnotatet](IMPORT_MODEL_TRIAL.md).
 OpenAI har et kumulativt tak på 250 USD og varsel ved 187,50 USD.

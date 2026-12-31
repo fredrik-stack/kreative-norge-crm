@@ -12,7 +12,7 @@ export function useSearchExpiry(deadline:number|undefined, expire:()=>void) {
     const check=()=>{
       window.clearTimeout(timer);
       const delay=deadline-Date.now();
-      if(delay<=0)latest.current();
+      if(!Number.isFinite(delay)||delay<=0)latest.current();
       else timer=window.setTimeout(check,delay);
     };
     check();

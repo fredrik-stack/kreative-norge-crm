@@ -851,7 +851,8 @@ def _detail(state, run, ordinal, user_id):
         "brreg_search": registry_search.option(run, ordinal, candidate, user_id),
         "sources": _source_offers(run, state, ordinal) if candidate["type"] == "actor" else [],
         "related_places": [],
-        **profile_places.describe(candidate, dependencies, decisions, facts, state, run, user_id, trial=trial),
+        **profile_places.describe(candidate, dependencies, decisions, facts, state, run, user_id,
+                                  trial=trial, assigned=visible is not None),
         "can_reuse_fields": sorted(recoverable[1]) if recoverable else [],
     }
 
@@ -1014,6 +1015,10 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
             if decision["mode"] != "KEEP" and not (decision["mode"] == "VALUE" and decision["value"] is False):
                 raise ReviewError("INVALID_REVIEW_COMMAND")
         decisions.setdefault("fields", {})[field] = _bind_field(state, run, candidate, decisions, field, decision, command.get("expected_stamp"))
+    elif (kind == "RESEARCH_ALTERNATIVE" and candidate["type"] == "actor"
+          and set(command) == {"type", "stamp", "field"} and isinstance(command["field"], str)):
+        from . import research_package
+        research_package.alternative(state, run, ordinal, scope["user_id"], candidate, decisions, command)
     elif (kind == "MODEL_SOURCE" and {"type", "source_id", "field"} <= command.keys() <= {"type", "source_id", "field", "expected_stamp"}
           and candidate["type"] == "actor" and type(command["source_id"]) is int):
         from . import model_trial
@@ -1133,6 +1138,9 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
         job_id=state.job_id, candidate=result, reviewer_id=scope["user_id"], agreement_id=run.agreement_id,
         revision=expected_revision + 1, operation_id=op, request_digest=request_digest, status=status, decisions=decisions,
     )
+    if kind == "IDENTITY" and candidate["type"] == "actor":
+        from . import research_automation
+        research_automation.resolved_identity(run, ordinal, scope["user_id"])
     return saved
 
 

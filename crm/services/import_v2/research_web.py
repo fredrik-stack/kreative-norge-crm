@@ -47,7 +47,7 @@ def limits(model, tools, outputs):
     return model_rates.cost(model, INPUT_LIMIT, outputs) + tools * TOOL_PRICE
 
 
-def request(name, place, *, model, tools, outputs=8192):
+def request(name, place, *, model, tools, outputs=8192, focus=None):
     """Operator checks membership of exact strings in a sealed list before calling."""
     limits(model, tools, outputs)
     if not name or any(not isinstance(v, str) or len(v) > size or v.strip() != v or
@@ -60,6 +60,11 @@ def request(name, place, *, model, tools, outputs=8192):
     instructions = INSTRUCTION + ("\nExactly one search. No additional tool calls are available. "
         "Answer from the returned sources or abstain." if tools == 1 else
         "\nAt most eight tool actions. Open official pages when necessary, stop early when sufficient.")
+    if focus is not None:
+        from .research_adaptive import Focus
+        if type(focus) is not Focus or model != ASTRA or tools != 8:
+            raise ValueError("invalid_followup")
+        instructions += focus.instruction()
     body = dict(model=model, instructions=instructions, input=json.dumps(data, ensure_ascii=False),
                 tools=[dict(type="web_search", external_web_access=True)], tool_choice="required",
                 include=["web_search_call.action.sources"], max_tool_calls=tools,

@@ -146,3 +146,25 @@ class BudgetTests(SimpleTestCase):
     def test_live_preview_uses_maximum_per_clearance(self):
         package = research_package.Package("mock", web.ASTRA, dict.fromkeys(range(5)), campaign.timezone.now(), "live")
         self.assertEqual(package.preview()["max_usd"], 7.608960)
+
+    def test_discovery_rounds_have_separate_non_reusable_ledger_entries(self):
+        from .services.import_v2.research_adaptive import Focus
+        config = dict(version=2, kind="operator", first=111, last=170)
+        pin = self.grant(cases=self.cases(111, 170), batch=config, rounds=3, discovery="name-only-v1")
+        def request(index, strategy=None):
+            focus = Focus(strategy, ("website",)) if strategy else None
+            return campaign.run(111, web.ASTRA, 8, pin, c1=True, round_index=index, focus=focus)
+        with self.assertRaisesRegex(ValueError, "missing_predecessor"):
+            request(1, "website")
+        request(0)
+        with self.assertRaises(PermissionError):
+            request(1)
+        request(1, "website")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            request(1, "website")
+        request(2, "identity")
+        with self.assertRaisesRegex(ValueError, "bad_round"):
+            request(3, "identity")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(list(db.execute("SELECT slot FROM debit ORDER BY slot")), [(111,), (171,), (231,)])
+        self.assertEqual(self.send.call_count, 3)

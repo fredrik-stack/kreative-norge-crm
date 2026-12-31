@@ -1,5 +1,26 @@
 # ADR-012: Place identity, geografisk klassifikasjon og actor-only kart
 
+## Sted i sperret importutkast, 31. desember 2026
+
+Eier har godkjent dynamisk innhenting etter [ADR-013](ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md).
+Når stedsrad mangler, kan et typet offentlig sted med kilde foreslås for
+en avklart aktør. Ett treff på riktig nivå i aktivt register eller gjeldende
+katalog kan velges med ett klikk. Et virksomhetsnavn alene gir ingen slik
+tilknytning. Tidligere valg, fravalg og uavklart tekst går foran nye forslag.
+Teksten kan lagres uten registertreff. Redaktøren kan gå videre og senere
+avklare eller utelate stedet før gruppen godkjennes.
+
+Kun ved eksplisitt søk på en klarert aktør i gyldig C2-prøve kan et
+offentlig stedsnavn sendes til [Kartverket](https://www.kartverket.no/api-og-data/stedsnavndata/brukarrettleiing-stadnamn-api).
+Ingen personoppslag, adresser, koordinater eller bakgrunnssøk.
+Navnevarianter fra [SSR](https://ws.geonorge.no/stedsnavn/v1/openapi.json)
+krever redaktørens valg av stedstype og geografisk kontekst.
+Bekreftelsen er bundet til utkast, kort, revisjon, avtale og redaktør
+i høyst 15 minutter. Kvitterte katalogvalg med stedsnummer og kilde
+følger utkastet og krever ingen ny nettverksforespørsel ved gjenåpning.
+Den generelle leverandørtilgangen i Editor er separat. Prøven gir ingen
+rett til å endre felles register, publisering, primærsted eller kontor.
+
 ## Eierbeslutning om Del C1, 30. desember 2026
 
 Et entydig typet sted kan godkjennes sammen med gruppen. Ved manglende

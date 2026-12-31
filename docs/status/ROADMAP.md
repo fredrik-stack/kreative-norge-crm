@@ -1,5 +1,11 @@
 # Roadmap
 
+## 31. desember 2026 – før ny eierprøve
+
+Følg [C2-protokollen](IMPORT_C2.md) med egne kontrollsaker, et låst utvalg
+og vurdering av tidlig stopp. Behold sperren mot fullføring. Produksjonsvalg,
+varig overføring og fordeling mellom kontorer er utsatt.
+
 ## 30. desember 2026 – stående rammer for staging
 
 Kontroller seks grupper à ti med særskilt måling av sosiale profiler uten nettsted. Avtal tidspunkt før fem nye eiergrupper. Før produksjon må eier vurdere modellvalg, kostnad per aktør, forventet årsforbruk og varige driftsbudsjetter.

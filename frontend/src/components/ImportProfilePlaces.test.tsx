@@ -2,13 +2,13 @@ import {act, cleanup, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {
-  createPlace, getPlaceContext, readBackPlace, searchPlaces, type ImportPlaceRelation, type ImportReviewDetail,
+  createPlace, getPlaceContext, readBackPlace, searchPlaces, lookupImportPlace, type ImportPlaceRelation, type ImportReviewDetail,
   type ImportV2State, type PlaceRecord,
 } from "../api";
 import {ImportPlaceRule, ImportPlaceVisibility, ImportProfilePlaces} from "./ImportProfilePlaces";
 
 vi.mock("../api", async source=>({...await source<typeof import("../api")>(),
-  createPlace:vi.fn(), getPlaceContext:vi.fn(), readBackPlace:vi.fn(), searchPlaces:vi.fn(),
+  createPlace:vi.fn(), getPlaceContext:vi.fn(), readBackPlace:vi.fn(), searchPlaces:vi.fn(), lookupImportPlace:vi.fn(),
 }));
 const alta:PlaceRecord={id:2,name:"Alta",region:"Finnmark",municipality:"Alta",locality:"",
   country_code:"NO",kind:"MUNICIPALITY",revision:3,status:"ACTIVE"};
@@ -30,6 +30,67 @@ describe("Sted i profilgjennomgang",()=>{
   const catalog={name:"Larvik",country_code:"NO",region:"Vestfold",municipality:"Larvik",kind:"MUNICIPALITY",
     key:"SSB_KLASS_131|3909|3262",namespace:"SSB_KLASS_131",external_id:"3909",version:"3262",source_digest:"digest",
     attribution:"SSB Klass",source_url:"https://data.ssb.no/api/klass/v1/versions/3262"};
+
+  it("godkjenner et kontrollert stedsforslag uten stedsrad med ett klikk og beholder kilden",async()=>{
+    const user=userEvent.setup();
+    const place={name:catalog.name,kind:"MUNICIPALITY" as const,country_code:"NO" as const,
+      source_url:"https://example.org/kommune",option:catalog};
+    const card={contacts:[],stamp:"card",image_revision:0,research:{
+      stamp:"source",fields:{},model_id:"fixture",expires_at:"2099-01-01",abstentions:{},place,
+    }};
+    const trial={...detail([]),model_trial:true};
+    const view=render(<ImportProfilePlaces {...props} detail={trial}/>);
+    await user.type(screen.getByLabelText("Legg til sted"),"Kladdeby");
+    view.rerender(<ImportProfilePlaces {...props} detail={{...trial,card}}/>);
+    expect(screen.getByLabelText("Legg til sted")).toHaveValue("Kladdeby");
+    expect(screen.getByRole("link",{name:"Kilde for sted"})).toHaveAttribute("href",place.source_url);
+    await user.click(screen.getByRole("button",{name:"Godkjenn Larvik"}));
+    expect(props.change).toHaveBeenCalledOnce();
+    expect(props.change).toHaveBeenCalledWith({type:"PROFILE_PLACE",mode:"RESEARCH",place_ordinal:null,
+      expected_place_revision:null,research_stamp:"source",option_key:catalog.key,option_version:catalog.source_digest});
+    view.rerender(<ImportProfilePlaces {...props} detail={{...trial,additional_place:{catalog,evidence_url:place.source_url}}}/>);
+    expect(screen.getByRole("status")).toHaveTextContent("Bekreftet");
+    expect(screen.getByRole("link",{name:"Kilde for sted"})).toHaveAttribute("href",place.source_url);
+    expect(screen.queryByRole("button",{name:"Godkjenn Larvik"})).toBeNull();
+  });
+
+  it("beholder uavklart tekst ved retur uten ny oppretting eller eksternt søk",async()=>{
+    const user=userEvent.setup();
+    const trial={...detail([]),model_trial:true};
+    const view=render(<ImportProfilePlaces {...props} detail={trial}/>);
+    await user.type(screen.getByLabelText("Legg til sted"),"Prøveøya");
+    await user.click(screen.getByRole("button",{name:"Behold som uavklart"}));
+    expect(props.change).toHaveBeenCalledWith({type:"PROFILE_PLACE",mode:"DEFER",place_ordinal:null,
+      expected_place_revision:null,text:"Prøveøya"});
+    view.rerender(<ImportProfilePlaces {...props} detail={{...trial,
+      additional_place:{unresolved:"Prøveøya",problem:"PLACE_REQUIRES_CHOICE"}}}/>);
+    expect(screen.getByRole("status")).toHaveTextContent("Uavklart · Prøveøya");
+    await user.click(screen.getByRole("button",{name:"Endre"}));
+    expect(screen.getByLabelText("Legg til sted")).toHaveValue("Prøveøya");
+    expect(createPlace).not.toHaveBeenCalled();
+    expect(lookupImportPlace).not.toHaveBeenCalled();
+  });
+
+  it("sender kun offentlig stedsnavn ved eget valg, avklarer skrivemåte og bydel og avviser personoppslag",async()=>{
+    const user=userEvent.setup();
+    const trial={...detail([]),model_trial:true,card:{stamp:"c",contacts:[],image_revision:0,discovery:true}};
+    trial.review.ordinal=4;
+    trial.review.revision=3;
+    const view=render(<ImportProfilePlaces {...props} detail={trial}/>);
+    vi.mocked(lookupImportPlace).mockResolvedValue({sources:[{...catalog,confirmation_token:"signed",
+      name:"Prøvevika",municipality:"Testby",region:"Testfylke",place_type:"Bydel",kind:"LOCALITY"}]});
+    await user.type(screen.getByLabelText("Legg til sted"),"Prøvevik{Enter}");
+    expect(lookupImportPlace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button",{name:/Søk offentlig stedsnavn/}));
+    expect(lookupImportPlace).toHaveBeenCalledWith(7,17,2,4,3,"Prøvevik");
+    expect(props.change).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button",{name:/Prøvevika · Bydel · Testby/}));
+    expect(props.change).toHaveBeenCalledWith({type:"PROFILE_PLACE",mode:"SSR",confirmation_token:"signed",
+      place_ordinal:null,expected_place_revision:null});
+    view.rerender(<ImportProfilePlaces {...props} detail={{...trial,candidate:{...trial.candidate,type:"person"}}}/>);
+    expect(screen.queryByRole("button",{name:/Søk offentlig stedsnavn/})).toBeNull();
+    expect(createPlace).not.toHaveBeenCalled();
+  });
 
   it("viser kildestedets faktiske type og lagrer bare katalogreferansen i sperret prøve",async()=>{
     const user=userEvent.setup();

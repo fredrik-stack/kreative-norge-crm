@@ -100,7 +100,9 @@ def _private_overlap(draft, name):
 
 def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
     from . import research_automation
-    if research_automation.isolated(run.draft.job_id):
+    if candidate["type"] != "actor" or not research_automation.source_window(run, ordinal, user_id):
+        return None
+    if registry and research_automation.discovery_allowed(run, ordinal, user_id):
         return None
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
             or candidate["fields"].get("enrichment") not in ("TARGETED", "EXTENDED")
@@ -227,7 +229,9 @@ def option(run, ordinal, candidate, user_id):
     if basis or social:
         name, _ = basis or social
         keys = _keys(run, ordinal, name, candidate)
-        confirmed = ImportRegistrySearch.objects.filter(run=run, ordinal=ordinal, name_key=keys["name_key"]).exists()
+        from . import search_selection
+        confirmed = search_selection.permitted(run, ordinal, user_id) or ImportRegistrySearch.objects.filter(
+            run=run, ordinal=ordinal, name_key=keys["name_key"]).exists()
         if brave_budget.enabled():
             terms = sensitive_terms(ImportDraftRevision.objects.values_list("payload", flat=True).get(pk=run.draft_id))
             options = {}

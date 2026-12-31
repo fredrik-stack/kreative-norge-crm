@@ -1,7 +1,7 @@
 import {ImportCountry} from "./ImportCountry";
 import {useEffect, useRef, useState} from "react";
 import {
-  ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces,
+  ApiError, createPlace, getPlaceAdvice, getPlaceContext, readBackPlace, searchPlaces, lookupImportPlace,
   type ImportPlaceRelation, type ImportReviewCommand, type ImportReviewDetail, type ImportV2Context, type PlaceRecord, type PlaceSource, type CatalogPlace,
 } from "../api";
 import {ImportTip} from "./ImportTip";
@@ -17,7 +17,7 @@ function countryLabel(code:string) {
 }
 
 export function placeLabel(item:PlaceRecord|PlaceSource, fullCountry=false) {
-  return Array.from(new Set([item.name, placeKinds[item.kind]??item.kind,
+  return Array.from(new Set([item.name, ("place_type" in item&&item.place_type)||placeKinds[item.kind]||item.kind,
     item.municipality, item.region, fullCountry?countryLabel(item.country_code):item.country_code].filter(Boolean))).join(" · ");
 }
 
@@ -34,7 +34,8 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
 }) {
   const fields:Record<string,unknown> = optional ? {} : relation?.fields ?? detail.candidate.fields;
   const editingKey=relation ? "place-"+relation.ordinal : "place";
-  const [query, setQuery] = useState(String(relation?.query ?? fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
+  const [query, setQuery] = useState(String(relation?.unresolved ?? (optional?detail.additional_place?.unresolved:undefined)
+    ?? relation?.query ?? fields.original_place_value ?? fields.locality ?? fields.municipality ?? ""));
   const [country, setCountry] = useState(String(fields.country_code ?? "").toUpperCase());
   const [filterCountry, setFilterCountry] = useState(country);
   const [countries,setCountries]=useState<Record<string,string>>(()=>country?{[country]:countryLabel(country)||country}:{});
@@ -45,6 +46,17 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
   const [mayCreate, setMayCreate] = useState(false);
   const canCreate = mayCreate && detail.model_trial===false && !!detail.job_id && !!detail.analysis_revision;
   const [looking,setLooking]=useState(false);
+  const [external,setExternal]=useState<PlaceSource[]>();
+  const [waiting,setWaiting]=useState(false);
+  const [notice,setNotice]=useState("");
+  const externalSeq=useRef(0);
+  const allowExternal=detail.model_trial&&detail.card?.discovery&&detail.candidate.type==="actor"
+    &&(optional||!!relation)&&(!filterCountry||filterCountry==="NO");
+  useEffect(()=>{
+    externalSeq.current++;
+    setExternal(undefined);setWaiting(false);setNotice("");
+    return ()=>{externalSeq.current++;};
+  },[tenantId,detail.job_id,detail.analysis_revision,detail.review.ordinal,detail.review.revision,editingKey,allowExternal]);
   const generation=useRef(0);
   const timer=useRef<number>();
   const [hasAdvice, setHasAdvice] = useState(false);
@@ -83,12 +95,28 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
   },[tenantId,hasAdvice,place?.place_id]);
 
   function updateQuery(value:string,scope=filterCountry){
+    externalSeq.current++;setExternal(undefined);setWaiting(false);setNotice("");
     setQuery(value);
     setFilterCountry(scope);
     window.clearTimeout(timer.current);
     generation.current++;
     setResult(undefined);setError("");setConfirmed(false);setManual(false);setLooking(false);
     if(value.trim().length>=2)timer.current=window.setTimeout(()=>void search(value,scope),300);
+  }
+  async function searchExternal(){
+    if(!allowExternal||!detail.job_id||!detail.analysis_revision||waiting||disabled)return;
+    const seq=++externalSeq.current;
+    setWaiting(true);setExternal(undefined);setNotice("");
+    try{
+      const response=await lookupImportPlace(tenantId,detail.job_id,detail.analysis_revision,
+        detail.review.ordinal,detail.review.revision,query.trim());
+      if(seq!==externalSeq.current)return;
+      const available=response.sources.filter(item=>item.confirmation_token&&(!fields.kind||item.kind===String(fields.kind).toUpperCase()));
+      setExternal(available);
+      if(!available.length)setNotice("Ingen passende treff hos Kartverket. Du kan beholde teksten som uavklart.");
+    }catch{
+      if(seq===externalSeq.current)setNotice("Kunne ikke hente sted. Kontroller stedsnavnet og tilgangen, eller behold teksten som uavklart.");
+    }finally{if(seq===externalSeq.current)setWaiting(false);}
   }
   // Only search the local register. Never infer a place from a profile name.
   async function search(value=query,scope=filterCountry) {
@@ -184,6 +212,10 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
       }}>Fortsett uten sted</button>}
     {looking?<p role="status">Søker …</p>:!error&&result?.places.length===0&&!catalog.length&&
       <p role="status">Ingen aktive treff. Prøv et annet stedsnavn eller land.</p>}
+    {detail.model_trial&&(relation||optional)&&query.trim()&&<div className="actions">
+      <button type="button" className="ghost-button" disabled={disabled||busy}
+        onClick={()=>void change({type:"PROFILE_PLACE",mode:"DEFER",text:query.trim()})}>Behold som uavklart</button>
+    </div>}
     {place?.mode==="SELECT" && <p role="status">Stedet er valgt for denne kandidaten.</p>}
     {suggestions.length>0&&<p className="meta">Rådgivende Musikkontor · {suggestions.join(", ")}. Jobbens valgte Musikkontor gjelder.</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
@@ -198,6 +230,22 @@ export function ReviewPlaceChoice({tenantId, detail, disabled, change, onEditing
       </button>
       <CatalogLabel item={item} sourceOnly/>
     </div>)}
+    {allowExternal&&/^[\p{L}][\p{L} ’'-]{1,99}$/u.test(query.trim())&&<>
+      <div className="actions">
+        <button type="button" className="ghost-button" disabled={disabled||waiting}
+          onClick={()=>void searchExternal()}>Søk offentlig stedsnavn hos Kartverket</button>
+      </div>
+      <p className="meta">Send bare offentlig stedsnavn. Ingen adresser eller personopplysninger.</p>
+      {waiting&&<p role="status">Søker hos Kartverket …</p>}
+      {notice&&<p role="status">{notice}</p>}
+      {external?.map(item=><div className="actions" key={item.key}>
+        <button type="button" className="ghost-button" disabled={disabled||waiting}
+          onClick={()=>void change({type:"PROFILE_PLACE",mode:"SSR",confirmation_token:item.confirmation_token})}>
+          {placeLabel(item,true)}
+        </button>
+        <a href={item.source_url} target="_blank" rel="noopener noreferrer">© Kartverket</a>
+      </div>)}
+    </>}
     {result&&canCreate&&!uncertain&&<>
       <p className="meta">Finner du ikke stedet?</p>
       <button type="button" className="ghost-button" disabled={disabled||busy}

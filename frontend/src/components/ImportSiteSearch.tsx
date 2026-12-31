@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {ImportOfficialSite} from "./ImportOfficialSite";
-import {offerScope,type FieldOffers} from "./ImportSearchWindow";
+import {offerScope,secondarySearch,type FieldOffers} from "./ImportSearchWindow";
 import {hintLifetime,useSearchExpiry} from "./useSearchExpiry";
 import {ApiError, searchImportSite, type ImportReviewCommand, type ImportReviewDetail, type WebPurpose} from "../api";
 
@@ -11,7 +11,7 @@ const messages: Record<string,string> = {
   FAILED: "Søket mislyktes. Kontroller nettsiden manuelt.",
   BUSY: "Et annet oppslag pågår. Prøv igjen om litt.",
   USED: "Nettsøket er brukt for denne aktøren i analysen.",
-  EXHAUSTED: "Alle 20 nettsøk i prøven er brukt.",
+  EXHAUSTED: "Ingen flere nettsøk er tilgjengelige.",
   EXPIRED: "Søket er utløpt. Du kan fylle inn lenken fra en uavhengig kilde eller gå videre.",
   LOST: "Ukjent resultat. Åpne kandidaten på nytt for å se om søket er brukt.",
   STALE: "Åpne kandidaten på nytt og kontroller navnet og tilgangen.",
@@ -66,14 +66,18 @@ export function usePublicLookup<T extends {status:string}>(
   const current=status??option?.status;
   const available=current==="AVAILABLE"||current==="BUSY";
   const submit=async()=>{
-    if (!available || !name || disabled || !checked || sending.current) return;
+    if (!available || !name || disabled || !checked || sending.current || document.hidden) return;
     const epoch=++request.current;
+    const expires=Date.now()+hintLifetime;
     sending.current=true;
     setStatus("PENDING");
     try {
       const response=await lookup(tenant,job,detail.analysis_revision,ordinal,name,revision);
       if (epoch!==request.current) return;
-      if (response.status==="FOUND") setHint({result:response,expires:Date.now()+hintLifetime});
+      if (response.status==="FOUND") {
+        if(Date.now()>=expires){setStatus("EXPIRED");return;}
+        setHint({result:response,expires});
+      }
       setStatus(response.status);
     } catch (error) {
       if (epoch===request.current) setStatus(error instanceof ApiError && [401,403,409].includes(error.status)?"STALE":"LOST");
@@ -87,6 +91,7 @@ export function usePublicLookup<T extends {status:string}>(
 type SiteProps=PublicLookupProps & {offers?:FieldOffers;change?:(command:ImportReviewCommand)=>unknown};
 
 function siteStatus(detail:ImportReviewDetail) {
+  if(detail.card?.discovery||detail.card?.research||detail.card?.research_status)return "";
   if(!detail.review.decisions.identity&&!detail.proposed_identity&&detail.matches.length)
     return "Velg riktig aktør først.";
   const current=currentField(detail,"website");
@@ -103,20 +108,13 @@ function siteStatus(detail:ImportReviewDetail) {
   if(pages.some(row=>row.outcome&&row.outcome!=="FOUND"&&row.outcome!=="NO_RESULT"))return "Kunne ikke lese nettsiden.";
   if(pages.some(row=>row.outcome==="NO_RESULT"))return "Ingen feltforslag fra den kontrollerte siden.";
   if(pages.length)return "Se de kontrollerte sidene under Kilder.";
-  const research=detail.card?.research;
-  if(research?.fields.website||detail.review.decisions.fields?.website?.model_source)return "";
+  if(detail.review.decisions.fields?.website?.model_source)return "";
   switch (detail.enrichment_status) {
+    case "NO_BASIS":return current?"Analysen hadde ingen bekreftet nettside. Kontroller adressen i kortet.":"";
     case "NOT_REQUESTED":return "Ingen profilberikelse valgt. Du kan redigere nettside og lenker selv.";
     case "NOT_PLANNED":return "Ingen lagret plan for profilberikelse. Du kan fylle ut feltene selv.";
     case "SOURCE_CONFLICT":return "Avklar motstridende kildeopplysninger før du bruker eksterne forslag.";
     case "NO_GAP":return "Opplysningene var utfylt ved analysen.";
-    case "NO_BASIS":
-      if (current)return "Analysen hadde ingen bekreftet nettside. Kontroller adressen i kortet.";
-      if(detail.site_search)return "Analysen manglet nummer eller bekreftet nettside.";
-      if(detail.brreg_search)return "Du kan søke på navn under Identitet og matching.";
-      return "Analysen manglet grunnlag. Nettsøk er utilgjengelig for dette kortet. Fyll inn adressen selv.";
-    case "PLANNED":
-      if(!current&&!detail.site_search)return "Ingen bekreftet nettside fra analysen. Du kan fylle inn adressen selv.";
   }
   return "";
 }
@@ -124,18 +122,20 @@ function siteStatus(detail:ImportReviewDetail) {
 export function ImportSiteSearch(props:SiteProps) {
   if(props.detail.candidate.type!=="actor")return null;
   const {detail}=props;
+  // Research permission alone never enables a Brave lookup.
+  if(detail.card?.discovery&&!detail.site_search?.confirmed)return null;
   const scope=lookupScope(props);
   const currentOffers=props.offers?.scope===offerScope(detail)?props.offers:undefined;
   const group=currentOffers?.group;
   const page=group?.PAGE;
-  const official=detail.official_site;
+  const official=detail.card?.discovery?undefined:detail.official_site;
   // A completed page lookup is already visible under the relevant fields. Do
   // not offer to fetch it again while the card still has pre-search metadata.
   const current=page&&official?{...detail,official_site:{...official,status:page.status,contact_status:page.contact_status,sources:page.sources??[]}}:detail;
   return <>
     {detail.site_search?.purposes
       ? <TrialSite key={JSON.stringify([scope,detail.site_search.name,Object.keys(detail.site_search.purposes).sort()])} {...props} offers={currentOffers} group={group}/>
-      : <Site key={scope} {...props}/>}
+      : <Site key={JSON.stringify([scope,detail.site_search?.name])} {...props} offers={currentOffers}/>}
     {props.change&&official&&
       <ImportOfficialSite key={JSON.stringify([scope,detail.review.revision,
         official.website,official.status])} {...props} group={!!page} detail={current} change={props.change}/>}
@@ -149,6 +149,7 @@ const labels:Record<WebPurpose,string>={OFFICIAL:"Nettside",SOCIAL:"Sosiale prof
 
 function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
   const {detail,disabled,group}=props;
+  const secondary=secondarySearch(detail);
   const option=detail.site_search!;
   const summary=detail.official_site?"":siteStatus(detail);
   const [balance,setBalance]=useState(option.remaining??0);
@@ -198,6 +199,19 @@ function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
   const primary=available("OFFICIAL")||available("SOCIAL");
   const additional=action("REFINED");
   const notice=<p className="meta">Brave søker med virksomhetsnavnet. Treff vises i to minutter og lagres ikke.</p>;
+  if(secondary){
+    const first=action("OFFICIAL"),second=action("SOCIAL");
+    const hints=webHints(group);
+    if(!first&&!second&&!additional&&!hints.length)return null;
+    return <details className="import-review-source import-site-search">
+      <summary>Flere søk</summary>
+      {(primary||available("REFINED"))&&<>{notice}{permission}</>}
+      {hints}
+      {first}
+      {second}
+      {additional}
+    </details>;
+  }
   return <div className="import-review-source import-site-search">
     {summary&&<p className="meta">{summary}</p>}
     {remaining===0&&<p role="status">Du kan fylle ut feltene selv eller gå videre.</p>}
@@ -216,15 +230,34 @@ function TrialSite(props:SiteProps & {group?:FieldOffers["group"]}) {
   </div>;
 }
 
+function webHints(group?:FieldOffers["group"]){
+  return (["OFFICIAL","SOCIAL"] as const).flatMap(purpose=>{
+    const result=group?.[purpose];
+    if(!result||result.status==="USED")return [];
+    const hits=result.status==="FOUND"?result.domains:undefined;
+    const message=hits?.length?"Kun til kontroll · Bekreft lenken i en uavhengig kilde.":
+      result.status==="EMPTY"?"Ingen egnede treff.":messages[result.status];
+    if(!message)return [];
+    return [<div key={purpose}>
+      <strong>{labels[purpose]}</strong>
+      <p className="meta">{message}</p>
+      {hits?.map(hit=><p key={hit.url??hit.domain}>{hit.url??hit.domain}</p>)}
+    </div>];
+  });
+}
+
 function Site(props:SiteProps) {
   const {detail,disabled}=props;
   const option=detail.site_search;
+  const secondary=secondarySearch(detail);
+  const group=secondary?props.offers?.group:undefined;
   const {status,available,checked,result,confirm,submit}=usePublicLookup(props,option,searchImportSite);
   const summary=detail.official_site?"":siteStatus(detail);
   if (!option) return summary?<p className="meta">{summary}</p>:null;
-  return <div className="import-review-source import-site-search">
+  const content=<div className="import-review-source import-site-search">
     {summary && <p className="meta">{summary}</p>}
-    {available && <>
+    {webHints(group)}
+    {available && (!group?.OFFICIAL||group.OFFICIAL.status==="BUSY") && <>
       {option.confirmed ? <p className="meta">Offentlig virksomhetsnavn bekreftet · {option.name}</p> :
         <label><input type="checkbox" checked={checked} disabled={disabled} onChange={event=>confirm(event.target.checked)}/>
           <span>Jeg bekrefter at «{option.name}» er det offentlige virksomhetsnavnet.</span>
@@ -233,7 +266,8 @@ function Site(props:SiteProps) {
       <button type="button" className="ghost-button" disabled={!checked || disabled} onClick={submit}>Finn mulig nettside</button>
     </>}
     {status==="PENDING" && <p role="status">Søker …</p>}
-    {status && messages[status] && <p role="status" className="meta">{status==="FOUND"?"Kun til kontroll · ":""}{messages[status]}</p>}
+    {!group?.OFFICIAL&&status && messages[status] && <p role="status" className="meta">{status==="FOUND"?"Kun til kontroll · ":""}{messages[status]}</p>}
     {result?.domains.map(hit=><p key={hit.domain}>{hit.domain} · {hit.name_in_title?"Navn i sidetittel":"Usikkert treff"}</p>)}
   </div>;
+  return secondary?<details><summary>Flere søk</summary>{content}</details>:content;
 }

@@ -19,6 +19,23 @@ export function ResearchSources({provider,urls}:Pick<Offer,"provider"|"urls">){
   })}</>;
 }
 
+export function ResearchLink({value}:{value:unknown}){
+  return typeof value==="string"&&sourceLink(value)?
+    <a href={value} target="_blank" rel="noopener noreferrer">{value}</a>:null;
+}
+
+export function ResearchAlternative({offer,website,disabled,choose}:{
+  offer:Offer;website:boolean;disabled:boolean;choose:()=>void;
+}){
+  if(typeof offer.value!=="string"||!sourceLink(offer.value)||!offer.urls.length||
+      !offer.urls.every(sourceLink)||offer.urls[0]!==offer.url)return null;
+  return <div className="import-review-source-value">
+    <p>Alternativ · <ResearchLink value={offer.value}/> · <ResearchSources {...offer}/></p>
+    <button type="button" className="ghost-button" disabled={disabled} onClick={choose}>
+      {website?"Bruk nettside":"Bruk profil"}</button>
+  </div>;
+}
+
 type Choice={offer:Offer;included:boolean;label:string;value:string;toggle:()=>void};
 export type ResearchSelection={
   choices:Record<string,Choice>;
@@ -71,7 +88,8 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
     <label className="meta"><input type="checkbox" disabled={disabled} checked={included}
       aria-label={"Ta med forslag til "+label} onChange={toggle}/>
       {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
-    {(collapsed||!included)&&<> · {value}</>}
+    {label==="Nettside"&&sourceLink(value)?<> · <ResearchLink value={value}/></>:
+      (collapsed||!included)&&<> · {value}</>}
     <small className="meta"> · <ResearchSources {...offer}/></small>
   </p></div>;
 }

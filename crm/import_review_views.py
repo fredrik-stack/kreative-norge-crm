@@ -106,3 +106,12 @@ class ReviewRegistrySearchView(ReviewCandidateView):
         from crm.services.import_v2 import registry_search
         command = self.data(request, ("revision", "public_name", "expected_revision"))
         return Response(registry_search.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))
+
+
+class ReviewPlaceLookupView(ReviewCandidateView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, job_id, ordinal):
+        from crm.services.import_v2 import place_lookup
+        command = self.data(request, ("revision", "expected_revision", "query", "public_place"))
+        return Response(place_lookup.search(job_id=job_id, ordinal=ordinal, **self.ctx(request, tenant_id), **command))

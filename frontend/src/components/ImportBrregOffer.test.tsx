@@ -24,6 +24,52 @@ const registry:api.RegistryResults={status:"FOUND",hits:[
   {name:"Annen enhet",org_number:"974760673",unit_type:"underenhet",municipalities:"TROMSØ"},
 ]};
 
+const card={discovery:true,contacts:[],stamp:"c",image_revision:0};
+
+it("shows the documented branch and its owner without a fresh lookup or a two-minute deadline",()=>{
+  vi.useFakeTimers();
+  try{
+    vi.mocked(api.searchImportRegistry).mockClear();
+    const onChange=vi.fn();
+    const root="https://data.brreg.no/enhetsregisteret/api";
+    const url=root+"/underenheter/812345678";
+    const research:api.ImportResearch={stamp:"r",model_id:"test",fields:{},abstentions:{},
+      expires_at:new Date(Date.now()+24*3600000).toISOString(),units:[
+        {number:"812345678",name:"Syntetisk scene",kind:"underenhet",url,municipality:"TESTBY",
+          parent_number:"912345678",parent_name:"Syntetisk eier"}]};
+    const detail={...props.detail,card:{...card,research}};
+    const view=render(<ImportBrregOffer {...props} detail={detail} onChange={onChange}/>);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText("Underenhet · Syntetisk scene")).toBeVisible();
+    expect(screen.getByText(/Juridisk eier · Syntetisk eier/)).toBeVisible();
+    expect(screen.getByRole("link",{name:"912345678"})).toHaveAttribute("href",root+"/enheter/912345678");
+    for(const elapsed of [5,30,55]){
+      act(()=>vi.advanceTimersByTime(elapsed*60000));
+      expect(screen.getByRole("link",{name:"812345678"})).toHaveAttribute("href",url);
+    }
+    view.unmount();
+    render(<ImportBrregOffer {...props} detail={detail} onChange={onChange}/>);
+    vi.setSystemTime(Date.parse(research.expires_at)+1);
+    fireEvent(window,new Event("pageshow"));
+    expect(screen.queryByText(/Underenhet/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(api.searchImportRegistry).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
+});
+
+it("does not prompt for manual searches or self-entry when the frozen analysis lacked a website",()=>{
+  const blank={...props.detail,site_search:null,brreg_search:null,enrichment_status:"NO_BASIS"};
+  const view=render(<></>);
+  for(const detail of [blank,{...props.detail,card},
+    ...(["PENDING","UNAVAILABLE"] as const).map(research_status=>({...blank,enrichment_status:"PLANNED",card:{...card,research_status}}))]){
+    view.rerender(<><ImportBrregOffer {...props} detail={detail} onChange={vi.fn()}/>
+      <ImportSiteSearch {...props} detail={detail}/></>);
+    expect(view.container).toBeEmptyDOMElement();
+  }
+});
+
 it("distinguishes the written name from a registry hit and only changes one chosen field",async()=>{
   const change=vi.fn();
   vi.mocked(api.searchImportRegistry).mockClear().mockResolvedValue(registry);

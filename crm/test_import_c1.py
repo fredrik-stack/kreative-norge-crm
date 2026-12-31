@@ -239,3 +239,87 @@ class EvidenceTests(SimpleTestCase):
                 campaign.settle(path,key,"LEADS",dict(cost=123))
                 with self.assertRaisesMessage(ValueError,"duplicate"):
                     campaign.reserve(path,106,research_web.ASTRA,8,8192,c1=True)
+
+@override_settings(
+    **base.fixture.FLAGS, IMPORT_V2_ANALYSIS_ENABLED=True, IMPORT_V2_MATCHING_ENABLED=True,
+    IMPORT_V2_ENRICHMENT_ENABLED=True, IMPORT_V2_IMAGE_PREP_ENABLED=True, IMAGE_ASSET_FEATURE_ENABLED=True,
+    IMPORT_V2_DASHBOARD_ENABLED=True, IMPORT_V2_REVIEW_ENABLED=True, BRAVE_SHARED_BUDGET_ENABLED=False,
+    PUBLIC_SITE_ORIGIN="https://staging.northernsound.no", IMPORT_WORKER_ENVIRONMENT="staging",
+    IMPORT_MODEL_SCOPE="", DEBUG=False,
+    IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True, IMPORT_V2_SITE_SEARCH_ENABLED=True,
+)
+class DiscoveryTests(TransactionTestCase):
+    create = AutomaticTests.create
+    command = AutomaticTests.command
+    configure = AutomaticTests.configure
+
+    def setUp(self):
+        AutomaticTests.setUp(self)
+        self.path = worker.ROOT / "grant.json"
+        self.path.chmod(0o600)
+        self.grant = dict(json.loads(self.path.read_bytes()), mode="live", discovery="name-only-v1", rounds=3,
+            batch=dict(version=2, first=111, last=111, kind="editor"),
+            cases=[dict(ordinal=0, name=base.trial.NAME, slot=111, place="")])
+        self.pin(self.grant)
+
+    def pin(self, data):
+        raw = json.dumps(data).encode()
+        self.path.write_bytes(raw)
+        os.environ.update(IMPORT_C1_MODE="live", IMPORT_C1_SHA256=hashlib.sha256(raw).hexdigest())
+
+    def test_reject_answers_excess_rounds_and_expired_approval(self):
+        for extra in (dict(rounds=4), dict(rounds=True), dict(cases=[dict(self.grant["cases"][0], site=base.trial.URL)])):
+            self.pin(self.grant | extra)
+            self.assertFalse(search_selection.preview(**self.scope)["available"])
+        self.pin(self.grant)
+        self.assertAlmostEqual(search_selection.preview(**self.scope)["model"]["max_usd"], 3*1.521792)
+        base.ResearchCardTests.start(self)
+        self.assertTrue(review.detail(**self.card_scope)["card"]["discovery"])
+        os.environ["IMPORT_C1_SHA256"] = "0"*64
+        self.assertNotIn("discovery", review.detail(**self.card_scope)["card"])
+
+    def test_unresolved_identity_waits_for_explicit_choice_without_spending_or_replaying(self):
+        self.pin(self.grant | {"rounds": 1})
+        base.ResearchCardTests.start(self)
+        with patch.object(worker, "_paid", return_value=("NONE",{})) as paid, patch.object(
+                worker,"check_sources",return_value=(("NONE",{}),{},[],None)):
+            with patch.object(review, "_proposes_create",return_value=False):
+                self.assertTrue(worker.run_one())
+                self.assertFalse(worker.run_one())
+                self.assertEqual(ImportModelOffer.objects.get().status, worker.AWAIT_IDENTITY)
+                self.assertNotIn("research_status", review.detail(**self.card_scope)["card"])
+                paid.assert_not_called()
+            review.save(**self.args, operation_id=uuid4(), command=dict(
+                type="IDENTITY", mode="CREATE", target_id=None, target_stamp=None))
+            self.assertTrue(worker.run_one())
+            self.assertFalse(worker.run_one())
+            self.assertIn("research", review.detail(**self.card_scope)["card"])
+            paid.assert_called_once()
+
+    def test_one_approval_for_all_rounds_never_replaces_a_manual_value(self):
+        from .services.import_v2 import research_fixture
+        # No browser visit or MODEL dispatch after the sole start approval.
+        base.ResearchCardTests.start(self)
+        self.assertEqual(review.detail(**self.card_scope)["card"]["research_status"], "PENDING")
+        review.save(**self.args, operation_id=uuid4(), command=dict(type="FIELD",field="facebook_url",
+                mode="VALUE",value="https://facebook.com/valgt"))
+        def fake(case, research, authorize, **kwargs):
+            self.assertTrue(authorize())
+            self.assertFalse(case["site"] or case["registry"] or case["directories"])
+            _, site, listings, register = research_fixture.simulate(dict(case, site=base.trial.URL))
+            site["discovered"] = base.trial.URL
+            return research, site, listings, register
+        with patch.object(worker, "_paid", side_effect=[("NONE",{}),("NONE",{})]) as paid, patch.object(
+                worker,"check_sources",side_effect=fake):
+            self.assertTrue(worker.run_one())
+            self.assertFalse(worker.run_one())
+            self.assertEqual(paid.call_count,2)
+        card = review.detail(**self.card_scope)
+        self.assertEqual(card["review"]["decisions"]["fields"]["facebook_url"]["value"], "https://facebook.com/valgt")
+        self.assertIn("research",card["card"])
+        self.assertNotIn("facebook_url",card["card"]["research"]["fields"])
+        command = self.command()
+        saved = review.save(**dict(self.args,expected_revision=1),card=True,operation_id=uuid4(),command=command)
+        self.assertEqual(saved["review"]["status"],"APPROVED")
+        self.assertTrue(completion_plan.model_trial(self.scope["job_id"]))
+        model_provider.send.assert_not_called()

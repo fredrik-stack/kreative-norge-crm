@@ -208,7 +208,7 @@ test("7C: O-21, kontakt, sted, offentlig valg og privat bilde i faktisk API",asy
   await page.locator(".import-image-rights input").check();
   start=performance.now();
   await page.getByRole("button",{name:"Godkjenn bildevalget",exact:true}).click();
-  await expect(page.getByText("Bildevalg lagret for kandidaten.")).toBeVisible();
+  await expect(page.getByText("Bilde lagret")).toBeVisible();
   measurements.imageApproval=performance.now()-start;
   await expect(page.getByRole("img",{name:"Privat godkjent aktørbilde"})).toBeVisible();
   await screenshot(page,"7c-aktorbilde-godkjent.png");

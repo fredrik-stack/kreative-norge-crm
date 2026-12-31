@@ -76,7 +76,10 @@ export type FieldOffers={
   serviceInfo?:string[];
 };
 export const offerScope=(detail:ImportReviewDetail)=>[detail.analysis_id,detail.review.ordinal,detail.review.revision].join("/");
-type Props={onResearch?:(scope:string)=>void;controls?:HTMLElement|null;onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
+export const secondarySearch=(detail:ImportReviewDetail)=>Boolean(detail.card?.discovery||
+  detail.card?.research||detail.card?.research_status||detail.enrichment_status==="NO_BASIS");
+const webHint=(o:Offer)=>o.purpose==="OFFICIAL"||o.purpose==="SOCIAL";
+type Props={progression?:number;onResearch?:(scope:string)=>void;controls?:HTMLElement|null;onFields?:(value:FieldOffers)=>void;searchVisit?:SearchVisit;tenant:number;job:number;detail:ImportReviewDetail;queue:ImportReviewQueue;disabled:boolean;
   change:(command:ImportReviewCommand)=>Promise<boolean>;onImage:()=>void};
 type Offer={purpose:SearchPurpose;result:SearchOffer;expires?:number;ordinal:number;revision:number};
 const services={REGISTRY:"Brønnøysundregistrene",OFFICIAL:"Nettside",SOCIAL:"Sosiale medier",PAGE:"Offisiell side",IMAGE:"Bilder"};
@@ -99,9 +102,18 @@ function planned(detail:ImportReviewDetail, purpose:SearchPurpose){
   }
 }
 
-export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
+export function ImportSearchWindow({progression=0,onResearch,controls,onFields,searchVisit,tenant,job,detail,queue,disabled,change,onImage}:Props){
   const id=visit(tenant,job,detail.analysis_id);
   const [enabled,setEnabled]=useState(()=>!document.hidden&&searchVisit?.run===detail.analysis_id);
+  // A background tab suspends transport. Only a deliberate move within this
+  // mounted visit may resume it, never a queue refresh or a restored document.
+  const armed=useRef(enabled);
+  const lastMove=useRef(progression);
+  useEffect(()=>{
+    if(progression===lastMove.current)return;
+    lastMove.current=progression;
+    if(armed.current&&!document.hidden)setEnabled(true);
+  },[progression]);
   const [offers,setOffers]=useState<Offer[]>([]);
   const [pending,setPending]=useState(false);
   const [rated,setRated]=useState<Record<string,string>>({});
@@ -191,7 +203,7 @@ export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,ten
       }
       if(!closed){
         setPending(false);
-        if(failed.size)setEnabled(false);
+        // The failed purpose remains spent. Unrelated actors retain their own grants.
       }
     };
     // Pausing or navigating does not cancel a request already accepted by the
@@ -256,7 +268,8 @@ export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,ten
   useEffect(()=>()=>onFields?.({scope:"",results:[]}),[onFields]);
   useEffect(()=>{
     const here=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision);
-    const results=here.filter(o=>o.result.status==="FOUND").map(o=>o.result);
+    // Raw Brave hints are control material only. Never feed them into a field.
+    const results=here.filter(o=>!webHint(o)&&o.result.status==="FOUND").map(o=>o.result);
     if(model?.selectable)results.unshift(model);
     const group=Object.fromEntries(here.map(o=>[o.purpose,o.result]));
     const serviceInfo=[aiInfo,...here.map(status)].filter(Boolean);
@@ -266,7 +279,9 @@ export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,ten
     (nextOrdinal!==undefined&&nextPlan.some(p=>available(nextOrdinal,p)))||
     (aiApproved&&ready&&row.model_pending&&available(ordinal,"MODEL"))||
     (aiNext!==undefined&&available(aiNext,"MODEL"));
-  const here=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision);
+  // The review card renders short-lived web hints in its one secondary panel.
+  const here=offers.filter(o=>o.ordinal===ordinal&&o.revision===revision&&
+    !(secondarySearch(detail)&&webHint(o)));
   const active=enabled&&(pending||prefetching||remaining||model?.status==="PENDING");
   const expired=here.some(o=>o.result.status==="EXPIRED");
   const attention=here.filter(o=>["BUSY","RATE_LIMITED","EXHAUSTED","FAILED","UNAVAILABLE"].includes(o.result.status));
@@ -281,9 +296,9 @@ export function ImportSearchWindow({onResearch,controls,onFields,searchVisit,ten
   };
   const buttons=<>
     {active?<><span role="status">Henter forslag …</span>{" "}
-      <button type="button" className="ghost-button" onClick={()=>setEnabled(false)}>Pause</button></>:
+      <button type="button" className="ghost-button" onClick={()=>{armed.current=false;setEnabled(false);}}>Pause</button></>:
       remaining&&<>
-        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>{setError("");setEnabled(true);}}>Fortsett søk</button>
+        <button type="button" className="ghost-button" disabled={disabled} onClick={()=>{armed.current=true;setError("");setEnabled(true);}}>Fortsett søk</button>
       </>}
   </>;
   return <>

@@ -14,12 +14,13 @@ def option(run, ordinal, candidate, user_id):
     basis = site_search._basis(run, ordinal, candidate, user_id, registry=True)
     if not basis:
         return None
+    from . import search_selection
     name, _ = basis
     keys = site_search._keys(run, ordinal, name, candidate)
     return {
         "name": name,
         "status": "USED" if _used(run, ordinal, keys["name_key"]) else "AVAILABLE",
-        "confirmed": ImportSiteSearch.objects.filter(**keys).exists(),
+        "confirmed": search_selection.permitted(run, ordinal, user_id) or ImportSiteSearch.objects.filter(**keys).exists(),
     }
 
 

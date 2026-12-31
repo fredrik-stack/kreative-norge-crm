@@ -115,9 +115,15 @@ def search_sources(query,*,country_code=None,kind=None,limit=30):
 
 def lookup_ssr(query,*,municipality_code=None):
     if settings.PLACE_PROVIDER_LOOKUP_ENABLED is not True:raise SourceError('PROVIDER_LOOKUP_DISABLED')
+    return [{**r,'key':record_key(r),'current':True,'confirmation_token':signing.dumps(r,salt='place-ssr-v1',compress=True)}
+            for r in _ssr_records(query,municipality_code=municipality_code)]
+
+def _ssr_records(query,*,municipality_code=None,variants=False):
+    """Transport shared by explicitly authorized callers. Never mint a general creation token here."""
     q=normalize(query)
     if not 2<=len(q)<=100 or any(c in query for c in ('@','\n','\r')):raise SourceError('INVALID_QUERY')
     params={'sok':query,'treffPerSide':20,'filtrer':'navn.stedsnummer,navn.stedstatus,navn.stedsnavn,navn.kommuner,navn.fylker,navn.navneobjekttype,metadata'}
+    if variants and len(q)>=5:params['fuzzy']='true'
     if municipality_code:
         if not re.fullmatch(r'\d{4}',municipality_code) or not any(r['namespace']=='SSB_KLASS_131' and r['external_id']==municipality_code and current(r) for r in catalog()['records']):raise SourceError('INVALID_MUNICIPALITY')
         params['knr']=municipality_code
@@ -139,7 +145,9 @@ def lookup_ssr(query,*,municipality_code=None):
         municipalities=[m['kommunenummer'] for m in row.get('kommuner',[]) if re.fullmatch(r'\d{4}',str(m.get('kommunenummer','')))]
         r={'namespace':'KARTVERKET_SSR_STED','external_id':str(row['stedsnummer']),'version':timezone.localdate().isoformat(),'name':names[0],'aliases':list(dict.fromkeys(names)), 'kind':'TERRITORY' if row['stedsnummer']==586988 else {'Fylke':'REGION','Kommune':'MUNICIPALITY','By':'CITY'}.get(row.get('navneobjekttype'),'LOCALITY'),'country_code':'NO','region':', '.join(x.get('fylkesnavn','') for x in row.get('fylker',[])),'municipality':', '.join(x.get('kommunenavn','') for x in row.get('kommuner',[])),'region_code':'','municipality_code':'','municipality_codes':municipalities,'valid_from':None,'valid_to':None,'source_status':'aktiv','source_url':'https://ws.geonorge.no/stedsnavn/v1/sted?stedsnummer='+str(row['stedsnummer']),'attribution':'© Kartverket — https://www.kartverket.no'}
         if not municipalities:continue
-        result.append({**r,'key':record_key(r),'current':True,'confirmation_token':signing.dumps(r,salt='place-ssr-v1',compress=True)})
+        if variants and isinstance(row.get('navneobjekttype'),str):
+            r['place_type']=row['navneobjekttype'][:80]
+        result.append(r)
     return result
 
 
