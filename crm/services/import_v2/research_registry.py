@@ -83,7 +83,12 @@ def _match(public_name, item, collection, private):
 
 def lookup(name, place, private, authorize):
     """No DB writes or provider retries. The grant owner bounds the two calls."""
-    query = urlencode({"navn": name, "size": _MAX_HITS})
+    # BRREG's default can match a common word anywhere, exhausting the bounded
+    # page before local identity checks. Narrow the two original requests.
+    params = {"navn": name, "size": _MAX_HITS}
+    if len(name.split()) > 1:
+        params["navnMetodeForSoek"] = "FORTLOEPENDE"
+    query = urlencode(params)
     rows = {}
     outcomes = []
     for collection in _KINDS.values():

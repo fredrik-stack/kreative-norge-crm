@@ -2,6 +2,7 @@
 from copy import deepcopy
 import os
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.test import SimpleTestCase, override_settings
 
@@ -68,6 +69,28 @@ class DiscoveryTests(SimpleTestCase):
         self.assertEqual(fields["instagram_url"]["value"], IG)
         self.assertEqual(fields["email"]["value"], "post@fjordenskulturhus.example")
         self.assertEqual(fields["phone"]["value"], "+4722222222")
+
+    def test_compound_name_uses_consecutive_search_without_extra_calls(self):
+        self.register.side_effect = [results(ITEM), results(units=True)]
+        fields, ctx = self.collect(leads={})
+        self.assertEqual(fields["org_number"]["value"], ITEM["organisasjonsnummer"])
+        self.assertEqual(ctx["place"]["name"], "Fjord")
+        self.assertEqual(self.register.call_count, 2)
+        for call, collection in zip(self.register.call_args_list, ("enheter", "underenheter")):
+            url = urlsplit(call.args[0])
+            self.assertTrue(url.path.endswith("/"+collection))
+            self.assertEqual(parse_qs(url.query), {"navn":[NAME], "size":["5"],
+                                                   "navnMetodeForSoek":["FORTLOEPENDE"]})
+
+    def test_narrowed_but_truncated_results_do_not_prove_identity(self):
+        result = results(ITEM, *[dict(ITEM, navn="Annet navn") for _ in range(4)])
+        result["page"]["totalElements"] = 6
+        self.register.side_effect = [result, results(units=True)]
+        fields, ctx = self.collect(leads={})
+        self.assertEqual(len(ctx["units"]), 1)
+        self.assertIsNone(ctx["place"])
+        self.assertNotIn("org_number", fields)
+        self.assertEqual(self.register.call_count, 2)
 
     def test_unit_provides_municipality_never_legal_number(self):
         self.register.side_effect = [results(), results(UNIT, units=True)]
