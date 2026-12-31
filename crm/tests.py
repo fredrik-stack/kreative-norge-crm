@@ -1457,25 +1457,14 @@ class ImportPhaseTwoApiTests(ImportExportAuthenticatedAPITestCase):
         OPENAI_IMPORT_MODEL="gpt-5.4",
         OPENAI_IMPORT_TIMEOUT=5,
     )
-    def test_generate_ai_suggestions_marks_fallback_reason_when_openai_errors(self):
-        class FakeResponses:
-            def create(self, **kwargs):
-                raise RuntimeError("boom")
-
-        class FakeOpenAI:
-            def __init__(self, api_key, timeout):
-                self.responses = FakeResponses()
-
-        with patch.object(import_ai_suggestions_module, "OpenAI", FakeOpenAI):
-            suggestions = generate_ai_suggestions(
-                self.tenant,
-                normalize_import_row(self.base_row),
-                {"organization": {}, "person": {}},
-            )
-
-        self.assertEqual(suggestions["provider"], "heuristic_fallback")
-        self.assertEqual(suggestions["diagnostic"]["provider_status"], "fallback_openai_error")
-        self.assertEqual(suggestions["diagnostic"]["openai_error"], "boom")
+    def test_old_settings_do_not_reactivate_legacy_transfer(self):
+        self.assertFalse(import_ai_suggestions_module.openai_is_ready())
+        data = normalize_import_row(self.base_row)
+        with self.assertRaises(PermissionError):
+            import_ai_suggestions_module._build_openai_input(self.tenant, data, {})
+        suggestions = generate_ai_suggestions(self.tenant, data, {"organization": {}, "person": {}})
+        self.assertFalse(suggestions["diagnostic"]["openai_attempted"])
+        self.assertEqual(suggestions["diagnostic"]["provider_status"], "fallback_openai_disabled")
 
     def test_generate_ai_suggestions_never_sets_publish_or_public_fields(self):
         suggestions = generate_ai_suggestions(self.tenant, normalize_import_row(self.base_row), {"organization": {}, "person": {}})
@@ -1487,13 +1476,7 @@ class ImportPhaseTwoApiTests(ImportExportAuthenticatedAPITestCase):
         }
         self.assertTrue(forbidden_keys.isdisjoint(set((suggestions.get("suggested_fields") or {}).keys())))
 
-    @override_settings(
-        OPENAI_IMPORT_ENABLED=True,
-        OPENAI_API_KEY="test-key",
-        OPENAI_IMPORT_MODEL="gpt-5.4",
-        OPENAI_IMPORT_TIMEOUT=5,
-    )
-    def test_generate_ai_suggestions_can_use_openai_provider_when_available(self):
+    def test_filters_historical_suggestions_without_network(self):
         class FakeResponse:
             output_text = (
                 '{"suggested_fields":{"organization_municipalities":{"value":"Oslo","confidence":0.84,"source":"ai_enrichment","requires_review":true},'
@@ -1506,23 +1489,8 @@ class ImportPhaseTwoApiTests(ImportExportAuthenticatedAPITestCase):
                 '"provider":"openai"}'
             )
 
-        class FakeResponses:
-            def create(self, **kwargs):
-                self.kwargs = kwargs
-                return FakeResponse()
-
-        class FakeOpenAI:
-            def __init__(self, api_key, timeout):
-                self.api_key = api_key
-                self.timeout = timeout
-                self.responses = FakeResponses()
-
-        with patch.object(import_ai_suggestions_module, "OpenAI", FakeOpenAI):
-            suggestions = generate_ai_suggestions(
-                self.tenant,
-                normalize_import_row(self.base_row),
-                {"organization": {}, "person": {}},
-            )
+        payload = import_ai_suggestions_module._enforce_suggestion_quality(self.tenant, json.loads(FakeResponse.output_text))
+        suggestions = import_ai_suggestions_module._sanitize_suggestions(payload, "openai")
 
         self.assertEqual(suggestions["provider"], "openai")
         self.assertEqual(suggestions["organization_match_candidates"], [])
@@ -1540,13 +1508,7 @@ class ImportPhaseTwoApiTests(ImportExportAuthenticatedAPITestCase):
         self.assertEqual(suggestions["diagnostic"]["provider_status"], "openai")
         self.assertNotIn("organization_is_published", suggestions["suggested_fields"])
 
-    @override_settings(
-        OPENAI_IMPORT_ENABLED=True,
-        OPENAI_API_KEY="test-key",
-        OPENAI_IMPORT_MODEL="gpt-5.4",
-        OPENAI_IMPORT_TIMEOUT=5,
-    )
-    def test_generate_ai_suggestions_discards_invalid_taxonomy_and_non_norwegian_description(self):
+    def test_discards_invalid_taxonomy_and_non_norwegian_description(self):
         class FakeResponse:
             output_text = (
                 '{"suggested_fields":{"organization_description":{"value":"The company creates events for artists.","confidence":0.8,"source":"ai_enrichment","requires_review":true},'
@@ -1555,20 +1517,8 @@ class ImportPhaseTwoApiTests(ImportExportAuthenticatedAPITestCase):
                 '"provider":"openai"}'
             )
 
-        class FakeResponses:
-            def create(self, **kwargs):
-                return FakeResponse()
-
-        class FakeOpenAI:
-            def __init__(self, api_key, timeout):
-                self.responses = FakeResponses()
-
-        with patch.object(import_ai_suggestions_module, "OpenAI", FakeOpenAI):
-            suggestions = generate_ai_suggestions(
-                self.tenant,
-                normalize_import_row(self.base_row),
-                {"organization": {}, "person": {}},
-            )
+        payload = import_ai_suggestions_module._enforce_suggestion_quality(self.tenant, json.loads(FakeResponse.output_text))
+        suggestions = import_ai_suggestions_module._sanitize_suggestions(payload, "openai")
 
         self.assertEqual(suggestions["suggested_fields"]["suggested_categories"]["value"], ["Musikk"])
         self.assertNotIn("suggested_subcategories", suggestions["suggested_fields"])

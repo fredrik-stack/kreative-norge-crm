@@ -420,3 +420,16 @@ it("continues an armed visit on deliberate progression after a tab switch, never
   await delay(500);
   expect(sent()).toEqual([0,1,2]);
 });
+
+it("binds automatic C3 follow-ups to one informed selection without Brave",async()=>{
+  vi.mocked(importSearchOverview).mockResolvedValue({available:true,remaining:0,basis:"frozen",revision:1,
+    brave_available:false,rows:[{name:"Prøvescenen AS",ordinal:0}],model:{model_id:"test",basis:"pin",
+      ordinals:[0],tasks:[],remaining:1,warning:false,selectable:true,research:true,automatic:true,verified_context:true}});
+  const onSelect=vi.fn();
+  render(<SearchApproval tenant={1} job={2} revision={1} disabled={false} onSelect={onSelect}/>);
+  expect(await screen.findByText(/Personer og enkeltpersonforetak er unntatt/)).toBeVisible();
+  expect(screen.queryByLabelText(/Jeg bekrefter offentlige/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(/Jeg godkjenner automatisk/));
+  expect(onSelect).toHaveBeenLastCalledWith({basis:"frozen",ordinals:[],
+    model:{basis:"pin",ordinals:[0],verified_context:true}});
+});

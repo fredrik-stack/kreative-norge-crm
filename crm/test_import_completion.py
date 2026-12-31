@@ -44,6 +44,9 @@ class CompletionTests(TransactionTestCase):
 
     @override_settings(IMPORT_V2_ENRICHMENT_FETCH_ENABLED=True)
     def test_explicit_social_suggestion_reaches_public_check_and_one_saved_profile(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         from crm.services.import_v2 import enrichment
         self.choices["enrichment"] = "EXTENDED"
         url = "https://www.instagram.com/scenefixture/"

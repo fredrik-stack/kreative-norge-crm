@@ -163,6 +163,10 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
             key = "tags" if field == "editorial_tags" else field
             lead = leads.get(key)
             if not lead:
+                if field == "description" and local and (summary := official.get("summary")):
+                    if summary["url"] not in official.get("verified_pages", ()):
+                        raise ValueError()
+                    propose(field, summary["value"], [summary["url"]], "OFFICIAL")
                 continue
             value = lead["value"]
             if (lead["provider"] != "MODEL" or research_web._value(key, value) != value

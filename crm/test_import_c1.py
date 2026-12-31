@@ -257,15 +257,30 @@ class DiscoveryTests(TransactionTestCase):
         AutomaticTests.setUp(self)
         self.path = worker.ROOT / "grant.json"
         self.path.chmod(0o600)
-        self.grant = dict(json.loads(self.path.read_bytes()), mode="live", discovery="name-only-v1", rounds=3,
+        self.enterContext(patch.object(worker, "FIRST_VERIFIED_JOB", 1))
+        self.enterContext(patch("crm.services.import_v2.research_clearance.lookup",return_value={}))
+        clearance = dict(form="AS",kind="enhet",unit_digest=hashlib.sha256(b"999999999").hexdigest(),parent_digest="")
+        self.grant = dict(json.loads(self.path.read_bytes()), mode="live", discovery="verified-v1", rounds=3,
             batch=dict(version=2, first=111, last=111, kind="editor"),
-            cases=[dict(ordinal=0, name=base.trial.NAME, slot=111, place="")])
+            cases=[dict(ordinal=0, name=base.trial.NAME, slot=111, place="", arm="registry",clearance=clearance)])
         self.pin(self.grant)
 
     def pin(self, data):
         raw = json.dumps(data).encode()
         self.path.write_bytes(raw)
         os.environ.update(IMPORT_C1_MODE="live", IMPORT_C1_SHA256=hashlib.sha256(raw).hexdigest())
+
+    def test_no_upgraded_old_grant_or_personal_form(self):
+        case = self.grant["cases"][0]
+        original = {key:case[key] for key in ("ordinal","slot","name","place")}
+        for change in (dict(discovery="name-only-v1", cases=[original]),dict(cases=[original]),
+                       dict(cases=[dict(case,clearance=dict(case["clearance"],form="ENK"))])):
+            self.pin(self.grant | change)
+            self.assertFalse(search_selection.preview(**self.scope)["available"])
+        self.pin(self.grant)
+        with patch.object(worker, "FIRST_VERIFIED_JOB",self.scope["job_id"]+1):
+            self.assertFalse(search_selection.preview(**self.scope)["available"])
+        model_provider.send.assert_not_called()
 
     def test_reject_answers_excess_rounds_and_expired_approval(self):
         for extra in (dict(rounds=4), dict(rounds=True), dict(cases=[dict(self.grant["cases"][0], site=base.trial.URL)])):

@@ -35,6 +35,7 @@ class Batch:
     pin: str
     kind: str
     rounds: int = 1
+    verified: bool = False
 
     def __post_init__(self):
         if (type(self.first) is not int or type(self.last) is not int
@@ -42,7 +43,8 @@ class Batch:
                 or not 111 <= self.first <= self.last < 2**63
                 or self.first + (self.last-self.first+1)*self.rounds > 2**63
                 or self.kind not in ("operator", "editor")
-                or self.last - self.first >= (60 if self.kind == "operator" else 5)
+                or type(self.verified) is not bool or self.verified and self.kind != "editor"
+                or self.last - self.first >= (60 if self.kind == "operator" else 12 if self.verified else 5)
                 or not isinstance(self.pin, str) or not re.fullmatch("[0-9a-f]{64}", self.pin)):
             raise ValueError("bad_batch")
 
@@ -69,7 +71,8 @@ def batch_for(grant, pin, kind):
     if (not isinstance(data, dict) or set(data) != {"version", "kind", "first", "last"}
             or type(data["version"]) is not int or data["version"] != 2 or data["kind"] != kind):
         raise ValueError("bad_batch")
-    return Batch(data["first"], data["last"], pin, kind, grant.get("rounds", 1))
+    return Batch(data["first"], data["last"], pin, kind, grant.get("rounds", 1),
+                 grant.get("discovery") == "verified-v1")
 
 
 def _claim(db, batch):
@@ -220,6 +223,9 @@ def settle(path, key, state, metrics):
 
 
 def run(index, model, tools, digest, *, outputs=8192, retry=False, c1=False, round_index=0, focus=None):
+    from . import research_clearance
+    if not research_clearance.legacy_allowed():
+        raise PermissionError()
     entry, grant = authorized(digest, index, c1=c1)
     if ([model, tools, outputs] not in grant["strategies"] or
             (index > 8 and len(grant["strategies"]) != 1)):

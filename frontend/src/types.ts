@@ -213,6 +213,7 @@ export type ProcessedOrganizationImage = {
 
 export type OrganizationImageState = {
   website_registered?: boolean;
+  external_images_allowed?: boolean;
   brave_default_query?: string | null;
   editor_preview_image_url?: string | null;
   editor_preview_image_kind?: "asset" | "system_fallback" | "legacy";

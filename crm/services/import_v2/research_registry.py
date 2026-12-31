@@ -39,7 +39,7 @@ def validate_unit(row, private):
         raise ValueError("invalid_registry_identity")
 
 
-def _match(public_name, item, collection, private):
+def _match(public_name, item, collection, private, *, verified_parent=False):
     if not isinstance(item, dict) or not isinstance(item.get("organisasjonsform"), dict):
         return None
     if (item["organisasjonsform"].get("kode") not in {
@@ -66,7 +66,7 @@ def _match(public_name, item, collection, private):
             item = {**item, "hjemmeside": ""}
         elif home.startswith("http://"):
             item = {**item, "hjemmeside": "https://" + home[7:]}
-    row = editor_brreg._candidate(item, collection, None, preserve_path=True)
+    row = editor_brreg._candidate(item, collection, None, preserve_path=True, verified_parent=verified_parent)
     if not row:
         return None
     municipality = ""
@@ -81,7 +81,7 @@ def _match(public_name, item, collection, private):
     return unit, row
 
 
-def lookup(name, place, private, authorize):
+def lookup(name, place, private, authorize, *, clearance=None):
     """No DB writes or provider retries. The grant owner bounds the two calls."""
     # BRREG's default can match a common word anywhere, exhausting the bounded
     # page before local identity checks. Narrow the two original requests.
@@ -89,6 +89,7 @@ def lookup(name, place, private, authorize):
     if len(name.split()) > 1:
         params["navnMetodeForSoek"] = "FORTLOEPENDE"
     query = urlencode(params)
+    from .research_clearance import matches
     rows = {}
     outcomes = []
     for collection in _KINDS.values():
@@ -103,7 +104,45 @@ def lookup(name, place, private, authorize):
             if not isinstance(hits, list) or len(hits) != min(count, _MAX_HITS):
                 raise ValueError()
             for item in hits:
-                match = _match(name, item, collection, private)
+                sub = collection == "underenheter"
+                # The operator attests to the relationship, not to a field value.
+                # Reacquire the actual identity and verify legal form independently.
+                if clearance:
+                    if not isinstance(item, dict):
+                        raise ValueError()
+                    number = item.get("organisasjonsnummer")
+                    if not matches(clearance["unit_digest"], number):
+                        continue
+                    if sub != (clearance["kind"] == "underenhet"):
+                        return dict(conflict=True, units=[], confirmed=False)
+                    form = item["organisasjonsform"]["kode"]
+                    if sub:
+                        parent = item.get("overordnetEnhet")
+                        if form not in ("BEDR", "AAFY") or not matches(clearance["parent_digest"], parent):
+                            return dict(conflict=True, units=[], confirmed=False)
+                        if not authorize():
+                            raise PermissionError()
+                        owner = editor_brreg._read(f"{enrichment.BRREG_ROOT}/enheter/{parent}", exact=True)
+                        if (not isinstance(owner, dict) or owner.get("organisasjonsnummer") != parent
+                                or not isinstance(owner.get("organisasjonsform"), dict)
+                                or owner["organisasjonsform"].get("kode") != clearance["form"]
+                                or not _match(owner.get("navn"), owner, "enheter", private)):
+                            return dict(conflict=True, units=[], confirmed=False)
+                    elif form != clearance["form"]:
+                        return dict(conflict=True, units=[], confirmed=False)
+                target = name
+                if clearance and clearance["kind"] == "operator":
+                    target = item["navn"]
+                elif clearance and not sub:
+                    # A pin alone must not make a changed legal name an identity proof.
+                    registered = item.get("navn", "")
+                    if (isinstance(registered, str) and registered.upper().endswith(" " + form)
+                            and enrichment.same_name(name, registered.rsplit(" ", 1)[0])):
+                        target = registered
+                match = _match(target, item, collection, private,
+                               verified_parent=bool(sub and clearance))
+                if clearance and not match:
+                    return dict(conflict=True, units=[], confirmed=False)
                 if match:
                     unit, original = match
                     rows[unit["number"]] = unit, original
@@ -116,6 +155,8 @@ def lookup(name, place, private, authorize):
             outcomes.append("FAILED")
     if not authorize():
         raise PermissionError()
+    if clearance and ("FAILED" in outcomes or len(outcomes) != 2):
+        return dict(conflict=True, units=[], confirmed=False, outcomes=outcomes)
     units = [unit for unit, _ in rows.values()]
     for unit in units:
         if unit["parent_number"] in rows and rows[unit["parent_number"]][0]["kind"] == "enhet":
@@ -123,6 +164,10 @@ def lookup(name, place, private, authorize):
     result = dict(units=units, confirmed=False, outcomes=outcomes)
     if not units:
         return result
+    if clearance and clearance["kind"] == "operator":
+        # No inheritance from a brand's operator, including location and channels.
+        return dict(units=[], confirmed=False, outcomes=outcomes,
+                    **({"operator": units[0]} if len(units) == 1 and outcomes == ["OK", "OK"] else {}))
     options = units
     if place:
         regional = [u for u in units if enrichment.same_name(u["municipality"], place)]

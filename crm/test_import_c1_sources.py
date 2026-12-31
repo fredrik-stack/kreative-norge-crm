@@ -194,7 +194,7 @@ class BusinessLinkTests(SimpleTestCase):
             self.assertFalse(enrichment.profile_url(url))
 
     def test_registry_classification_never_creates_a_matching_domain(self):
-        raw = dict(organisasjonsnummer="123456785", navn=NAME, hjemmeside=FB)
+        raw = dict(organisasjonsnummer="123456785", navn=NAME, hjemmeside=FB, organisasjonsform={"kode":"AS"})
         candidate = editor_brreg._candidate(raw, "enheter", raw["organisasjonsnummer"])
         self.assertEqual(candidate["facebook_url"], FB)
         self.assertNotIn("website_url", candidate)

@@ -65,6 +65,9 @@ class Phase3FLegacyCandidateTests(TestCase):
                 role=TenantMembership.Role.REDIGERER,
             )
 
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.organization)
+
     @patch("crm.services.images.candidates.legacy_image_is_blocked", return_value=False)
     @patch("crm.services.images.candidates.fetch_external_resource")
     def test_listing_is_local_deduplicated_signed_and_non_mutating(self, fetch_mock, _guard):

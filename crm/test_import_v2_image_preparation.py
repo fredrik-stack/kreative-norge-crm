@@ -32,6 +32,9 @@ class PrivateImagePreparationTests(TransactionTestCase):
     command = fixtures.ImportStartTests.command
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         fixtures.ImportStartTests.setUp(self)
         storage = settings.STORAGES.copy()
         for alias in ('image_originals_private', 'image_renditions_public', 'public_image_delivery'):

@@ -748,6 +748,7 @@ export function OrganizationImagePanel(props: {
     website_registered: Boolean(draft.website_url),
     brave_default_query: draft.name.trim(),
   } : loadedImageState;
+  const externalBlocked = imageState?.external_images_allowed === false;
   const [altText, setAltText] = useState("");
   const [publicCredit, setPublicCredit] = useState("");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
@@ -1526,13 +1527,13 @@ export function OrganizationImagePanel(props: {
 
       </div>
       <p className="muted">
-        {imageState?.website_registered === false ? "Ingen nettside registrert. " : "Vi ser først på aktørens nettside. "}
+        {externalBlocked ? "Eksternt bildesøk er ikke klarert. Du kan laste opp et bilde." : imageState?.website_registered === false ? "Ingen nettside registrert. " : "Vi ser først på aktørens nettside. "}
         {imageState?.brave_search_enabled && (imageState.brave_default_query
           ? `Ved behov søker vi med Brave etter «${imageState.brave_default_query}».`
           : "Ved behov søker vi i Brave med lagret navn og eventuell entydig kommune.")}
       </p>
       {error ? <div className="inline-banner warn" role="alert">{error}</div> : null}
-      {draft && !draft.name ? <p className="muted">Fyll ut navn før bildesøk. Du kan også laste opp en fil eller lime inn en bildelenke.</p> : null}
+      {!externalBlocked && draft && !draft.name ? <p className="muted">Fyll ut navn før bildesøk. Du kan også laste opp en fil eller lime inn en bildelenke.</p> : null}
       {props.approvedPreview ? (
         <div className="image-active-state" role="status">
           <strong>Bildevalget er godkjent</strong>
@@ -1553,20 +1554,20 @@ export function OrganizationImagePanel(props: {
 
         <div className="image-source-section">
           <div className="image-source-actions" aria-label="Alternative bildekilder">
-        <button type="button" className="ghost-button" onClick={onDiscover} disabled={busy !== null || Boolean(draft && !draft.name)}>
+        <button type="button" className="ghost-button" onClick={onDiscover} disabled={externalBlocked || busy !== null || Boolean(draft && !draft.name)}>
           {busy === "discover" ? "Finner bilder..." : "Finn bilder"}
         </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={busy !== null || !imageState?.brave_search_enabled || Boolean(draft && !draft.name)} onClick={onOpenBraveSearch}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "brave"} disabled={externalBlocked || busy !== null || !imageState?.brave_search_enabled || Boolean(draft && !draft.name)} onClick={onOpenBraveSearch}>
               Søk etter flere bilder
             </button>
-            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={busy !== null} onClick={() => { fallbackRequest.current = null; setSourcePanel("url"); }}>
+            <button type="button" className="ghost-button" aria-pressed={sourcePanel === "url"} disabled={externalBlocked || busy !== null} onClick={() => { fallbackRequest.current = null; setSourcePanel("url"); }}>
               Lim inn bilde-URL
             </button>
             <button type="button" className="ghost-button" aria-pressed={sourcePanel === "upload"} disabled={uploadLocked} onClick={() => setSourcePanel("upload")}>
               Last opp bilde
             </button>
           </div>
-          {!imageState?.brave_search_enabled ? <p className="muted">Bildesøk er ikke aktivert for denne kontoen. Nettside, bilde-URL og upload kan fortsatt brukes.</p> : null}
+          {!externalBlocked && !imageState?.brave_search_enabled ? <p className="muted">Bildesøk er ikke aktivert for denne kontoen. Nettside, bilde-URL og upload kan fortsatt brukes.</p> : null}
           <p className="muted">
             Velg kilde, tilpass bildet og bekreft rettighetene før bruk.
           </p>

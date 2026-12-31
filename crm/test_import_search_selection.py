@@ -27,6 +27,9 @@ class SearchSelectionTests(TransactionTestCase):
     create = fixture.ImportStartTests.create
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         from crm.services.import_v2 import search_selection
         self.selection = search_selection
         fixture.ImportStartTests.setUp(self)

@@ -166,7 +166,8 @@ def _discovery_cache(run, ordinal, *, reviewer_id, scope_digest):
     from .image_renewal import latest
     from .site_search import frozen_actor_basis
     # Old image plans may still have transient hits even after discovery was disabled.
-    if not frozen_actor_basis(run.draft_id, ordinal):
+    from . import research_clearance
+    if not research_clearance.network(run, ordinal) or not frozen_actor_basis(run.draft_id, ordinal):
         return None, None
     renewal = latest(run, ordinal)
     if renewal and (renewal.scope_digest != scope_digest or renewal.outcome != "FOUND"):
@@ -256,7 +257,9 @@ def prepare(*, operation_id, kind, options=None, upload=None, url=None, candidat
     elif kind != Preparation.Kind.FALLBACK:
         render_options = _options(options)
         if kind in (Preparation.Kind.DIRECT_URL, Preparation.Kind.DISCOVERED):
-            if settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True:
+            from . import research_clearance
+            if (settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is not True
+                    or not research_clearance.network(run, scope["ordinal"])):
                 raise ImagePreparationError("IMAGE_SOURCE_UNAVAILABLE")
             if kind == Preparation.Kind.DISCOVERED:
                 from . import transient_image

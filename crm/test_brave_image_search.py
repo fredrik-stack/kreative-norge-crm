@@ -200,6 +200,8 @@ class BraveQueryAndCandidateTests(TestCase):
         )
         brave_scope = override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.actor.pk)
         brave_scope.enable(); self.addCleanup(brave_scope.disable)
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.organization)
 
     def test_default_query_uses_only_name_and_exactly_one_municipality(self):
         context = build_search_context(self.organization)
@@ -400,6 +402,8 @@ class BraveImageApiTests(TestCase):
         self.base = f"/api/tenants/{self.tenant.pk}/organizations/{self.organization.pk}/images"
         brave_scope = override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.editor.pk)
         brave_scope.enable(); self.addCleanup(brave_scope.disable)
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.organization)
 
     def test_context_exposes_only_actor_own_tenant_tags_without_automatic_query_use(self):
         own = Tag.objects.create(tenant=self.tenant, name="Explicit jazz")

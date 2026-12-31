@@ -571,6 +571,14 @@ def _stop(run, reason, now):
     active.update(status=Task.Status.STOPPED, due_at=None)
 
 
+def _transport_allowed(run, ordinal, operation):
+    from . import research_clearance
+    if operation in (1, 2):
+        payload = run.draft.payload
+        return research_clearance.registry_basis(payload, payload["candidates"][ordinal])
+    return research_clearance.network(run, ordinal)
+
+
 def _provider_available(task, synthetic_transport):
     if task.kind != Task.Kind.PROVIDER:
         return ""
@@ -659,6 +667,8 @@ def claim(*, synthetic_transport=False):
             _maybe_review(run, now)
             return None
         provider = _provider_available(task, synthetic_transport)
+        if provider and not _transport_allowed(run, task.ordinal, task.operation):
+            provider = ""
         if provider and not _provider_seat(provider):
             return None
         task.attempt_count += 1
@@ -811,6 +821,8 @@ def _run_basis(reservation, work):
         from crm.models import ImportSearchSelection
         approved = ImportSearchSelection.objects.filter(run_id=work.run_id).values_list("ordinals", flat=True).first()
         approved = set(approved) if approved is not None else None
+        from . import research_clearance
+        run = _run(work.run_id)
         for ordinal, candidate in enumerate(basis):
             if candidate["type"] not in ("actor", "person") or candidate.get("excluded"):
                 continue
@@ -823,7 +835,8 @@ def _run_basis(reservation, work):
                     continue
                 outcome, data = image_discovery.plan(candidate, matches[ordinal], discovery, registrations.get(ordinal), private_terms=private_terms,
                                                      planned_images=planned_images,
-                                                     actor_basis=site_search.actor_search_basis(payload, candidate))
+                                                     actor_basis=(site_search.actor_search_basis(payload, candidate)
+                                                                  and research_clearance.network(run, ordinal)))
                 if outcome == "CHECK_KEEP":
                     if grouped:
                         data = dict(data, deferred=True)
@@ -842,7 +855,11 @@ def _run_basis(reservation, work):
                     if not data.get("organization_number"):
                         outcome = "NO_BASIS"
                 if outcome == "PLANNED":
-                    next_tasks.append(_operation_task(ordinal, enrichment.next_operation(data, {})))
+                    op = enrichment.next_operation(data, {})
+                    if _transport_allowed(run, ordinal, op):
+                        next_tasks.append(_operation_task(ordinal, op))
+                    else:
+                        outcome, data = "NO_BASIS", {"level":data["level"]}
             records.append(dict(ordinal=ordinal, candidate_kind=candidate["type"], outcome=outcome, data=data))
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=records, next_tasks=next_tasks)
 
@@ -898,7 +915,7 @@ def _run_provider(reservation, work, runner):
     completed = {row["task__operation"]: row for row in rows}
     plan = completed.pop(0)["data"]
     provider = enrichment.OPERATIONS[work.operation]
-    if work.transport_deadline is None:
+    if work.transport_deadline is None or not _transport_allowed(_run(work.run_id), work.ordinal, work.operation):
         outcome, data = "DISABLED", {}
     elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
         outcome, data = "RETRYABLE_ERROR", {"code": "LEASE_WINDOW"}
@@ -917,7 +934,8 @@ def _run_provider(reservation, work, runner):
     record = dict(ordinal=work.ordinal, candidate_kind="actor", outcome=outcome, data=data)
     completed[work.operation] = record
     successor = enrichment.next_operation(plan, completed)
-    next_tasks = [_operation_task(work.ordinal, successor)] if successor else []
+    next_tasks = ([_operation_task(work.ordinal, successor)]
+                  if successor and _transport_allowed(_run(work.run_id), work.ordinal, successor) else [])
     finish(reservation, Attempt.Outcome.SUCCEEDED, records=[record], next_tasks=next_tasks)
 
 
@@ -948,7 +966,8 @@ def _run_image(reservation, work, runner):
                 outcome = "DISABLED"
             elif work.transport_deadline - monotonic() <= enrichment.TIMEOUT[provider]:
                 outcome = "RETRYABLE_ERROR"
-            elif not site_search.frozen_actor_basis(work.draft_id, work.ordinal):
+            elif (not site_search.frozen_actor_basis(work.draft_id, work.ordinal)
+                  or not _transport_allowed(_run(work.run_id), work.ordinal, work.operation)):
                 # Paused jobs may predate explicit source typing.
                 outcome = "DISABLED"
             elif work.operation == image_discovery.BRAVE_OPERATION and plan.get("brave_name_checked") is not True:

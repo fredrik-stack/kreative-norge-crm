@@ -184,6 +184,8 @@ if PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED and not PUBLIC_IMAGE_SERVING_ENABLED:
     raise ImproperlyConfigured(
         "PUBLIC_IMAGE_PUBLIC_CUTOVER_ENABLED requires PUBLIC_IMAGE_SERVING_ENABLED"
     )
+# C3. Empty unless operators have verified specific saved identities for Editor.
+EDITOR_IMAGE_CLEARANCES = os.getenv("EDITOR_IMAGE_CLEARANCES", "[]")
 BRAVE_IMAGE_SEARCH_API_KEY = os.getenv("BRAVE_IMAGE_SEARCH_API_KEY", "").strip()
 _brave_user_id = os.getenv("BRAVE_IMAGE_SEARCH_USER_ID", "").strip()
 if _brave_user_id and (not _brave_user_id.isascii() or not _brave_user_id.isdecimal() or int(_brave_user_id) <= 0):

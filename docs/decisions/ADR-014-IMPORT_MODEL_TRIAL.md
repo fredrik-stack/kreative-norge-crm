@@ -1,5 +1,32 @@
 # ADR-014 – avgrenset modellprøve i Import 2.0
 
+## C3 versjon 6 · eierbeslutning 31. desember 2026
+
+[ADR-013](ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md) avgrenser
+søkegrunnlaget før første kall. Ingen personer, ENK eller uavklarte identiteter
+i research. Bare nye, særskilt klarerte, fullføringssperrede stagingprøver
+med oppdatert informert gruppevalg kan bruke denne utvidelsen. Eldre
+tillatelser oppgraderes aldri. C2-regelen om fast oppfølging erstattes kun her.
+
+Første runde bruker bare offentlig virksomhetsnavn og eventuelt offentlig sted.
+Ved vesentlige hull og ny strategi kan neste to runder bruke strukturerte,
+lengdebegrensede data som også er tillatt som eksterne søkeord. Ett bekreftet
+eget domene uten sti, ett separat dokumentert markedsnavn, ett kontrollert
+offentlig sted og nødvendige BRREG-felt. Registeret må bekrefte navn, type
+og gyldig nummer. Separat belegg kreves for tilknytning til søkemålet.
+Skill egen hovedenhet, egen underenhet, kontrollert overordnet og uttrykkelig
+dokumentert operatør. Ingen arv av sted, kanaler eller felt fra eier.
+Navnelikhet, ufullstendige treff, konflikt og selvbekreftelse er utilstrekkelig.
+
+Bind til samme kontor, jobb, aktør, revisjon, gyldig godkjenning og tidsvindu.
+Kontroller ved hver utsending. Utelat omstridte felt og stopp ved identitetstvil.
+Ingen persondata, ENK-spor, kontaktverdier, adresser, privat CRM-innhold,
+fritekst, rådata, meldingshistorikk eller Brave-avledninger. Ingen nye varige
+mellomresultater. Slett innen 24 timer. Valgte utkast beholder ordinær frist.
+Global, store=false, høyst tre kall, åtte verktøyhandlinger og 8 192 utdata
+per kall. Ingen automatiske omforsøk. Behold separat avstemming og tidligere
+belastning under 250 USD per tjeneste. Budsjett gir ingen datatillatelse.
+
 ## Avgrenset kildeoppdagelse i staging, 31. desember 2026
 
 Eier har godkjent [C2-protokollen](../status/IMPORT_C2.md) for sperrede utkast.

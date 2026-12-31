@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from django.utils import timezone
+from django.core.exceptions import PermissionDenied
 
 from crm.models import Organization
 
@@ -352,51 +352,6 @@ def refresh_organization_open_graph(
     from crm.tenant_access import require_tenant_operation
     from crm.permissions import WRITE_ROLES
     require_tenant_operation(organization.tenant_id, WRITE_ROLES)
-    primary = organization.get_primary_link()
-    now = timezone.now()
-
-    if not primary:
-        organization.og_title = None
-        organization.og_description = None
-        organization.og_image_url = None
-        organization.auto_thumbnail_url = None
-        organization.og_last_fetched_at = now
-        organization.save(
-            update_fields=[
-                "og_title",
-                "og_description",
-                "og_image_url",
-                "auto_thumbnail_url",
-                "og_last_fetched_at",
-            ]
-        )
-        return
-
-    if (
-        not force
-        and organization.og_last_fetched_at
-        and now - organization.og_last_fetched_at < min_refresh_interval
-    ):
-        return
-
-    try:
-        og = fetch_open_graph(primary)
-        organization.og_title = og.title
-        organization.og_description = og.description
-        organization.og_image_url = og.image_url
-        organization.auto_thumbnail_url = choose_best_thumbnail(primary, og.image_candidates)
-    except Exception:
-        organization.og_image_url = None
-        organization.auto_thumbnail_url = None
-        if not organization.og_title:
-            organization.og_title = organization.name
-    organization.og_last_fetched_at = now
-    organization.save(
-        update_fields=[
-            "og_title",
-            "og_description",
-            "og_image_url",
-            "auto_thumbnail_url",
-            "og_last_fetched_at",
-        ]
-    )
+    # The legacy reader also probes third-party image URLs. It cannot scope
+    # requests to an approved identity. Use Editor's controlled image path.
+    raise PermissionDenied("Eldre bildeinnhenting er stengt. Bruk bildevalget på aktørkortet.")

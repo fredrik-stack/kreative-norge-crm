@@ -53,22 +53,29 @@ class ManagedImageTests(TransactionTestCase):
     def complete(self,revision):
         result=self.client.post(self.root+'complete/',{'expected_revision':revision,'confirmed':True},format='json',HTTP_X_IMAGE_OPERATION_ID=str(uuid4()))
         self.assertEqual(result.status_code,200,result.content);return result.json()
-    def test_draft_network_outside_transaction_and_revocation_before_response(self):
-        from crm.services.images.fetch import SecureFetchResult
+    def test_draft_without_confirmed_identity_does_not_read_a_website(self):
         url = f"/api/tenants/{self.tenants[0].pk}/managed-image-drafts/discover/"
         draft = dict(draft_id=str(uuid4()), name="Synthetic actor", website_url="https://example.org/")
+        with patch("crm.services.images.candidates.fetch_external_resource") as network:
+            response = self.client.post(url, draft, format="json")
+        network.assert_not_called()
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], "research_unavailable")
 
-        def fetch(link, **kwargs):
+    def test_draft_checks_revocation_before_returning_local_result(self):
+        url = f"/api/tenants/{self.tenants[0].pk}/managed-image-drafts/state/"
+
+        def revoke(**kwargs):
             self.assertFalse(connection.in_atomic_block)
             self.member.role = "leser"
             self.member.save()
-            return SecureFetchResult(link, link, "text/html", b'<img src="/scene.jpg" width="450" height="460">', 0)
+            return {"draft": "private-result"}
 
-        with patch("crm.services.images.candidates.fetch_external_resource", side_effect=fetch) as network:
-            response = self.client.post(url, draft, format="json")
-        network.assert_called_once()
+        with patch("crm.services.images.actor_drafts.command", side_effect=revoke) as local:
+            response = self.client.post(url, {"draft_id": str(uuid4())}, format="json")
+        local.assert_called_once()
         self.assertEqual(response.status_code, 403)
-        self.assertNotIn("scene.jpg", str(response.content))
+        self.assertNotIn("private-result", str(response.content))
 
     def test_private_actor_draft_needs_creation_permission_and_fresh_image_home(self):
         import tempfile

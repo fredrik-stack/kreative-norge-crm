@@ -27,6 +27,12 @@ class ReviewSuggestionTests(TransactionTestCase):
     command = fixture.ImportStartTests.command
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
+        self.setup_transport()
+
+    def setup_transport(self):
         fixture.ImportStartTests.setUp(self)
         self.choices["enrichment"] = "EXTENDED"
         self.enterContext(override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.user.pk))

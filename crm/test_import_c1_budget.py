@@ -19,6 +19,8 @@ from crm.services.import_v2 import research_campaign as campaign, research_packa
                    PUBLIC_SITE_ORIGIN="https://staging.northernsound.no", BRAVE_IMAGE_SEARCH_USER_ID=7)
 class BudgetTests(SimpleTestCase):
     def setUp(self):
+        # Exercise downstream synthetic transports under an isolated authorization.
+        self.enterContext(patch("crm.services.import_v2.research_clearance.legacy_allowed", return_value=True))
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.path = self.root / "ledger"
         campaign.provision(self.path)

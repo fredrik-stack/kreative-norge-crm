@@ -50,6 +50,9 @@ class ModelTrialTests(TransactionTestCase):
     create = fixture.ImportStartTests.create
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance.legacy_allowed", return_value=True))
         fixture.ImportStartTests.setUp(self)
         self.enterContext(patch.object(transient_image, "root", return_value=Path(self.tmp.name)))
         self.choices["enrichment"] = "EXTENDED"
@@ -83,6 +86,8 @@ class ModelTrialTests(TransactionTestCase):
         if selected:
             grant = dict(basis=overview["basis"], ordinals=[],
                          model=dict(basis=overview["model"]["basis"], ordinals=[0] if ordinals is None else ordinals))
+            if overview["model"].get("verified_context"):
+                grant["model"]["verified_context"] = True
         analysis.start(**self.scope, expected_revision=self.args["revision"], operation_id=uuid4(), selection=grant)
         while analysis.run_one(provider_runner=Mock(side_effect=AssertionError("unapproved analysis traffic"))):
             pass

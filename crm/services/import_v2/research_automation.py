@@ -11,10 +11,11 @@ from django.conf import settings
 from django.utils import timezone
 
 from crm.models import ImportModelOffer as Offer, SharedEditorialTag
-from . import (enrichment, jobs, model_provider, research_build, research_campaign as billing,
+from . import (enrichment, jobs, model_provider, research_build, research_campaign as billing, research_context,
                research_package as package, research_sources, research_web as web, review, rules, site_search)
 
 FIRST_JOB = 77
+FIRST_VERIFIED_JOB = 81
 ROOT = Path("/run/kn-c1")
 READY = "C1_READY"
 WAIT = "C1_WAIT"
@@ -72,8 +73,12 @@ def load(scope, payload, basis):
         if batch:
             fields.add("batch")
         discover = "discovery" in grant
+        # A C1/C2 operator file cannot be used as a new grant, even when
+        # its pin is still correct. The offline fixture has no transport.
+        if mode == "live" and (not discover or scope["job_id"] < FIRST_VERIFIED_JOB):
+            return None
         if discover:
-            if not batch or grant["discovery"] != "name-only-v1" or mode != "live":
+            if not batch or grant["discovery"] != "verified-v1" or mode != "live":
                 return None
             fields.update({"discovery", "rounds"})
         if (checksum != os.environ["IMPORT_C1_SHA256"] or grant["mode"] != mode
@@ -82,7 +87,7 @@ def load(scope, payload, basis):
                 or any(type(grant[k]) is not type(v) or grant[k] != v for k, v in scope.items())
                 or jobs.digest(basis) != scope["basis"] or scope["user_id"] != settings.BRAVE_IMAGE_SEARCH_USER_ID
                 or scope["user_id"] != payload["settings"]["reviewer_id"]
-                or not 1 <= len(grant["cases"]) <= 5):
+                or not 1 <= len(grant["cases"]) <= (12 if discover else 5)):
             return None
         issued, expires = [datetime.fromisoformat(grant[k]) for k in ("issued", "expires")]
         if not issued <= timezone.now() < expires <= issued + timedelta(hours=24):
@@ -92,10 +97,17 @@ def load(scope, payload, basis):
         actors = {}
         for item in grant["cases"]:
             if discover:
-                if set(item) != {"ordinal", "slot", "name", "place"}:
+                from .research_clearance import valid
+                if (set(item) != {"ordinal", "slot", "name", "place", "arm", "clearance"}
+                        or item["arm"] not in research_context.ARMS or not valid(item["clearance"])):
                     return None
                 item = dict(item, site="", directories=[], registry="")
-            if set(item) != {"ordinal", "slot", "name", "place", "site", "directories", "registry"}:
+                if not all(research_context.public_label(item[k]) for k in ("name", "place")):
+                    return None
+            expected = {"ordinal", "slot", "name", "place", "site", "directories", "registry"}
+            if discover:
+                expected.update({"clearance", "arm"})
+            if set(item) != expected:
                 return None
             i, slot = item["ordinal"], item["slot"]
             name, place, site = item["name"], item["place"], item["site"]
@@ -114,7 +126,10 @@ def load(scope, payload, basis):
             if item["registry"] and (mode == "fixture" or not re.fullmatch("[89][0-9]{8}", item["registry"])):
                 return None
             if discover:
-                item.update(discover=True, rounds=batch.rounds)
+                from .research_clearance import compatible
+                if not compatible(item["clearance"], basis[i]):
+                    return None
+                item.update(discover=True, rounds=batch.rounds, scope=checksum)
             actors[i] = dict(item, agreement=grant["agreement"], batch=batch)
         return package.Package(jobs.digest(["C1", checksum]), web.ASTRA, actors, expires, mode)
     except (OSError, TypeError, ValueError, AttributeError, KeyError, RecursionError, OverflowError, jobs.DraftError):
@@ -224,7 +239,19 @@ def _context(row, scope, status):
             actor["fields"]["org_number"] = dict(value=case["registry"])
         if case["agreement"] != run.agreement_id or detail["review"]["status"] != "OPEN":
             raise PermissionError()
-        if package._profile(detail, actor) is None:
+        profile = package._profile(detail, actor)
+        if profile is not None and case.get("discover"):
+            # A changed registration (including one selected from CRM) must
+            # never inherit clearance for a different underlying business.
+            from . import matching, model_trial
+            candidate = detail["candidate"]
+            _, _, current = model_trial._anchors(candidate, detail["review"]["decisions"], profile)
+            for number in (current, candidate["fields"].get("org_number"), profile.get("org_number")):
+                if number:
+                    clean = matching.organization_number(number)
+                    if not clean or hashlib.sha256(clean.encode()).hexdigest() != case["clearance"]["unit_digest"]:
+                        raise PermissionError()
+        if profile is None:
             if (status == WAIT and case.get("discover") and not offer.context_key and not offer.started_at
                     and any(p["code"] in review.IDENTITY_PROBLEMS for p in detail["review"]["problems"])):
                 offer.status = AWAIT_IDENTITY
@@ -249,7 +276,11 @@ def _context(row, scope, status):
 
 
 def _paid(case, authorize, index=0, focus=None):
-    if os.environ.get("IMPORT_C1_PAID") != "owner" or not authorize():
+    from .research_clearance import valid
+    batch = case.get("batch")
+    if (os.environ.get("IMPORT_C1_PAID") != "owner" or not authorize() or not valid(case.get("clearance"))
+            or not batch or batch.kind != "editor" or batch.pin != case.get("scope")
+            or case.get("arm") not in research_context.ARMS or not case.get("discover")):
         raise PermissionError()
     billing.verify_baseline()
     key = model_provider.credential()
@@ -258,7 +289,9 @@ def _paid(case, authorize, index=0, focus=None):
     if bool(index) != (focus is not None) or index and not case.get("discover"):
         raise PermissionError()
     slot = case["batch"].slot(case["slot"], index) if case["batch"] else case["slot"]
-    body = web.request(case["name"], case["place"], model=web.ASTRA, tools=8, focus=focus)
+    body = web.request(case["name"], case["place"], model=web.ASTRA, tools=8, focus=focus, case=case, index=index)
+    if not authorize():
+        raise PermissionError()
     ticket, warning = billing.reserve(billing.PATH, slot, web.ASTRA, 8, 8192,
                                       c1=True, batch=case["batch"])
     if warning:
@@ -331,8 +364,25 @@ def process(row):
 
         if case.get("discover"):
             from . import research_adaptive
+            rounds = []
+
+            def measure(index, focus, status, proposal, evidence, leads, site, registry):
+                # No prompt, URLs, values or reviewer data in the trial counters.
+                before = focus.verified if focus else None
+                rounds.append(dict(index=index, strategy=focus.strategy if focus else "baseline", status=status,
+                    fields={k:v["provider"] for k,v in proposal["fields"].items()}, gaps=evidence,
+                    available=before.available() if before else [],
+                    sent=sorted(before.data(case,index,focus.strategy)) if before else [],
+                    pages=site.get("pages_used", site.get("pages", 0)), deferred=site.get("deferred_pages", 0),
+                    elapsed_ms=int((monotonic()-start)*1000)))
+
             actor = research_adaptive.investigate(case, authorize, private, tags,
-                lambda index, focus: _paid(case, authorize, index, focus))
+                lambda index, focus: _paid(case, authorize, index, focus), observe=measure)
+            if not authorize():
+                raise PermissionError()
+            with (ROOT / f"metrics-{case['slot']}.json").open("x", encoding="utf-8") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                json.dump(rounds,stream)
             actor["identity"] = row.context_key
         else:
             research, site, directories, registry = _gather(case, mode, authorize, private=private)

@@ -1,10 +1,26 @@
 """Editor-initiated lookup. Only a name or number ever leaves the server."""
 import json
+import re
 from urllib.parse import urlencode
 
 from crm.services.images.fetch import SecureImageFetchError, fetch_external_resource
 from crm.services.import_v2.enrichment import BRREG_ROOT, official_root, registry_profile, registry_website
 from crm.services.import_v2.matching import organization_number
+
+
+COMPANY_FORMS = frozenset({
+    "AS", "ASA", "SA", "ANS", "DA", "NUF", "STI", "FLI", "IKS", "KF", "FKF", "SF", "STAT", "KOMM", "FYLK",
+})
+SUBUNIT_FORMS = frozenset({"BEDR", "AAFY"})
+
+
+def business_name(name):
+    # Standalone Editor does not have Import's confirmed mapping/selection.
+    # Require an explicit business designation before searching by name.
+    return bool(re.search(
+        r"\b(?:AS|ASA|ENK|enkeltpersonforetak|SA|ANS|DA|NUF|STI|FLI|IKS|KF|FKF|SF|stiftelse(?:n)?|forening(?:en)?)\b"
+        r"|(?:festival|museum|klubb|foretak|kulturhus|orkester|forening|kommune|kulturskole|teater|selskap)(?:et|en)?\b",
+        name, re.I))
 
 
 class RegistryError(Exception):
@@ -29,7 +45,7 @@ def _read(url, *, exact):
     return data
 
 
-def _candidate(item, collection, expected_number, *, preserve_path=False):
+def _candidate(item, collection, expected_number, *, preserve_path=False, verified_parent=False):
     if not isinstance(item, dict):
         raise ValueError
     number = item.get("organisasjonsnummer")
@@ -45,6 +61,17 @@ def _candidate(item, collection, expected_number, *, preserve_path=False):
         raise ValueError
     unit = collection == "enheter"
     candidate = {"name": name.strip(), "org_number": number, "unit_type": "enhet" if unit else "underenhet"}
+    form = item.get("organisasjonsform")
+    code = form.get("kode") if type(form) is dict else None
+    if not isinstance(code, str) or not re.fullmatch(r"[A-Z]{2,6}", code):
+        code = ""
+    flags = (("konkurs", "BANKRUPT"), ("underAvvikling", "CLOSING"),
+             ("underTvangsavviklingEllerTvangsopplosning", "CLOSING"))
+    status = next((label for field, label in flags if item.get(field)), "REGISTERED")
+    allowed = code in COMPANY_FORMS if unit else verified_parent and code in SUBUNIT_FORMS
+    if not allowed or status != "REGISTERED":
+        # Neither a name match nor a homepage resolves a subunit's parent.
+        return dict(candidate, legal_form=code, status=status)
     address = item.get("forretningsadresse" if unit else "beliggenhetsadresse")
     municipality = address.get("kommune") if isinstance(address, dict) else None
     if isinstance(municipality, str) and municipality.strip() and len(municipality) <= 255:
@@ -71,6 +98,10 @@ def lookup(data, *, before_request=None, preserve_path=False):
         name = data["name"]
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 180:
             raise RegistryError("invalid_name", "Fyll ut aktørnavn på inntil 180 tegn eller oppgi organisasjonsnummer.")
+        if (not re.fullmatch(r"[\w &+.,()'’/–-]+", name.strip())
+                or re.search(r"(?:\d[ .()-]*){5}|(?:www|https?)\.|\b\w+\.(?:no|com|org)\b", name, re.I)
+                or before_request is None and not business_name(name)):
+            raise RegistryError("invalid_name", "Oppgi et tydelig foretaksnavn eller organisasjonsnummer.")
         query = urlencode({"navn": name.strip(), "size": 5})
     candidates = []
     try:

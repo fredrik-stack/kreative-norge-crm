@@ -97,8 +97,8 @@ class DiscoveryTests(SimpleTestCase):
         fields, ctx = self.collect()
         self.assertEqual(ctx["units"][0]["kind"], "underenhet")
         self.assertEqual(ctx["units"][0]["parent_number"], UNIT["overordnetEnhet"])
-        self.assertEqual(ctx["place"]["name"], "Fjord")
-        self.assertEqual(ctx["place"]["kind"], "MUNICIPALITY")
+        # Without proof of the parent form C3 must not ingest a branch address.
+        self.assertIsNone(ctx["place"])
         self.assertNotIn("org_number", fields)
         self.assertIn("website", fields)
 
