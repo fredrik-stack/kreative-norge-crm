@@ -3,18 +3,20 @@
 Run with C4_BROWSER=synthetic after building frontend. The browser uses local assets and
 a Django live test database. No external calls, real identities or operator inputs.
 """
+from datetime import timedelta
 import os
 from pathlib import Path
 import subprocess
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.utils import timezone
 from django.test import LiveServerTestCase, override_settings
 from crm import test_import_research_card as card
 from crm.test_import_c2_discovery import lead, results
 from crm.test_import_research_sources import page
 from crm.services import editor_brreg
-from crm.services.import_v2 import official_site, research_build, research_discovery, review
+from crm.services.import_v2 import analysis, model_trial, official_site, research_build, research_discovery, review
 
 NAME = "Fjordgløtt"
 ROOT = "https://fjordglott.example/"
@@ -95,15 +97,29 @@ class FieldJourney(LiveServerTestCase):
             self.user.set_password("synthetic-import-only")
             self.user.save()
             script = Path(__file__).resolve().parents[1]/"frontend/tests/e2e/c4-journey.mjs"
-            subprocess.run(["node",str(script), self.live_server_url,str(self.scope["job_id"]),
-                            mode or ("choose" if opt_in else "default")],check=True,timeout=55)
+            with subprocess.Popen(["node", str(script), self.live_server_url, str(self.scope["job_id"]),
+                                   mode or ("choose" if opt_in else "default")], text=True,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) as browser:
+                try:
+                    for line in browser.stdout:
+                        print(line.strip())
+                        if line.strip() == "EXPIRE":
+                            self.file.unlink()
+                            with patch.object(analysis, "clock", return_value=timezone.now()+timedelta(hours=3)):
+                                model_trial.sweep()
+                            self.assertEqual(card.ImportModelOffer.objects.get().status, "CLOSED")
+                            print("CLOSED", file=browser.stdin, flush=True)
+                    self.assertEqual(browser.wait(timeout=55), 0)
+                finally:
+                    if browser.poll() is None:
+                        browser.kill()
         else:
             selection = dict(stamp=offer["stamp"], fields=direct)
             if opt_in:
                 selection.update(fields=direct+extra, confirmed=extra, picks={"email":1,"subcategory":0})
             review.save(**self.args,operation_id=uuid4(),command=dict(type="CARD", action="APPROVE",
                 stamp=data["stamp"], image_revision=data["image_revision"], research=selection))
-        self.file.unlink()
+            self.file.unlink()
         receipt = review.detail(**self.card_scope)["review"]
         self.assertEqual(receipt["status"],"APPROVED")
         saved = receipt["decisions"]["fields"]

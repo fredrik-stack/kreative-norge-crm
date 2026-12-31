@@ -102,12 +102,13 @@ def passages(text):
 
 def evidence(name, proof):
     """Index intact claims by their exact supporting page. No raw content leaves the worker."""
-    facts, denied = {}, set()
+    facts, denied, negatives = {}, set(), []
     for url, text in proof.items():
         for line, usable in passages(text):
             if _DENIAL.search(line):
                 # A denial is a veto only, never positive evidence. Distinguish
                 # "we do not arrange festivals" from a denial about concerts.
+                negatives.append(line)
                 opposite = _DENIAL.sub("", line)
                 denied.update(f.activity for f in _facts(name, opposite, source=True))
             if not usable:
@@ -117,6 +118,15 @@ def evidence(name, proof):
                 # A neutral summary may omit nonessential size adjectives.
                 plain = re.sub(r"\b(?:store|små) (?=(?:saler|scener|rom|lokaler)\b)", "", fact.activity)
                 facts.setdefault(Fact(plain, fact.frequency), set()).add(url)
+    # A change of verb or a narrower seasonal exception can contradict a
+    # positive statement. Shared topic can veto but never establish a fact.
+    for fact in facts:
+        topics = [word for word in fact.activity.split()[1:] if len(word) >= 5]
+        for word in topics:
+            stem = re.sub(r"(?:ene|er|en|et)$", "", word)
+            if len(stem) >= 4 and any(re.search(r"\b"+re.escape(stem)+r"\w*\b", line)
+                                      for line in negatives):
+                denied.add(fact.activity)
     return facts, denied
 
 

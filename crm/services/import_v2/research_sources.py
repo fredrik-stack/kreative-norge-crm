@@ -188,7 +188,9 @@ class _Page(enrichment.OfficialPage):
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
             remaining = self.anchor_label.replace(self.name, "").strip()
-            if not named and (model_package.PERSON.search(remaining) or _ENTITY_TITLE.search(remaining)):
+            if not named and (model_package.PERSON.search(remaining) or _ENTITY_TITLE.search(remaining)
+                              or re.search(r"\b(?:forbundets|gjest\w*|partner\w*|samarbeids\w*|sponsor\w*)\b",
+                                           remaining, re.I)):
                 return
             if not (same_name(self.name, slug)
                     or named and same_name(self.host.split(".")[0], slug)
@@ -352,9 +354,9 @@ class _Page(enrichment.OfficialPage):
         href = data.get("href") or ""
         if _person_scope(attrs) or any(_NOT_GENERAL.search(v) for k,v in attrs if v and
                                         k in {"id", "class", "title", "aria-label"}):
-            if tag in _BREAKS:
-                self.pending = ""
-                self.general = self.named_contact = False
+            # Inline employee names can introduce the next block's number.
+            self.pending = ""
+            self.general = self.named_contact = False
             attrs = [*attrs, ("hidden", "")]
         try:
             super().handle_starttag(tag, attrs)

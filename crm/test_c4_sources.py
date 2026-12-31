@@ -25,6 +25,22 @@ class ContactBlockTests(SimpleTestCase):
             research=("NONE", {}), official=site, registry={}, directories=[], private=set(), tags=[])
         return research_package._actor(actor, {0: NAME}, set())["fields"]
 
+    def test_inline_staff_boundary_and_conflicting_account_owner(self):
+        for attr in ('class="staff"', 'itemtype="https://schema.org/Person"', 'class="ansatt"'):
+            with self.subTest(attr=attr):
+                fields = self.packaged(self.site(
+                    f'<h2>Kontakt {NAME}</h2><p>{EMAIL}</p><span {attr}>Kari Navnesen</span>'
+                    '<div>Telefon 22 00 00 00</div>'))
+                self.assertNotIn("phone", fields)
+                self.assertIn("email", fields)
+        for label in ("Forbundets konto", "Vår gjest", "Partnerens side"):
+            with self.subTest(label=label):
+                fields = self.packaged(self.site(
+                    f'<a href="https://instagram.com/fjordglott">{label}</a>'
+                    '<a href="https://facebook.com/fjordglott">Facebook</a>'))
+                self.assertNotIn("instagram_url", fields)
+                self.assertIn("facebook_url", fields)
+
     def test_named_contact_both_orders_and_split_labels(self):
         for left, right in (
             (f"<p>E-post: {EMAIL}</p>", "<p>Telefon 22 00 00 00</p>"),

@@ -26,6 +26,13 @@ class ClaimEvidenceTests(SimpleTestCase):
         self.assertNotIn("_proof", site)
         return verified, site
 
+    def test_conflicting_activity_or_season_vetoes_automatic_inference(self):
+        for line in ("Vi har sluttet å arrangere konserter.", "Vi har ikke konserter om sommeren.",
+                     "Konsertene er avlyst.", "Vi arrangerer ingen konserter om vinteren."):
+            with self.subTest(line=line):
+                verified, _ = self.check("Vi arrangerer konserter året rundt. " + line)
+                self.assertFalse({"description", "category", "subcategory"}.intersection(verified))
+
     def test_frequency_order_and_subject_are_independently_verified_through_packaging(self):
         for source in ("Vi arrangerer konserter hele året.", "Vi arrangerer konserter året rundt.",
                        "Gjennom hele året arrangerer vi konserter.", "Vi er arrangør av konserter hele året."):

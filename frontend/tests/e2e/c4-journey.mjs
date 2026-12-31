@@ -55,11 +55,23 @@ try {
   }
   await button("Godkjenn og gå videre").click();
   await expect(page.getByText(/Aktør · Godkjent/).first()).toBeVisible();
+  console.log("EXPIRE");
+  const reply=await new Promise(resolve=>process.stdin.once("data",resolve));
+  if(reply.toString().trim()!=="CLOSED")throw Error("expiry missing");
+  process.stdin.pause();
   const second=await context.newPage();
   await second.goto(target);
   await expect(second.getByText(/Aktør · Godkjent/).first()).toBeVisible();
   await open(second,"Kjerneopplysninger");
   await expect(text(second)).toHaveValue(mode==="choose"?"Fjordgløtt arrangerer konserter.":mode==="default"?offered:"");
+  for(const name of ["Sosiale lenker","Kategorier og tags"])await open(second,name);
+  for(const [label,value] of Object.entries({
+    "Offisiell e-post":mode==="choose"?"post@fjordglott.example":"",
+    Nettside:"https://fjordglott.example/", Telefon:"+4722000000",
+    Facebook:mode==="choose"?"":"https://facebook.com/fjordglott",
+    Instagram:mode==="choose"?"https://instagram.com/fjordglott":"",
+    Hovedkategori:"musikk", Underkategori:mode==="choose"?"Konsertarrangører":""
+  })) await expect(second.getByLabel(label,{exact:true})).toHaveValue(value);
   console.log("C4",mode,"ok");
 } catch(e) {
   console.log((await page.locator("body").innerText()).slice(-1800));

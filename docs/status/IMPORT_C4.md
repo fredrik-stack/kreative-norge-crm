@@ -35,3 +35,9 @@ side kan gi kategorier. En navngitt medlemsoppføring kan gi en profil
 uten eget nettsted. Ingen åpning for annen bruk. Behold begrenset
 språktolkning, maksimalt åtte dokumenterte alternativer per felt og
 ingen automatisk løsning ved motstrid. Ingen måling av ekte dekning nå.
+
+Etter første gjennomgang stanses også kontaktkontekst ved ansattmarkør
+inne i en linje. Motstrid om drift eller sesong og lenker merket som
+gjestens eller forbundets er egne negative prøver. Alle fire nettleserløp
+venter på slettingen av prøvegrunnlaget og bekreftet lukket tilbud ved
+fremskutt testtid før ny fane kontrollerer alle åtte verdiene.
