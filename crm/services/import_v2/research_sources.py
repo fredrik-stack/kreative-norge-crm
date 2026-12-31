@@ -33,6 +33,14 @@ _COMMON = re.compile(
     r"([a-z]{2,20}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
 _ENTITY_TITLE = re.compile(r"(?:\b(?:as|asa|enk|sa|da|ans|nuf|avdeling|stiftelse|kommune|foretak)|"
                            r"museum|festival|kulturhus|teater|klubb|scene|skole|orkester|forening)$", re.I)
+def _neutral_profile_label(label):
+    # A matching handle cannot override an unknown owner in the link text.
+    plain = " ".join(label.casefold().split())
+    return not plain or bool(re.fullmatch(
+        r"(?:(?:følg oss|follow us|besøk oss)(?: på| on)? ?)?"
+        r"(?:(?:facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain))
+
+
 _PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
                          r"åpningstider|informasjon|musikk|aktuelt|nyheter|velkommen|forside|"
                          r"(?:kommende )?(?:arrangementer|konserter|utstillinger|program))", re.I)
@@ -187,10 +195,7 @@ class _Page(enrichment.OfficialPage):
             # Conflicting labels cannot be overridden by an identical slug.
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
-            remaining = self.anchor_label.replace(self.name, "").strip()
-            if not named and (model_package.PERSON.search(remaining) or _ENTITY_TITLE.search(remaining)
-                              or re.search(r"\b(?:forbundets|gjest\w*|partner\w*|samarbeids\w*|sponsor\w*)\b",
-                                           remaining, re.I)):
+            if not named and not _neutral_profile_label(self.anchor_label):
                 return
             if not (same_name(self.name, slug)
                     or named and same_name(self.host.split(".")[0], slug)

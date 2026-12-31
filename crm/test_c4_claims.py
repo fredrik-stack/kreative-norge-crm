@@ -27,7 +27,8 @@ class ClaimEvidenceTests(SimpleTestCase):
         return verified, site
 
     def test_conflicting_activity_or_season_vetoes_automatic_inference(self):
-        for line in ("Vi har sluttet å arrangere konserter.", "Vi har ikke konserter om sommeren.",
+        for line in ("Dette er ikke lenger tilfelle.", "Det gjør vi ikke lenger.",
+                     "Vi har sluttet å arrangere konserter.", "Vi har ikke konserter om sommeren.",
                      "Konsertene er avlyst.", "Vi arrangerer ingen konserter om vinteren."):
             with self.subTest(line=line):
                 verified, _ = self.check("Vi arrangerer konserter året rundt. " + line)

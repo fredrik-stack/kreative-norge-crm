@@ -97,6 +97,10 @@ def passages(text):
             # A guest's "vi" after a guest heading must not become our own.
             ambiguous = True
         qualified = i+1 < len(sentences) and _RESERVATION.match(sentences[i+1])
+        if i+1 < len(sentences):
+            following = sentences[i+1]
+            if re.match(r"^(?:det|dette|slik|nå|tilbudet|ordningen|aktiviteten) ", following):
+                qualified = qualified or _DENIAL.search(following)
         yield sentence.rstrip("."), not (ambiguous or qualified or sentence.endswith(("!", "?")))
 
 

@@ -33,7 +33,7 @@ class ContactBlockTests(SimpleTestCase):
                     '<div>Telefon 22 00 00 00</div>'))
                 self.assertNotIn("phone", fields)
                 self.assertIn("email", fields)
-        for label in ("Forbundets konto", "Vår gjest", "Partnerens side"):
+        for label in ("Naboklubbens konto", "Forbundets konto", "Vår gjest", "Partnerens side"):
             with self.subTest(label=label):
                 fields = self.packaged(self.site(
                     f'<a href="https://instagram.com/fjordglott">{label}</a>'
