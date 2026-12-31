@@ -26,6 +26,14 @@ Dette er akseptkriterier. Eiertest krever en egen avtale om starttid.
 
 ## Måling av adaptiv research
 
+Et bredt registeroppslag på flere ord kan gi flere treff enn de fem
+postene som kontrolleres per enhetstype. Bruk da
+[BRREGs søkemetode FORTLOEPENDE](https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html)
+fra første forespørsel ved navn med flere ord. Behold vanlig søk ved ett
+ord og samme kontroll av navn, sted, eier og avkorting for begge metoder.
+Ingen utvidelse av antall oppslag. Avkortede lister gir kun kontekst.
+Målinger før endringen må holdes adskilt fra senere registerkontroller.
+
 Sammenlign etter ett, to og tre kall på de samme virksomhetene. Frys
 første måling før oppfølging. Før siste resultat videre i sammenligningen
 for virksomheter som har stoppet. Oppgi separat antall faktisk behandlede
