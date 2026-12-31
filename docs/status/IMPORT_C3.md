@@ -33,7 +33,7 @@ rekonstrueres. Beskriv først dokumentert stopp eller merk årsak som ukjent.
   registerfelt og kontekst inklusive registerfelt. Bruk samme lokale leser,
   Astra og grenser. Kontroller identitet før utsending i alle tre armer.
 - Versjon verified-v1 krever en ny, uavhengig attest på tilknytning og form,
-  med kontrollverdi for enheten og ved behov eieren. Ikke bruk kontrollverdien
+  med egne kontrollverdier for registrert navn, enhet og ved behov eier. Ikke bruk kontrollverdien
   som oppslagsnøkkel. Et avvik med grunnlaget må avklares. Ingen registerarv.
   Et separat, informert gruppevalg gjelder inntil tre runder. Ingen Brave i prøven.
 - Frys runde én. Mål vesentlige hull med ny mulig strategi, faktisk sendt
@@ -44,6 +44,8 @@ rekonstrueres. Beskriv først dokumentert stopp eller merk årsak som ukjent.
 - Etterprøv både kilde, felt og retur i innlogget Chrome. Bruk rene
   personlister, ENK og risiko for sammenblanding bare i syntetiske tester.
   Ikke oppgrader tidligere jobb eller la ny research erstatte redaktørvalg.
+- Sammenlign felt per runde med jobb- og aktørbundne kontrollverdier i
+  samme midlertidige filområde. Ikke behold dem som del av kostnadsloggen.
 - Slett arbeidsgrunnlag og midlertidige målinger etter vurdering og innen
   24 timer. Behold tidligere totalregnskap. Ukjent oppgjør stopper kjøringen.
   Budsjettene og varslingsgrensene i [C1](IMPORT_C1.md) står ved lag.

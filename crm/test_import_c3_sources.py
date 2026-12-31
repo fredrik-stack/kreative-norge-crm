@@ -164,7 +164,8 @@ class LocalProofTests(SimpleTestCase):
 
     def test_branded_switchboard_in_footer_and_named_role_mailbox(self):
         footer = """<footer><div><strong>Testfjord museum</strong>
-            <span>Byen</span><span><strong>Telefon:</strong>22 22 22 22</span>
+            <span>Adresse:</span><span>Testgata 12</span><span>0123 Byen</span>
+            <span><strong>Telefon:</strong>22 22 22 22</span>
             <span><strong>E-post:</strong><a href="mailto:testfjord.post@samling.example">testfjord.post@samling.example</a></span>
             </div></footer>"""
         fields = self.fields({ROOT:f"<title>{NAME}</title>"+footer})
@@ -173,6 +174,18 @@ class LocalProofTests(SimpleTestCase):
         nested = footer.replace("22 22 22 22", "(+47) 22 22 22 22").replace("</div>", "<div></div></div>")
         extra = self.fields({ROOT:f"<title>{NAME}</title>"+nested})
         self.assertEqual(extra, fields)
+        address = "<span>Adresse:</span><span>Testgata 12</span><span>0123 Byen</span>"
+        for between in ("", address.replace("Testgata", "Fjord allé")):
+            clean = footer.replace(address, between)
+            self.assertEqual(self.fields({ROOT:f"<title>{NAME}</title>"+clean}), fields)
+        for label in ("Byen", "Ola Nordmann", "Kari Hansen, kurator", "Biblioteket", "Vestfløyen"):
+            for body in (footer.replace(address, f"<span>{label}</span>"),
+                         footer.replace("Testgata 12", label),
+                         footer.replace("0123 Byen", label),
+                         footer.replace(NAME, NAME+" – "+label),
+                         footer.replace("</div>", f"<span>{label}</span></div>")):
+                with self.subTest(label=label):
+                    self.assertFalse(self.fields({ROOT:f"<title>{NAME}</title>"+body}).keys() & {"phone","email"})
         for bad in (footer.replace(NAME, "Annet museum"),
                     footer.replace("testfjord.post@", "feil.post@"),
                     footer.replace("testfjord.post@", "testfjord.presse@"),
@@ -189,3 +202,38 @@ class LocalProofTests(SimpleTestCase):
                    <a href="{path}">Kontakt oss</a>"""
         fields = self.fields({ROOT: home, path:'<p>kontakt@testfjord.example</p>'})
         self.assertEqual(fields["email"]["urls"], [path])
+
+    def test_shared_operator_never_becomes_the_venue_through_the_title_or_slug(self):
+        import json
+        owner = {"@type":"Organization", "url":ROOT, "name":"Testfjord AS"}
+        for identity in ("<h1>Testfjord AS</h1>", "<h1>Testfjord scene</h1>",
+                         '<meta property="og:site_name" content="Testfjord AS">',
+                         f'<script type="application/ld+json">{json.dumps(owner)}</script>'):
+            with self.subTest(identity=identity):
+                html = f"""<title>{NAME} | Testfjord AS</title>{identity}
+                    <a href="https://instagram.com/testfjord">Instagram</a>"""
+                self.assertFalse(self.fields({ROOT:html}))
+        for identity in ("<h1>Testfjord AS</h1>", "<h1>Testfjord scene</h1>",
+                         '<meta property="og:site_name" content="Testfjord AS">',
+                         f'<script type="application/ld+json">{json.dumps(owner)}</script>'):
+            with self.subTest(identity=identity):
+                self.assertFalse(self.fields({ROOT:f"<title>{NAME}</title>{identity}"}))
+
+    def test_another_branch_on_an_about_or_contact_page_does_not_supply_fields(self):
+        for url in (ABOUT, CONTACT):
+            for marker in ("<title>Annet museum</title>", "<h1>Kontakt Annet museum</h1>",
+                           "<h1>Om Annet museum</h1>", "<h1>Testfjord AS</h1>"):
+                with self.subTest(url=url, marker=marker):
+                    pages = {ROOT:f'<h1>{NAME}</h1><a href="{url}">Åpne</a>',
+                             url:f"""{marker}<p>{NAME} arrangerer konserter.</p>
+                             <a href="https://instagram.com/testfjord">Instagram</a>
+                             <footer><p>post@testfjord.example</p></footer>"""}
+                    self.assertEqual(set(self.fields(pages)), {"website"})
+
+    def test_one_shared_word_as_social_slug_needs_explicit_venue_corroboration(self):
+        page = f'<title>{NAME}</title><a href="https://instagram.com/testfjord">Instagram</a>'
+        self.assertEqual(set(self.fields({ROOT:page})), {"website"})
+        self.assertFalse(self.fields({ROOT:page+"<h1>Testfjord</h1>"}))
+        verified = f'<meta property="og:site_name" content="{NAME}">'+page
+        self.assertEqual(set(self.fields({ROOT:verified})), {"website", "instagram_url"})
+        self.assertFalse(self.fields({ROOT:verified+"<h1>Testfjord</h1>"}))

@@ -80,7 +80,7 @@ class RegistryProof(SimpleTestCase):
             main = data.results(item, *[dict(data.ITEM, organisasjonsnummer="888888888")]*4)
             main["page"]["totalElements"] = count
         case = dict(name=data.NAME, place="", clearance=dict(form="AS", kind=kind,
-                    unit_digest=pin(item["organisasjonsnummer"]),
+                    legal_digest=pin(item["navn"]), unit_digest=pin(item["organisasjonsnummer"]),
                     parent_digest=pin(item["overordnetEnhet"]) if parent is not None else ""))
         with patch.object(data.editor_brreg, "_read", side_effect=[main, sub, parent]) as transport:
             result = research_clearance.lookup(case, frozenset(), lambda:True)

@@ -1,5 +1,6 @@
 """Independently authorized business and directory pages. Never consume search results."""
 from dataclasses import dataclass, field
+import json
 import re
 from urllib.parse import urlsplit
 
@@ -27,6 +28,11 @@ _COMMON = re.compile(
     r"(?:fellespost(?:kasse)?|hovedadresse|generelle henvendelser|sentral e-post|postmottak|"
     r"felles e-post(?:adresse)?|e-post til (?:kontoret|administrasjonen))\s*:?\s*"
     r"([a-z]{2,20}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
+_ENTITY_TITLE = re.compile(r"(?:\b(?:as|asa|enk|sa|da|ans|nuf|avdeling|stiftelse|kommune|foretak)|"
+                           r"museum|festival|kulturhus|teater|klubb|scene|skole|orkester|forening)$", re.I)
+_PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
+                         r"åpningstider|informasjon|musikk|aktuelt|nyheter|velkommen|forside|"
+                         r"(?:kommende )?(?:arrangementer|konserter|utstillinger|program))", re.I)
 
 
 def _branded(value, host, name):
@@ -87,8 +93,50 @@ class _Page(enrichment.OfficialPage):
         # In-memory evidence for checking a cited sentence. Never persist page text.
         self.evidence = ""
         self.site_name = ""
+        self.identity_conflict = False
+        self.title_seen = False
         self.business_links = {}
         self.footer = None
+
+    def _check_label(self, tag, text):
+        """A title mentioning this branch cannot override conflicting ownership."""
+        if not self.name or tag == "title" and self.title_seen:
+            return
+        if tag == "title":
+            self.title_seen = True
+        parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
+        for part in parts:
+            subject = re.sub(r"^(?:kontakt|om|velkommen til|opplev) ", "", part, flags=re.I)
+            if same_name(self.name, subject) or _PAGE_LABEL.fullmatch(part):
+                continue
+            # A municipality may own a specifically scoped path. This never
+            # authorizes its general contact block or social profiles.
+            if self.shared and tag == "title" and part.casefold().endswith(" kommune"):
+                continue
+            if (_ENTITY_TITLE.search(part)
+                    or same_name(self.host.split(".")[0], part)
+                    or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
+                    or tag == "title" and len(parts) == 1 and not same_name(self.name, part)):
+                self.identity_conflict = True
+
+    def _check_organization(self):
+        if not self.structured or len(self.structured) > 65536:
+            return
+        try:
+            obj = json.loads(self.structured)
+        except (ValueError, RecursionError):
+            return
+        items = obj.get("@graph", [obj]) if isinstance(obj, dict) else obj
+        if not isinstance(items, list):
+            return
+        for item in items[:64]:
+            if (not isinstance(item, dict) or item.get("@type") not in
+                    ("Organization", "MusicGroup", "PerformingGroup", "Museum", "Corporation")):
+                continue
+            url = item.get("url") or self.url
+            if (isinstance(url, str) and enrichment.website_host(url) == self.host
+                    and item.get("name") and not same_name(self.name, item["name"])):
+                self.identity_conflict = True
 
     def _footer_contact(self):
         # Only a complete, adjacent, explicitly named first-party block.
@@ -96,21 +144,25 @@ class _Page(enrichment.OfficialPage):
         # mailto target and both contacts must belong to the same block.
         lines, mailto = self.footer
         self.footer = None
-        if len(lines) < 5 or len(lines) > 14 or not mailto or not _branded(mailto, self.host, self.name):
+        if len(lines) not in (5, 8) or not mailto or not _branded(mailto, self.host, self.name):
             return
-        title = re.split(r"\s+[–—-]\s+", lines[0])[0]
-        if title.casefold() != self.name.casefold():
+        if not re.fullmatch(re.escape(self.name) + r"(?: [–—-] det nasjonale museet for "
+                            r"(?:musikk|populærmusikk|kunst|arkitektur|design|kulturhistorie))?", lines[0], re.I):
             return
         if any(_NOT_GENERAL.search(line) or enrichment._UNRELATED.search(line) for line in lines):
             return
-        matches = [i for i,line in enumerate(lines) if line.casefold().strip(" :") == "telefon"]
-        if len(matches) != 1:
+        # No open-ended text between the actor and the contacts. An optional
+        # postal block must be complete. Do not retain the address.
+        if len(lines) == 8 and not (
+                lines[1].casefold().strip(" :") in {"adresse", "besøksadresse"}
+                and re.fullmatch(r"[a-zæøåé -]{1,48}(?:allé|alle|gate|gata|veg|veien|vegen|vei|kaia|kai|"
+                                 r"plass|plassen|brygge|brygga) [1-9][0-9]{0,3}[a-z]?", lines[2], re.I)
+                and re.fullmatch(r"[0-9]{4} [a-zæøå-]{2,32}", lines[3], re.I)):
             return
-        i = matches[0]
-        if (i+3 >= len(lines) or not re.fullmatch(_NUMBER, lines[i+1])
-                or lines[i+2].casefold().strip(" :") != "e-post" or lines[i+3].lower() != mailto):
+        if (lines[-4].casefold().strip(" :") != "telefon" or not re.fullmatch(_NUMBER, lines[-3])
+                or lines[-2].casefold().strip(" :") != "e-post" or lines[-1].lower() != mailto):
             return
-        phone = normalize_phone(lines[i+1], "NO").e164
+        phone = normalize_phone(lines[-3], "NO").e164
         if phone:
             self.contacts["phone"].add(phone)
             self.contacts["email"].add(mailto)
@@ -121,7 +173,9 @@ class _Page(enrichment.OfficialPage):
         if self.name:
             slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
             if not (same_name(self.name, slug) or same_name(self.name, self.anchor_label)
-                    or not self.shared and same_name(self.host.split(".")[0], slug)):
+                    or not self.shared and same_name(self.host.split(".")[0], slug)
+                    and (same_name(self.site_name, self.name)
+                         or not any(same_name(part, slug) for part in self.name.split()))):
                 return
         super()._profile(link)
 
@@ -185,6 +239,10 @@ class _Page(enrichment.OfficialPage):
             self.line += data[:301]
 
     def handle_endtag(self, tag):
+        if tag in ("title", "h1") and self.identity_text:
+            self._check_label(tag, self.identity_text)
+        if tag == "script" and self.name and self.structured:
+            self._check_organization()
         if tag in {"div", "footer"} and self.footer is not None:
             self._footer_contact()
         if tag in _BREAKS:
@@ -228,6 +286,8 @@ class _Page(enrichment.OfficialPage):
         if (tag == "meta" and (data.get("property") or "").lower() == "og:site_name"
                 and not self.ignore_links and not self.site_name):
             self.site_name = (data.get("content") or "")[:180]
+            if self.name and self.site_name and not self.shared and not same_name(self.name, self.site_name):
+                self.identity_conflict = True
         if tag in _SECTIONS:
             self.container.append((tag, self.local, self.general, self.named_contact))
             self.pending = ""

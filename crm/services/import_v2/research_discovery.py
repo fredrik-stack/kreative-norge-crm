@@ -199,7 +199,7 @@ def _read_once(memo, address, branch, **kwargs):
         status, page = research_sources._read(address, branch, **kwargs)
         if page:
             keep = ("matched", "entries") if role == "listing" else (
-                "identity", "shared", "site_name", "business_links", "links", "contacts",
+                "identity", "identity_conflict", "shared", "site_name", "business_links", "links", "contacts",
                 "name", "branch", "excerpt", "description", "evidence")
             page = SimpleNamespace(**{k:getattr(page, k) for k in ("url", "social", *keep)})
             if role == "official":
@@ -227,6 +227,8 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
             return "CONFLICT", None
         status, page = _read_once(memo, address, branch, **kwargs)
         if page:
+            if page.identity_conflict:
+                return "CONFLICT", None
             if address == url:
                 if not page.identity and not (not page.shared and enrichment.same_name(name, page.site_name)
                         and matching.normalized_name(name) in matching.normalized_name(page.evidence)):

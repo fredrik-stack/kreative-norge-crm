@@ -75,6 +75,7 @@ class Unit:
 
 
 def _unit(case, registry, private):
+    from .research_clearance import approved_name
     basis = case["clearance"]
     kind = basis["kind"]
     operator = kind == "operator"
@@ -82,6 +83,7 @@ def _unit(case, registry, private):
     if (not item or registry.get("conflict") or registry.get("outcomes") != ["OK","OK"]
             or item["kind"] != ("enhet" if operator else kind)
             or not _label(item["name"], private, 110)
+            or not approved_name(basis, item["name"])
             or not (enrichment.same_name(item["name"], case["name"]) or re.search(
                 r"\b(?:AS|ASA|SA|KF|IKS|NUF|KOMMUNE|AVD|AVDELING)\b|"
                 r"stiftelse|kultur|museum|musikk|forening|festival|galleri|teater|scene|orkester|klubb",

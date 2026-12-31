@@ -18,7 +18,7 @@ def business_name(name):
     # Standalone Editor does not have Import's confirmed mapping/selection.
     # Require an explicit business designation before searching by name.
     return bool(re.search(
-        r"\b(?:AS|ASA|ENK|enkeltpersonforetak|SA|ANS|DA|NUF|STI|FLI|IKS|KF|FKF|SF|stiftelse(?:n)?|forening(?:en)?)\b"
+        r"[\s/](?:AS|ASA|SA|ANS|DA|NUF|STI|FLI|IKS|KF|FKF|SF)$|\b(?:ENK|enkeltpersonforetak|stiftelse(?:n)?|forening(?:en)?)\b"
         r"|(?:festival|museum|klubb|foretak|kulturhus|orkester|forening|kommune|kulturskole|teater|selskap)(?:et|en)?\b",
         name, re.I))
 

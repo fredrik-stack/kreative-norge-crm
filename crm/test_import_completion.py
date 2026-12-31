@@ -48,7 +48,8 @@ class CompletionTests(TransactionTestCase):
         from unittest.mock import patch as mock_patch
         self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         from crm.services.import_v2 import enrichment
-        self.choices["enrichment"] = "EXTENDED"
+        # The job's private title must not occur in the public name.
+        self.choices.update(name="Internt utkast", enrichment="EXTENDED")
         url = "https://www.instagram.com/scenefixture/"
         def runner(provider, **kwargs):
             if provider == "BRREG":

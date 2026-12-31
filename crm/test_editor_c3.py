@@ -111,7 +111,7 @@ class EditorC3Tests(TestCase):
 
     def test_contact_details_and_ambiguous_person_name_not_sent_to_registry(self):
         with patch.object(editor_brreg, "_read") as read:
-            for name in ("Prøve Person", "Kunst AS 12 34 56 78", "post@example.org", "Ola AS\nB"):
+            for name in ("Prøve Person", "Maria da Silva", "Lise Sa Vest", "Kunst AS 12 34 56 78", "post@example.org", "Ola AS\nB"):
                 with self.assertRaises(editor_brreg.RegistryError):
                     editor_brreg.lookup({"name":name})
         read.assert_not_called()

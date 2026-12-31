@@ -9,13 +9,19 @@ RESTRICTED = re.compile(r"\b(?:enk|enkeltpersonforetak|enkeltmannsforetak)\b", r
 
 
 def valid(value):
-    return (type(value) is dict and set(value) == {"kind", "form", "unit_digest", "parent_digest"}
+    return (type(value) is dict and set(value) == {"kind", "form", "unit_digest", "parent_digest", "legal_digest"}
             and all(type(item) is str for item in value.values())
             and value["form"] in FORMS and value["kind"] in ("enhet", "underenhet", "operator")
-            and bool(re.fullmatch("[0-9a-f]{64}", value["unit_digest"]))
+            and all(re.fullmatch("[0-9a-f]{64}", value[key]) for key in ("unit_digest", "legal_digest"))
             and (value["parent_digest"] == "" if value["kind"] != "underenhet"
                  else bool(re.fullmatch("[0-9a-f]{64}", value["parent_digest"]))
                  and value["parent_digest"] != value["unit_digest"]))
+
+
+def approved_name(clearance, name):
+    """The exact registered spelling must be cleared independently of number and form."""
+    return (isinstance(name, str) and bool(name.strip())
+            and hashlib.sha256(name.encode()).hexdigest() == clearance.get("legal_digest"))
 
 
 def matches(pin, number):

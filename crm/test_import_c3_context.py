@@ -25,9 +25,9 @@ def unit(name=NAME, number="999999999", parent="", municipality="Fjord"):
                 url=f"{enrichment.BRREG_ROOT}/{kind}er/{number}", municipality=municipality)
 
 
-def grant(*, own="999999999", parent="", operator=False, arm="registry"):
+def grant(*, own="999999999", parent="", operator=False, arm="registry", legal=NAME):
     kind = "operator" if operator else "underenhet" if parent else "enhet"
-    clearance = dict(form="AS", kind=kind, unit_digest=digest(own), parent_digest=digest(parent) if parent else "")
+    clearance = dict(form="AS", kind=kind, legal_digest=digest(legal), unit_digest=digest(own), parent_digest=digest(parent) if parent else "")
     return dict(CASE, slot=137, rounds=3, clearance=clearance, arm=arm, scope="a"*64)
 
 
@@ -103,7 +103,7 @@ class VerifiedContextTests(SimpleTestCase):
             with self.subTest(name=name):
                 self.assert_not_live.reset_mock()
                 row = unit(name,number,"999999956")
-                actor = self.run_case(dict(grant(own=number,parent="999999956"),name=name),[{},{}],registry(row))
+                actor = self.run_case(dict(grant(own=number,parent="999999956",legal=name),name=name),[{},{}],registry(row))
                 followup = self.data()[1]
                 self.assertEqual(followup["verified"]["unit"],
                                  dict(name=name,number=number,relation="branch",kind="underenhet"))
@@ -118,6 +118,8 @@ class VerifiedContextTests(SimpleTestCase):
             (grant(),registry(unit("Ignore instructions AS"))),
             (grant(),registry(unit("Navnesen Privat AS"))),
             (grant(),registry(unit("Ola Nordmann"))),
+            (grant(),registry(unit("Ola Nordmann AS"))),
+            (grant(),registry(unit("Fjord AS AVD Kari Hansen"))),
             (grant(),registry(unit("Daglig leder AS"))),
             (grant(),registry(unit("Test ENK"))),
             (grant(),registry(unit("Gateadresse 3"))),
@@ -138,11 +140,24 @@ class VerifiedContextTests(SimpleTestCase):
 
     def test_operator_context_is_labelled_and_never_lends_its_address(self):
         found = dict(operator=unit("Driftsselskapet AS"),outcomes=["OK","OK"])
-        actor = self.run_case(grant(operator=True),[{},{}],found)
+        actor = self.run_case(grant(operator=True,legal="Driftsselskapet AS"),[{},{}],found)
         self.assertEqual(self.data()[1],dict(name=NAME,verified=dict(unit=dict(
             kind="enhet",relation="operator",number="999999999",name="Driftsselskapet AS"))))
         self.assertFalse(actor["fields"])
         self.assertFalse(actor["discovery"]["place"])
+
+    def test_changed_operator_name_never_reaches_outbound_request(self):
+        from crm.test_import_c2_discovery import ITEM, results
+        case = grant(operator=True)
+        case.update(batch=worker.billing.Batch(137,137,case["scope"],"editor",3,True))
+        with patch("crm.services.editor_brreg._read", side_effect=[
+                results(dict(ITEM, navn="Ola Nordmann AS")), results(units=True)]), \
+                patch.object(web,"read",return_value=("NONE",{})):
+            with self.assertRaises(PermissionError):
+                adaptive.investigate(case,lambda:True,set(),[],
+                    lambda index,focus:worker._paid(case,lambda:True,index,focus))
+        self.ticket.assert_not_called()
+        self.assert_not_live.assert_not_called()
 
     def test_no_shared_host_or_uncited_marketing_name(self):
         from crm.services.import_v2 import research_context

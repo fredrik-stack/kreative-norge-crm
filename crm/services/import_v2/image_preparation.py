@@ -448,6 +448,8 @@ def current(**scope):
         if not expires_in_ms:
             candidates = []
         from .image_renewal import suggestions
+        from . import research_clearance
+        allow_external = settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True and research_clearance.network(run, scope["ordinal"])
         discovery = suggestions(run, scope["ordinal"], scope["user_id"], candidates, selection)
     # The existing Editor endpoint rechecks the active home, revision, release
     # and delivery authorization. Never hand out a raw storage or provider URL.
@@ -464,7 +466,7 @@ def current(**scope):
             "stale_image": stale_image, "image_error": prepared_error or row_error,
             "candidates": [dict(ref=c["ref"], provider=c["provider"], domain=c.get("domain") or urlsplit(c["url"]).hostname,
                                 suggested_kind=c.get("suggested_kind", "photo")) for c in candidates],
-            "network_available": settings.IMPORT_V2_IMAGE_NETWORK_ENABLED is True, "keep_status": keep_status,
+            "network_available": allow_external, "keep_status": keep_status,
             "rights_text": selections.IMAGE_APPROVAL_TEXT}
 
 

@@ -89,7 +89,7 @@ def lookup(name, place, private, authorize, *, clearance=None):
     if len(name.split()) > 1:
         params["navnMetodeForSoek"] = "FORTLOEPENDE"
     query = urlencode(params)
-    from .research_clearance import matches
+    from .research_clearance import approved_name, matches
     rows = {}
     outcomes = []
     for collection in _KINDS.values():
@@ -113,7 +113,8 @@ def lookup(name, place, private, authorize, *, clearance=None):
                     number = item.get("organisasjonsnummer")
                     if not matches(clearance["unit_digest"], number):
                         continue
-                    if sub != (clearance["kind"] == "underenhet"):
+                    if (sub != (clearance["kind"] == "underenhet")
+                            or not approved_name(clearance, item.get("navn"))):
                         return dict(conflict=True, units=[], confirmed=False)
                     form = item["organisasjonsform"]["kode"]
                     if sub:

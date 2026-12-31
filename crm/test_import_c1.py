@@ -258,8 +258,11 @@ class DiscoveryTests(TransactionTestCase):
         self.path = worker.ROOT / "grant.json"
         self.path.chmod(0o600)
         self.enterContext(patch.object(worker, "FIRST_VERIFIED_JOB", 1))
-        self.enterContext(patch("crm.services.import_v2.research_clearance.lookup",return_value={}))
-        clearance = dict(form="AS",kind="enhet",unit_digest=hashlib.sha256(b"999999999").hexdigest(),parent_digest="")
+        from .services.import_v2 import research_clearance
+        self.real_lookup = research_clearance.lookup
+        self.registry_gate = self.enterContext(patch.object(research_clearance,"lookup",return_value={}))
+        clearance = dict(form="AS",kind="enhet",legal_digest=hashlib.sha256(base.trial.NAME.encode()).hexdigest(),
+                         unit_digest=hashlib.sha256(b"999999999").hexdigest(),parent_digest="")
         self.grant = dict(json.loads(self.path.read_bytes()), mode="live", discovery="verified-v1", rounds=3,
             batch=dict(version=2, first=111, last=111, kind="editor"),
             cases=[dict(ordinal=0, name=base.trial.NAME, slot=111, place="", arm="registry",clearance=clearance)])
@@ -338,3 +341,44 @@ class DiscoveryTests(TransactionTestCase):
         self.assertEqual(saved["review"]["status"],"APPROVED")
         self.assertTrue(completion_plan.model_trial(self.scope["job_id"]))
         model_provider.send.assert_not_called()
+
+    def test_real_clearance_path_mixed_package_only_sends_the_approved_business(self):
+        from .test_import_c2_discovery import ITEM, results
+        from .services.import_v2 import research_registry, rules, jobs, image_preparation
+        self.registry_gate.side_effect = self.real_lookup
+        name = base.trial.NAME + " AS"
+        state = self.create({
+            "AKTØRER": [dict(actor_source_id="a", name=name),
+                        dict(actor_source_id="b", name="En Prøve ENK"),
+                        dict(actor_source_id="c", name="Maria da Silva")],
+            "PERSONER": [dict(person_source_id="p", full_name="En Prøve",
+                              contact_type="EMAIL", contact_value="kontakt@example.org")],
+            "KOBLINGER": [dict(link_source_id="l", actor_source_id="a", person_source_id="p", title="Produsent")],
+        })
+        self.scope = dict(self.ctx, job_id=state["id"])
+        os.environ.update(IMPORT_C1_JOB_ID=str(state["id"]), IMPORT_C1_PAID="owner")
+        case = self.grant["cases"][0]
+        case.update(name=name)
+        case["clearance"]["legal_digest"] = hashlib.sha256(name.upper().encode()).hexdigest()
+        self.pin(self.grant | dict(job_id=state["id"], rounds=1, basis=jobs.digest(rules.effective(state["payload"]))))
+        with patch.object(research_registry.editor_brreg,"_read",side_effect=[
+                results(dict(ITEM,navn=name.upper())),results(units=True)]) as registry, \
+             patch.object(worker.billing,"verify_baseline"), patch.object(worker.billing,"settle"), \
+             patch.object(worker.billing,"reserve",return_value=("fixture",False)) as reserve, \
+             patch.object(worker.model_provider,"credential",return_value="fixture"), \
+             patch.object(worker.model_provider,"send",return_value={}) as send, \
+             patch.object(worker.web,"account",return_value={}), patch.object(worker.web,"read",return_value=("NONE",{})):
+            base.ResearchCardTests.start(self)
+            self.assertTrue(worker.run_one())
+            self.assertFalse(worker.run_one())
+            self.assertEqual(registry.call_count,2)
+            self.assertTrue(all("Pr%C3%B8vescenen+AS" in r.args[0] for r in registry.call_args_list))
+            reserve.assert_called_once()
+            send.assert_called_once()
+            self.assertEqual(json.loads(json.loads(send.call_args.args[0])["input"]), {"name":name})
+            self.assertTrue((worker.ROOT / "metrics-111.json").exists())
+            for ordinal in (1, 2):
+                scope = self.scope | dict(ordinal=ordinal,revision=state["revision"])
+                self.assertIsNone(review.detail(**scope)["site_search"])
+                with override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True):
+                    self.assertFalse(image_preparation.current(**scope,organization_id=None)["network_available"])
