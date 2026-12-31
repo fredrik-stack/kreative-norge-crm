@@ -11,6 +11,7 @@ from crm.services.images.fetch import SecureImageFetchError
 from crm.services.phone_normalization import normalize_phone
 from . import enrichment, model_package, official_site
 from .profile_sources import profile_key, same_name
+from .research_clearance import RESTRICTED
 
 # A role mailbox on the confirmed domain. Never construct an address from a name.
 _MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmottak|kontor|office|"
@@ -100,6 +101,11 @@ class _Page(enrichment.OfficialPage):
 
     def _check_label(self, tag, text):
         """A title mentioning this branch cannot override conflicting ownership."""
+        # Internal name matching ignores business suffixes. For external
+        # evidence an explicit sole trader identity overrides that equivalence.
+        if RESTRICTED.search(text):
+            self.identity_conflict = True
+            return
         if not self.name or tag == "title" and self.title_seen:
             return
         if tag == "title":
@@ -133,6 +139,8 @@ class _Page(enrichment.OfficialPage):
             if (not isinstance(item, dict) or item.get("@type") not in
                     ("Organization", "MusicGroup", "PerformingGroup", "Museum", "Corporation")):
                 continue
+            if any(RESTRICTED.search(str(item.get(key, ""))) for key in ("name", "legalName", "alternateName")):
+                self.identity_conflict = True
             url = item.get("url") or self.url
             if (isinstance(url, str) and enrichment.website_host(url) == self.host
                     and item.get("name") and not same_name(self.name, item["name"])):
@@ -168,6 +176,8 @@ class _Page(enrichment.OfficialPage):
             self.contacts["email"].add(mailto)
 
     def _profile(self, link):
+        if RESTRICTED.search(self.anchor_label):
+            return
         # For automated proposals, a person-like URL on its own is not evidence.
         # Organization.sameAs has already been scoped separately.
         if self.name:
@@ -284,8 +294,11 @@ class _Page(enrichment.OfficialPage):
                 self.evidence += "\n"
         data = dict(attrs)
         if (tag == "meta" and (data.get("property") or "").lower() == "og:site_name"
-                and not self.ignore_links and not self.site_name):
-            self.site_name = (data.get("content") or "")[:180]
+                and not self.ignore_links):
+            value = data.get("content") or ""
+            if RESTRICTED.search(value):
+                self.identity_conflict = True
+            self.site_name = self.site_name or value[:180]
             if self.name and self.site_name and not self.shared and not same_name(self.name, self.site_name):
                 self.identity_conflict = True
         if tag in _SECTIONS:
@@ -601,7 +614,7 @@ class _Directory(enrichment.OfficialPage):
             self.title_text += data[:257]
 
     def _profile(self, link):
-        if not self.entries or self.title_tag:
+        if not self.entries or self.title_tag or RESTRICTED.search(self.anchor_label):
             return
         slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
         named_anchor = same_name(self.actor, self.anchor_label)
@@ -622,7 +635,8 @@ class _Directory(enrichment.OfficialPage):
         if tag == self.title_tag and self.entries:
             self.title_tag = ""
             entry = self.entries[-1]
-            entry.selected = entry.selected is None and same_name(self.actor, self.title_text)
+            entry.selected = (entry.selected is None and not RESTRICTED.search(self.title_text)
+                              and same_name(self.actor, self.title_text))
         if self.entries and tag == self.entries[-1].tag:
             entry = self.entries.pop()
             if entry.selected:

@@ -1,10 +1,10 @@
 """C3 local evidence. Only synthetic actors and in-memory pages, no provider calls."""
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from crm.services.import_v2 import official_site, research_build, research_discovery, research_sources
-from crm.test_import_research_sources import page
+from crm.test_import_research_sources import FLAGS, page
 
 NAME = "Testfjord museum"
 ROOT = "https://testfjord.example/"
@@ -16,6 +16,7 @@ def proposal(value, *urls):
     return dict(provider="MODEL", value=value, urls=list(urls))
 
 
+@override_settings(**FLAGS)
 class LocalProofTests(SimpleTestCase):
     def setUp(self):
         self.transport = self.enterContext(patch.object(official_site, "_fetch_page"))
@@ -237,3 +238,25 @@ class LocalProofTests(SimpleTestCase):
         verified = f'<meta property="og:site_name" content="{NAME}">'+page
         self.assertEqual(set(self.fields({ROOT:verified})), {"website", "instagram_url"})
         self.assertFalse(self.fields({ROOT:verified+"<h1>Testfjord</h1>"}))
+
+    def test_explicit_sole_trader_identity_wins_over_internal_name_variants(self):
+        for marker in (f"<title>{NAME} ENK</title>",f"<h1>{NAME} ENK</h1>",
+                       f'<meta property="og:site_name" content="{NAME} Enkeltpersonforetak">',
+                       f'<script type="application/ld+json">{{"@type":"Organization","name":"{NAME} ENK"}}</script>',
+                       f'<script type="application/ld+json">{{"@type":"Organization","legalName":"{NAME} ENK"}}</script>'):
+            with self.subTest(identity=marker):
+                html = marker + f'<h1>{NAME}</h1><a href="https://instagram.com/testfjord">Instagram</a>'
+                self.transport.side_effect = lambda url, **kw: page(url, html)
+                site = research_discovery._verified_site(NAME + " AS", ROOT, {}, lambda:True, set(), {})
+                self.assertFalse(site.get("discovered") or site.get("fields"))
+        self.assertIn("website", self.fields({ROOT:f"<title>{NAME}</title><p>Kurs for ENK.</p>"}))
+
+    def test_sole_trader_in_directory_label_cannot_match_target(self):
+        from crm.test_import_c1_sources import DIRECTORY, IG, NAME as title
+        for heading, link in ((title+" ENK","Instagram"),(title,title+" ENK")):
+            with self.subTest(heading=heading):
+                html = f'<article><h2>{heading}</h2><a href="{IG}">{link}</a></article>'
+                self.transport.return_value = page(DIRECTORY, html)
+                result = research_sources.directory(DIRECTORY, name=title, authorize=lambda:True)
+                self.assertFalse(result.get("profile_sources"))
+                self.assertNotEqual(result["status"], "DISABLED")
