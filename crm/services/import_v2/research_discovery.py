@@ -124,10 +124,10 @@ def _catalogues(name, leads, private):
     # The same domain policy applies to the entire cohort. Never consume a list
     # of actor-specific destinations. Read a particular cited entry only.
     allowed = {host.strip().lower() for host in os.environ.get("IMPORT_C2_DIRECTORY_HOSTS", "").split(",") if host}
-    seen = set()
-    for field in enrichment.SOCIAL_FIELDS.values():
+    entries, listings = {}, {}
+    for field in (*enrichment.SOCIAL_FIELDS.values(), "name", "brand"):
         for url in leads.get(field, {}).get("urls", ()):
-            if url in seen or not allowed:
+            if url in entries or url in listings or not allowed:
                 continue
             try:
                 host = research_package._official(url, private)
@@ -149,15 +149,17 @@ def _catalogues(name, leads, private):
                 continue
             if len(route) == 3 and not re.fullmatch(r"20\d\d", route[1]):
                 continue
-            seen.add(url)
-            yield url
+            if len(route) > 1 and enrichment.same_name(name, route[-1]):
+                entries[url] = None
+            elif field in enrichment.SOCIAL_FIELDS.values():
+                listings[url] = None
+    yield from entries
+    yield from listings
 
 
 def _about_links(page, leads):
     # Permit only a bounded about-page on this already confirmed branch.
     # Never accept a free path, the model's proposed contact or social profile.
-    if "ABOUT" in page.links:
-        return
     root = research_package._path(page.url)
     for link in leads.get("description", {}).get("urls", ()):
         path = research_package._path(link)
@@ -172,7 +174,9 @@ def _about_links(page, leads):
         if not (suffix[-1] in {"om", "om-oss", "om-museet", "om-festivalen", "om-klubben", "om-skolen"}
                 or entry and entry[0] == "ABOUT"):
             continue
-        page.links.setdefault("ABOUT", link)
+        # Prefer the cited, approved about path to a generic navigation page.
+        # A cached landing page can participate in the next round.
+        page.links["ABOUT"] = link
         return
 
 
@@ -195,7 +199,7 @@ def _read_once(memo, address, branch, **kwargs):
         status, page = research_sources._read(address, branch, **kwargs)
         if page:
             keep = ("matched", "entries") if role == "listing" else (
-                "identity", "shared", "site_name", "business_links", "links", "contacts",
+                "identity", "identity_conflict", "shared", "site_name", "business_links", "links", "contacts",
                 "name", "branch", "excerpt", "description", "evidence")
             page = SimpleNamespace(**{k:getattr(page, k) for k in ("url", "social", *keep)})
             if role == "official":
@@ -212,16 +216,19 @@ def _read_once(memo, address, branch, **kwargs):
     return status, page
 
 
-def _verified_site(name, url, leads, authorize, private, memo):
+def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listing=False):
     if not url:
         return {}
     evidence = {}
+    activity_pages = set()
 
     def read(address, branch, **kwargs):
         if site_search.private_overlap(private, address):
             return "CONFLICT", None
         status, page = _read_once(memo, address, branch, **kwargs)
         if page:
+            if page.identity_conflict:
+                return "CONFLICT", None
             if address == url:
                 if not page.identity and not (not page.shared and enrichment.same_name(name, page.site_name)
                         and matching.normalized_name(name) in matching.normalized_name(page.evidence)):
@@ -229,46 +236,122 @@ def _verified_site(name, url, leads, authorize, private, memo):
                 for label, target in page.business_links.items():
                     page.links.setdefault(label, target)
                 _about_links(page, leads)
+                activity_pages.add(page.url)
+                if page.links.get("ABOUT"):
+                    activity_pages.add(page.links["ABOUT"])
             evidence[page.url] = page.evidence
         return status, page
 
-    site = research_sources._official(url, authorize=authorize, name=name, read=read, discover=True)
+    site = research_sources._official(url, authorize=authorize, name=name, read=read, discover=True,
+                                      reserve_listing=reserve_listing)
     if site.get("status") in {"REVOKED", "DISABLED"}:
         raise PermissionError()
     if site.get("status") in {"PARTIAL", "FOUND"}:
         site["discovered"] = site["fields"]["website"]["url"]
         site["_proof"] = evidence
+        summary = _local_summary(name, evidence, activity_pages)
+        if summary:
+            site["summary"] = summary
+        aliases = {}
+        for source, text in evidence.items():
+            for sentence in re.split(r"[.!?\n]", text):
+                match = re.fullmatch(re.escape(name) + r" (?:bruker markedsnavnet|er profilert som) "
+                                     r"([a-zæøå][a-zæøå-]{2,39})", " ".join(sentence.split()), re.I)
+                if match and not site_search.private_overlap(private, match[1]):
+                    aliases.setdefault(match[1].casefold(), dict(value=match[1], url=source))
+        if len(aliases) == 1:
+            site["verified_alias"] = next(iter(aliases.values()))
     return site
+
+
+_PREDICATE = r"(?:arrangerer|driver|tilbyr|formidler|viser|presenterer|produserer|samler|forvalter|har|er|ligger)"
+_UNSAFE_CLAIM = re.compile(
+    r"\b(?:aldri|ikke|ingen|ingensteder|uten|tidligere|historisk\w*|gjest\w*|samarbeid\w*|"
+    r"partner\w*|planlegg\w*|sjelden|avlyst|nedlagt|fram til|før|var|hadde|kunne|vil|skal|"
+    r"størst\w*|eldst\w*|alltid|eneste|bare|dessverre|sluttet|unntatt|unngår|neppe|ikke lenger)\b")
+
+
+def _local_summary(name, evidence, activity_pages):
+    """Render only closed, named, present-tense facts from home/about pages.
+
+    No free source fragments, marketing adjectives, event calendars, inference
+    from a company name or attribution of a parent's activities to a branch.
+    """
+    facts = {}
+    for url, text in evidence.items():
+        if url not in activity_pages:
+            continue
+        for part in re.split(r"(?<=[.!?])\s+|\n", text):
+            sentence = " ".join(part.split()).casefold()
+            if not sentence.startswith(name.casefold() + " ") or len(sentence) > 350:
+                continue
+            body = sentence[len(name.casefold())+1:]
+            # Discard a repeated site title and a separate ownership clause.
+            body = re.sub(r" [|–—-] " + re.escape(name.casefold()) + "$", "", body)
+            body = re.split(r" [–—,-] og (?:er )?en del av ", body)[0].rstrip(".")
+            body = body.replace("er norges største museum for ", "er et museum for ")
+            if _UNSAFE_CLAIM.search(body):
+                continue
+            concert = re.fullmatch(r"arrangerer (konserter|festivaler|utstillinger|forestillinger)", body)
+            museum = re.fullmatch(r"er (?:det nasjonale museet|et museum) for "
+                                  r"(populærmusikk|musikk|kunst|arkitektur|design|musikkhistorie|"
+                                  r"kunst, arkitektur og design|kulturhistorie|samtidskunst)", body)
+            if concert:
+                value = f"{name} er arrangør av {concert[1]}."
+            elif museum:
+                value = f"{name} er et museum med {museum[1]} som fagområde."
+            else:
+                continue
+            if research_build._description(value, " ".join(evidence.values())):
+                facts.setdefault(value, url)
+    if len(facts) == 1:
+        value, url = next(iter(facts.items()))
+        return dict(value=value, url=url)
+
+
+def _claims(name, text, *, source):
+    """Require intact subject/predicate/object clauses. Never join bags of words."""
+    actor = matching.normalized_name(name)
+    text = matching.normalized_name(text)
+    if len(text) > 700 or _UNSAFE_CLAIM.search(text):
+        return ()
+    if text.startswith(actor + " "):
+        body = text[len(actor)+1:]
+    elif source and text.startswith("vi "):
+        body = text[3:]
+    else:
+        # Only a venue of this kind can refer to itself this way.
+        noun = next((noun for stem, noun in (("museum", "museet"), ("kulturhus", "kulturhuset"),
+                    ("festival", "festivalen"), ("klubb", "klubben"), ("scene", "scenen"))
+                    if actor.endswith((stem, noun))), None)
+        if not noun:
+            return ()
+        if text.startswith(noun + " "):
+            body = text[len(noun)+1:]
+        elif source and (match := re.fullmatch(r"på " + noun + r" (" + _PREDICATE + r") vi (.+)", text)):
+            body = match[1] + " " + match[2]
+        else:
+            return ()
+    parts = re.split(r" og (?=" + _PREDICATE + r" )", body)
+    if not all(re.fullmatch(_PREDICATE + r" .+", part) for part in parts):
+        return ()
+    return parts
 
 
 def _supports(name, value, excerpts):
     """Check descriptive claims against cited, visible first-party text only."""
-    if not enrichment._description(value):
+    if not enrichment._description(value) or not research_build._description(value, " ".join(excerpts)):
         return False
-    normalized = matching.normalized_name
-    def words(text):
-        return set(re.findall(r"[a-zæøå0-9]+", normalized(text)))
-
-    def speaks_for_actor(text):
-        # A venue may list productions by many other organisations. Only a
-        # first-party statement is useful, never a calendar or a guest quote.
-        text = normalized(text)
-        return (len(text) <= 700 and (text.startswith(normalized(name) + " ") or text.startswith("vi "))
-                and not re.search(r"\b(aldri|ikke|ingen|tidligere|gjest\w*|samarbeid\w*)\b", text))
-
-    stops = {"er", "av", "i", "en", "et", "ei", "og", "med", "som", "på", "for", "til", "det", "fra", "ved",
-             "har", "den", "de", "om", "innen", "blant", "gjennom", "både", "også", "samt", "sin", "sitt"}
-    if re.search(r"\b(aldri|ikke|ingen|størst|eldst|uten|alltid|eneste)\b", value, re.I):
-        return False
-    for sentence in value.rstrip(".").split(". "):
-        facts = words(sentence) - stops - words(name)
-        if not facts:
-            return False
-        for passage in excerpts:
-            if normalized(sentence) in normalized(passage):
-                return False
-        if not any(speaks_for_actor(chunk) and facts <= words(chunk)
-                   for excerpt in excerpts for chunk in re.split(r"[.!?\n]", excerpt)):
+    supported = set()
+    for excerpt in excerpts:
+        for sentence in re.split(r"[.!?\n]", excerpt):
+            for clause in _claims(name, sentence, source=True):
+                supported.add(clause)
+                # A neutral summary may omit nonessential size adjectives.
+                supported.add(re.sub(r"\b(?:store|små) (?=(?:saler|scener|rom|lokaler)\b)", "", clause))
+    for sentence in value[:-1].split(". "):
+        claims = _claims(name, sentence, source=False)
+        if not claims or not set(claims) <= supported:
             return False
     return True
 
@@ -313,22 +396,27 @@ def discover(case, research, authorize, private):
     if url and not _same_site(memo.setdefault("site", url), url):
         memo["site_conflict"] = True
     url = "" if memo.get("site_conflict") else memo.get("site", "")
-    site = _verified_site(name, url, leads, authorize, private, memo)
+    catalogue_urls = list(_catalogues(name, leads, private))
+    site = _verified_site(name, url, leads, authorize, private, memo,
+                          reserve_listing=bool(catalogue_urls))
     directories = []
     # An earlier verified listing takes precedence over any later lead.
     # Different platform ordering must not displace already checked evidence.
     listings = memo.setdefault("listings", [])
-    for address in _catalogues(name, leads, private):
-        if address not in listings and memo.get("page_count", 0) < 4:
+    for address in catalogue_urls:
+        if address not in listings:
             listings.append(address)
+    deferred = site.get("outcomes", ()).count("LIMIT")
     for address in listings:
         if memo.get("page_count", 0) >= 4 and research_build._location(address) not in memo["pages"]:
+            deferred += 1
             continue
         directory = research_sources._directory(address, name=name, authorize=authorize,
             read=lambda *args, **kwargs: _read_once(memo, *args, **kwargs))
         if directory["status"] in {"REVOKED", "DISABLED"}:
             raise PermissionError()
         directories.append(directory)
+    site.update(pages_used=memo.get("page_count", 0), deferred_pages=deferred)
     if not authorize():
         raise PermissionError()
     return (status, _verified_leads(name, leads, site)), site, directories, registry

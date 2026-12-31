@@ -1,5 +1,17 @@
 # Feature: Import
 
+## C3 i staging
+
+Personer behandles uten eksterne søk. Registrer ENK som aktør, behold
+visningsnavn og kontroller eventuelt foretaket i BRREG. Fyll ut øvrige
+opplysninger selv. Innlimte lenker åpner ingen automatiske søk. Du kan
+laste opp eget bilde. Tittel hører til koblingen. Det finnes ingen egen
+yrkestittel på personen eller nytt rollefelt i importen.
+
+Bare nye klarerte virksomheter kan inngå i [C3-prøven](../status/IMPORT_C3.md).
+Velg utvalget ved oppstart. Kontroller kilder og rediger som før.
+Fullføring er sperret. Tidligere C2-beskrivelse følger som historikk.
+
 ## Avgrenset C2-prøve i staging
 
 Velg «Utvidet beriket søk». Kontroller de offentlige navnene og hvilke

@@ -69,7 +69,7 @@ class EditorRegistryTests(TestCase):
         self.assertIn("no-store", result["Cache-Control"])
         self.assertEqual(result.data["candidates"], [{
             "name": "Eksempel", "org_number": "974760673", "unit_type": "underenhet",
-            "website_url": "https://www.example.org/", "municipalities": "SØRØYA",
+            "legal_form": "", "status": "REGISTERED",
         }])
         for call, collection in zip(self.fetch.call_args_list, ("enheter", "underenheter")):
             self.assertEqual(call.args[0], f"https://data.brreg.no/enhetsregisteret/api/{collection}/974760673")

@@ -110,7 +110,7 @@ class EnrichmentAdaptersTests(SimpleTestCase):
             self.assertEqual(kwargs, dict(expected='brreg_json', max_bytes=65536, max_redirects=0))
             self.assertEqual(url, enrichment.BRREG_ROOT + '/enheter/123456785')
             return SecureFetchResult(url, url, 'application/json', json.dumps({
-                'organisasjonsnummer': '123456785', 'navn': 'Synthetic register', 'hjemmeside': 'site.example.org',
+                'organisasjonsnummer': '123456785', 'navn': 'Synthetic register', 'organisasjonsform': {'kode':'AS'}, 'hjemmeside': 'site.example.org',
                 'epostadresse': 'ignore@example.invalid', 'mobil': '11111111', 'forretningsadresse': {'adresse': 'ignore'},
             }).encode(), 0)
 
@@ -154,7 +154,11 @@ class EnrichmentAdaptersTests(SimpleTestCase):
 @override_settings(**fixtures.FLAGS, IMPORT_V2_ANALYSIS_ENABLED=True, IMPORT_V2_MATCHING_ENABLED=True,
                    IMPORT_V2_ENRICHMENT_ENABLED=True, IMPORT_V2_ENRICHMENT_FETCH_ENABLED=False)
 class EnrichmentWorkerTests(TransactionTestCase):
-    setUp = fixtures.ImportStartTests.setUp
+    def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
+        fixtures.ImportStartTests.setUp(self)
     create = fixtures.ImportStartTests.create
     command = fixtures.ImportStartTests.command
 

@@ -1,5 +1,6 @@
 """Independently authorized business and directory pages. Never consume search results."""
 from dataclasses import dataclass, field
+import json
 import re
 from urllib.parse import urlsplit
 
@@ -10,23 +11,45 @@ from crm.services.images.fetch import SecureImageFetchError
 from crm.services.phone_normalization import normalize_phone
 from . import enrichment, model_package, official_site
 from .profile_sources import profile_key, same_name
+from .research_clearance import RESTRICTED
 
 # A role mailbox on the confirmed domain. Never construct an address from a name.
-_MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmottak|kontor|office)"
+_MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmottak|kontor|office|"
+                   r"fellespost|administrasjon|administrasjonen|sekretariat|sekretariatet|resepsjon|resepsjonen)"
                    r"@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?![\w@+-]|\.\w)", re.I)
-_BOARD = re.compile(r"(?:sentralbord(?:et)?|switchboard)\s*:?\s*((?:(?:\+|00)47[ .-]?)?[23567](?:[ .-]?[0-9]){7})", re.I)
-_BREAKS = {"div", "li", "p", "section", "address", "br", "tr", "article", "main", "footer", "header"}
+_NUMBER = r"((?:(?:\+47|0047|\(\+47\))[ .-]?)?[23567](?:[ .-]?[0-9]){7})"
+_BOARD = re.compile(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?\s*" + _NUMBER, re.I)
+_PHONE = re.compile(r"(?:telefon|tlf\.?)\s*:?\s*" + _NUMBER, re.I)
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+_SECTIONS = {"header", "nav", "footer", "section", "main", "article", "address"}
+_BREAKS = _SECTIONS | _HEADINGS | {"div", "li", "p", "br", "tr", "dt", "dd"}
+_NOT_GENERAL = re.compile(r"\b(?:mobil|privat|ansatt\w*|direkte|daglig leder|personlig|avdeling\w*|"
+                          r"presse\w*|billet\w*|booking\w*|staff|employee|department|press)\b", re.I)
 _COMMON = re.compile(
     r"(?:fellespost(?:kasse)?|hovedadresse|generelle henvendelser|sentral e-post|postmottak|"
     r"felles e-post(?:adresse)?|e-post til (?:kontoret|administrasjonen))\s*:?\s*"
-    r"([a-z]{2,10}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
+    r"([a-z]{2,20}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
+_ENTITY_TITLE = re.compile(r"(?:\b(?:as|asa|enk|sa|da|ans|nuf|avdeling|stiftelse|kommune|foretak)|"
+                           r"museum|festival|kulturhus|teater|klubb|scene|skole|orkester|forening)$", re.I)
+_PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
+                         r"åpningstider|informasjon|musikk|aktuelt|nyheter|velkommen|forside|"
+                         r"(?:kommende )?(?:arrangementer|konserter|utstillinger|program))", re.I)
 
 
-def mailbox(value, host, source_url):
+def _branded(value, host, name):
+    """A role address must identify the branch, not just its parent."""
+    label = host.split(".")[0]
+    return bool(re.fullmatch(r"[a-z]{4,40}\.(?:no|museum|example)", host)
+                and name.casefold().split(" ")[0] == label
+                and re.fullmatch(re.escape(label) + r"\.post@[a-z][a-z-]{2,39}\.(?:no|example)", value))
+
+
+def mailbox(value, host, source_url, *, name=""):
     """Structural guard for trusted local extraction. Context is verified on the page itself."""
-    if (not isinstance(value, str) or not host or not value.lower().endswith("@" + host)
-            or enrichment.website_host(source_url) != host):
+    if not isinstance(value, str) or not host or enrichment.website_host(source_url) != host:
         return False
+    if not value.lower().endswith("@" + host):
+        return _branded(value, host, name)
     local = value.lower().split("@")[0]
     return bool(_MAIL.fullmatch(value) or (
         re.fullmatch(r"[a-z]{2,10}", local) and host.split(".")[0] == local
@@ -61,37 +84,152 @@ class _Page(enrichment.OfficialPage):
         self.contacts = {"email": set(), "phone": set()}
         self.line = ""
         self.tel = ""
+        self.mail = ""
         self.shared = bool(branch and not (branch == "/no" and name))
         self.local = not self.shared
         self.container = []
+        self.general = True
+        self.named_contact = False
+        self.pending = ""
         # In-memory evidence for checking a cited sentence. Never persist page text.
         self.evidence = ""
         self.site_name = ""
+        self.identity_conflict = False
+        self.title_seen = False
         self.business_links = {}
+        self.footer = None
+
+    def _check_label(self, tag, text):
+        """A title mentioning this branch cannot override conflicting ownership."""
+        # Internal name matching ignores business suffixes. For external
+        # evidence an explicit sole trader identity overrides that equivalence.
+        if RESTRICTED.search(text):
+            self.identity_conflict = True
+            return
+        if not self.name or tag == "title" and self.title_seen:
+            return
+        if tag == "title":
+            self.title_seen = True
+        parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
+        for part in parts:
+            subject = re.sub(r"^(?:kontakt|om|velkommen til|opplev) ", "", part, flags=re.I)
+            if same_name(self.name, subject) or _PAGE_LABEL.fullmatch(part):
+                continue
+            # A municipality may own a specifically scoped path. This never
+            # authorizes its general contact block or social profiles.
+            if self.shared and tag == "title" and part.casefold().endswith(" kommune"):
+                continue
+            if (_ENTITY_TITLE.search(part)
+                    or same_name(self.host.split(".")[0], part)
+                    or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
+                    or tag == "title" and len(parts) == 1 and not same_name(self.name, part)):
+                self.identity_conflict = True
+
+    def _check_organization(self):
+        if not self.structured or len(self.structured) > 65536:
+            return
+        try:
+            obj = json.loads(self.structured)
+        except (ValueError, RecursionError):
+            return
+        items = obj.get("@graph", [obj]) if isinstance(obj, dict) else obj
+        if not isinstance(items, list):
+            return
+        for item in items[:64]:
+            if (not isinstance(item, dict) or item.get("@type") not in
+                    ("Organization", "MusicGroup", "PerformingGroup", "Museum", "Corporation")):
+                continue
+            if any(RESTRICTED.search(str(item.get(key, ""))) for key in ("name", "legalName", "alternateName")):
+                self.identity_conflict = True
+            url = item.get("url") or self.url
+            if (isinstance(url, str) and enrichment.website_host(url) == self.host
+                    and item.get("name") and not same_name(self.name, item["name"])):
+                self.identity_conflict = True
+
+    def _footer_contact(self):
+        # Only a complete, adjacent, explicitly named first-party block.
+        # Never construct a value. The visible role address must equal its
+        # mailto target and both contacts must belong to the same block.
+        lines, mailto = self.footer
+        self.footer = None
+        if len(lines) not in (5, 8) or not mailto or not _branded(mailto, self.host, self.name):
+            return
+        if not re.fullmatch(re.escape(self.name) + r"(?: [–—-] det nasjonale museet for "
+                            r"(?:musikk|populærmusikk|kunst|arkitektur|design|kulturhistorie))?", lines[0], re.I):
+            return
+        if any(_NOT_GENERAL.search(line) or enrichment._UNRELATED.search(line) for line in lines):
+            return
+        # No open-ended text between the actor and the contacts. An optional
+        # postal block must be complete. Do not retain the address.
+        if len(lines) == 8 and not (
+                lines[1].casefold().strip(" :") in {"adresse", "besøksadresse"}
+                and re.fullmatch(r"[a-zæøåé -]{1,48}(?:allé|alle|gate|gata|veg|veien|vegen|vei|kaia|kai|"
+                                 r"plass|plassen|brygge|brygga) [1-9][0-9]{0,3}[a-z]?", lines[2], re.I)
+                and re.fullmatch(r"[0-9]{4} [a-zæøå-]{2,32}", lines[3], re.I)):
+            return
+        if (lines[-4].casefold().strip(" :") != "telefon" or not re.fullmatch(_NUMBER, lines[-3])
+                or lines[-2].casefold().strip(" :") != "e-post" or lines[-1].lower() != mailto):
+            return
+        phone = normalize_phone(lines[-3], "NO").e164
+        if phone:
+            self.contacts["phone"].add(phone)
+            self.contacts["email"].add(mailto)
 
     def _profile(self, link):
+        if RESTRICTED.search(self.anchor_label):
+            return
         # For automated proposals, a person-like URL on its own is not evidence.
         # Organization.sameAs has already been scoped separately.
         if self.name:
             slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
             if not (same_name(self.name, slug) or same_name(self.name, self.anchor_label)
-                    or not self.shared and same_name(self.host.split(".")[0], slug)):
+                    or not self.shared and same_name(self.host.split(".")[0], slug)
+                    and (same_name(self.site_name, self.name)
+                         or not any(same_name(part, slug) for part in self.name.split()))):
                 return
         super()._profile(link)
 
-    def _flush(self):
-        text, tel = " ".join(self.line.split()), self.tel
-        self.line = self.tel = ""
-        if (len(text) > 300 or enrichment._UNRELATED.search(text)
-                or re.search(r"\b(?:mobil|privat|ansatt\w*|direkte|daglig leder|personlig)\b", text, re.I)):
+    def _flush(self, *, heading=False):
+        text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
+        self.line = self.tel = self.mail = ""
+        if not text:
             return
+        pending, self.pending = self.pending, ""
+        named_contact, self.named_contact = self.named_contact, False
+        if len(text) > 300 or enrichment._UNRELATED.search(text) or _NOT_GENERAL.search(text):
+            if heading:
+                self.general = False
+            return
+        if heading:
+            # A heading changes the audience for all following lines in its
+            # section. A generic "Telefon" label cannot establish ownership.
+            label = text.casefold().strip(" :")
+            actor = self.name.casefold()
+            named = bool(actor and label in {f"kontakt {actor}", f"{actor} kontakt",
+                                             f"kontaktinformasjon {actor}"})
+            support = label in {"sentralbord", "sentralbordet", "switchboard", "hovednummer"}
+            self.general = (named or label == actor or self.general and
+                            (support or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
+            self.named_contact = named
+            if not support:
+                return
+        if not self.general:
+            return
+        if re.fullmatch(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?", text, re.I):
+            self.pending = text
+            return
+        if pending and (number := re.fullmatch(_NUMBER, text) or _PHONE.fullmatch(text)):
+            text = pending + " " + number[1]
         for match in _MAIL.finditer(text):
-            if match[1].lower().split("@")[1] == self.host:
+            if match[1].lower().split("@")[1] == self.host and (not mail or mail == match[1].lower()):
                 self.contacts["email"].add(match[1].lower())
         common = _COMMON.fullmatch(text)
-        if common and not self.shared and mailbox(common[1], self.host, self.url):
+        if (common and not self.shared and (not mail or mail == common[1].lower())
+                and mailbox(common[1], self.host, self.url)):
             self.contacts["email"].add(common[1].lower())
         number = _BOARD.fullmatch(text)
+        if not number and named_contact and not self.shared:
+            number = _PHONE.fullmatch(text)
         if number:
             phone = normalize_phone(number[1], "NO").e164
             if phone and (not tel or normalize_phone(tel, "NO").e164 == phone):
@@ -99,6 +237,11 @@ class _Page(enrichment.OfficialPage):
 
     def handle_data(self, data):
         super().handle_data(data)
+        if self.footer is not None and data.strip() and not self.ignore_links:
+            if len(self.footer[0]) >= 14 or len(data) > 180:
+                self.footer = None
+            else:
+                self.footer[0].append(" ".join(data.split()))
         if (self.name and not self.blocked and not self.ignore_links and not self.partner_section
                 and len(self.evidence) < enrichment.MAX_SOURCE_CHARS):
             self.evidence += " " + data[:enrichment.MAX_SOURCE_CHARS - len(self.evidence) - 1]
@@ -106,15 +249,22 @@ class _Page(enrichment.OfficialPage):
             self.line += data[:301]
 
     def handle_endtag(self, tag):
+        if tag in ("title", "h1") and self.identity_text:
+            self._check_label(tag, self.identity_text)
+        if tag == "script" and self.name and self.structured:
+            self._check_organization()
+        if tag in {"div", "footer"} and self.footer is not None:
+            self._footer_contact()
         if tag in _BREAKS:
-            self._flush()
+            self._flush(heading=tag in _HEADINGS)
         if tag in {"p", "h1", "h2", "h3", "title"} and self.evidence and len(self.evidence) < enrichment.MAX_SOURCE_CHARS:
             self.evidence += "\n"
         if tag == "a" and self.navigation and not self.ignore_links:
             self._business_link()
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
-            _, self.local = self.container.pop()
+            _, self.local, self.general, self.named_contact = self.container.pop()
+            self.pending = ""
 
     def _business_link(self):
         """Extra first-party navigation only for a name-bound discovery."""
@@ -127,7 +277,9 @@ class _Page(enrichment.OfficialPage):
         if not url or enrichment.website_host(url) != self.host:
             return
         parent, _, leaf = urlsplit(url).path.rstrip("/").rpartition("/")
-        if parent not in {self.branch, self.branch+"/om-oss", self.branch+"/om", self.branch+"/besok-oss"}:
+        if parent not in {self.branch, self.branch+"/om-oss", self.branch+"/om", self.branch+"/besok-oss",
+                          self.branch+"/om-museet", self.branch+"/om-festivalen", self.branch+"/informasjon",
+                          self.branch+"/om-"+self.host.split(".")[0]}:
             return
         if leaf in {"kontakt-oss", "kontakt", "kontaktinformasjon"}:
             self.business_links.setdefault("CONTACT", url)
@@ -137,22 +289,47 @@ class _Page(enrichment.OfficialPage):
     def handle_starttag(self, tag, attrs):
         if tag in _BREAKS:
             self._flush()
+            if (self.evidence and not self.evidence.endswith("\n")
+                    and len(self.evidence) < enrichment.MAX_SOURCE_CHARS):
+                self.evidence += "\n"
         data = dict(attrs)
         if (tag == "meta" and (data.get("property") or "").lower() == "og:site_name"
-                and not self.ignore_links and not self.site_name):
-            self.site_name = (data.get("content") or "")[:180]
-        if tag in {"header", "nav", "footer", "section", "main", "article"}:
-            self.container.append((tag, self.local))
+                and not self.ignore_links):
+            value = data.get("content") or ""
+            if RESTRICTED.search(value):
+                self.identity_conflict = True
+            self.site_name = self.site_name or value[:180]
+            if self.name and self.site_name and not self.shared and not same_name(self.name, self.site_name):
+                self.identity_conflict = True
+        if tag in _SECTIONS:
+            self.container.append((tag, self.local, self.general, self.named_contact))
+            self.pending = ""
             if tag in {"header", "nav"} or tag == "footer" and self.shared:
                 self.local = False
             elif tag in {"main", "article", "section"} and not self.container[:-1]:
                 self.local = True
         href = data.get("href") or ""
+        if _person_scope(attrs) or any(_NOT_GENERAL.search(v) for k,v in attrs if v and
+                                        k in {"id", "class", "title", "aria-label"}):
+            attrs = [*attrs, ("hidden", "")]
         try:
             super().handle_starttag(tag, attrs)
         except ValueError:
             self.anchor = None
             return
+        if tag == "div" and self.footer is not None:
+            self._footer_contact()
+        if self.footer is not None and (self.ignore_links or self.partner_section or tag in _HEADINGS or tag in _SECTIONS):
+            self.footer = None
+        if (tag == "strong" and self.footer is None and self.name and not self.shared and self.local
+                and not self.ignore_links and not self.partner_section and self.container
+                and self.container[-1][0] == "footer" and self.general):
+            self.footer = [[], ""]
+        if self.footer is not None and tag == "a" and href:
+            if href.lower().startswith("mailto:") and len(href) <= 128 and not self.footer[1]:
+                self.footer[1] = href[7:].lower()
+            else:
+                self.footer = None
         if not self.local and (self.shared or not self.name):
             self.anchor = None
         if "?" in href:
@@ -160,12 +337,15 @@ class _Page(enrichment.OfficialPage):
         if tag != "a" or not href or self.ignore_links or self.partner_section:
             return
         if href.lower().startswith("mailto:"):
-            if self.local and mailbox(href[7:], self.host, self.url):
-                self.line += " " + href[7:] + " "
+            if self.local:
+                value = href[7:].lower()
+                self.mail = value if not self.mail and mailbox(value, self.host, self.url) else "invalid"
+                if self.mail != "invalid":
+                    self.line += " " + value + " "
             return
         if href.lower().startswith("tel:"):
             if self.local:
-                self.tel = href[4:][:64]
+                self.tel = href[4:] if not self.tel and 4 < len(href) <= 68 else "invalid"
             return
 
 
@@ -227,7 +407,7 @@ def official(website, *, authorize, name=""):
     return _official(website, authorize=lambda: enabled() and authorize(), name=name, read=_read)
 
 
-def _official(website, *, authorize, name, read, discover=False):
+def _official(website, *, authorize, name, read, discover=False, reserve_listing=False):
     result = dict(status="DISABLED", pages=0, fields={}, conflicts=[], profiles={}, profile_sources={}, outcomes=[])
     if authorize() is not True:
         return result
@@ -258,8 +438,9 @@ def _official(website, *, authorize, name, read, discover=False):
             branch = page.branch
             if branch == "/no" and page.identity:
                 result["language_home"] = True
-            urls.extend(page.links[key] for key in ("CONTACT", "ABOUT", "MUSIC")
-                        if key in page.links and page.links[key] != page.url)
+            priority = ("CONTACT", "ABOUT") if reserve_listing else ("CONTACT", "ABOUT", "MUSIC")
+            urls.extend(dict.fromkeys(page.links[key] for key in priority
+                                      if key in page.links and page.links[key] != page.url))
         for field, values in page.contacts.items():
             for value in values:
                 sources.setdefault(field, {}).setdefault(value, page.url)
@@ -433,7 +614,7 @@ class _Directory(enrichment.OfficialPage):
             self.title_text += data[:257]
 
     def _profile(self, link):
-        if not self.entries or self.title_tag:
+        if not self.entries or self.title_tag or RESTRICTED.search(self.anchor_label):
             return
         slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
         named_anchor = same_name(self.actor, self.anchor_label)
@@ -454,7 +635,8 @@ class _Directory(enrichment.OfficialPage):
         if tag == self.title_tag and self.entries:
             self.title_tag = ""
             entry = self.entries[-1]
-            entry.selected = entry.selected is None and same_name(self.actor, self.title_text)
+            entry.selected = (entry.selected is None and not RESTRICTED.search(self.title_text)
+                              and same_name(self.actor, self.title_text))
         if self.entries and tag == self.entries[-1].tag:
             entry = self.entries.pop()
             if entry.selected:

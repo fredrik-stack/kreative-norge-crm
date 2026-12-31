@@ -107,6 +107,22 @@ describe("OrganizationImagePanel", () => {
     });
   });
 
+  it("keeps upload available and avoids automatic external reads for an uncleared actor", async () => {
+    api.getOrganizationImageState.mockResolvedValue({
+      external_images_allowed: false, brave_search_enabled: false, website_registered: true,
+      expected_revision: 0, active_selection: null, approval_text: "Rettigheter",
+    });
+    render(<OrganizationImagePanel tenantId={1} organizationId={10} organizationName="Syntetisk ENK" />);
+    expect(await screen.findByText(/Eksternt bildesøk er ikke klarert/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Finn bilder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Lim inn bilde-URL" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Søk etter flere bilder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Last opp bilde" })).toBeEnabled();
+    expect(api.discoverOfficialImages).not.toHaveBeenCalled();
+    expect(api.searchBraveImages).not.toHaveBeenCalled();
+    expect(api.getCandidatePreview).not.toHaveBeenCalled();
+  });
+
   it("runs discovery, selected processing, three previews, and explicit approval", async () => {
     vi.spyOn(URL, "createObjectURL")
       .mockReturnValueOnce("blob:candidate")

@@ -934,10 +934,11 @@ export type ImportAnalysisStatus = {
 const analysisPath = (tenant: number, job: number) => importV2Path(tenant) + `jobs/${job}/analysis/`;
 export const getImportAnalysisStatus = (tenant: number, job: number, signal?: AbortSignal) =>
   request<{analysis: ImportAnalysisStatus | null}>(analysisPath(tenant, job), {signal}, {forbiddenIsLocal: true});
-export type SearchConsent={basis:string;ordinals:number[];model?:{basis:string;ordinals:number[]}};
+export type SearchConsent={basis:string;ordinals:number[];model?:{basis:string;ordinals:number[];verified_context?:true}};
 export type SearchOverview={available:false}|{available:true;revision:number;basis:string;rows:{ordinal:number;name:string;place?:string}[];remaining:number;
+  registry_only?:boolean;
   brave_available?:boolean;model?:{model_id:string;basis:string;ordinals:number[];tasks:string[];remaining:number;warning:boolean;selectable:boolean;
-    research?:boolean;automatic?:boolean;simulated?:boolean;max_usd?:number;max_tools?:number}};
+    research?:boolean;automatic?:boolean;simulated?:boolean;verified_context?:boolean;max_usd?:number;max_tools?:number}};
 export type SearchPurpose="REGISTRY"|"OFFICIAL"|"SOCIAL"|"IMAGE"|"PAGE";
 export type SearchOffer={status:string;remaining?:number;contact_status?:"EMPTY"|"FAILED"|"FOUND";selectable?:boolean;warning?:boolean;tasks?:Record<string,string>;hits?:RegistrySearchHit[];domains?:{domain:string;name_in_title:boolean;url?:string}[];sources?:ImportReviewDetail["sources"]};
 export const importSearchOverview=(tenant:number,job:number,signal?:AbortSignal)=>
@@ -1093,6 +1094,7 @@ export type ImportReviewDetail = {
   official_site?:OfficialSiteResult|null;
   match_status?:MatchStatus;
   matches_truncated?:boolean;
+  external_restricted?:boolean;
   enrichment_status?:string|null;
   card?:{discovery?:boolean;stamp:string;image_revision:number;contacts:{person:ImportReviewDetail;link:ImportReviewDetail;also_at:string[]}[];research?:ImportResearch;simulated?:boolean;research_status?:"PENDING"|"UNAVAILABLE"};
   link_preview?:{
@@ -1214,6 +1216,8 @@ export const readImportReport = (tenant:number,job:number) =>
   request<{job_id:number;rows:ImportFinalRow[]}>(completionPath(tenant,job)+"report/",{},{forbiddenIsLocal:true});
 
 export type RegistryCandidate = {
+  legal_form?: string;
+  status?: "BANKRUPT" | "CLOSING" | "REGISTERED";
   org_number: string;
   name: string;
   unit_type: "enhet" | "underenhet";

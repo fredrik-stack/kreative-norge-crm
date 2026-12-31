@@ -1,5 +1,10 @@
 # Roadmap
 
+## C3 før ny eierprøve
+
+[Kontroller avgrensning og mål nye forslag](IMPORT_C3.md) før ny avtale.
+Tidligere punkter om C2 og C1 nedenfor er historikk.
+
 ## 31. desember 2026 – før ny eierprøve
 
 Følg [C2-protokollen](IMPORT_C2.md) med egne kontrollsaker, et låst utvalg

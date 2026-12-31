@@ -17,7 +17,7 @@ from crm.services.images.fetch import SecureFetchResult, SecureImageFetchError
 from crm.services.import_v2 import analysis, enrichment, jobs, registry_search, retention, review, site_search
 
 UNIT = {
-    "organisasjonsnummer": "123456785", "navn": "Syntetisk arrangør AS",
+    "organisasjonsnummer": "123456785", "navn": "Syntetisk arrangør AS", "organisasjonsform":{"kode":"AS"},
     "hjemmeside": "www.example.org/festival?ref=ignore",
     "forretningsadresse": {"kommune": "ALTA", "adresse": ["Privat gate"]},
     "epostadresse": "ignore@example.org",
@@ -42,6 +42,9 @@ class RegistrySearchTests(TransactionTestCase):
     command = fixtures.ImportReviewTests.command
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         fixtures.ImportReviewTests.setUp(self)
         self.choices["enrichment"] = "TARGETED"
         self.name = "Synthetic actor"
@@ -67,7 +70,7 @@ class RegistrySearchTests(TransactionTestCase):
             self.assertIn("BRREG", analysis._reserved_providers(analysis.clock()))
             if "/underenheter?" in url:
                 return answer(url, {"_embedded":{"underenheter":[dict(UNIT, organisasjonsnummer="974760673",
-                              beliggenhetsadresse={"kommune":"TROMSØ"}), dict(UNIT, nedleggelsesdato="2012-01-01")]}})
+                              organisasjonsform={"kode":"BEDR"}, beliggenhetsadresse={"kommune":"TROMSØ"}), dict(UNIT, nedleggelsesdato="2012-01-01")]}})
             return answer(url, {"_embedded":{"enheter":[UNIT]}})
 
         self.fetch.side_effect = transport
@@ -85,7 +88,9 @@ class RegistrySearchTests(TransactionTestCase):
             first, second = response.data["hits"]
             self.assertEqual(first, dict(name=UNIT["navn"], org_number=UNIT["organisasjonsnummer"],
                                          unit_type="enhet", municipalities="ALTA", website_url="https://www.example.org/festival"))
-            self.assertEqual((second["unit_type"], second["municipalities"]), ("underenhet", "TROMSØ"))
+            self.assertEqual((second["unit_type"], second["legal_form"]), ("underenhet", "BEDR"))
+            self.assertNotIn("municipalities", second)
+            self.assertNotIn("website_url", second)
             self.assertEqual(self.search(), {"status":"USED","hits":[]})
             self.assertEqual(self.fetch.call_count, 2)
             detail = review.detail(**self.scope)

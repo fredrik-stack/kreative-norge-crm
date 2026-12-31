@@ -61,7 +61,8 @@ def suggestions(run, ordinal, reviewer_id, candidates, selection):
     remaining = max(0, min(2, analysis.MAX_ATTEMPTS - automatic) - attempts)
     from .site_search import frozen_actor_basis
     from . import research_automation
-    if plan and (not frozen_actor_basis(run.draft_id, ordinal)
+    from . import research_clearance
+    if plan and (not research_clearance.network(run, ordinal) or not frozen_actor_basis(run.draft_id, ordinal)
                  or not research_automation.source_window(run, ordinal, reviewer_id)):
         return dict(status="DISABLED", provider=None, website=False, remaining=0, can_renew=False,
                     can_search=False, can_fallback=False, svg_only=False, exhausted=False)
@@ -185,6 +186,9 @@ def renew(*, operation_id, failed_refs=_MISSING, query=_MISSING, prefetch=False,
         return current(**scope)
     # Replays only read current state. Edited queries live in this HTTP request
     # alone, never in the reservation, worker arguments or later renewals.
+    from . import research_clearance
+    if not research_clearance.network(run, ordinal):
+        raise ImagePreparationError("ACCESS_DENIED")
     outcome, key = _transport(reservation, plan, name, query if manual else None)
     if not analysis._source_available(source):
         raise ImagePreparationError("IMPORT_FILE_UNAVAILABLE")

@@ -129,7 +129,10 @@ def staging_job(job_id):
 def load(scope, payload, basis):
     if not enabled() or scope["job_id"] in (69, 73) or payload["settings"]["reviewer_id"] != scope["user_id"]:
         return None
-    if not staging_job(scope["job_id"]):
+    # Pre-C3 manifests lack the independent non-ENK decision. Keep the
+    # trial designation for old drafts but never queue another paid call.
+    from . import research_clearance
+    if not research_clearance.legacy_allowed() or not staging_job(scope["job_id"]):
         return None
     from .search_selection import _eligible
     try:

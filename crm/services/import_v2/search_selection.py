@@ -55,9 +55,10 @@ def preview(*, job_id, user_id, tenant_id):
         if getattr(package, "mode", ""):
             for row in rows:
                 row["place"] = package.actors.get(row["ordinal"], {}).get("place", "")
-            if package.mode == "fixture":
+            if package.mode in ("fixture", "live"):
                 brave = False
-        return {"available": True, "revision": state.revision, "rows": rows,
+                rows = [row for row in rows if row["ordinal"] in package.actors]
+        return {"available": True, "revision": state.revision, "rows": rows, "registry_only": not package,
                 "remaining": brave_budget.remaining() if brave else 0, "basis": digest,
                 **(dict(model=package.preview(), brave_available=brave) if package else {})}
 
@@ -68,6 +69,9 @@ def record(run, payload, basis, selection):
     loader = research_package if research else model_package
     package = loader.for_run(run, basis) if loader.enabled() else None
     from . import research_automation
+    if getattr(package, "mode", "") == "live":
+        # C3 comparison is independent of Brave, including image prefetch.
+        brave = False
     if research_automation.isolated(run.draft.job_id):
         if not package or any(c["type"] == "actor" and not c.get("excluded") and
                               c["fields"].get("enrichment") != "EXTENDED" for c in basis):
@@ -88,13 +92,22 @@ def record(run, payload, basis, selection):
             raise analysis.AnalysisError("ACCESS_DENIED")
         if "model" in selection:
             model = selection["model"]
-            if (not package or not isinstance(model, dict) or set(model) != {"ordinals", "basis"}
+            verified = getattr(package, "mode", "") == "live"
+            keys = {"ordinals", "basis", "verified_context"} if verified else {"ordinals", "basis"}
+            if (not package or not isinstance(model, dict) or set(model) != keys
+                    or verified and model.get("verified_context") is not True
                     or model["basis"] != package.grant or not isinstance(model["ordinals"], list)
                     or any(type(i) is not int or i not in package.actors for i in model["ordinals"])
                     or len(set(model["ordinals"])) != len(model["ordinals"])):
                 raise analysis.AnalysisError("ACCESS_DENIED")
             approved = model["ordinals"]
     trial = research or package is not None or model_package.staging_job(run.draft.job_id)
+    if approved and getattr(package, "mode", "") == "live":
+        from .research_clearance import compatible
+        for ordinal in approved:
+            actor = package.actors[ordinal]
+            if actor["agreement"] != run.agreement_id or not compatible(actor.get("clearance"), basis[ordinal]):
+                raise analysis.AnalysisError("ACCESS_DENIED")
     if approved:
         ImportModelOffer.objects.bulk_create([
             ImportModelOffer(run=run, ordinal=i, grant=package.grant, expires_at=package.expires,
@@ -241,6 +254,9 @@ def annotate(run, user_id, rows):
         # Brave web hints are optional and never feed its verified field pipeline.
         if package and row.get("automatic_research") and package.actors[i].get("discover"):
             plan = [purpose for purpose in plan if purpose == "IMAGE"]
+        from . import research_clearance
+        if not research_clearance.network(run, i):
+            plan = [p for p in plan if p == "REGISTRY"]
         row["search_pending"] = [purpose for purpose in plan if (i, purpose) not in consumed]
 
 

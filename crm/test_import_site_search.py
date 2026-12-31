@@ -26,6 +26,9 @@ class SiteSearchTests(TransactionTestCase):
     ready = fixtures.ImportReviewTests.ready
 
     def setUp(self):
+        # These transport tests simulate an independently cleared synthetic business.
+        from unittest.mock import patch as mock_patch
+        self.enterContext(mock_patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         fixtures.ImportReviewTests.setUp(self)
         self.choices["enrichment"] = "TARGETED"
         self.name = "Synthetic actor"

@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-import json
 import re
 from urllib.parse import urlparse
 from typing import Any
-from django.conf import settings
 
 from crm.models import Category, Organization, Person, Subcategory, Tag, Tenant
-from crm.services.open_graph import MAX_HTML_BYTES, _fetch_url
 from .normalizers import normalize_name, normalize_space
-
-try:
-    from openai import OpenAI
-except Exception:  # pragma: no cover - optional dependency in local envs
-    OpenAI = None
-
 
 GENERIC_EMAIL_DOMAINS = {
     "gmail.com",
@@ -60,31 +51,6 @@ ALLOWED_SUGGESTION_FIELD_KEYS = (
     "suggested_subcategories",
 )
 
-OPENAI_SCHEMA_FIELD_KEYS = (
-    "organization_email",
-    "organization_phone",
-    "organization_municipalities",
-    "organization_website_url",
-    "organization_instagram_url",
-    "organization_tiktok_url",
-    "organization_linkedin_url",
-    "organization_facebook_url",
-    "organization_youtube_url",
-    "organization_description",
-    "person_email",
-    "person_phone",
-    "person_municipality",
-    "person_website_url",
-    "person_instagram_url",
-    "person_tiktok_url",
-    "person_linkedin_url",
-    "person_facebook_url",
-    "person_youtube_url",
-    "suggested_tags",
-    "suggested_categories",
-    "suggested_subcategories",
-)
-
 SOCIAL_DOMAINS = {
     "organization_instagram_url": "instagram.com",
     "person_instagram_url": "instagram.com",
@@ -109,12 +75,12 @@ ENGLISH_DESCRIPTION_MARKERS = (
 )
 
 EMAIL_RE = re.compile(r"\b[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}\b", re.IGNORECASE)
-PHONE_RE = re.compile(r"(?:(?:\+|00)47[\s\-]?)?(?:\d[\s\-]?){8,12}")
-URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 
 
 def openai_is_ready() -> bool:
-    return bool(settings.OPENAI_IMPORT_ENABLED and settings.OPENAI_API_KEY and OpenAI is not None)
+    # No legacy row has a C3 authorisation. Old deployment settings cannot
+    # reactivate this reader, including when a delayed task is retried.
+    return False
 
 
 def _count_useful_suggestions(payload: dict[str, Any]) -> int:
@@ -218,44 +184,8 @@ def _sanitize_phone(value: str | None) -> str | None:
 
 
 def _extract_contact_signals_from_website(url: str | None) -> dict[str, Any]:
-    safe_url = _sanitize_url(url)
-    if not safe_url:
-        return {}
-    try:
-        result = _fetch_url(
-            safe_url,
-            timeout_seconds=min(settings.OPENAI_IMPORT_TIMEOUT, 5),
-            max_bytes=MAX_HTML_BYTES,
-            allowed_content_prefixes=("text/html",),
-        )
-    except Exception:
-        return {}
-
-    html = result.body.decode("utf-8", errors="ignore")
-    emails = list(dict.fromkeys(match.group(0) for match in EMAIL_RE.finditer(html)))
-    phones = []
-    for match in PHONE_RE.finditer(html):
-        phone = normalize_space(match.group(0))
-        if phone and phone not in phones:
-            phones.append(phone)
-    urls = [match.group(0).rstrip(").,;") for match in URL_RE.finditer(html)]
-    socials: dict[str, str] = {}
-    for candidate in urls:
-        normalized = _sanitize_url(candidate)
-        if not normalized:
-            continue
-        hostname = (urlparse(normalized).hostname or "").lower()
-        for field_key, domain in SOCIAL_DOMAINS.items():
-            if domain in hostname and field_key not in socials:
-                socials[field_key] = normalized
-    visible_text = normalize_space(re.sub(r"<[^>]+>", " ", html))
-    return {
-        "emails": emails[:3],
-        "phones": phones[:3],
-        "socials": socials,
-        "text_snippet": visible_text[:1200],
-        "final_url": result.final_url,
-    }
+    # Preserve the historical field contract, never resolve the supplied URL.
+    return {}
 
 
 def _suggest_field_from_exact_match(tenant: Tenant, match_result: dict, entity_type: str, field_name: str) -> str | None:
@@ -421,7 +351,7 @@ def _suggest_municipality_from_known_values(text: str) -> str | None:
 def _heuristic_suggestions(tenant: Tenant, normalized_payload: dict, match_result: dict) -> dict:
     organization = normalized_payload["organization"]
     person = normalized_payload["person"]
-    website_url = _infer_website_url(normalized_payload) or organization.get("website_url") or person.get("website_url")
+    website_url = _infer_website_url(normalized_payload) or organization.get("website_url")
     website_signals = _extract_contact_signals_from_website(website_url)
     website_text = str(website_signals.get("text_snippet") or "")
     text_blob = normalize_name(" ".join(_collect_text_blobs(normalized_payload, website_text)))
@@ -643,34 +573,8 @@ def build_pending_ai_suggestions(tenant: Tenant, normalized_payload: dict, match
     from crm.tenant_access import deny_managed_legacy
     deny_managed_legacy(tenant.pk)
     heuristic = _sanitize_suggestions(_heuristic_suggestions(tenant, normalized_payload, match_result), "heuristic_fallback")
-    if openai_is_ready():
-        heuristic["provider"] = "pending_openai"
-        heuristic["diagnostic"].update(
-            {
-                "primary_provider": "pending_openai",
-                "provider_status": "pending_openai",
-                "fallback_reason": "awaiting_openai",
-                "openai_attempted": False,
-                "openai_error": None,
-            }
-        )
-        return heuristic
-    if not settings.OPENAI_IMPORT_ENABLED:
-        heuristic["diagnostic"].update(
-            {
-                "provider_status": "fallback_openai_disabled",
-                "fallback_reason": "openai_disabled",
-                "openai_attempted": False,
-            }
-        )
-        return heuristic
-    heuristic["diagnostic"].update(
-        {
-            "provider_status": "fallback_openai_unavailable",
-            "fallback_reason": "missing_api_key" if not settings.OPENAI_API_KEY else "openai_sdk_unavailable",
-            "openai_attempted": False,
-        }
-    )
+    heuristic["diagnostic"].update(provider_status="fallback_openai_disabled",
+                                   fallback_reason="openai_disabled", openai_attempted=False)
     return heuristic
 
 
@@ -708,274 +612,8 @@ def _sanitize_suggestions(payload: dict[str, Any], fallback_provider: str) -> di
 def _build_openai_input(tenant: Tenant, normalized_payload: dict, match_result: dict) -> str:
     from crm.tenant_access import deny_managed_legacy
     deny_managed_legacy(tenant.pk)
-    organization = normalized_payload.get("organization") or {}
-    person = normalized_payload.get("person") or {}
-    website_url = _infer_website_url(normalized_payload) or organization.get("website_url") or person.get("website_url")
-    website_signals = _extract_contact_signals_from_website(website_url)
-    taxonomy = {
-        "categories": list(Category.objects.values_list("name", flat=True)),
-        "subcategories": list(Subcategory.objects.values_list("name", flat=True)),
-        "existing_tags": list(Tag.objects.filter(tenant=tenant).values_list("name", flat=True)),
-    }
-    editable_targets = {
-        "organization": {
-            "empty_or_missing": [
-                key
-                for key in (
-                    "email",
-                    "phone",
-                    "municipalities",
-                    "website_url",
-                    "instagram_url",
-                    "tiktok_url",
-                    "linkedin_url",
-                    "facebook_url",
-                    "youtube_url",
-                    "description",
-                )
-                if not organization.get(key)
-            ]
-        },
-        "person": {
-            "empty_or_missing": [
-                key
-                for key in (
-                    "email",
-                    "phone",
-                    "municipality",
-                    "website_url",
-                    "instagram_url",
-                    "tiktok_url",
-                    "linkedin_url",
-                    "facebook_url",
-                    "youtube_url",
-                )
-                if not person.get(key)
-            ]
-        },
-        "taxonomy": {
-            "empty_or_missing": [
-                key
-                for key, value in (
-                    ("categories", organization.get("categories")),
-                    ("subcategories", organization.get("subcategories")),
-                    ("tags", organization.get("tags")),
-                )
-                if not value
-            ]
-        },
-    }
-    envelope = {
-        "task": (
-            "Suggest editorial import-review assistance for a tenant-scoped CRM. "
-            "Suggest only reviewable values for municipalities, taxonomy, websites, social profile URLs, and a short organization description in Norwegian. "
-            "Never suggest publish/public flags, and never invent organization numbers."
-        ),
-        "tenant_id": tenant.id,
-        "normalized_payload": normalized_payload,
-        "match_result": match_result,
-        "website_signals": website_signals,
-        "taxonomy": taxonomy,
-        "review_targets": editable_targets,
-        "rules": {
-            "forbidden_fields": sorted(FORBIDDEN_SUGGESTED_FIELDS),
-            "allowed_fields": list(OPENAI_SCHEMA_FIELD_KEYS),
-            "assistive_only": True,
-            "requires_review": True,
-            "never_auto_publish": True,
-            "never_auto_commit": True,
-            "prefer_empty_fields": True,
-            "language_hint": "Norwegian editorial data, but return field keys in English exactly as provided.",
-        },
-        "instructions": [
-            "Suggest main category separately from subcategory.",
-            "Keep tags separate from categories and subcategories.",
-            "Only use existing category and subcategory names from the provided taxonomy lists.",
-            "Use website_signals for public email, public phone, municipality clues, and social profile URLs when available.",
-            "Only suggest municipality when reasonably confident.",
-            "Only suggest public email and phone when they are clearly present in website_signals or the normalized data.",
-            "Only suggest website or social profile URLs when plausible and editorially useful.",
-            "Social URLs must match the actual service domain for that field.",
-            "A short description must be in Norwegian, one brief sentence, and not marketing copy.",
-            "Do not return keys outside the allowed_fields list.",
-            "If you have no confident suggestion for a field, omit it instead of guessing.",
-        ],
-    }
-    return json.dumps(envelope, ensure_ascii=False)
-
-
-def _openai_schema() -> dict[str, Any]:
-    string_field_value = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "value": {"type": "string"},
-            "confidence": {"type": "number"},
-            "source": {"type": "string"},
-            "requires_review": {"type": "boolean"},
-        },
-        "required": ["value", "confidence", "source", "requires_review"],
-    }
-    array_field_value = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "value": {"type": "array", "items": {"type": "string"}},
-            "confidence": {"type": "number"},
-            "source": {"type": "string"},
-            "requires_review": {"type": "boolean"},
-        },
-        "required": ["value", "confidence", "source", "requires_review"],
-    }
-    return {
-        "name": "import_ai_suggestions",
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "suggested_fields": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "properties": {
-                        "organization_email": string_field_value,
-                        "organization_phone": string_field_value,
-                        "organization_municipalities": string_field_value,
-                        "organization_website_url": string_field_value,
-                        "organization_instagram_url": string_field_value,
-                        "organization_tiktok_url": string_field_value,
-                        "organization_linkedin_url": string_field_value,
-                        "organization_facebook_url": string_field_value,
-                        "organization_youtube_url": string_field_value,
-                        "organization_description": string_field_value,
-                        "person_email": string_field_value,
-                        "person_phone": string_field_value,
-                        "person_municipality": string_field_value,
-                        "person_website_url": string_field_value,
-                        "person_instagram_url": string_field_value,
-                        "person_tiktok_url": string_field_value,
-                        "person_linkedin_url": string_field_value,
-                        "person_facebook_url": string_field_value,
-                        "person_youtube_url": string_field_value,
-                        "suggested_tags": array_field_value,
-                        "suggested_categories": array_field_value,
-                        "suggested_subcategories": array_field_value,
-                    },
-                    "required": list(OPENAI_SCHEMA_FIELD_KEYS),
-                },
-                "provider": {"type": "string"},
-            },
-            "required": [
-                "suggested_fields",
-                "provider",
-            ],
-        },
-        "strict": True,
-    }
-
-
-def _generate_openai_suggestions(tenant: Tenant, normalized_payload: dict, match_result: dict) -> dict | None:
-    if not settings.OPENAI_IMPORT_ENABLED or not settings.OPENAI_API_KEY or OpenAI is None:
-        return None
-
-    schema = _openai_schema()
-    client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=settings.OPENAI_IMPORT_TIMEOUT)
-    response = client.responses.create(
-        model=settings.OPENAI_IMPORT_MODEL,
-        input=_build_openai_input(tenant, normalized_payload, match_result),
-        text={
-            "format": {
-                "type": "json_schema",
-                "name": schema["name"],
-                "schema": schema["schema"],
-                "strict": schema["strict"],
-            }
-        },
-    )
-    output_text = getattr(response, "output_text", "") or "{}"
-    parsed = json.loads(output_text)
-    parsed.setdefault("organization_match_candidates", [])
-    parsed.setdefault("person_match_candidates", [])
-    parsed["diagnostic"] = {
-        "primary_provider": "openai",
-        "provider_status": "openai",
-        "fallback_reason": None,
-        "openai_attempted": True,
-        "openai_error": None,
-        "useful_suggestion_count": _count_useful_suggestions(parsed),
-    }
-    return _sanitize_suggestions(_enforce_suggestion_quality(tenant, parsed), "openai")
+    raise PermissionError("Legacy import has no verified external search context.")
 
 
 def generate_ai_suggestions(tenant: Tenant, normalized_payload: dict, match_result: dict) -> dict:
-    from crm.tenant_access import deny_managed_legacy
-    deny_managed_legacy(tenant.pk)
-    heuristic = _sanitize_suggestions(_heuristic_suggestions(tenant, normalized_payload, match_result), "heuristic_fallback")
-    if not settings.OPENAI_IMPORT_ENABLED:
-        heuristic["diagnostic"].update(
-            {
-                "provider_status": "fallback_openai_disabled",
-                "fallback_reason": "openai_disabled",
-                "openai_attempted": False,
-            }
-        )
-        return heuristic
-    if not settings.OPENAI_API_KEY:
-        heuristic["diagnostic"].update(
-            {
-                "provider_status": "fallback_openai_unavailable",
-                "fallback_reason": "missing_api_key",
-                "openai_attempted": False,
-            }
-        )
-        return heuristic
-    if OpenAI is None:
-        heuristic["diagnostic"].update(
-            {
-                "provider_status": "fallback_openai_unavailable",
-                "fallback_reason": "openai_sdk_unavailable",
-                "openai_attempted": False,
-            }
-        )
-        return heuristic
-    try:
-        openai_suggestions = _generate_openai_suggestions(tenant, normalized_payload, match_result)
-    except Exception as exc:
-        openai_suggestions = None
-        openai_error = str(exc).strip() or exc.__class__.__name__
-    else:
-        openai_error = None
-
-    if not openai_suggestions:
-        heuristic["diagnostic"].update(
-            {
-                "provider_status": "fallback_openai_error" if openai_error else heuristic["diagnostic"].get("provider_status"),
-                "fallback_reason": "openai_error" if openai_error else heuristic["diagnostic"].get("fallback_reason"),
-                "openai_attempted": True,
-                "openai_error": openai_error,
-            }
-        )
-        return heuristic
-
-    openai_count = _count_useful_suggestions(openai_suggestions)
-    heuristic_count = _count_useful_suggestions(heuristic)
-    merged_fields = {
-        **heuristic.get("suggested_fields", {}),
-        **{key: value for key, value in openai_suggestions.get("suggested_fields", {}).items() if value},
-    }
-    merged = {
-        "organization_match_candidates": openai_suggestions.get("organization_match_candidates") or heuristic.get("organization_match_candidates", []),
-        "person_match_candidates": openai_suggestions.get("person_match_candidates") or heuristic.get("person_match_candidates", []),
-        "suggested_fields": merged_fields,
-        "provider": openai_suggestions.get("provider") or "openai",
-        "diagnostic": {
-            "primary_provider": "openai",
-            "provider_status": "openai" if openai_count > 0 else "openai_empty",
-            "fallback_reason": None if openai_count > 0 else "openai_returned_no_useful_suggestions",
-            "openai_attempted": True,
-            "openai_error": None,
-            "useful_suggestion_count": max(openai_count, _count_useful_suggestions({"suggested_fields": merged_fields})),
-            "openai_suggestion_count": openai_count,
-            "heuristic_suggestion_count": heuristic_count,
-        },
-    }
-    return _sanitize_suggestions(_enforce_suggestion_quality(tenant, merged), "openai")
+    return build_pending_ai_suggestions(tenant, normalized_payload, match_result)

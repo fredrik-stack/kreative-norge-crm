@@ -361,6 +361,8 @@ class OfficialImageCandidateFlowTests(TestCase):
               <img src='/one.jpg'><img src='/two.jpg'><img src='/three.jpg'><img src='/four.jpg'>
             </body></html>
         """
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.organization)
 
     def tearDown(self):
         self.storage_override.disable()
@@ -808,6 +810,7 @@ class AlternativeImageSourceFlowTests(TestCase):
         self.organization = Organization.objects.create(
             tenant=self.tenant,
             name="Alternative actor",
+            website_url="https://images.example/",
             municipalities="Bodø",
             is_published=True,
             publish_phone=True,
@@ -821,6 +824,8 @@ class AlternativeImageSourceFlowTests(TestCase):
         self.image = image_bytes()
         brave_scope = override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.actor.pk)
         brave_scope.enable(); self.addCleanup(brave_scope.disable)
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.organization)
 
     def tearDown(self):
         self.storage_override.disable()
@@ -929,11 +934,12 @@ class AlternativeImageSourceFlowTests(TestCase):
         with patch("crm.services.images.candidates.fetch_external_resource", side_effect=self.fake_fetch) as fetched:
             self.assertEqual(self.api.post(self.draft_url+"candidate-preview/", dict(chosen, draft_id=str(uuid4())), format="json").status_code, 400)
             fetched.assert_not_called()
-            self.assertEqual(self.api.post(self.draft_url+"candidate-preview/", chosen, format="json").status_code, 200)
-        with patch("crm.services.images.fetch.fetch_external_resource", side_effect=self.fake_fetch):
+            self.assertEqual(self.api.post(self.draft_url+"candidate-preview/", chosen, format="json").status_code, 400)
+            fetched.assert_not_called()
+        with patch("crm.services.images.fetch.fetch_external_resource") as remote:
             result = self.api.post(self.draft_url+"process/", dict(chosen, image_kind="logo"), format="json")
-        self.assertEqual(result.status_code, 200, result.data)
-        self.assertTrue(result.data["draft_preview"].startswith("data:image/png;base64,"))
+            self.assertEqual(result.status_code, 400)
+            remote.assert_not_called()
         self.assertFalse(OrganizationImageSelection.objects.exists())
 
     def test_pasted_url_uses_common_preview_processing_and_blank_alt_approval(self):

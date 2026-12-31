@@ -40,7 +40,8 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
     setModel(ai);
     setChecked(value);
     onSelect(value||ai?{basis:overview.basis,ordinals:value?chosen:[],
-      ...(ai&&overview.model?{model:{basis:overview.model.basis,ordinals:actors}}:{})}:undefined);
+      ...(ai&&overview.model?{model:{basis:overview.model.basis,ordinals:actors,
+        ...(overview.model.verified_context?{verified_context:true as const}:{})}}:{})}:undefined);
   };
   return <fieldset disabled={disabled}>
     <legend>Utvidet beriket søk</legend>
@@ -51,12 +52,14 @@ export function SearchApproval({tenant,job,revision,disabled,onSelect}:{
         setChosen(e.target.checked?[...chosen,ordinal]:chosen.filter(i=>i!==ordinal));
       }}/> {name}{overview.model?.research&&place?" · "+place:""}</label>{overview.model?.ordinals.includes(ordinal)&&<small> · Klarert KI-grunnlag</small>}</div>)}
     {overview.brave_available!==false&&<>
-    <p>Brave søker etter virksomhetene. Register og offisielle nettsider kontrolleres der det finnes grunnlag.</p>
+    <p>{overview.registry_only?"Kun registerkontroll ved tydelig foretaksgrunnlag. Nett- og bildesøk krever en klarert virksomhet utenfor ENK.":
+      "Brave søker etter virksomhetene. Register og offisielle nettsider kontrolleres der det finnes grunnlag."}</p>
     <label><input type="checkbox" checked={checked} disabled={!chosen.length||!limit} onChange={e=>confirm(e.target.checked)}/>
       Jeg bekrefter offentlige virksomhetsnavn og godkjenner oppslag for utvalget ved analyse og gjennomgang.</label></>}
     {overview.model&&<>
       {overview.model.simulated?<p>Simulert research med testdata. Ingen eksterne oppslag.</p>:overview.model.research?<p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
         {" "}{overview.model.automatic?"Nettsøk på offentlig virksomhetsnavn og eventuelt sted. Søk kan omskrives og sendes til eksterne søketjenester.":"Gjenbruk av ferdige forslag fra nettsøk på offentlig virksomhetsnavn og eventuelt sted."}
+        {overview.model.verified_context&&" Oppfølgingssøk kan også bruke bekreftet domene, virksomhetsnavn, sted og registrert navn og nummer med tilknytning. Personer og enkeltpersonforetak er unntatt."}
         {" "}{!overview.model.automatic&&"Ingen nye modellkall ved gjenbruk. "}Ingen Brave-treff deles med OpenAI.</p>:
       <p>OpenAI · {modelNames[overview.model.model_id]??overview.model.model_id} · {actors.length} klarerte virksomheter.
         Bare godkjente, uavhengige virksomhetsutdrag og feltalternativer. Ingen personopplysninger, CRM-uttrekk eller Brave-treff.

@@ -793,7 +793,7 @@ def _recoverable_fields(state, run, candidate, user_id):
 
 def _detail(state, run, ordinal, user_id):
     from . import completion_plan
-    from . import official_site, registry_search, site_search
+    from . import official_site, registry_search, site_search, research_clearance
     result, match = _results(run, ordinal)
     candidate, tag_rules = _candidate_and_tag_rules(run, ordinal)
     latest = _latest(result)
@@ -845,6 +845,9 @@ def _detail(state, run, ordinal, user_id):
         **live_matches.summary(match, targets, changed, decisions.get("identity", {})),
         "matches": visible_matches,
         "existing_contacts": _known_contacts(candidate, decisions, state, user_id),
+        "external_restricted": (candidate["type"] == "actor"
+                                and candidate["fields"].get("enrichment") in ("EXTENDED", "TARGETED")
+                                and not research_clearance.network(run, ordinal)),
         "enrichment_status": enrichment.review_status(run, ordinal, candidate) if candidate["type"] == "actor" else None,
         "official_site": official_site.option(state, run, ordinal, candidate, user_id) if candidate["type"] == "actor" else None,
         "site_search": site_search.option(run, ordinal, candidate, user_id),

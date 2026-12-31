@@ -22,6 +22,7 @@ from crm.models import (
     Tenant,
     TenantMembership,
 )
+from crm.services import editor_research
 from crm.services.open_graph import is_fallback_preview_image
 from .discovery import classify, website_candidates
 
@@ -214,12 +215,20 @@ def _load_signed_payload(
     return payload
 
 
+def _external(tenant_id, entity):
+    grant = editor_research.clearance(tenant_id, entity)
+    if grant is None:
+        raise ImageCandidateFlowError("research_unavailable", "Eksternt bildesøk er ikke klarert. Last opp et bilde.")
+    return grant
+
+
 def _candidate_payload(
     *,
     tenant_id: int,
     organization_id: int,
     actor,
     source_type: str,
+    clearance: str,
     image_url: str,
     source_page_url: str | None,
     provider: str | None,
@@ -240,6 +249,7 @@ def _candidate_payload(
         resolved_source_domain = urlsplit(source_url_for_domain).hostname or None
     return {
         "version": 1,
+        "clearance": clearance,
         "tenant_id": tenant_id,
         "organization_id": _scope_id(organization_id),
         "user_id": actor.pk,
@@ -337,6 +347,7 @@ def get_legacy_image_candidates(
     ):
         return ()
 
+    grant = editor_research.clearance(tenant_id, organization)
     sources = (
         (
             "thumbnail_image_url",
@@ -373,7 +384,7 @@ def get_legacy_image_candidates(
             source_type=source_type,
             image_url=normalized_url,
             source_page_url=None,
-            provider="legacy_database",
+            provider="legacy_database", clearance=grant[0] if grant else "",
             width=None,
             height=None,
         )
@@ -395,6 +406,7 @@ def discover_official_image_candidates(
     if not organization.website_url:
         return ()
 
+    grant, _ = _external(tenant_id, organization)
     page_url = normalize_external_url(organization.website_url)
     page = fetch_external_resource(page_url, expected="html", max_bytes=MAX_DISCOVERY_HTML_BYTES)
     ranked, has_svg = website_candidates(page.final_url, page.body, organization.name)
@@ -407,7 +419,7 @@ def discover_official_image_candidates(
         payload = _candidate_payload(
             tenant_id=tenant_id, organization_id=organization_id, actor=actor,
             source_type=source_type, image_url=image.url, source_page_url=page.final_url,
-            provider="official_website", width=image.width, height=image.height,
+            provider="official_website", clearance=grant, width=image.width, height=image.height,
         )
         payload["suggested_kind"] = classify(image)
         results.append(_candidate_from_payload(payload))
@@ -426,7 +438,7 @@ def get_brave_search_context(
     require_brave_user(actor)
     organization = _organization(tenant_id, organization_id)
     from .home_access import current
-    context = build_search_context(organization, include_people=bool(organization.pk) and current() is None)
+    context = build_search_context(organization, include_people=False)
     if not organization.pk:
         tags = []
     elif current() is not None:
@@ -479,6 +491,10 @@ def discover_brave_image_candidates(
         person_id=person_id,
         query_edited=query_edited,
     )
+    grant, place = _external(tenant_id, organization)
+    if (person_id not in (None, "") or category_id not in (None, "")
+            or not editor_research.allowed_query(organization.name, place, prepared_query.query)):
+        raise BraveImageSearchError("invalid_query", "Bruk bare klarert virksomhetsnavn og sted.")
     provider_results = search_brave_images(prepared_query.query, actor=actor)
     ranked_results = rank_brave_results(
         provider_results,
@@ -500,7 +516,7 @@ def discover_brave_image_candidates(
             preview_url=result.thumbnail_url,
             source_page_url=result.source_page_url,
             source_domain=result.source_domain,
-            provider="brave_image_search",
+            provider="brave_image_search", clearance=grant,
             width=result.width,
             height=result.height,
             source_title=result.title,
@@ -525,10 +541,11 @@ def create_pasted_url_candidate(
 ) -> OfficialImageCandidate:
     _feature_guard()
     _validate_actor(actor, tenant_id, target=organization_id)
-    _organization(tenant_id, organization_id)
+    organization = _organization(tenant_id, organization_id)
     if not isinstance(image_url, str):
         raise SecureImageFetchError("invalid_url", "Image URL is required.")
     normalized_url = normalize_external_url(image_url)
+    grant = editor_research.clearance(tenant_id, organization)
     payload = _candidate_payload(
         tenant_id=tenant_id,
         organization_id=organization_id,
@@ -536,7 +553,7 @@ def create_pasted_url_candidate(
         source_type=ImageReviewEvent.SourceType.PASTED_URL,
         image_url=normalized_url,
         source_page_url=None,
-        provider="pasted_url",
+        provider="pasted_url", clearance=grant[0] if grant else "",
         width=None,
         height=None,
     )
@@ -552,7 +569,7 @@ def _candidate_context(
 ) -> dict[str, object]:
     _feature_guard()
     _validate_actor(actor, tenant_id, target=organization_id)
-    _organization(tenant_id, organization_id)
+    organization = _organization(tenant_id, organization_id)
     payload = _load_signed_payload(
         candidate_ref,
         salt=CANDIDATE_REF_SALT,
@@ -578,6 +595,14 @@ def _candidate_context(
             "legacy_blocked",
             "The stored legacy image is no longer available.",
         )
+    grant, _ = _external(tenant_id, organization)
+    if payload.get("clearance") != grant:
+        raise ImageCandidateFlowError("expired_ref", "Søkegrunnlaget er endret.")
+    if payload["provider"] == "pasted_url":
+        # An arbitrary pasted link cannot change the approved actor/domain.
+        parsed = urlsplit(payload["image_url"])
+        if parsed.scheme != "https" or parsed.hostname != urlsplit(organization.website_url or "").hostname:
+            raise ImageCandidateFlowError("research_unavailable", "Bruk en klarert nettside eller last opp et bilde.")
     return payload
 
 
@@ -977,12 +1002,14 @@ def get_organization_image_state(
     else:
         from .projection import _active_selections
         organization._public_image_projection_selections=list(_active_selections(organization))
-    brave_enabled = brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY)
+    grant = editor_research.clearance(tenant_id, organization)
+    brave_enabled = bool(grant) and brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY)
     municipalities = search_municipalities(organization)
     common = {
         "image_use": image_use_state(selection),
         "public_image": public_image_state(organization),
         "brave_search_enabled": brave_enabled,
+        "external_images_allowed": bool(grant),
         "brave_default_query": (" ".join([organization.name, *municipalities]) if len(municipalities) == 1
                                 else organization.name) if brave_enabled else None,
         "website_registered": bool(organization.website_url),

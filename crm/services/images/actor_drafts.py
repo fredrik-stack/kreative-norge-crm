@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied
 
 from crm.models import (ActorImageDraftReceipt, ImageReviewEvent, Organization,
                         OrganizationImageSelection, Tenant, TenantMembership)
-from . import brave, candidates, fetch, home_access, ingest, processing, safety_guards, selections
+from . import candidates, fetch, home_access, ingest, processing, safety_guards, selections
 from .candidates import ActorDraft, ImageCandidateFlowError
 from crm.services.import_v2 import transient_image
 from crm.services.import_v2.image_preparation import ImagePreparationError
@@ -59,7 +59,7 @@ def command(*, actor, tenant_id, action, data, domain_id=None):
     entity = draft.organization
     if action == "state":
         return dict(expected_revision=0, active_selection=None, approval_text=selections.IMAGE_APPROVAL_TEXT,
-                    brave_search_enabled=brave.brave_user_allowed(actor) and bool(settings.BRAVE_IMAGE_SEARCH_API_KEY),
+                    brave_search_enabled=False, external_images_allowed=False,
                     website_registered=bool(entity.website_url))
     if action == "discover":
         return {"candidates": [asdict(item) for item in candidates.discover_official_image_candidates(**scope)]}

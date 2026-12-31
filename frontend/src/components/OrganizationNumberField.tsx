@@ -8,6 +8,11 @@ const labels = {
 type RegistryField = keyof typeof labels;
 type Draft = { name: string; org_number: string | null; municipalities: string; website_url: string | null };
 
+function unitText(candidate: RegistryCandidate) {
+  const status = candidate.status === "BANKRUPT" ? "Konkurs" : candidate.status === "CLOSING" ? "Under avvikling" : "";
+  return [candidate.unit_type, candidate.legal_form, status].filter(Boolean).join(" · ");
+}
+
 function messageFor(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403 || error.status === 401) return "Du har ikke tilgang til registeroppslag i dette kontoret.";
@@ -88,11 +93,11 @@ export function OrganizationNumberField({ tenantId, draft, change, error, manage
         {candidates.map(candidate => <label key={candidate.org_number}>
           <input type="radio" name="registry-unit" checked={candidate === selected}
             onChange={() => { setSelected(candidate); setFields([]); }} />
-          <span>{candidate.name}<small>{[candidate.org_number, candidate.unit_type, candidate.municipalities].filter(Boolean).join(" · ")}</small></span>
+          <span>{candidate.name}<small>{[candidate.org_number, unitText(candidate), candidate.municipalities].filter(Boolean).join(" · ")}</small></span>
         </label>)}
       </fieldset>}
       {selected && <>
-        {byNumber && <strong>{selected.name} · {selected.unit_type}</strong>}
+        {byNumber && <strong>{selected.name} · {unitText(selected)}</strong>}
         {differences.length === 0 ? <p role="status">Opplysningene samsvarer med skjemaet.</p> :
           <fieldset><legend>Velg endringer i skjemaet</legend>
             {differences.map(key => <label key={key}>

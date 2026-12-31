@@ -27,6 +27,8 @@ class OfficialContactTests(TransactionTestCase):
     create = fixture.ImportStartTests.create
 
     def setUp(self):
+        # Exercise downstream synthetic transports under an isolated authorization.
+        self.enterContext(patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         fixture.ImportStartTests.setUp(self)
         self.choices["enrichment"] = "EXTENDED"
         self.enterContext(override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.user.pk))

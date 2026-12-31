@@ -49,7 +49,9 @@ def current_choice(row, ordinal, candidate, decisions, profile, field, value):
 
 def _basis(state, run, ordinal, candidate, user_id):
     from . import research_automation
-    if (candidate["type"] != "actor" or not research_automation.source_window(run, ordinal, user_id)
+    from . import research_clearance
+    if (candidate["type"] != "actor" or not research_clearance.network(run, ordinal)
+            or not research_automation.source_window(run, ordinal, user_id)
             or research_automation.discovery_allowed(run, ordinal, user_id)):
         return None
     level = candidate["fields"].get("enrichment")

@@ -1,5 +1,11 @@
 # Project Status Current
 
+## 31. desember 2026 – C3 versjon 6
+
+[C3](IMPORT_C3.md) prioriterer lokal behandling av personer og ENK og en
+egen sperret prøve av verifiserte oppfølgingssøk. Eldre målinger og jobber
+skal bevares. Kontroller faktisk staging mot PR og etterkontroll.
+
 ## 31. desember 2026 – Import 2.0 Del C2
 
 [Avgrenset research i staging](IMPORT_C2.md) er prioritert. Eldre utvalg

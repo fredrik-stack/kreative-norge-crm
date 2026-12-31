@@ -48,6 +48,7 @@ class Package:
         return dict(basis=self.grant, model_id=self.model_id, tasks=["RESEARCH"],
                     ordinals=list(self.actors), selectable=True, research=True,
                     remaining=len(self.actors), warning=False, max_usd=maximum, max_tools=8,
+                    **({"verified_context": True} if any((a or {}).get("clearance") for a in self.actors.values()) else {}),
                     **({"automatic": True, "simulated": self.mode == "fixture"} if self.mode else {}))
 
 
@@ -109,7 +110,7 @@ def _field(field, item, actor, host, private):
             raise ValueError()
         if field == "email":
             from .research_sources import mailbox
-            if not mailbox(value, host, urls[0]):
+            if not mailbox(value, host, urls[0], name=actor.get("name", "")):
                 raise ValueError()
     elif source not in ("MODEL", "OFFICIAL") and not (social and source in ("BRREG", "DIRECTORY")):
         raise ValueError()

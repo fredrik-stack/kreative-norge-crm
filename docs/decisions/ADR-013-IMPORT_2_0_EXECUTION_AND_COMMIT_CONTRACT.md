@@ -1,5 +1,22 @@
 # ADR-013: Import 2.0 – kilde-, utførelses- og fullføringskontrakt
 
+## C3 versjon 6 · eierbeslutning 31. desember 2026
+
+Personrader, også deltakere med eget foretak, bruker bare fil og intern
+matching. Ingen eksterne oppslag. Et uttrykkelig oppgitt foretak kan ved
+tillatt kontroll slås opp på nummer, ellers tydelig foretaksnavn, i BRREG.
+Begrens ENK-svar til registrert navn, nummer, form og relevant status.
+Visningsnavn, kontaktperson og publisering avgjøres separat. Fakturaforhold
+er ingen identitetskobling. Behold ordinære manuelle felt og bildeopplasting.
+Ingen automatisk innhenting ved innliming. Ingen ny rolle eller nytt personfelt.
+
+ENK, også som hovedenhet bak underenhet, er utelukket fra modell, nettsted,
+bilder og øvrige eksterne tjenester. Uavklart grunnlag gir manuell behandling.
+Manglende registertreff er ikke en klarering. Serveren kontrollerer dette før
+kø, forhåndshenting, reservasjon og kall, også ved gjenåpning, manuell og eldre
+inngang. Samme regel gjelder i Editor og alle importveier. Eksisterende data,
+kontortilgang, retensjon og PUBLIC forblir uendret. Ingen ENK-pilot.
+
 ## Avgrenset kildeoppdagelse i staging, 31. desember 2026
 
 Eier har godkjent [C2-protokollen](../status/IMPORT_C2.md) for sperrede utkast.

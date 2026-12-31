@@ -367,6 +367,17 @@ def brreg_lookup(number, slot, *, fetch=fetch_external_resource):
     if not name:
         return "INVALID_RESPONSE", {}
     registry = {"unit_type": "enhet" if slot == 0 else "underenhet"}
+    from .research_clearance import FORMS
+    legal = payload.get("organisasjonsform")
+    form = legal.get("kode") if isinstance(legal, dict) else None
+    if not isinstance(form, str):
+        form = ""
+    if slot or form not in FORMS or any(payload.get(key) for key in
+            ("konkurs", "underAvvikling", "underTvangsavviklingEllerTvangsopplosning")):
+        registry.update(legal_form=form if isinstance(form, str) and re.fullmatch("[A-Z]{2,8}", form) else "",
+                        active=not any(payload.get(k) for k in ("konkurs", "underAvvikling", "underTvangsavviklingEllerTvangsopplosning")))
+        return "FOUND", {"source": _provenance(response), "registry":registry,
+                         "values":dict(official_name=name, organization_number=number)}
     address = payload.get("forretningsadresse" if slot == 0 else "beliggenhetsadresse")
     if isinstance(address, dict) and (municipality := _safe_text(address.get("kommune"), 255)):
         registry["municipality"] = municipality

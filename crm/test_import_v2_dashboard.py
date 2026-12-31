@@ -171,6 +171,8 @@ class IntegratedDashboardTests(TransactionTestCase):
 
     @override_settings(IMPORT_V2_IMAGE_NETWORK_ENABLED=True)
     def test_image_source_conflict_is_consistent_before_and_after_review_preparation(self):
+        # Exercise downstream synthetic transports under an isolated authorization.
+        self.enterContext(patch("crm.services.import_v2.research_clearance._independent", return_value=True))
         actor = fixture_bound(Organization, tenant=self.tenant, sharing_domain=self.domain, name="Published actor",
                               org_number="123456785", is_published=True, website_url="https://official.example.org/")
         source = {"AKTØRER": [dict(actor_source_id="a", name="Published actor", org_number="123456785")]}

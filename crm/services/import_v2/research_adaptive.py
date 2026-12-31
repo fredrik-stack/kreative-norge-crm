@@ -1,8 +1,8 @@
 """One measured baseline and at most two distinct, revocable evidence requests."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 
-from . import enrichment, research_build, research_discovery, research_sources, research_web, schema, site_search
+from . import enrichment, research_build, research_context, research_discovery, research_sources, research_web, schema, site_search
 
 SOCIAL = tuple(enrichment.SOCIAL_FIELDS.values())
 PRIMARY = ("facebook_url", "instagram_url")
@@ -26,6 +26,7 @@ LOCAL_STOP = {"CONFLICT", "RATE_LIMITED", "FAILED", "TOO_LARGE", "REVOKED", "NOT
 class Focus:
     strategy: str
     missing: tuple
+    verified: research_context.Followup | None = None
 
     def instruction(self):
         if (type(self.strategy) is not str or self.strategy not in STRATEGIES or type(self.missing) is not tuple
@@ -38,12 +39,16 @@ class Focus:
                 + " Prioritise these outstanding fields: " + ", ".join(self.missing) + ".")
 
 
-def merge(previous, incoming):
+def merge(previous, incoming, rejected=()):
     """Union citations without letting a new value replace a checked value."""
     combined = dict(previous)
     for field, lead in incoming.items():
         old = previous.get(field)
-        if not old:
+        # Unsupported earlier copy cannot monopolise the slot. This only
+        # changes candidates for the next independent check, never a user
+        # decision or a verified anchor.
+        if not old or (field in rejected and field in (*ACTIVITY, *SOCIAL, "tags")
+                       and old["value"] != lead["value"]):
             combined[field] = lead
             continue
         same = old["value"] == lead["value"]
@@ -121,7 +126,7 @@ def choose(status, gaps, leads, registry, tried, *, control=False):
             activity = tuple(k for k in activity if k != "subcategory")
         available.append(("activity", activity))
     # A catalogue pass is relevant only if the worker can check that type of
-    # source. The model does not receive any host, previous value or snippet.
+    # source. The provider never receives the configured catalogue hosts.
     if missing(PRIMARY) and os.environ.get("IMPORT_C2_DIRECTORY_HOSTS", "").strip():
         available.append(("directory", channels))
     if control and (gaps["website"] == "VERIFIED" or registry.get("selected")):
@@ -148,7 +153,17 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
             or case.get("site") or case.get("registry") or case.get("directories") or type(control) is not bool
             or site_search.private_overlap(private, case["name"] + " " + case["place"])):
         raise PermissionError()
-    leads, tried, focus = {}, set(), None
+    scoped = "clearance" in case or "arm" in case or "scope" in case
+    if scoped:
+        from . import research_clearance
+        if (not research_clearance.valid(case.get("clearance")) or case.get("arm") not in research_context.ARMS
+                or not case.get("scope") or not authorize() or not research_sources.enabled()):
+            raise PermissionError()
+        registry = research_clearance.lookup(case, private, authorize)
+        if registry.get("conflict") or "FAILED" in registry.get("outcomes", ()):
+            raise PermissionError()
+        working["_evidence"]["registry"] = registry
+    leads, tried, focus, rejected = {}, set(), None, set()
     for index in range(limit):
         if not authorize() or not research_sources.enabled():
             raise PermissionError()
@@ -165,7 +180,7 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
                     evidence = gaps(leads, actor, site, registry, index + 1)
                 observe(index, focus, status, actor, evidence, leads, site, registry)
             break
-        combined = merge(leads, additions) if status == "LEADS" else {}
+        combined = merge(leads, additions, rejected) if status == "LEADS" else {}
         changed = combined != leads
         memo = working["_evidence"]
         if "website" in leads and "website" not in combined:
@@ -180,6 +195,9 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
         actor["language_home"] = site.get("language_home", False)
         actor["discovery"] = research_discovery.validate_context(research_discovery.context(site, registry), private)
         evidence = gaps(leads, actor, site, registry, index + 1)
+        rejected = {k for k, state in evidence.items() if state == "REJECTED_LOCALLY"}
+        if "tags" in leads and "editorial_tags" not in actor["fields"]:
+            rejected.add("tags")
         if memo.get("site_conflict") and status != "AMBIGUOUS":
             evidence["website"] = "CONFLICT"
         if not authorize():
@@ -191,4 +209,7 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
         focus = choose(status, evidence, leads, registry, tried, control=control)
         if not focus:
             break
+        if scoped:
+            verified = research_context.verified(case,index+1,focus.strategy,site,registry,private)
+            focus = replace(focus, verified=verified)
     return actor

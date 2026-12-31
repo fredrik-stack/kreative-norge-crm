@@ -102,6 +102,9 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
     from . import research_automation
     if candidate["type"] != "actor" or not research_automation.source_window(run, ordinal, user_id):
         return None
+    from . import research_clearance
+    if not registry and not research_clearance.network(run, ordinal):
+        return None
     if registry and research_automation.discovery_allowed(run, ordinal, user_id):
         return None
     if (candidate["type"] != "actor" or candidate.get("excluded") or candidate.get("problems")
@@ -117,6 +120,10 @@ def _basis(run, ordinal, candidate, user_id, *, registry=False, social=False):
             or len(re.findall(r"\d", name)) >= 6 or re.search(r"\.\w{2,}\b|^kn eierprøve", name, re.I)
             or not any(c.isalpha() for c in name)):
         return None
+    if registry:
+        from crm.services.editor_brreg import business_name
+        if not business_name(name) and not research_clearance.network(run, ordinal):
+            return None
     result, match = review._results(run, ordinal)
     latest = review._latest(result)
     decisions = latest.decisions if latest else {}
@@ -315,7 +322,8 @@ def search(*, ordinal, public_name, expected_revision, purpose="OFFICIAL", trans
                                                    lease_until=analysis.clock()+analysis.LEASE, **keys)
 
     # Commit before dispatch, never repeat a lost request. No transaction spans the network.
-    if (seat.lease_until <= analysis.clock() or not _enabled(scope["user_id"])
+    from . import research_clearance
+    if (not research_clearance.network(run, ordinal) or seat.lease_until <= analysis.clock() or not _enabled(scope["user_id"])
             or extended != brave_budget.enabled() or brave_budget.paused()):
         raise review.ReviewError("SITE_SEARCH_ACCESS_DENIED")
     started = time.monotonic()

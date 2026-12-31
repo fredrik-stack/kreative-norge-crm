@@ -1,5 +1,10 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import 2.0 · C3 versjon 6
+
+[Prøveprotokoll og søkegrenser](status/IMPORT_C3.md) gjelder foran C2.
+[Editor-klareringer](operations/EDITOR_C3_CLEARANCE.md) avgrenser eksterne bilder.
+
 ## Import 2.0 · Del C2
 
 [Automatisk kildeoppdagelse og måleprotokoll](status/IMPORT_C2.md) og

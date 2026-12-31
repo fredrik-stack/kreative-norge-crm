@@ -87,6 +87,14 @@ class ResearchTests(SimpleTestCase):
         self.path=Path(self.enterContext(TemporaryDirectory()))/"ledger"
         campaign.provision(self.path)
 
+    def test_legacy_grant_cannot_reserve_even_with_credentials(self):
+        with patch.object(campaign, "authorized") as grant, patch.object(campaign, "reserve") as reserve:
+            with self.assertRaises(PermissionError):
+                campaign.run(1, web.SOL, 8, "old")
+            grant.assert_not_called()
+            reserve.assert_not_called()
+
+    @patch("crm.services.import_v2.research_clearance.legacy_allowed", new=lambda: True)
     def test_reserve_before_send_stop_on_unknown_no_replay(self):
         grant={"strategies":[[web.SOL,8,8192]]}
         with patch.object(campaign,"authorized",return_value=({"name":"Prøvescenen","place":""},grant)), \
@@ -97,6 +105,7 @@ class ResearchTests(SimpleTestCase):
                 campaign.run(2,web.SOL,8,"x")
             send.assert_called_once()
 
+    @patch("crm.services.import_v2.research_clearance.legacy_allowed", new=lambda: True)
     def test_extra_events_preserve_counters_and_full_debit(self):
         grant = {"strategies": [[web.ASTRA, 1, 8192]]}
         reply = fixture("private", ("search","open_page"), model=web.ASTRA)

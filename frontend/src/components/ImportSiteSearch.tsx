@@ -109,6 +109,7 @@ function siteStatus(detail:ImportReviewDetail) {
   if(pages.some(row=>row.outcome==="NO_RESULT"))return "Ingen feltforslag fra den kontrollerte siden.";
   if(pages.length)return "Se de kontrollerte sidene under Kilder.";
   if(detail.review.decisions.fields?.website?.model_source)return "";
+  if(detail.external_restricted)return "Nett- og bildesøk krever en klarert virksomhet utenfor ENK. Du kan fylle ut feltene selv.";
   switch (detail.enrichment_status) {
     case "NO_BASIS":return current?"Analysen hadde ingen bekreftet nettside. Kontroller adressen i kortet.":"";
     case "NOT_REQUESTED":return "Ingen profilberikelse valgt. Du kan redigere nettside og lenker selv.";

@@ -33,6 +33,8 @@ class BraveAccountBoundaryTests(TestCase):
         self.scope.enable();self.addCleanup(self.scope.disable)
         self.client=APIClient()
         self.root=f'/api/tenants/{self.tenant.pk}/organizations/{self.org.pk}/images/'
+        from crm.test_editor_c3 import approved_fixture
+        approved_fixture(self, self.org)
 
     def test_only_explicit_active_account_may_reach_provider(self):
         transport=Mock(return_value=(200,'application/json',b'{"results":[]}'))
@@ -65,7 +67,7 @@ class BraveAccountBoundaryTests(TestCase):
     def test_old_brave_refs_cannot_outlive_account_authority(self):
         from crm.test_brave_image_search import brave_result
         with patch('crm.services.images.candidates.search_brave_images',return_value=(brave_result(),)):
-            _,_,candidates=discover_brave_image_candidates(actor=self.owner,tenant_id=self.tenant.pk,organization_id=self.org.pk,query='Synthetic',query_edited=True)
+            _,_,candidates=discover_brave_image_candidates(actor=self.owner,tenant_id=self.tenant.pk,organization_id=self.org.pk,query=self.org.name,query_edited=True)
         with override_settings(BRAVE_IMAGE_SEARCH_USER_ID=self.other.pk),patch('crm.services.images.candidates.fetch_external_resource') as fetch:
             with self.assertRaises(ImageCandidatePermissionDenied):
                 render_candidate_preview(actor=self.owner,tenant_id=self.tenant.pk,organization_id=self.org.pk,candidate_ref=candidates[0].candidate_ref)
