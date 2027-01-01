@@ -537,3 +537,7 @@ krever særskilt valg. Godkjente felt og nødvendige kildehenvisninger følger
 vanlig utkastretensjon. Bevar sperren mot fullføring etter utløp.
 Varig CRM-bruk og publisering krever egen beslutning. Slå av ny prøve ved
 svikt uten å gjenaktivere betalte søk eller fjerne godkjente valg.
+
+### C5 v2 · eierbeslutning 1. januar 2027
+
+I sperrede stagingutkast viser eksisterende kategorifelt kilde og hva «Bruk forslag» velger. Ett aktivt valg kan omfatte et synlig sammenhørende par. En usikker underkategori krever eget valg når hovedkategorien allerede er entydig. Ingen automatisk inkludering av skjønnsforslag ved fokus, navigasjon eller gruppegodkjenning. Alternativer beholdes ved reell tvil, uten forhåndsvalg. Kontroller sammenhengen på nytt på server mot effektiv hovedkategori. Beskytt eksisterende felt, redigering, fravalg og kvitterte verdier. Ingen endring av register, manuelle flervalg, tags eller offentlig visning. Operatøren kan godkjenne oppstart og tekniske valg kun i nye avgrensede prøveutkast etter ADR-014.

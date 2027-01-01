@@ -35,7 +35,9 @@ paths. Follow documented name variants and missing channels with targeted search
 relevant industry listings when there is no website. For shared pages cite the specific entry,
 not the publisher's channels. Never guess handles. Write one or two factual Norwegian sentences
 of at most 400 characters combined about permanent activity, not promotional language. Use category keys
-and exact child labels from the taxonomy. Tags are short Norwegian subjects. Return plain text,
+and exact child labels from the taxonomy. Cite the organisation's own permanent activity
+on its own site for each classification, independently of the description. Prefer the best
+documented activity, never guests, a single event or the legal owner. Omit uncertain children. Tags are short Norwegian subjects. Return plain text,
 one field per line, in Norwegian. Format each line as field | value | inline web citation.
 Each line needs its own clickable citation via the web search tool. No headings, markdown tables
 or explanations. Include only supported fields. Omit uncertain fields. If no proof, return NONE.

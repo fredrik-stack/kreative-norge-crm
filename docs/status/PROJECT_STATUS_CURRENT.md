@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 1. januar 2027 · C5 v2
+
+[C5](IMPORT_C5.md) gjelder redigerbare kategoriforslag og deretter en ny, avgrenset teknisk måling. C4B er merget i #244. Måling, utrulling og eierprøve er separate steg. Se PR for faktisk verifikasjon.
+
 ## 1. januar 2027 · C4B
 
 C4A er merget i [PR #243](https://github.com/fredrik-stack/kreative-norge-crm/pull/243).

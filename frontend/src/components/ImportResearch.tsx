@@ -36,11 +36,12 @@ export function ResearchAlternative({offer,website,disabled,choose}:{
   </div>;
 }
 
-type Option={offer:Offer;value:string;index:number};
+type Pair={offer:Offer;value:string;choose:()=>void};
+type Option={offer:Offer;value:string;index:number;pairs?:Pair[]};
 type Choice={
   field:string;offer:Offer;included:boolean;label:string;value:string;preview:boolean;
   options?:Option[];pick?:number;choose:(index:number)=>void;toggle:()=>void;
-  lockParent?:boolean;
+  lockParent?:boolean;pairs?:Pair[];excluded:boolean;
 };
 export type ResearchSelection={
   choices:Record<string,Choice>;
@@ -104,7 +105,17 @@ export function researchSelection(
         value=context.contract.categories[slug];
       }
       if(field==="subcategory"&&!allowed(category).includes(value))continue;
-      options.push({index,offer,value});
+      const option:Option={index,offer,value};
+      const child=research.fields.subcategory;
+      if(field==="category"&&source.confirm&&child?.confirm&&available("subcategory")&&
+          !omitted("subcategory")&&!decisions.subcategory){
+        const slug=importCategorySlug(value);
+        option.pairs=(child.options??[child]).flatMap((item,i)=>
+          validOffer("subcategory",item)&&typeof item.value==="string"&&allowed(slug).includes(item.value)
+            ? [{offer:item,value:item.value,choose:()=>{choose("category",index);choose("subcategory",i);}}]
+            : []);
+      }
+      options.push(option);
     }
     if(!options.length)continue;
     const request=decisions[field];
@@ -117,8 +128,9 @@ export function researchSelection(
       if(choices.category)choices.category.lockParent=true;
     }
     if(source.options&&picked)picks[field]=picked.index;
-    choices[field]={field,offer,included:!!picked,label:labels[field],value,
-      preview:!!source.review&&!omitted(field)&&!request,
+    choices[field]={field,offer,excluded:request?.index===-1,included:!!picked,label:labels[field],value,
+      pairs:!source.options&&!picked?options[0].pairs:undefined,
+      preview:field==="description"&&!!source.review&&!omitted(field)&&!request,
       options:source.options?options:undefined,pick:picks[field],
       choose:i=>choose(field,i),toggle:()=>choose(field,picked?-1:0)};
   }
@@ -140,6 +152,11 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
   const {field,label,value,offer,included,toggle,options,lockParent}=choice;
   const link=field==="website"||field.endsWith("_url");
   const blocked=disabled||lockParent;
+  const pairs=(parent:string,items?:Pair[])=>items?.map(item=>
+    <span key={item.value}> · {parent} / {item.value} · <ResearchSources {...item.offer} proposal/>{" "}
+      <button type="button" className="ghost-button" disabled={blocked} onClick={item.choose}>Bruk forslag</button>
+    </span>);
+  const classification=field==="category"||field==="subcategory";
   return <div className="import-review-source-value">
     {lockParent&&<small className="meta">Velg bort underkategorien før du endrer hovedkategori.</small>}
     {options&&<>
@@ -150,19 +167,21 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
         <small className="meta"> · <ResearchSources {...option.offer} proposal/></small>{" "}
         <button type="button" className="ghost-button" disabled={blocked}
           onClick={()=>choice.choose(option.index)}>{optionLabel(field)}</button>
+        {pairs(option.value,option.pairs)}
       </p>)}
     </>}
     {(!options||included)&&<p>
-      {offer.review&&<><strong>Sjekk formuleringen</strong>{" "}</>}
-      {offer.confirm&&!offer.review&&!included?<>{offer.provider==="DIRECTORY"&&
+      {offer.review&&!classification&&<><strong>Sjekk formuleringen</strong>{" "}</>}
+      {offer.confirm&&(!offer.review||classification&&!choice.excluded)&&!included?<>{offer.provider==="DIRECTORY"&&
         <span className="meta">Profilen står i en oversikt. Kontroller at den tilhører aktøren. </span>}
-        <button type="button" className="ghost-button" onClick={toggle} disabled={blocked}>{optionLabel(field)}</button></>:
+        <button type="button" className="ghost-button" onClick={toggle} disabled={blocked}>{classification&&!choice.pairs?.length?"Bruk forslag":optionLabel(field)}</button></>:
       <label className="meta"><input type="checkbox" disabled={blocked} checked={included}
         aria-label={"Ta med forslag til "+label} onChange={toggle}/>
         {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
       {link?<> · <ResearchLink value={value}/></>:
         (collapsed||!included&&!choice.preview)&&<> · {value}</>}
       <small className="meta"> · <ResearchSources {...offer} proposal/></small>
+      {pairs(value,choice.pairs)}
     </p>}
   </div>;
 }

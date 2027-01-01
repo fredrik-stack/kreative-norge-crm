@@ -1,5 +1,9 @@
 # Roadmap
 
+## C5 v2 før ny eierprøve
+
+[Verifiser kategorier og deretter teknisk nytte](IMPORT_C5.md). Utvidet kildebruk, tidligere visning og eierprøve avventer egen beslutning. Tidligere planer følger som historikk.
+
 ## C4 før ny eierprøve
 
 [Lokale kilder og valg](IMPORT_C4.md) først. Deretter egne kontroller av katalog og oppfølging. En ny reell teknisk prøve krever avklaring før start.

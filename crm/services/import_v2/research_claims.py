@@ -12,7 +12,7 @@ UNSAFE = re.compile(
     r"avdeling\w*|ansatt\w*|grunnlegger\w*|medarbeider\w*|snart|bortsett|med mindre|kun|forutsatt)\b")
 _YEAR = r"(?:(?:gjennom )?hele året|året rundt)"
 _RESERVATION = re.compile(r"^(?:men |bortsett |med unntak |unntatt |(?:dette|det|tilbudet) gjelder |med forbehold |kun |bare )")
-_OTHER = re.compile(r"\b(?:gjest\w*|avdeling\w*|partner\w*|samarbeid\w*|tidligere|historie|planer|intervju\w*)\b")
+_OTHER = re.compile(r"\b(?:gjest\w*|avdeling\w*|partner\w*|samarbeid\w*|tidligere|historie|planer|eier\w*|morselskap\w*|konsern\w*|datterselskap\w*|intervju\w*)\b")
 _DENIAL = re.compile(r"\b(?:ikke(?: lenger)?|aldri|ingen|sluttet|nedlagt|opphørt|avlyst)\b")
 _PERSON_CONTEXT = re.compile(r"\b(?:styreleder|leder|innehaver|artisten|musikeren|daglig leder|kontaktperson|ansvarlig)\b", re.I)
 
@@ -205,7 +205,8 @@ _ACTIVITIES = {
 }
 
 
-def taxonomy(index, verified):
+def taxonomy(index, verified, *, name="", proof=None):
+    from .research_activity import supported
     claims, denied = index
     parents, children = {}, {}
     for fact, sources in claims.items():
@@ -218,10 +219,11 @@ def taxonomy(index, verified):
         if child in schema.SUBCATEGORIES[parent]:
             children.setdefault(child, set()).update(sources)
 
+    # The first-party grammar can support a cited placement independently of
+    # the tighter description parser. Keep deterministic local facts alongside it.
+    model = supported(name, proof or {}, verified, passages, UNSAFE, _DENIAL)
     result = {}
     for key, candidates in (("category", parents), ("subcategory", children)):
-        if not candidates or key == "subcategory" and len(parents) != 1:
-            continue
         lead = verified.get(key, {})
         options = []
         for value, urls in candidates.items():
@@ -229,5 +231,27 @@ def taxonomy(index, verified):
                 options.append(dict(value=value, urls=sorted(cited), provider="MODEL"))
             else:
                 options.append(dict(value=value, urls=sorted(urls), provider="OFFICIAL"))
-        result[key] = options[0] if len(options) == 1 else {"options": options}
+        proposed = model.get(key, {})
+        for value, item in proposed.items():
+            if value in candidates:
+                continue
+            if key == "subcategory" and not any(value in schema.SUBCATEGORIES[p] for p in parents):
+                continue
+            if item["provider"] == "OFFICIAL" and not candidates and lead.get("value") not in proposed:
+                continue
+            options.append(item)
+        if not options:
+            continue
+        if key == "category":
+            for option in options:
+                parents.setdefault(option["value"], set())
+        if len(options) > 1:
+            for option in options:
+                option.pop("review", None)  # every alternative requires a choice
+            result[key] = {"options": options}
+        else:
+            item = options[0]
+            if key == "subcategory" and (len(parents)>1 or result["category"].get("review")):
+                item["review"] = True
+            result[key] = item
     return result
