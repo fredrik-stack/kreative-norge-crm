@@ -26,7 +26,7 @@ IG = "https://instagram.com/fjordglott"
 TEXT = "Fjordgløtt arrangerer konserter hele året."
 
 
-def collect(text=TEXT, activity="Vi arrangerer konserter året rundt."):
+def collect(text=TEXT, activity="Vi arrangerer konserter året rundt.", *, secondary=False):
     pages = {
         ROOT: f"""<title>{NAME}</title><main><p>{activity}</p><p>Vi driver et plateselskap.</p>
             <section><h2>Kontakt {NAME}</h2><p>post@fjordglott.example</p>
@@ -35,6 +35,15 @@ def collect(text=TEXT, activity="Vi arrangerer konserter året rundt."):
         LIST: f'<article><h2>{NAME}</h2><a href="{IG}">Instagram</a></article>',
     }
     leads = dict(website=lead(ROOT, ROOT), instagram_url=lead(IG, LIST), description=lead(text, ROOT))
+    if secondary:
+        contact, about = ROOT+"nb/kontakt-oss", ROOT+"nb/om-oss"
+        pages[ROOT] = (f'<title>{NAME}</title><a href="{contact}">Kontakt oss</a>'
+                       f'<a href="{about}">Om oss</a><a href="{FB}">Facebook</a>')
+        pages[contact] = (f'<title>Kontakt – {NAME}</title><section><h2>Kontakt {NAME}</h2>'
+                          '<p>post@fjordglott.example</p><p>Telefon 22 00 00 00</p>'
+                          '<p>info@fjordglott.example</p></section>')
+        pages[about] = f'<title>Om oss | {NAME}</title><p>{activity}</p><p>Vi driver et plateselskap.</p>'
+        leads["description"] = lead(text, about)
     case = dict(ordinal=0, name=NAME, discover=True, site="", registry="", place="", directories=[])
     with patch.dict(os.environ, IMPORT_C2_DIRECTORY_HOSTS="katalog.example"), \
             patch.object(editor_brreg, "_read", side_effect=[results(), results(units=True)]), \
@@ -61,6 +70,15 @@ class FieldJourney(LiveServerTestCase):
         card.ResearchCardTests.configure(self)
 
     def test_default(self):
+        self.journey(False)
+
+    def test_scoped_navigation_receipt(self):
+        self.file.unlink()
+        self.actor = collect(secondary=True)
+        self.assertEqual(self.actor["fields"]["phone"]["urls"], [ROOT+"nb/kontakt-oss"])
+        self.assertEqual(self.actor["fields"]["description"]["urls"], [ROOT+"nb/om-oss"])
+        self.manifest["actors"] = [self.actor]
+        card.ResearchCardTests.configure(self)
         self.journey(False)
 
     def test_opt_in(self):

@@ -15,3 +15,24 @@ Mål første og siste brukbare felt, aktive valg og direkte verdier separat, kos
 Bygg Editor og kjør `C5_BROWSER=synthetic python manage.py test crm.test_c5_categories` mot en isolert PostgreSQL. Testen leser kontrakten, tolker syntetiske nettsvar med henvisninger, kontrollerer egne testsider og følger et ordinært arbeidsark til feltvalg og kvittering. Uten flagget kjøres serverdelen alene. Suppler med `crm.test_c4_journey`, import- og personvernprøvene. Ingen ekstern transport i disse prøvene.
 
 På de samme 16 aktivitetsbeskrivelsene ga C4 fem komplette forventede plasseringer. Alle gyldige par og hovedkategorier uten barn inngår i den nye kontrollen. Dokumenterte spesialiseringer vurderes mot kontraktens fagbegreper. Det begrensede norske språkutvalget kan fortsatt avstå ved andre formuleringer, deler av nettstedet som ikke nås eller en uegnet henvisning. Ikke regn syntetisk støtte som reell treffrate.
+
+## C5B · kontroll av undersider
+
+På C5A stopper to syntetiske eksempler på forsiden. Det ene har egne
+norske språkstier til kontakt og omtale. Det andre har en underside
+for telefon og adresser. En kilde som ikke blir lest kan heller ikke
+underbygge kontaktverdier eller kategori.
+
+Ved avgrenset oppdagelse på en bekreftet egen forside kan en entydig,
+navngitt lenke til en slik side supplere manglende navigasjon. Eksisterende
+veier har prioritet. Krev samme vert, kontrollert sti, riktig aktør også
+på undersiden og uendret kildekontroll per felt. Ingen konstruerte stier,
+nye kataloger, flere sider, ekstra modellkall eller direkte sosiale oppslag.
+En eventuell konflikt gjør ikke kontaktdata fra den andre virksomheten
+tilgjengelige. Aktive valg, sent ankomne forslag og lagringsregler er uendret.
+
+Kjør `crm.test_import_c2_discovery` og den syntetiske nettleserprøven
+`C4_BROWSER=synthetic python manage.py test crm.test_c4_journey` etter klientbygg.
+Sjekk også feil eier, manglende identitet, konkurrerende lenker, uendret
+prioritet og at billettkontor ikke blir hovednummer. Hold resultater fra
+den opprinnelige målingen adskilt fra etterprøving.

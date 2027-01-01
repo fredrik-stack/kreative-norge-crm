@@ -2,7 +2,10 @@
 
 ## 1. januar 2027 · C5 v2
 
-[C5](IMPORT_C5.md) gjelder redigerbare kategoriforslag og deretter en ny, avgrenset teknisk måling. C4B er merget i #244. Måling, utrulling og eierprøve er separate steg. Se PR for faktisk verifikasjon.
+[C5A](IMPORT_C5.md) er levert i [#245](https://github.com/fredrik-stack/kreative-norge-crm/pull/245).
+C5B retter avgrenset navigasjon på aktørens eget nettsted.
+Se PR for levert versjon og etterkontroll. Ikke utled praktisk
+treffkvalitet fra syntetisk støtte. Eiertest krever egen beslutning.
 
 ## 1. januar 2027 · C4B
 
