@@ -93,7 +93,8 @@ def _official(url, private):
 
 def _field(field, item, actor, host, private):
     if "review" in item:
-        if field != "description" or item["review"] is not True or item["provider"] != "MODEL":
+        if (field not in {"description","category","subcategory"} or item["review"] is not True
+                or field == "description" and item["provider"] != "MODEL"):
             raise ValueError()
         basic = _single(field, {k:v for k,v in item.items() if k != "review"}, actor, host, private)
         return dict(basic, review=True, confirm=True)
@@ -172,6 +173,14 @@ def _single(field, item, actor, host, private):
     return dict(item, url=urls[0], **({"confirm": True} if source == "DIRECTORY" else {}))
 
 
+def _compatible(parent, child):
+    # Bind each label to a unique offered slug. Never choose the first
+    # alternative implicitly, even if the current taxonomy has unique labels.
+    parents = [p["value"] for p in parent.get("options", [parent])]
+    return all(sum(c["value"] in schema.SUBCATEGORIES[p] for p in parents) == 1
+               for c in child.get("options", [child]))
+
+
 def _actor(item, allowed, private):
     if set(item) != {"ordinal", "name", "url", "require_website", "fields", "abstentions"}:
         raise ValueError()
@@ -182,11 +191,14 @@ def _actor(item, allowed, private):
     host = _official(url, private) if url else None
     fields = {key: _field(key, value, item, host, private) for key, value in item["fields"].items()}
     reasons = {key: REASONS[value] for key, value in item["abstentions"].items()}
-    if (not set(reasons) <= set(FIELDS) - fields.keys() or not (fields or reasons)
-            or "subcategory" in fields and ("category" not in fields or "options" in fields["category"] or
-                any(item["value"] not in schema.SUBCATEGORIES.get(fields["category"]["value"], ())
-                    for item in fields["subcategory"].get("options", [fields["subcategory"]])))):
+    if not set(reasons) <= set(FIELDS) - fields.keys() or not (fields or reasons):
         raise ValueError()
+    if "subcategory" in fields:
+        parent = fields.get("category")
+        child = fields["subcategory"]
+        if (not parent or parent.get("confirm") and not child.get("confirm")
+                or not _compatible(parent, child)):
+            raise ValueError()
     return dict(item, fields=fields, abstentions=reasons)
 
 
@@ -340,7 +352,9 @@ def offer(run, basis, root, stamp, user_id):
         parent = review_choices.effective_value(candidate, decisions, "category")
         if not parent and ("category" not in decisions.get("fields", {}) or decisions["fields"]["category"]["mode"] == "KEEP"):
             parent = profile.get("category")
-        if "category" in blocked or rules.category_slug(parent) != actor["fields"]["category"]["value"]:
+        parents = actor["fields"]["category"]
+        if "category" in blocked or rules.category_slug(parent) not in {
+                p["value"] for p in parents.get("options", [parents])}:
             del fields["subcategory"]
     abstentions = {key: reason for key, reason in actor["abstentions"].items() if vacant(key)}
     extra = {} if context is None else dict(context, alternatives=alternatives)
@@ -377,6 +391,8 @@ def selected(root, request):
     if not isinstance(picks, dict) or set(picks) != multi:
         raise review.ReviewError("INVALID_REVIEW_COMMAND")
     chosen = {k: _pick(proposal["fields"][k], picks.get(k)) for k in request["fields"]}
+    if "subcategory" in chosen and "category" in chosen and not _compatible(chosen["category"], chosen["subcategory"]):
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
     # Serialize against expiry cleanup. A stale or replaced grant cannot authorize even
     # identical values. The only persistent material will be the accepted fields.
     row = ImportModelOffer.objects.select_for_update().filter(
@@ -448,6 +464,12 @@ def bind(state, run, candidate, decisions, current, selection):
             raise review.ReviewError("STALE_REVISION")
         decisions.setdefault("fields", {})[field] = review._bind_field(
             state, run, candidate, decisions, field, choice, stamps.get(field))
+    if "subcategory" in fields:
+        parent = review_choices.effective_value(candidate, decisions, "category")
+        if not parent and decisions["fields"].get("category", {}).get("mode", "KEEP") == "KEEP":
+            parent = current.get("category")
+        if fields["subcategory"]["value"] not in schema.SUBCATEGORIES.get(rules.category_slug(parent), ()):
+            raise review.ReviewError("INVALID_REVIEW_COMMAND")
     # A later manual edit must not silently re-select an explicitly declined
     # field. A failed group approval rolls back this consumption as well.
     model_trial.mark_trial(run.pk)

@@ -280,3 +280,9 @@ for selvstendig Brave-kontroll, feltvalg og sperrer. Leverandørprøve,
 aktivering og eieraksept er separate milepæler. Før videreføring kreves
 syntetiske prøver, bekreftet kostnad og tilgang og dokumenterte kilder.
 Trekk tilgang til ny prøve ved svikt, bevar sperrer, godkjente valg og regnskap.
+
+### C5 v2 · eierbeslutning 1. januar 2027
+
+I fullføringssperrede stagingutkast kan modellen foreslå hele den versjonerte aktørstrukturen i Editor. Kontroller gyldig forelder og nøyaktig barn ved forslag og lagring. Krev tillatt, lokalt bekreftet egen side med konkret, varig aktivitet hos rett virksomhet og kilde per felt. Beskrivelsesfilteret og tidligere entydige lokale uttrykk avgrenser ikke dette utvalget. En medlemsoppføring gir fortsatt bare profilbelegg. Entydig fagplassering kan fylle et ledig felt. Skjønn og alternative plasseringer krever synlig aktivt valg, også når det bare finnes én. Behold selvstendig støttet hovedkategori ved svak eller ugyldig underkategori. Se ADR-013 for valg.
+
+Etter verifisert utrulling gjelder et engangsmandat for én ny teknisk seksprøve og betinget én separat etterprøve på inntil to andre virksomheter, bare ved dokumentert feil, avgrenset retting og behov for reell verifikasjon. Følg [C5](../status/IMPORT_C5.md). Ingen ny kilde, ny datatype, utvidet personbehandling, eierprøve eller varig aktivering.

@@ -205,7 +205,8 @@ _ACTIVITIES = {
 }
 
 
-def taxonomy(index, verified):
+def taxonomy(index, verified, *, name="", proof=None):
+    from .research_activity import supported
     claims, denied = index
     parents, children = {}, {}
     for fact, sources in claims.items():
@@ -218,10 +219,11 @@ def taxonomy(index, verified):
         if child in schema.SUBCATEGORIES[parent]:
             children.setdefault(child, set()).update(sources)
 
+    # The first-party grammar can support a cited placement independently of
+    # the tighter description parser. Keep deterministic local facts alongside it.
+    model = supported(name, proof or {}, verified, passages, UNSAFE, _DENIAL)
     result = {}
     for key, candidates in (("category", parents), ("subcategory", children)):
-        if not candidates or key == "subcategory" and len(parents) != 1:
-            continue
         lead = verified.get(key, {})
         options = []
         for value, urls in candidates.items():
@@ -229,5 +231,21 @@ def taxonomy(index, verified):
                 options.append(dict(value=value, urls=sorted(cited), provider="MODEL"))
             else:
                 options.append(dict(value=value, urls=sorted(urls), provider="OFFICIAL"))
-        result[key] = options[0] if len(options) == 1 else {"options": options}
+        if key in model and model[key]["value"] not in candidates:
+            if key == "category" or verified["category"]["value"] in parents:
+                options.append(model[key])
+        if not options:
+            continue
+        if key == "category":
+            for option in options:
+                parents.setdefault(option["value"], set())
+        if len(options) > 1:
+            for option in options:
+                option.pop("review", None)  # every alternative requires a choice
+            result[key] = {"options": options}
+        else:
+            item = options[0]
+            if key == "subcategory" and (len(parents)>1 or result["category"].get("review")):
+                item["review"] = True
+            result[key] = item
     return result

@@ -191,16 +191,17 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                         raise ValueError()
                     propose(field, summary["value"], [summary["url"]], "OFFICIAL")
                 continue
-            if field == "subcategory" and ("category" not in fields or fields["category"].get("options")):
-                reasons[field] = "INSUFFICIENT"
-                continue
-            if field in ("category", "subcategory") and "options" in lead:
-                alternatives(field, lead["options"])
-                continue
+            if field in ("category", "subcategory"):
+                if field == "subcategory" and ("category" not in fields or not package._compatible(fields["category"], lead)):
+                    reasons[field] = "INSUFFICIENT"
+                    continue
+                if "options" in lead:
+                    alternatives(field, lead["options"])
+                    continue
             value = lead["value"]
             if (field in ("category", "subcategory") and lead["provider"] == "OFFICIAL"
                     and local and set(lead["urls"]) <= set(official.get("verified_pages", ()))):
-                propose(field, value, lead["urls"], "OFFICIAL")
+                propose(field, value, lead["urls"], "OFFICIAL", **({"review":True} if lead.get("review") else {}))
                 continue
             if (lead["provider"] != "MODEL" or research_web._value(key, value) != value
                     or not isinstance(lead["urls"], list)):
@@ -218,16 +219,11 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
             elif field == "description":
                 if not _description(value, local.get("description", {}).get("value", "")):
                     raise ValueError()
-            elif field == "subcategory":
-                parent = fields.get("category", {}).get("value")
-                if value not in schema.SUBCATEGORIES.get(parent, ()):
-                    reasons[field] = "INSUFFICIENT"
-                    continue
             elif field == "editorial_tags":
                 value = _catalogue(value, tags)
                 if not value:
                     raise ValueError()
-            extras = {"review": True} if field == "description" and lead.get("review") else {}
+            extras = {"review": True} if field in ("description","category","subcategory") and lead.get("review") else {}
             propose(field, value, lead["urls"], "MODEL", **extras)
         except (ValueError, TypeError, KeyError, AttributeError, jobs.DraftError):
             reasons[field] = "UNSUITABLE"

@@ -337,7 +337,7 @@ def _verified_leads(name, leads, site):
             if not checked:
                 continue
         accepted[field] = checked
-    classified = research_claims.taxonomy(index, accepted)
+    classified = research_claims.taxonomy(index, accepted, name=name, proof=proof)
     for field in ("category", "subcategory"):
         if field in accepted and field not in classified:
             assessment[field] = "NO_ACTIVITY"
