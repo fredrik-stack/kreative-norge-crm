@@ -34,6 +34,19 @@ class LateJourney(LiveServerTestCase):
     def test_later(self):
         self.run_browser("later")
 
+    def test_defer_before_reply(self):
+        self.run_browser("defer")
+
+    def test_defer_ready(self):
+        self.run_browser("ready")
+
+    def test_preview(self):
+        self.file.unlink()
+        self.actor = journey.collect("Fjordgløtt arrangerer konserter jevnlig.", "Vi arrangerer månedlige konserter.")
+        self.manifest["actors"] = [self.actor]
+        journey.card.ResearchCardTests.configure(self)
+        self.run_browser("preview")
+
     def test_guard(self):
         self.run_browser("guard")
 
@@ -53,7 +66,7 @@ class LateJourney(LiveServerTestCase):
                         target_id=hit["id"],target_stamp=hit["stamp"]))
         fields = review.detail(**self.card_scope)["card"]["research"]["fields"]
         self.assertEqual({key for key, item in fields.items() if not item.get("confirm")},
-                         {"description", "phone", "category", "facebook_url"} | (set() if mode=="guard" else {"website"}))
+                         ({"phone", "category", "facebook_url"} | (set() if mode=="preview" else {"description"})) | (set() if mode=="guard" else {"website"}))
         if os.environ.get("C6_BROWSER") != "synthetic":
             return
         self.user.set_password("synthetic-import-only")
@@ -71,8 +84,8 @@ class LateJourney(LiveServerTestCase):
                              ({"facebook_url"} if mode=="return" else set()))
         if mode=="fill":
             self.assertEqual(saved["facebook_url"]["mode"], "KEEP")
-        if mode in ("guard","expiry"):
+        if mode in ("guard","expiry","preview"):
             self.assertEqual(result["revision"], int(mode=="guard"))
-        if mode=="later":
+        if mode in ("later","defer","ready"):
             self.assertGreater(result["revision"], 0)
             self.assertFalse(saved)

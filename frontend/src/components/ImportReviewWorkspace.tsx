@@ -350,8 +350,12 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       setDecisions(current=>{
         const saved=current[key]??{};
         if(same)return {...current,[key]:refreshDecisions(old,proposal,saved)};
-        if(changed||!seen&&next.review.status==="UNRESOLVED"){
+        if(changed){
           return {...current,[key]:refreshDecisions(undefined,proposal,saved)};
+        }
+        if(next.review.status==="UNRESOLVED"){
+          // Defer also holds implicit defaults. Retain decisions on this version.
+          return {...current,[key]:{...refreshDecisions(undefined,proposal,{}),...saved}};
         }
         if(!next.review.revision&&next.review.status==="OPEN"&&Object.values(saved).every(d=>d.late))
           return {...current,[key]:releaseLate(saved,proposal.stamp)};

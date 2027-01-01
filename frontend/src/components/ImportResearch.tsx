@@ -65,8 +65,8 @@ export function refreshDecisions(previous:ImportResearch|undefined,next:ImportRe
     if(!unchanged){
       // A new explicit alternative needs no index. Never reapply an index
       // from another source, grant, or superseded offer.
-      if(!offer.confirm||prior)result[key]={stamp:next.stamp,index:-1,
-        late:!offer.confirm&&!prior&&!previous?.fields[key]};
+      if(!offer.confirm||offer.review&&key==="description"||prior)result[key]={stamp:next.stamp,index:-1,
+        late:!prior&&!previous?.fields[key]};
     }else if(prior)result[key]=prior.stamp===previous.stamp?{...prior,stamp:next.stamp}:{stamp:next.stamp,index:-1};
   }
   return result;

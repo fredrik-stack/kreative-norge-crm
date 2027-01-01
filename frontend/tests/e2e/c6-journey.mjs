@@ -30,7 +30,7 @@ try {
   await page.getByLabel("Passord",{exact:true}).fill("synthetic-import-only");
   await button("Logg inn").click();
   await expect(page.getByRole("link",{name:"Import 2.0",exact:true})).toBeVisible();
-  let calls=0;
+  let calls=0, delayed=mode==="defer";
   const writes=[];
   let release, waiting;
   const held=new Promise(r=>{release=r});
@@ -38,11 +38,11 @@ try {
   page.on("request",req=>{
     if(req.method()==="PUT")writes.push(req.postDataJSON().command);
   });
-  await page.route("**/review/0/?card=1&revision=*",async route=>{
+  await page.route("**/review/0/?card=1*",async route=>{
     calls++;
     const response=await route.fetch();
     const data=await response.json();
-    if(calls===1){
+    if(calls===1&&mode!=="ready"||delayed){
       delete data.card.research;
       data.card.research_status="PENDING";
     }else if(mode==="race"){
@@ -55,7 +55,7 @@ try {
   await open(page,"Kjerneopplysninger");
   const site=p=>p.getByLabel("Nettside",{exact:true});
   const mail=page.getByLabel("Offisiell e-post",{exact:true});
-  const fill=button(mode==="guard"?"Fyll inn 4 nye forslag":"Fyll inn 5 nye forslag");
+  const fill=button(["guard","preview"].includes(mode)?"Fyll inn 4 nye forslag":"Fyll inn 5 nye forslag");
   const approve=button("Godkjenn og gå videre");
   const row=i=>page.locator("button.import-review-row[data-ordinal='"+i+"']");
   const back=async()=>{
@@ -63,10 +63,19 @@ try {
     await expect(page.getByRole("heading",{name:"Fjordgløtt",exact:true})).toBeVisible();
   };
   const url="https://fjordglott.example/";
-  const initial=mode==="guard"?url:"";
+  const initial=["guard","ready"].includes(mode)?url:"";
   await expect(site(page)).toHaveValue(initial);
-  await mail.focus();
-  if(mode==="race"){
+  const focus=mode==="preview"?page.getByLabel("Beskrivelse",{exact:true}):mail;
+  await focus.focus();
+  if(mode==="defer"||mode==="ready"){
+    await button("Ta senere").click();
+    await expect(page.getByRole("heading",{name:"Vestscenen",exact:true})).toBeVisible();
+    delayed=false;
+    await back();
+    await expect(site(page)).toHaveValue("");
+    await expect(fill).toBeVisible();
+    expect(writes).toHaveLength(1);
+  }else if(mode==="race"){
     await arrived;
     const sent=page.waitForRequest(r=>r.method()==="PUT");
     await approve.click();
@@ -76,9 +85,15 @@ try {
     expect(writes[0].research).toBeUndefined();
   }else{
     await expect(fill).toBeVisible();
-    await expect(mail).toBeFocused();
+    await expect(focus).toBeFocused();
     await expect(site(page)).toHaveValue(initial);
-    if(mode==="later"){
+    if(mode==="preview"){
+      await expect(page.getByLabel("Beskrivelse",{exact:true})).toHaveValue("");
+      await expect(page.getByText("Sjekk formuleringen").first()).toBeVisible();
+      await fill.click();
+      await expect(page.getByLabel("Beskrivelse",{exact:true})).toHaveValue("");
+      expect(writes).toEqual([]);
+    }else if(mode==="later"){
       await button("Ta senere").click();
       await expect(page.getByRole("heading",{name:"Vestscenen",exact:true})).toBeVisible();
       await back();
