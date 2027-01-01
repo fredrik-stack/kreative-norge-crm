@@ -74,6 +74,8 @@ class VerifiedContextTests(SimpleTestCase):
     def test_first_round_only_exact_basis_then_verified_domain_and_fresh_alias(self):
         self.web.side_effect = [page(ROOT,HEAD),page(ROOT+"om-oss",
             HEAD + f"<p>{NAME} bruker markedsnavnet Fjordrock.</p><p>Vi arrangerer konserter.</p>")]
+        # A third round now requires a checkable primary field, never activity alone.
+        self.enterContext(patch.dict(os.environ, IMPORT_C2_DIRECTORY_HOSTS="katalog.example"))
         replies = [HOME, {"instagram_url":lead("https://instagram.com/fjordrock",ROOT+"om-oss")},
                    {"description":lead(f"{NAME} arrangerer konserter.",ROOT+"om-oss")}]
         actor = self.run_case(grant(), replies, registry(unit()))

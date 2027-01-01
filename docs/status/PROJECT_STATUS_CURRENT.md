@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 1. januar 2027 · C6
+
+[Kjerneopplysninger i sperrede utkast](IMPORT_C6.md) prioriterer identitet, sted, nettsted, fellespost og sosiale profiler. Telefon og fag er sekundære. Se PR for levert versjon og etterkontroll. Tidligere kriterier for eierprøve er erstattet.
+
 ## 1. januar 2027 · C5 v2
 
 [C5A](IMPORT_C5.md) er levert i [#245](https://github.com/fredrik-stack/kreative-norge-crm/pull/245).

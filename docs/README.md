@@ -1,5 +1,9 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import 2.0 · C6
+
+[Kjerneopplysninger og sene forslag](status/IMPORT_C6.md) følger [C5](status/IMPORT_C5.md). Se prosjektstatus og PR for faktisk leveranse.
+
 ## Import 2.0 · C4 v3
 
 [Fra kilde til redigerbart felt](status/IMPORT_C4.md) supplerer C3. Ingen ny prøve.

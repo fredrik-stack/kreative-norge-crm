@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 import os
 
-from . import enrichment, research_build, research_context, research_discovery, research_sources, research_web, schema, site_search
+from . import enrichment, research_build, research_context, research_discovery, research_sources, research_web, site_search
 
 SOCIAL = tuple(enrichment.SOCIAL_FIELDS.values())
 PRIMARY = ("facebook_url", "instagram_url")
@@ -109,7 +109,7 @@ def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots
         return tuple(k for k in keys if gaps[k] == "NOT_FOUND")
 
     available = []
-    channels = missing(SOCIAL)
+    channels = missing(PRIMARY) + missing(tuple(k for k in SOCIAL if k not in PRIMARY))
     brand = leads.get("brand", {}).get("value")
     legal = leads.get("legal", {}).get("value")
     if gaps["website"] == "NOT_FOUND" and not tried.intersection({"website", "identity", "municipal"}):
@@ -122,14 +122,6 @@ def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots
     if gaps["website"] == "VERIFIED":
         if missing(PRIMARY) and about_open:
             available.append(("channels", channels))
-        # Taxonomy is local. A new model label cannot change the same
-        # evidence. A missing paraphrase may still use an existing page.
-        activity = missing(ACTIVITY if about_open else ("description",))
-        category = leads.get("category", {}).get("value")
-        if gaps["category"] != "NOT_FOUND" and not (
-                gaps["category"] == "VERIFIED" and schema.SUBCATEGORIES.get(category)):
-            activity = tuple(k for k in activity if k != "subcategory")
-        available.append(("activity", activity))
     # A catalogue pass is relevant only if the worker can check that type of
     # source. The provider never receives the configured catalogue hosts.
     if (missing(PRIMARY) and listing_slots > 0

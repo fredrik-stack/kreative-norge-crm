@@ -258,18 +258,17 @@ class DiscoveryTests(SimpleTestCase):
         self.assertEqual(self.transport.call_count, 2)
         self.assertEqual(set(fields), {"website"})
 
-    def test_existing_routes_take_priority_over_new_contact_even_if_it_conflicts(self):
+    def test_conflicting_priority_contact_stops_before_about(self):
         about = ROOT+"om-oss"
         contact = ROOT+"no/kontakt"
         self.transport.side_effect = [
             page(ROOT, f'<title>{NAME}</title><a href="{contact}">Kontakt oss</a>'
                        f'<a href="{about}">Om oss</a>'),
-            page(about, f"<p>{NAME} lager lyddesign for film.</p>"),
             page(contact, "<title>En annen scene</title><p>Sentralbord 22 22 22 22</p>"),
         ]
         fields, _ = self.collect(dict(website=lead(ROOT), category=lead("film", about)))
-        self.assertEqual([c.args[0] for c in self.transport.call_args_list], [ROOT, about, contact])
-        self.assertEqual(fields["category"]["value"], "film")
+        self.assertEqual([c.args[0] for c in self.transport.call_args_list], [ROOT, contact])
+        self.assertNotIn("category", fields)
         self.assertNotIn("phone", fields)
 
     def test_unverified_secondary_page_cannot_supply_contacts_or_activity(self):
