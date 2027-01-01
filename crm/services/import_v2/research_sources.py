@@ -22,6 +22,7 @@ _NUMBER = r"((?:(?:\+47|0047|\(\+47\))[ .-]?)?[23567](?:[ .-]?[0-9]){7})"
 _BOARD = re.compile(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?\s*" + _NUMBER, re.I)
 _PHONE = re.compile(r"(?:telefon|tlf\.?)\s*:?\s*" + _NUMBER, re.I)
 _PHONE_LABEL = re.compile(r"(?:telefon|tlf\.?)\s*:?", re.I)
+_PHONE_PAGE = {"telefon og adresse", "telefon og adresser"}
 _MAIL_LABEL = re.compile(r"(?:e-?post(?:adresse)?|post|fellespost|felles e-post|mail|ta kontakt|send e-post)\s*:?", re.I)
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _SECTIONS = {"header", "nav", "footer", "section", "main", "article", "address"}
@@ -132,7 +133,7 @@ class _Page(enrichment.OfficialPage):
             actor = same_name(self.name, subject)
             if actor:
                 self.secondary_owner = True
-            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in {"telefon og adresse", "telefon og adresser"}):
+            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE):
                 self.secondary_conflict = True
             if actor or _PAGE_LABEL.fullmatch(part):
                 continue
@@ -246,8 +247,14 @@ class _Page(enrichment.OfficialPage):
             named = bool(actor and label in {f"kontakt {actor}", f"{actor} kontakt",
                                              f"kontaktinformasjon {actor}"})
             support = label in {"sentralbord", "sentralbordet", "switchboard", "hovednummer"}
+            # The matching section heading can retain general context, but
+            # cannot establish ownership, reopen a blocked section or turn
+            # an unlabelled number into a switchboard.
+            phone_page = (label in _PHONE_PAGE and self.secondary_owner and not self.secondary_conflict
+                          and not self.shared and urlsplit(self.url).path.rstrip("/").rsplit("/", 1)[-1]
+                          == label.replace(" ", "-"))
             self.general = (named or label == actor or self.general and
-                            (support or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
+                            (support or phone_page or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
             self.named_contact = named
             if not support:
                 return

@@ -221,7 +221,8 @@ class DiscoveryTests(SimpleTestCase):
         contact = ROOT+"om-oss/telefon-og-adresser"
         self.transport.side_effect = [
             page(ROOT, f'<h1>{NAME}</h1><a href="{contact}">Telefon og adresser</a>'),
-            page(contact, f'<title>Kontakt | {NAME}</title><section><h2>Billettkontor</h2>'
+            page(contact, f'<title>Telefon og adresser | {NAME}</title><h1>Telefon og adresser</h1>'
+                          '<section><h2>Billettkontor</h2>'
                           '<p>Telefon 23 23 23 23</p></section><p>Sentralbord 22 22 22 22</p>'),
         ]
         fields, _ = self.collect()
@@ -245,6 +246,17 @@ class DiscoveryTests(SimpleTestCase):
                 fields, _ = self.collect()
                 self.assertEqual(self.transport.call_count, 1)
                 self.assertEqual(set(fields), {"website"})
+
+    def test_phone_page_heading_alone_never_qualifies_a_number(self):
+        contact = ROOT+"telefon-og-adresse"
+        self.transport.side_effect = [
+            page(ROOT, f'<title>{NAME}</title><a href="{contact}">Kontakt</a>'),
+            page(contact, f'<title>{NAME}</title><h1>Telefon og adresse</h1><p>Telefon 22 22 22 22</p>'
+                          '<h2>Presse</h2><h3>Telefon og adresse</h3><p>Sentralbord 23 23 23 23</p>'),
+        ]
+        fields, _ = self.collect()
+        self.assertEqual(self.transport.call_count, 2)
+        self.assertEqual(set(fields), {"website"})
 
     def test_existing_routes_take_priority_over_new_contact_even_if_it_conflicts(self):
         about = ROOT+"om-oss"
