@@ -41,3 +41,39 @@ inne i en linje. Motstrid om drift eller sesong og lenker merket som
 gjestens eller forbundets er egne negative prøver. Alle fire nettleserløp
 venter på slettingen av prøvegrunnlaget og bekreftet lukket tilbud ved
 fremskutt testtid før ny fane kontrollerer alle åtte verdiene.
+
+## C4B · medlemskilder og oppfølging
+
+Syntetiske nabokort på samme tillatte liste viste at en felles
+hovedseksjon mistet den riktige oppføringen. Likt profilnavn kunne også
+trekke inn lenker fra feil eier. Avgrens medlemskort med egen overskrift
+og hold gjentatte oppføringer, fot, forbund og uvedkommende lenker ute.
+Flere individuelt dokumenterte profiler i samme entydige oppføring kan
+velges med «Bruk profil». En kildehenvisning ved en sosial kanal kan peke på samme
+allerede tillatte «om oss»-side på bekreftet nettsted når ingen slik sti
+er funnet. Vi henter aldri selve profilen. Verken domener eller tillatte
+adressemønstre er utvidet. En lenke gir ikke dekning for kategorier eller beskrivelse.
+
+Før ny runde kreves et åpent felt, en ubrukt søkevei og kapasitet for
+lokal kontroll. En endring bare i avvist modellinnhold er ikke ny kunnskap.
+Uten virksomhetsspor eller aktuell katalogvei avsluttes et tomt søk.
+Uavklart identitet og utilgjengelige kilder stopper som før. Maksimalt
+tre runder og fire sider. Prøv både ekstra runde etter bekreftet domene
+og stopp etter isolert lokal avvisning i testene for adaptiv research.
+
+Arbeideren frigir først det ferdig undersøkte kortet når rundene for
+aktøren er avsluttet. I en simulert seriell kø med to kort bruker hver
+førsterunde åtte sekunder og neste fem. Første nyttige felt finnes ved
+åtte sekunder, første ferdige kort ved 13 og neste ved 26. Totalen er 26.
+Dette er kontrollert testtid uten nettverk, køventing eller rendering.
+Ingen påstand om spart redaktørtid. Delvis levering krever egen beslutning
+om sene endringer, kildekonflikter og kvittering. Se PR for etterkontroll.
+
+Etter gjennomgang av C4B er en profil som også vises hos en nabo
+eller i forbundets bunntekst sperret uavhengig av rekkefølge. Ubestridte
+lenker på samme plattform er fortsatt mulige valg. Kategorihenvisning
+kan lede til en ubrukt, tillatt «om oss»-side. Etter lesing gir verken
+nye kategorinavn eller ny kanaletikett alene grunn til nytt søk på samme
+side. En dokumentert aktivitet som fortsatt mangler en beskrivelse kan
+derimot få et forslag i siste runde. Uten en kontrollerbar oppgave gir
+heller ikke et nytt alias grunn til en ny runde.

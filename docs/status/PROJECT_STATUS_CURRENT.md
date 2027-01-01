@@ -1,5 +1,12 @@
 # Project Status Current
 
+## 1. januar 2027 · C4B
+
+C4A er merget i [PR #243](https://github.com/fredrik-stack/kreative-norge-crm/pull/243).
+[C4B](IMPORT_C4.md) avgrenser medlemsoppføringer og stopp før nye runder.
+Ingen nye kilder, betalte prøver eller åpning for eiertest.
+Se respektive PR for faktisk stagingstatus.
+
 ## 1. januar 2027 · C4A
 
 [Lokale feltkontroller](IMPORT_C4.md) i sperrede utkast. Beslutning og leveranse er adskilt. Se PR for versjon, tester og utrulling. Reell effekt gjenstår.

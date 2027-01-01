@@ -63,18 +63,28 @@ class VerifiedContextTests(SimpleTestCase):
     def data(self):
         return [json.loads(json.loads(c.args[0])["input"]) for c in self.assert_not_live.call_args_list]
 
-    def test_first_round_only_exact_basis_then_verified_domain_and_fresh_alias(self):
+    def test_alias_without_a_checkable_task_is_not_a_reason_to_call_again(self):
         self.web.side_effect = [page(ROOT,HEAD),page(ROOT+"om-oss",
             HEAD + f"<p>{NAME} bruker markedsnavnet Fjordrock.</p>")]
         replies = [HOME, {"description":lead("Ikke dokumentert fakta.",ROOT+"om-oss")}, {}]
         self.run_case(grant(), replies, registry(unit()))
+        self.assertEqual(len(self.data()), 2)
+        self.assertNotIn("Ikke dokumentert", str(self.data()))
+
+    def test_first_round_only_exact_basis_then_verified_domain_and_fresh_alias(self):
+        self.web.side_effect = [page(ROOT,HEAD),page(ROOT+"om-oss",
+            HEAD + f"<p>{NAME} bruker markedsnavnet Fjordrock.</p><p>Vi arrangerer konserter.</p>")]
+        replies = [HOME, {"instagram_url":lead("https://instagram.com/fjordrock",ROOT+"om-oss")},
+                   {"description":lead(f"{NAME} arrangerer konserter.",ROOT+"om-oss")}]
+        actor = self.run_case(grant(), replies, registry(unit()))
+        self.assertEqual(actor["fields"]["description"]["value"], f"{NAME} arrangerer konserter.")
         first, second, third = self.data()
         self.assertEqual(first, {"name":NAME})
         self.assertEqual(second["verified"]["domain"],"fjordenskulturhus.example")
         self.assertNotIn("alias",second["verified"])
         self.assertEqual(third["verified"]["alias"],"Fjordrock")
         self.assertEqual(third["verified"]["domain"],"fjordenskulturhus.example")
-        self.assertNotIn("Ikke dokumentert",str(self.data()))
+        self.assertNotIn("instagram.com",str(self.data()))
         self.assertEqual(len({f[1].strategy for f in self.steps[1:]}),2)
 
     def test_reject_expired_or_wrong_actor_before_reserve(self):

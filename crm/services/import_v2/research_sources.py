@@ -1,4 +1,5 @@
 """Independently authorized business and directory pages. Never consume search results."""
+from collections import Counter
 from dataclasses import dataclass, field
 import json
 import re
@@ -632,6 +633,7 @@ class _ArtistDetail(enrichment.OfficialPage):
 class _Entry:
     tag: str
     # None is unlabelled. False blocks association through a different heading.
+    boundary: bool = False
     selected: bool | None = None
     links: set[str] = field(default_factory=set)
 
@@ -642,6 +644,7 @@ class _Directory(enrichment.OfficialPage):
     No page-global JSON-LD, address, phone, text or site-owner links are evidence
     of the listed business. A name match alone is never an identity decision.
     """
+    single_entry = True
     _ENTRIES = {"main", "section", "article", "li", "tr", "p"}
     _LABELS = {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "th"}
 
@@ -649,6 +652,9 @@ class _Directory(enrichment.OfficialPage):
         super().__init__(url)
         self.actor = name
         self.entries = []
+        self.div_members = []
+        self.references = Counter()
+        self.attributed = Counter()
         self.matched = 0
         self.title_tag = ""
         self.title_text = ""
@@ -656,12 +662,25 @@ class _Directory(enrichment.OfficialPage):
     def handle_starttag(self, tag, attrs):
         # An artist listing can be authorized for this performer. Its enclosing
         # site cannot. Keep sponsor/partner and hidden-element filtering active.
-        if tag in self._ENTRIES:
-            self.entries.append(_Entry(tag))
+        classes = set((dict(attrs).get("class") or "").lower().split())
+        member = tag == "div" and bool(classes & {"member", "member-card", "medlem", "medlemskort"})
+        if tag == "div":
+            self.div_members.append(member)
+        if tag in self._ENTRIES or member:
+            self.entries.append(_Entry(tag, boundary=member or tag in {"article", "tr"}))
             attrs = [(k, re.sub(r"\bartist\b", "", v, flags=re.I) if k == "class" and v else v)
                      for k, v in attrs]
         if tag in ("footer", "header", "nav") or _person_scope(attrs):
             attrs = [*attrs, ("hidden", "")]
+        if tag == "a":
+            # Account for the entire list, including neighbours and publisher
+            # navigation. A second owner vetoes only this canonical target.
+            key = profile_key(dict(attrs).get("href") or "")
+            if key:
+                self.references[key] += 1
+            title = dict(attrs).get("title") or ""
+            if not (_neutral_profile_label(title) or same_name(self.actor, title)):
+                attrs = [*attrs, ("hidden", "")]
         super().handle_starttag(tag, attrs)
         if tag in self._LABELS and self.entries and not self.ignore_links and not self.title_tag:
             self.title_tag = tag
@@ -676,15 +695,18 @@ class _Directory(enrichment.OfficialPage):
         if not self.entries or self.title_tag or RESTRICTED.search(self.anchor_label):
             return
         slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
+        if enrichment._UNRELATED.search(slug) or _NOT_GENERAL.search(slug):
+            return
         named_anchor = same_name(self.actor, self.anchor_label)
-        if not (named_anchor or same_name(self.actor, slug)):
+        if not (named_anchor or _neutral_profile_label(self.anchor_label) and same_name(self.actor, slug)):
             return
         if named_anchor and all(entry.selected is None for entry in self.entries):
             self.entries[-1].selected = True
         for entry in reversed(self.entries):
-            if entry.selected is False:
+            if entry.selected is False or entry.boundary and not entry.selected:
                 return
             if entry.selected:
+                self.attributed[profile_key(link)] += 1
                 if len(entry.links) < 32:
                     entry.links.add(link)
                 return
@@ -696,11 +718,18 @@ class _Directory(enrichment.OfficialPage):
             entry = self.entries[-1]
             entry.selected = (entry.selected is None and not RESTRICTED.search(self.title_text)
                               and same_name(self.actor, self.title_text))
+        if tag == "div" and (not self.div_members or not self.div_members.pop()):
+            return
         if self.entries and tag == self.entries[-1].tag:
             entry = self.entries.pop()
             if entry.selected:
                 self.matched += 1
                 self.social.update(entry.links)
+
+    def close(self):
+        super().close()
+        disputes = self.references - self.attributed
+        self.social = {link for link in self.social if profile_key(link) not in disputes}
 
 
 def directory(url, *, authorize, name):
@@ -723,6 +752,11 @@ def _directory(url, *, authorize, name, read):
     if page.matched != 1 or page.entries:
         return {**result, "status": "CONFLICT" if page.matched else "NO_RESULT"}
     _profiles(result, page.social, page.url)
-    result["conflicts"] = [field for field, links in result["profiles"].items() if len(links) > 1]
+    # Multiple individually attributed links in this one bounded entry
+    # can be shown as alternatives. Distinct readings of a page cannot.
+    if getattr(page, "single_entry", False):
+        result["single_entry"] = True
+    else:
+        result["conflicts"] = [field for field, links in result["profiles"].items() if len(links) > 1]
     result["status"] = "FOUND" if result["profiles"] else "NO_RESULT"
     return result
