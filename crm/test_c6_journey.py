@@ -25,6 +25,14 @@ class LateJourney(LiveServerTestCase):
     def test_return(self):
         self.run_browser("return")
 
+    def test_numeric_directory_profile(self):
+        self.file.unlink()
+        fields = self.actor["fields"]
+        fields["facebook_url"] = dict(fields.pop("instagram_url"),
+                                      value="https://www.facebook.com/profile.php?id=123456789")
+        journey.card.ResearchCardTests.configure(self)
+        self.run_browser("numeric")
+
     def test_fill(self):
         self.run_browser("fill")
 
@@ -65,8 +73,9 @@ class LateJourney(LiveServerTestCase):
             review.save(**self.args, operation_id=uuid4(), command=dict(type="IDENTITY",mode="EXISTING",
                         target_id=hit["id"],target_stamp=hit["stamp"]))
         fields = review.detail(**self.card_scope)["card"]["research"]["fields"]
-        self.assertEqual({key for key, item in fields.items() if not item.get("confirm")},
-                         ({"phone", "category", "facebook_url"} | (set() if mode=="preview" else {"description"})) | (set() if mode=="guard" else {"website"}))
+        expected = {"phone", "category", "facebook_url", "description", "website"}
+        expected.discard({"preview":"description", "guard":"website", "numeric":"facebook_url"}.get(mode))
+        self.assertEqual({key for key, item in fields.items() if not item.get("confirm")}, expected)
         if os.environ.get("C6_BROWSER") != "synthetic":
             return
         self.user.set_password("synthetic-import-only")
@@ -77,6 +86,11 @@ class LateJourney(LiveServerTestCase):
 
         result = review.detail(**self.card_scope)["review"]
         saved = result["decisions"].get("fields", {})
+        if mode=="numeric":
+            self.assertEqual(result["status"], "APPROVED")
+            self.assertEqual(saved["facebook_url"]["value"], fields["facebook_url"]["value"])
+            self.assertEqual(saved["facebook_url"]["model_source"], "DIRECTORY")
+            self.assertEqual(saved["facebook_url"]["model_urls"], [journey.LIST])
         if mode in ("fill","return","race"):
             self.assertEqual(result["status"], "APPROVED")
             self.assertEqual({k for k,v in saved.items() if v["mode"]=="VALUE"},

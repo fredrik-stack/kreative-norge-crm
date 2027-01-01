@@ -1224,7 +1224,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                   const value=display(selectedValue(active,field));
                   return <div key={field} className="import-review-source-value"><p>
                     <strong>{fields[field]}</strong> · {field==="category"?context.contract?.categories[value]??value:
-                      socialFields.includes(field)?<ResearchLink value={value}/>:value}
+                      socialFields.includes(field)?<ResearchLink field={field} value={value}/>:value}
                     <small className="meta"> · {saved.model_edited&&"Kilde til opprinnelig forslag · "}<ResearchSources provider={saved.model_source} urls={saved.model_urls}/></small>
                   </p></div>;
                 })}
@@ -1625,9 +1625,9 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
     {field==="email"&&decision?.mode==="KEEP"&&!draft&&display(existing)&&<small>Beholder e-post i CRM</small>}
     {parentLocked&&!choice&&<small className="meta">Velg bort underkategorien før du endrer hovedkategori.</small>}
     {choice&&<ResearchChoice choice={choice} disabled={choosingDisabled}/>}
-    {alternative&&<ResearchAlternative offer={alternative} website={field==="website"} disabled={choosingDisabled}
+    {alternative&&<ResearchAlternative offer={alternative} field={field} disabled={choosingDisabled}
       choose={()=>void change({type:"RESEARCH_ALTERNATIVE",field,stamp:detail.card?.research?.stamp})}/>}
-    {!draft&&(decision?.model_id!==undefined||decision?.model_edited)&&(field==="website"||socialFields.includes(field))&&<ResearchLink value={decision.value}/>}
+    {!draft&&(decision?.model_id!==undefined||decision?.model_edited)&&(field==="website"||socialFields.includes(field))&&<ResearchLink field={field} value={decision.value}/>}
     {reason&&<small className="meta">{reason}</small>}
     {proposals&&((draft&&draft.command.mode!=="KEEP")||decision?.mode==="VALUE"&&decision.model_id===undefined&&decision.official_id===undefined&&
       decision.source_id===undefined)&&<small className="meta">Manuelt endret</small>}
