@@ -757,11 +757,13 @@ describe("Del B · ferdige feltforslag",()=>{
       type:"RESEARCH_ALTERNATIVE",field:"website",stamp:study.stamp}));
   });
 
-  it.each([false,true])("tar bare med katalogprofil etter Bruk profil (%s)",async include=>{
+  it.each(["https://facebook.com/scene","https://www.facebook.com/profile.php?id=123456789"].flatMap(value=>
+    [false,true].map(include=>({value,include}))))("tar bare med katalogprofil etter Bruk profil ($value, $include)",async ({value,include})=>{
     const row=sample();
-    row.card!.research!.fields.facebook_url={...offer("https://facebook.com/scene"),provider:"DIRECTORY",confirm:true};
+    row.card!.research!.fields.facebook_url={...offer(value),provider:"DIRECTORY",confirm:true};
     mount([row]);
     const choose=await screen.findByRole("button",{name:"Bruk profil"});
+    expect(screen.getByRole("link",{name:value})).toHaveAttribute("href",value);
     expect(screen.getByText(/Kontroller at den tilhører/)).toBeVisible();
     if(include)fireEvent.click(choose);
     vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
@@ -770,6 +772,20 @@ describe("Del B · ferdige feltforslag",()=>{
     const research=vi.mocked(saveImportReview).mock.calls[0][3].command.research as {fields:string[];confirmed?:string[]};
     expect(research.fields.includes("facebook_url")).toBe(include);
     expect(research.confirmed).toEqual(include?["facebook_url"]:undefined);
+  });
+
+  it("begrenser Facebook-ID til riktig felt og lar aldri ID erstatte kilde",async()=>{
+    const row=sample();
+    const id="https://facebook.com/profile.php?id=123456789";
+    row.card!.research!.fields.facebook_url=options(id+"&ref=tracking",id+"&id=98765",
+      id+"#side",id.replace("facebook.com","facebook.com.example"),id.replace("123456789","1234"));
+    row.card!.research!.fields.instagram_url=options(id,id+"0");
+    row.card!.research!.fields.youtube_url={...offer("https://youtube.com/@scene"),url:id,urls:[id],confirm:true};
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Sosiale lenker"}));
+    expect(screen.queryByRole("button",{name:"Bruk profil"})).toBeNull();
+    expect(screen.queryByRole("link",{name:id})).toBeNull();
+    expect(screen.getByRole("textbox",{name:"Facebook"})).toHaveValue("");
   });
 
   it("viser utelatt forslag uten å gjeninnsette teksten, og lar redaktøren velge det igjen",async()=>{

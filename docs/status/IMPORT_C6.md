@@ -19,3 +19,9 @@ Før eierprøve kreves trygg dokumentert flyt og minst to nyttige nettstedskort 
 Bygg klienten. Kjør `C6_BROWSER=synthetic python manage.py test crm.test_c6_journey` i isolert testmiljø med Chromium. Testen bruker en syntetisk arbeidsbok og reell lokal API med et forsinket svar. Ingen kontakt med leverandør. Suppler med `crm.test_c6_sources`, C4/C5-prøvene og importtestene for pakke, egne ark og Sheets. I Chrome på staging kreves i tillegg visuell kontroll av lagrede valg etter ordinær sletting av midlertidig grunnlag.
 
 Ved samme nettsted kan dokumenterte felt bli stående. Et avvikende eller utelatt nettsted sperrer avhengige forslag. En navngitt medlemsoppføring for riktig virksomhet kan fremdeles gi et selvstendig profilvalg. Avstå ved identitetstvil. Kontakt før øvrige undersider. Et entydig hovednummer og en lokal rolleadresse på samme avgrensede linje krever tydelige roller og samsvar med lenkemål.
+
+## Etter målingen på #247
+
+Vent med eierprøve. Flyt for sene forslag er demonstrert i Editor, men antall nyttige kort er under minstekravet. Første tap for nettsteder skjer før utfylling. Skill lokal identitetskonflikt og teknisk innhentingsfeil fra manglende kildespor. Ikke svekk identitetskrav eller start flere reelle søk. Den private målingen forblir uendret.
+
+En dokumentert Facebook-profil kunne falle bort i klienten fordi profilverdien ble kontrollert som en kildeadresse. Serveren tillater et eget numerisk Facebook-format. Den avgrensede rettingen gjelder bare feltet for Facebook, med nøyaktig én gyldig ID. Kilder har samme krav som før. Bransjeoppføring krever fortsatt «Bruk profil». Se lokal nettleserprøve i `crm.test_c6_journey` for eksplisitt valg, sendt feltliste, gjenåpning og kilde i kvitteringen. Ingen ny reell prøve inngår.

@@ -19,20 +19,27 @@ export function ResearchSources({provider,urls,proposal=false}:Pick<Offer,"provi
   })}</>;
 }
 
-export function ResearchLink({value}:{value:unknown}){
-  return typeof value==="string"&&sourceLink(value)?
+// Only the profile value can carry Facebook's identity parameter. Evidence
+// links keep the stricter source policy, including for directory profiles.
+function valueLink(field:string,value:string){
+  return !!sourceLink(value)||(field==="facebook_url"&&
+    /^https:\/\/(?:www\.)?facebook\.com\/profile\.php\/?\?id=[1-9][0-9]{4,19}$/.test(value));
+}
+
+export function ResearchLink({field,value}:{field:string;value:unknown}){
+  return typeof value==="string"&&valueLink(field,value)?
     <a href={value} target="_blank" rel="noopener noreferrer">{value}</a>:null;
 }
 
-export function ResearchAlternative({offer,website,disabled,choose}:{
-  offer:Offer;website:boolean;disabled:boolean;choose:()=>void;
+export function ResearchAlternative({offer,field,disabled,choose}:{
+  offer:Offer;field:string;disabled:boolean;choose:()=>void;
 }){
-  if(typeof offer.value!=="string"||!sourceLink(offer.value)||!offer.urls.length||
+  if(typeof offer.value!=="string"||!valueLink(field,offer.value)||!offer.urls.length||
       !offer.urls.every(sourceLink)||offer.urls[0]!==offer.url)return null;
   return <div className="import-review-source-value">
-    <p>Alternativ · <ResearchLink value={offer.value}/> · <ResearchSources {...offer}/></p>
+    <p>Alternativ · <ResearchLink field={field} value={offer.value}/> · <ResearchSources {...offer}/></p>
     <button type="button" className="ghost-button" disabled={disabled} onClick={choose}>
-      {website?"Bruk nettside":"Bruk profil"}</button>
+      {field==="website"?"Bruk nettside":"Bruk profil"}</button>
   </div>;
 }
 
@@ -80,7 +87,7 @@ function validOffer(field:string,offer:Offer){
   if(!offer?.urls?.length||!offer.urls.every(sourceLink)||offer.url!==offer.urls[0])return false;
   if(field==="org_number")return offer.provider==="BRREG";
   if(field==="email"||field==="phone")return offer.provider==="OFFICIAL";
-  if(field.endsWith("_url"))return typeof offer.value==="string"&&!!sourceLink(offer.value);
+  if(field.endsWith("_url"))return typeof offer.value==="string"&&valueLink(field,offer.value);
   return offer.provider==="MODEL"||offer.provider==="OFFICIAL";
 }
 
@@ -172,7 +179,7 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
       <small className="meta">{field==="email"&&options.length===2?"To fellesadresser funnet":
         "Flere mulige valg · "+label}</small>
       {options.map(option=>option.index!==choice.pick&&<p key={option.index}>
-        {link?<ResearchLink value={option.value}/>:option.value}
+        {link?<ResearchLink field={field} value={option.value}/>:option.value}
         <small className="meta"> · <ResearchSources {...option.offer} proposal/></small>{" "}
         <button type="button" className="ghost-button" disabled={blocked}
           onClick={()=>choice.choose(option.index)}>{optionLabel(field)}</button>
@@ -187,7 +194,7 @@ export function ResearchChoice({choice,disabled,collapsed=false}:{
       <label className="meta"><input type="checkbox" disabled={blocked} checked={included}
         aria-label={"Ta med forslag til "+label} onChange={toggle}/>
         {" "}{included?"Ta med forslag":"Ikke tatt med"}{collapsed?" · "+label:""}</label>}
-      {link?<> · <ResearchLink value={value}/></>:
+      {link?<> · <ResearchLink field={field} value={value}/></>:
         (collapsed||!included&&!choice.preview)&&<> · {value}</>}
       <small className="meta"> · <ResearchSources {...offer} proposal/></small>
       {pairs(value,choice.pairs)}

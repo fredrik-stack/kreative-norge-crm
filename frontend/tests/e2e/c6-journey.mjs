@@ -55,7 +55,7 @@ try {
   await open(page,"Kjerneopplysninger");
   const site=p=>p.getByLabel("Nettside",{exact:true});
   const mail=page.getByLabel("Offisiell e-post",{exact:true});
-  const fill=button(["guard","preview"].includes(mode)?"Fyll inn 4 nye forslag":"Fyll inn 5 nye forslag");
+  const fill=button(["guard","preview","numeric"].includes(mode)?"Fyll inn 4 nye forslag":"Fyll inn 5 nye forslag");
   const approve=button("Godkjenn og gå videre");
   const row=i=>page.locator("button.import-review-row[data-ordinal='"+i+"']");
   const back=async()=>{
@@ -123,7 +123,15 @@ try {
       await expect(mail).toHaveValue("");
       await open(page,"Sosiale lenker");
       await expect(button("Bruk profil")).toBeVisible();
-      await expect(page.getByLabel("Instagram",{exact:true})).toHaveValue("");
+      if(mode==="numeric"){
+        const id="https://www.facebook.com/profile.php?id=123456789";
+        const field=page.getByLabel("Facebook",{exact:true});
+        await expect(field).toHaveValue("");
+        await expect(page.getByRole("link",{name:id})).toHaveAttribute("href",id);
+        await button("Bruk profil").click();
+        await expect(field).toHaveValue(id);
+        expect(writes).toEqual([]);
+      }else await expect(page.getByLabel("Instagram",{exact:true})).toHaveValue("");
       if(mode==="fill"){
         await page.getByLabel("Ta med forslag til Facebook",{exact:true}).uncheck();
         await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
@@ -136,7 +144,13 @@ try {
         await approve.click();
         await expect(row(0)).toContainText("Godkjent");
         expect(writes.at(-1).research.fields.sort()).toEqual(
-          ["website","description","category","phone",...(mode==="return"?["facebook_url"]:[])].sort());
+          ["website","description","category","phone",...(["return","numeric"].includes(mode)?["facebook_url"]:[])].sort());
+        if(mode==="numeric"){
+          expect(writes.at(-1).research.confirmed).toEqual(["facebook_url"]);
+          await back();
+          await open(page,"Sosiale lenker");
+          await expect(page.getByRole("link",{name:"https://www.facebook.com/profile.php?id=123456789"})).toBeVisible();
+        }
       }
     }
   }
