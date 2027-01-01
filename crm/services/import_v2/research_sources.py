@@ -1,4 +1,5 @@
 """Independently authorized business and directory pages. Never consume search results."""
+from collections import Counter
 from dataclasses import dataclass, field
 import json
 import re
@@ -652,6 +653,8 @@ class _Directory(enrichment.OfficialPage):
         self.actor = name
         self.entries = []
         self.div_members = []
+        self.references = Counter()
+        self.attributed = Counter()
         self.matched = 0
         self.title_tag = ""
         self.title_text = ""
@@ -669,6 +672,15 @@ class _Directory(enrichment.OfficialPage):
                      for k, v in attrs]
         if tag in ("footer", "header", "nav") or _person_scope(attrs):
             attrs = [*attrs, ("hidden", "")]
+        if tag == "a":
+            # Account for the entire list, including neighbours and publisher
+            # navigation. A second owner vetoes only this canonical target.
+            key = profile_key(dict(attrs).get("href") or "")
+            if key:
+                self.references[key] += 1
+            title = dict(attrs).get("title") or ""
+            if not (_neutral_profile_label(title) or same_name(self.actor, title)):
+                attrs = [*attrs, ("hidden", "")]
         super().handle_starttag(tag, attrs)
         if tag in self._LABELS and self.entries and not self.ignore_links and not self.title_tag:
             self.title_tag = tag
@@ -694,6 +706,7 @@ class _Directory(enrichment.OfficialPage):
             if entry.selected is False or entry.boundary and not entry.selected:
                 return
             if entry.selected:
+                self.attributed[profile_key(link)] += 1
                 if len(entry.links) < 32:
                     entry.links.add(link)
                 return
@@ -712,6 +725,11 @@ class _Directory(enrichment.OfficialPage):
             if entry.selected:
                 self.matched += 1
                 self.social.update(entry.links)
+
+    def close(self):
+        super().close()
+        disputes = self.references - self.attributed
+        self.social = {link for link in self.social if profile_key(link) not in disputes}
 
 
 def directory(url, *, authorize, name):

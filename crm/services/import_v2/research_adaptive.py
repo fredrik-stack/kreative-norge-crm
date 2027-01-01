@@ -93,7 +93,7 @@ def gaps(leads, actor, site, registry, rounds):
     return results
 
 
-def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots=MAX_PAGES):
+def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots=MAX_PAGES, about_open=True):
     """Choose one unused strategy capable of supplying missing evidence.
 
     Registry-only place and legal fields cannot be repaired by a model call.
@@ -120,9 +120,11 @@ def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots
         elif registry.get("selected") or registry.get("operator") or registry.get("units"):
             available.append(("website", ("website", *channels)))
     if gaps["website"] == "VERIFIED":
-        if missing(PRIMARY):
+        if missing(PRIMARY) and about_open:
             available.append(("channels", channels))
-        activity = missing(ACTIVITY)
+        # Taxonomy is local. A new model label cannot change the same
+        # evidence. A missing paraphrase may still use an existing page.
+        activity = missing(ACTIVITY if about_open else ("description",))
         category = leads.get("category", {}).get("value")
         if gaps["category"] != "NOT_FOUND" and not (
                 gaps["category"] == "VERIFIED" and schema.SUBCATEGORIES.get(category)):
@@ -133,7 +135,7 @@ def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots
     if (missing(PRIMARY) and listing_slots > 0
             and any(h.strip() for h in os.environ.get("IMPORT_C2_DIRECTORY_HOSTS", "").split(","))):
         available.append(("directory", channels))
-    if control and (gaps["website"] == "VERIFIED" or registry.get("selected")):
+    if control and about_open and (gaps["website"] == "VERIFIED" or registry.get("selected")):
         available.append(("control", channels))
     return next((Focus(strategy, fields) for strategy, fields in available if fields and strategy not in tried), None)
 
@@ -221,7 +223,8 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
             break
         seen.update(signal)
         focus = choose(status, evidence, leads, registry, tried, control=control,
-                       listing_slots=MAX_PAGES-memo.get("page_count", 0))
+                       listing_slots=MAX_PAGES-memo.get("page_count", 0),
+                       about_open=not site.get("about_checked"))
         if not focus:
             break
         if scoped:

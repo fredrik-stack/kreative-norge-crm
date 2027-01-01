@@ -68,3 +68,12 @@ førsterunde åtte sekunder og neste fem. Første nyttige felt finnes ved
 Dette er kontrollert testtid uten nettverk, køventing eller rendering.
 Ingen påstand om spart redaktørtid. Delvis levering krever egen beslutning
 om sene endringer, kildekonflikter og kvittering. Se PR for etterkontroll.
+
+Etter gjennomgang av C4B er en profil som også vises hos en nabo
+eller i forbundets bunntekst sperret uavhengig av rekkefølge. Ubestridte
+lenker på samme plattform er fortsatt mulige valg. Kategorihenvisning
+kan lede til en ubrukt, tillatt «om oss»-side. Etter lesing gir verken
+nye kategorinavn eller ny kanaletikett alene grunn til nytt søk på samme
+side. En dokumentert aktivitet som fortsatt mangler en beskrivelse kan
+derimot få et forslag i siste runde. Uten en kontrollerbar oppgave gir
+heller ikke et nytt alias grunn til en ny runde.

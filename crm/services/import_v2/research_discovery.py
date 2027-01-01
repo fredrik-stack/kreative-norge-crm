@@ -165,7 +165,7 @@ def _about_links(page, leads):
     # A channel hint can point to the same permitted first-party about page.
     # Never displace a previously found page or fetch the social profile itself.
     if not page.links.get("ABOUT"):
-        for key in enrichment.SOCIAL_FIELDS.values():
+        for key in (*enrichment.SOCIAL_FIELDS.values(), "category", "subcategory"):
             links.extend(leads.get(key, {}).get("urls", ()))
     for link in links:
         path = research_package._path(link)
@@ -252,6 +252,7 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
 
     site = research_sources._official(url, authorize=authorize, name=name, read=read, discover=True,
                                       reserve_listing=reserve_listing)
+    site["about_checked"] = len(activity_pages) > 1
     if site.get("status") in {"REVOKED", "DISABLED"}:
         raise PermissionError()
     if site.get("status") in {"PARTIAL", "FOUND"}:

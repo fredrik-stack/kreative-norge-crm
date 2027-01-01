@@ -37,6 +37,19 @@ class DirectoryChecks(SimpleTestCase):
         self.assertEqual(fields["instagram_url"]["urls"], [LIST])
         self.assertFalse(self.check(MEMBER+MEMBER))
 
+    def test_shared_target_and_conflicting_title_are_not_choices(self):
+        for duplicate in ('<div class="member"><h3>Vest klubb</h3>'
+                          '<a href="https://www.instagram.com/nabo/">Vest klubb</a></div>',
+                          '<footer><a href="https://instagram.com/nabo">Instagram</a></footer>', ''):
+            title = '' if duplicate else 'title="Forbundets konto"'
+            own = (f'<div class="member"><h3>{NAME}</h3><a href="{IG}">Instagram</a>'
+                   f'<a href="https://instagram.com/nabo" {title}>{NAME}</a></div>')
+            for html in (own + duplicate, duplicate + own):
+                with self.subTest(html=html):
+                    field = self.check(html)["instagram_url"]
+                    self.assertEqual(field["value"], IG)
+                    self.assertNotIn("options", field)
+
     def test_no_cross_entry_or_parent_links(self):
         for body in (f'<a href="{IG}">Forbundets konto</a>',
                      f'<div class="member"><a href="{IG}">Instagram</a></div>',
@@ -129,3 +142,38 @@ class FollowupChecks(SimpleTestCase):
             actor.pop("language_home")
             fields = research_package._actor(actor,{0:NAME},set())["fields"]
             self.assertEqual({o["value"] for o in fields["instagram_url"]["options"]},{IG,other})
+
+
+@override_settings(**FLAGS)
+class FreshPathTests(SimpleTestCase):
+    def simulate(self, body, about, replies):
+        from crm.services import editor_brreg
+        from crm.test_import_c2_discovery import CASE, ROOT, results
+        from crm.test_import_c2_adaptive import HTML
+        self.calls = []
+
+        def ask(index, focus):
+            self.calls.append(focus.strategy if focus else "baseline")
+            return "LEADS", replies[index] if index < len(replies) else {}
+
+        pages = [page(ROOT, HTML+body), page(ROOT+"om-oss", about)]
+        with patch.dict(os.environ, IMPORT_C2_DIRECTORY_HOSTS=""), \
+             patch.object(editor_brreg, "_read", side_effect=[results(), results(units=True)]), \
+             patch.object(official_site,"_fetch_page",side_effect=pages):
+            return adaptive.investigate(dict(CASE, rounds=3), lambda:True, set(), [], ask)
+
+    def test_no_uncheckable_channels_or_categories_after_about(self):
+        from crm.test_import_c2_adaptive import GOOD, HOME
+        text = f"<p>{NAME} viser kunsten i to store saler.</p>"
+        self.simulate('<a href="/om-oss">Om oss</a>', text, [dict(HOME, description=GOOD["description"])])
+        self.assertEqual(self.calls, ["baseline"])
+
+    def test_category_citation_requires_first_party_about_evidence(self):
+        from crm.test_import_c2_adaptive import GOOD, HOME, SOCIAL
+        from crm.test_import_c2_discovery import ROOT
+        text = f"<p>{NAME} viser kunsten i to store saler.</p>"
+        actor = self.simulate(SOCIAL + text, "<p>Vi arrangerer konserter.</p>",
+                              [dict(HOME, description=GOOD["description"]),
+                               {"category":lead("musikk",ROOT+"om-oss")}])
+        self.assertEqual(self.calls, ["baseline","activity"])
+        self.assertEqual(actor["fields"]["category"]["urls"], [ROOT+"om-oss"])
