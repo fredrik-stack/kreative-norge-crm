@@ -193,7 +193,7 @@ class SupersessionTest(SimpleTestCase):
         weak = lead("musikk", "https://other.example/")
         strong = lead("litteratur")
         with patch("crm.services.editor_brreg._read",return_value={"page":{"totalElements":0}}), \
-             patch.object(official_site,"_fetch_page",return_value=page(ROOT,HEAD)):
+             patch.object(official_site,"_fetch_page",return_value=page(ROOT,HEAD+"<p>Vi formidler litteratur.</p>")):
             rounds = [dict(HOME,category=weak),{"category":strong},{}]
             result = adaptive.investigate(dict(CASE,rounds=3),lambda:True,set(),[],
                                            lambda i,f:("LEADS",rounds[i]))

@@ -1,5 +1,9 @@
 # Kreative Norge CRM – dokumentasjon
 
+## Import 2.0 · C4 v3
+
+[Fra kilde til redigerbart felt](status/IMPORT_C4.md) supplerer C3. Ingen ny prøve.
+
 ## Import 2.0 · C3 versjon 6
 
 [Prøveprotokoll og søkegrenser](status/IMPORT_C3.md) gjelder foran C2.

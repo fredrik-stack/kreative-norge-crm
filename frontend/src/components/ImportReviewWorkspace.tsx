@@ -1,6 +1,6 @@
 import {useSearchExpiry} from "./useSearchExpiry";
 import {ImportSearchWindow,offerScope,type FieldOffers} from "./ImportSearchWindow";
-import {ResearchChoice,ResearchAlternative,ResearchLink,ResearchSources,researchSelection,type ResearchSelection} from "./ImportResearch";
+import {ResearchChoice,ResearchAlternative,ResearchLink,ResearchSources,researchSelection,refreshDecisions,type ResearchDecisions,type ResearchSelection} from "./ImportResearch";
 import {formatTagInput,parseTagInput} from "../tagInput";
 import {PublicSwitch} from "./PublicSwitch";
 import {ImportProfilePlaces,ImportPlaceVisibility} from "./ImportProfilePlaces";
@@ -33,6 +33,7 @@ const kinds: Record<string, string> = {actor: "Aktør", person: "Person", link: 
 const socialLabels = {facebook_url:"Facebook", instagram_url:"Instagram", youtube_url:"YouTube",
   linkedin_url:"LinkedIn", tiktok_url:"TikTok"};
 const socialFields=Object.keys(socialLabels);
+const attributedEdits=new Set(["email","phone","description","category","subcategory",...socialFields]);
 const fields: Record<string, string> = {
   ...socialLabels,
   name: "Navn", full_name: "Navn", org_number: "Organisasjonsnummer", email: "Offisiell e-post",
@@ -329,6 +330,21 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     if (queueList.current) position.queueScroll = queueList.current.scrollTop;
   }, [opened, position]);
 
+  const [decisions,setDecisions]=useState<Record<string,ResearchDecisions>>({});
+  const proposalKey=useCallback((row:ImportReviewDetail|null)=>JSON.stringify([
+    tenantId,jobId,row?.analysis_id,row?.review.ordinal,row?.review.decisions.identity?.mode??row?.proposed_identity,
+    row?.review.decisions.identity?.target_id,
+  ]),[tenantId,jobId]);
+  const updateActive=useCallback((next:ImportReviewDetail)=>{
+    const previous=activeRef.current;
+    const proposal=next.card?.research,key=proposalKey(next);
+    if(proposal&&previous?.analysis_id===next.analysis_id&&previous.review.ordinal===next.review.ordinal){
+      const old=proposalKey(previous)===key?previous.card?.research:undefined;
+      setDecisions(current=>({...current,[key]:refreshDecisions(old,proposal,current[key]??{})}));
+    }
+    activeRef.current=next;
+    setActive(next);
+  },[proposalKey]);
   const [progression,setProgression]=useState(0);
   const select = useCallback(async (ordinal: number, options: {manualMove?:boolean;rememberOld?: boolean;reload?:boolean;afterWrite?:boolean} = {}) => {
     if (!options.afterWrite && (options.reload ? saving.current : !canLeaveCandidate())) return;
@@ -347,8 +363,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       const directPlace = ["actor","person"].includes(result.candidate.type)
         && (result.related_places.some(row=>row.options?.length||row.catalog_options?.length) || !result.related_places.length&&result.place_available);
       setOpened(position.candidates[ordinal]?.sections ?? (result.matches.length&&!result.review.decisions.identity?["identity"]:directPlace?["places"]:[]));
-      activeRef.current = result;
-      setActive(result);
+      updateActive(result);
       setFieldError(undefined);
       setDiagnostic("");
       setError(Object.keys(draftBuffer.current).length?"Ny revisjon hentet. Kontroller teksten din før du lagrer den på nytt.":"");
@@ -364,7 +379,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         setLoadingCandidate(false);
       }
     }
-  }, [tenantId, jobId, revision, position, remember, canLeaveCandidate]);
+  }, [tenantId, jobId, revision, position, remember, canLeaveCandidate, updateActive]);
 
   const loadQueue = useCallback(async (options: {offset?: number; anchor?: number; locate?: number; direction?:"previous"|"next"; choose?: boolean; resetActive?: boolean; signal?: AbortSignal} = {}) => {
     const version=++queueRequest.current;
@@ -440,9 +455,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
   }, [queue, activeOrdinal, position]);
 
   const research=active?.card?.research;
-  const researchKey=JSON.stringify([tenantId,jobId,active?.analysis_id,activeOrdinal,active?.review.decisions.identity]);
+  const researchKey=proposalKey(active);
   const canOmit=(field:string)=>optionalText.has(field)||!!active?.card?.discovery;
-  const [toggled,setToggled]=useState<Record<string,string[]>>({});
   useSearchExpiry(research?Date.parse(research.expires_at):undefined,()=>{
     if(!research)return;
     setActive(row=>row?.card?.research===research?{...row,card:{...row.card,research:undefined}}:row);
@@ -455,20 +469,15 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         (canOmit(field)&&active.review.decisions.fields[field].mode==="KEEP"))&&!active.candidate.conflicts[field]?.length
         &&!active.review.problems.some(p=>p.field===field&&p.severity!=="ADVISORY"&&!(field==="category"&&p.code==="INVALID_CATEGORY"))
         &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
-      Object.keys(research.fields).filter(field=>
-        (!!research.fields[field].confirm||active.review.decisions.fields?.[field]?.mode==="KEEP")!==!!toggled[researchKey]?.includes(field)),
-      field=>{
-        // A checkbox exclusion has the same durable meaning as clearing the
-        // editable proposal. Re-inclusion still requires informed CARD approval.
-        if(!research.fields[field].confirm&&canOmit(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
+      field=>active.review.decisions.fields?.[field]?.mode==="KEEP",decisions[researchKey]??{},
+      (field,index)=>{
+        // Exclusion of an automatic proposal must also survive reopening.
+        if(index<0&&!research.fields[field].confirm&&canOmit(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
           stage(field,{text:"",command:{type:"FIELD",field,mode:"KEEP",index:null,
             expected_stamp:active.crm_field_stamps[field]}});
           return;
         }
-        setToggled(prev=>{
-          const old=prev[researchKey]??[];
-          return {...prev,[researchKey]:old.includes(field)?old.filter(k=>k!==field):[...old,field]};
-        });
+        setDecisions(prev=>({...prev,[researchKey]:{...prev[researchKey],[field]:{stamp:research.stamp,index}}}));
       }):undefined;
   const required = active ? remaining(active).filter(p=>!(p.code==="INVALID_CATEGORY"&&proposals?.validParent)) : [];
   const openChoices=required.length+(active?.card?.contacts.reduce((count,pair)=>
@@ -549,8 +558,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     setError("");
     setDiagnostic("");
     setFieldError(undefined);
-    activeRef.current = receipt;
-    setActive(receipt);
+    const before=activeRef.current?.card?.research;
+    updateActive(receipt);
     setPending(null);
     if(operation.draftField){
       const next={...draftBuffer.current};
@@ -561,6 +570,17 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
       for(const [key,entry] of Object.entries(next)){
         if(written!==null&&entry.ordinal===committedMember&&entry.observed===operation.request.expected_revision)
           next[key]={...entry,observed:written};
+        const edited=entry.command.research_edit;
+        if(edited&&entry.ordinal===receipt.review.ordinal&&entry.observed===operation.request.expected_revision){
+          const current=receipt.card?.research;
+          const {research_edit,...manual}=entry.command;
+          if(receipt.review.decisions.fields?.[key]?.model_edited){
+            next[key].command=manual;
+          }else if(before&&current&&before.fields[key]&&
+              JSON.stringify(before.fields[key])===JSON.stringify(current.fields[key])){
+            next[key].command={...manual,research_edit:{...edited,stamp:current.stamp}};
+          }
+        }
       }
       updateDrafts(next);
       if(Object.values(next).some(entry=>memberOf(receipt,entry.ordinal)?.review.revision!==entry.observed)){
@@ -779,8 +799,15 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         }
         return false;
       }
+      // An expiring grant must never lock a manual edit. Keep the checked
+      // revision and CRM stamp but drop stale attribution after expiry.
+      if(entry.command.research_edit&&(!current.card?.research||Date.parse(current.card.research.expires_at)<=Date.now())){
+        const {research_edit,...manual}=entry.command;
+        const refreshed={...entry,command:manual};
+        updateDrafts({...draftBuffer.current,[field]:refreshed});
+      }
       const saved = await send({owner:entry.ordinal===root.review.ordinal?undefined:root.review.ordinal,ordinal:current.review.ordinal,advance:false,draftField:field,request:{
-        revision,expected_revision:current.review.revision,operation_id:crypto.randomUUID(),command:entry.command,
+        revision,expected_revision:current.review.revision,operation_id:crypto.randomUUID(),command:draftBuffer.current[field].command,
       }});
       if (!saved) return false;
     }
@@ -795,8 +822,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     if (activeOrdinal === null || activeRef.current?.review.ordinal !== activeOrdinal || loadingOrdinal.current!==null) return;
     advancing.current=false;
     if(entry?.command.mode==="KEEP"&&ordinal===activeOrdinal){
-      setToggled(prev=>prev[researchKey]?.includes(field)
-        ?{...prev,[researchKey]:prev[researchKey].filter(key=>key!==field)}:prev);
+      if(research)setDecisions(prev=>({...prev,[researchKey]:{...prev[researchKey],[field]:{stamp:research.stamp,index:-1}}}));
     }
     setAfterSave(null);
     const next = {...draftBuffer.current};
@@ -884,8 +910,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
           if(!result.card||result.card.stamp!==active.card?.stamp||result.analysis_id!==active.analysis_id)return;
           if(result.card.research_status!=="PENDING"){
             const updated={...active,card:{...active.card!,research:result.card.research,research_status:result.card.research_status}};
-            activeRef.current=updated;
-            setActive(updated);
+            updateActive(updated);
             return;
           }
         }catch{
@@ -898,7 +923,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     };
     timer=window.setTimeout(poll,2500);
     return ()=>{stopped=true;window.clearTimeout(timer);};
-  },[active,tenantId,jobId,revision,navigationDisabled,afterSave]);
+  },[active,tenantId,jobId,revision,navigationDisabled,afterSave,updateActive]);
   const canWait=!!active?.card&&draft&&!!(saveState==="draft"||saveState==="saving"&&pending?.draftField)
     &&!choiceDirty&&!choiceSaving&&!imageEditing.dirty&&!imageEditing.saving&&skipReason===null&&!loadingCandidate;
   const conflicts=Object.entries(drafts).filter(([,entry])=>
@@ -970,6 +995,7 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     return change({type:"CARD",action,stamp:active.card.stamp,
       image_revision:imageState?.revision??active.card.image_revision,
       ...(action==="APPROVE"&&proposals&&research?{research:{stamp:research.stamp,fields:proposals.included,
+        ...(Object.keys(proposals.picks).length?{picks:proposals.picks}:{}),
         ...(proposals.included.some(key=>research.fields[key].confirm)?{confirmed:proposals.included.filter(key=>research.fields[key].confirm).sort()}:{})}}:{}),
       ...(action==="SKIP"?{reason:skipReason}:{})},true);
   }
@@ -1159,8 +1185,9 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                   if(!saved?.model_source||!saved.model_urls?.length)return null;
                   const value=display(selectedValue(active,field));
                   return <div key={field} className="import-review-source-value"><p>
-                    <strong>{fields[field]}</strong> · {field==="category"?context.contract?.categories[value]??value:value}
-                    <small className="meta"> · <ResearchSources provider={saved.model_source} urls={saved.model_urls}/></small>
+                    <strong>{fields[field]}</strong> · {field==="category"?context.contract?.categories[value]??value:
+                      socialFields.includes(field)?<ResearchLink value={value}/>:value}
+                    <small className="meta"> · {saved.model_edited&&"Kilde til opprinnelig forslag · "}<ResearchSources provider={saved.model_source} urls={saved.model_urls}/></small>
                   </p></div>;
                 })}
                 {opened.includes(section) && <div className="import-review-fields">
@@ -1488,13 +1515,17 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
   const existing = existingValue(detail,field);
   const booleanField = ["is_published","publish_phone","publish_person","is_primary","is_public"].includes(field);
   const category = proposals?.category??importCategorySlug(selectedValue(detail,"category"));
+  const parentLocked=field==="category"&&!!proposals?.lockParent;
   const isTag = field==="editorial_tags" || field==="internal_tags";
   const tagRule = isTag && detail.candidate.tag_rule_fields?.includes(field);
   const confirmClear = isTag && detail.review.problems.some(p=>p.code==="TAG_CLEAR_REQUIRES_CONFIRMATION" && p.field===field);
   const expected_stamp = detail.crm_field_stamps[field];
   const alternative=!draft&&!decision&&detail.card?.research?.alternatives?.[field];
   const choice=proposals?.choices[field];
-  const effective = choice?.included?choice.offer.value:selectedValue(detail,field);
+  const shown=choice?.included||choice?.preview;
+  const effective = shown?choice.offer.value:selectedValue(detail,field);
+  const researchEdit=draft?.command.research_edit??(shown&&attributedEdits.has(field)&&detail.card?.research&&!draft?
+    {stamp:detail.card.research.stamp,...(choice.pick!==undefined?{index:choice.pick}:{})}:undefined);
   const reason=proposals&&!choice&&!draft&&!decision&&!display(effective)?detail.card?.research?.abstentions[field]:undefined;
   const text = isTag ? formatTagInput(Array.isArray(effective)?effective:display(effective).split(";").map(t=>t.trim()).filter(Boolean)) : display(effective);
   const [typed,setTyped]=useState<string|null>(null);
@@ -1505,7 +1536,8 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
     : field==="subcategory" ? (context.contract?.subcategories?.[String(category)]??[]).map(label=>[label,label])
     : field==="status" ? [["ACTIVE","Aktiv"],["INACTIVE","Sluttet"]]
     : undefined;
-  const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp});
+  const apply = (value:unknown) => change({type:"FIELD",field,mode:"VALUE",value,expected_stamp,
+    ...(researchEdit?{research_edit:researchEdit}:{})});
   const selected = field==="category" && category ? category : typeof effective==="boolean" ? String(effective) : display(effective);
   const reviewAgain = decision && detail.review.problems.some(problem=>problem.code==="CRM_FIELD_CONTEXT_CHANGED" && problem.field===field);
   const confirm = () => {
@@ -1525,7 +1557,7 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
         checked={effective===true} disabled={choosingDisabled} onChange={next=>void apply(next)}
         hint={field==="is_published"?(detail.model_trial?"Kun forhåndsvisning i denne prøven.":"Publiser aktørsiden med offisielle kontaktopplysninger."):"Gjelder når aktøren er offentlig."}/>:
     <Field label={field==="name"?"Aktørnavn":field==="title"&&detail.link_preview?"Tittel hos "+detail.link_preview.actor_name:fields[field] ?? field} error={error}>{options
-      ? <select data-review-field={field} disabled={choosingDisabled||(field==="subcategory"&&!options.length)} value={selected} onChange={event=>{
+      ? <select data-review-field={field} disabled={choosingDisabled||parentLocked||(field==="subcategory"&&!options.length)} value={selected} onChange={event=>{
         const option=event.target.value;
         if(option) apply(booleanField ? option==="true" : option);
       }}>
@@ -1547,16 +1579,17 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
           }
           if(!next&&choice?.included&&!writing){choice.toggle();return;}
           stage(field,next === text&&!writing ? null : {text:next,command:{type:"FIELD",field,mode:"VALUE",expected_stamp,
-            value:isTag?parseTagInput(next):next}});
+            ...(researchEdit?{research_edit:researchEdit}:{}),value:isTag?parseTagInput(next):next}});
         }}/>}
     </Field>}
     {draft&&!writing&&<button type="button" className="ghost-button" disabled={disabled}
       onClick={()=>{setTyped(null);stage(field,null);}}>Angre endring</button>}
     {field==="email"&&decision?.mode==="KEEP"&&!draft&&display(existing)&&<small>Beholder e-post i CRM</small>}
+    {parentLocked&&!choice&&<small className="meta">Velg bort underkategorien før du endrer hovedkategori.</small>}
     {choice&&<ResearchChoice choice={choice} disabled={choosingDisabled}/>}
     {alternative&&<ResearchAlternative offer={alternative} website={field==="website"} disabled={choosingDisabled}
       choose={()=>void change({type:"RESEARCH_ALTERNATIVE",field,stamp:detail.card?.research?.stamp})}/>}
-    {!draft&&decision?.model_id!==undefined&&field==="website"&&<ResearchLink value={decision.value}/>}
+    {!draft&&(decision?.model_id!==undefined||decision?.model_edited)&&(field==="website"||socialFields.includes(field))&&<ResearchLink value={decision.value}/>}
     {reason&&<small className="meta">{reason}</small>}
     {proposals&&((draft&&draft.command.mode!=="KEEP")||decision?.mode==="VALUE"&&decision.model_id===undefined&&decision.official_id===undefined&&
       decision.source_id===undefined)&&<small className="meta">Manuelt endret</small>}
@@ -1567,12 +1600,12 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
       <button type="button" className="ghost-button" disabled={choosingDisabled}
         onClick={()=>change({type:"FIELD",field,mode:"KEEP",index:null,expected_stamp})}>Avvis forslag</button>
     </div>}
-    {decision?.model_source&&decision.model_urls?.length?<small className="meta">Valgt fra{" "}
+    {decision?.model_source&&decision.model_urls?.length?<small className="meta">{decision.model_edited?"Kilde til opprinnelig forslag · ":"Valgt fra "}
       <ResearchSources provider={decision.model_source} urls={decision.model_urls}/></small>:
     decision?.model_id!==undefined&&<span className="meta">Valgt fra KI-vurdert kilde
       {decision.model_url?.startsWith("https://")&&<> · <a href={decision.model_url} target="_blank" rel="noreferrer">Se kilde</a></>}
     </span>}
-    {!draft&&detail.candidate.type==="actor"&&<FieldSuggestions detail={detail} field={field} offers={offers} proposed={choice?.offer.value}
+    {!draft&&!parentLocked&&detail.candidate.type==="actor"&&<FieldSuggestions detail={detail} field={field} offers={offers} proposed={choice?.offer.value}
       disabled={choosingDisabled} change={change}/>}
     {isTag&&draft&&!parseTagInput(draft.text).length&&<small>Fjerner valgte merker ved fullføring.</small>}
     <div className="import-review-values">
@@ -1590,12 +1623,12 @@ function ReviewField({offers,proposals,detail, field, context, disabled, choosin
       {conflicts.map((item, index) => <button key={index} type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} aria-pressed={decision?.mode === "SOURCE_OPTION" && decision.index === index}
         onClick={() => change({type: "FIELD", field, mode: "SOURCE_OPTION", index,expected_stamp})}>{display(item)}</button>)}
-      {display(value) && (display(existing)||decision||draft) && field!=="publish_phone" && field!=="tenant_note" && <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
+      {!parentLocked&&display(value) && (display(existing)||decision||draft) && field!=="publish_phone" && field!=="tenant_note" && <button type="button" className="ghost-button" data-review-field={field} disabled={choosingDisabled}
         aria-pressed={decision?.mode === "IMPORT"} onClick={() => change({type: "FIELD", field, mode: "IMPORT", index: null,expected_stamp})}>{tagRule?"Bruk merker etter jobbregel":"Bruk kildeverdi"}</button>}
       {!draft&&confirmClear&&<button type="button" className="ghost-button" data-review-field={field}
         disabled={choosingDisabled} onClick={()=>change({type:"FIELD",field,mode:"VALUE",value:[],expected_stamp,confirm_clear:true})}>
           Fjern alle {field==="internal_tags"?"interne":"redaksjonelle"} tags ved fullføring</button>}
-      {((decision&&decision.mode!=="KEEP")||(!decision&&optionalText.has(field)&&!!display(value))||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
+      {!parentLocked&&((decision&&decision.mode!=="KEEP")||(!decision&&optionalText.has(field)&&!!display(value))||conflicts.length>0||detail.review.problems.some(issue=>issue.field===field))&&
       <button type="button" className="ghost-button" data-review-field={field} disabled={draft&&optionalText.has(field)?disabled:choosingDisabled}
         aria-pressed={decision?.mode === "KEEP"} onClick={() => {
           const command={type:"FIELD",field,mode:"KEEP",index:null,expected_stamp};

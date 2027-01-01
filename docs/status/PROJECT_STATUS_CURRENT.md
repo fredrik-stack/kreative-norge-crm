@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 1. januar 2027 · C4A
+
+[Lokale feltkontroller](IMPORT_C4.md) i sperrede utkast. Beslutning og leveranse er adskilt. Se PR for versjon, tester og utrulling. Reell effekt gjenstår.
+
 ## 31. desember 2026 – C3 versjon 6
 
 [C3](IMPORT_C3.md) prioriterer lokal behandling av personer og ENK og en

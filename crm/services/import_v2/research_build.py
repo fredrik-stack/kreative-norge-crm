@@ -36,7 +36,7 @@ def _catalogue(text, tags):
 def _description(value, excerpt):
     # Never turn the local excerpt into generated copy. The operator still has
     # to compare the paraphrase and check each statement and its rights.
-    if (len(value) > 400 or value.count(".") > 2 or not value.endswith(".") or len(value.split()) < 4 or
+    if (len(value) > 400 or value.count(".") > 2 or not value.endswith(".") or len(value.split()) < 3 or
             re.search(r"[!?]|\b(?:unik\w*|fantastisk\w*|opplev|velkommen|ledende|magisk\w*)\b", value, re.I)):
         return False
     text = " ".join(excerpt.split()).casefold()
@@ -78,7 +78,8 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
     host = package._official(website, private) if website else None
     actor.update(url=website, require_website=bool(website and require_website))
     if status != "LEADS":
-        leads = {}
+        leads = {k:v for k,v in leads.items() if status == "NONE" and k in ("category", "subcategory")
+                 and all(o.get("provider") == "OFFICIAL" for o in v.get("options", [v]))}
     local = official.get("fields", {})
     site = local.get("website", {})
     if not website:
@@ -91,11 +92,18 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
         local = {}
     conflicts = set(official.get("conflicts", ()))
 
-    def propose(field, value, urls, source):
-        item = dict(value=value, urls=list(urls), provider=source)
+    def propose(field, value, urls, source, **extras):
+        item = dict(value=value, urls=list(urls), provider=source, **extras)
         package._field(field, item, actor, host, private)
         fields[field] = item
         del reasons[field]
+
+    def alternatives(field, items):
+        # Never let a single surviving item from an ambiguous set become a default.
+        if not items:
+            raise ValueError()
+        first = items[0]
+        propose(field, first["value"], first["urls"], first["provider"], options=items)
 
     for field in package.FIELDS:
         if field in conflicts:
@@ -106,6 +114,13 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                 propose(field, website, [site["url"]], "OFFICIAL")
                 continue
             if field in ("email", "phone"):
+                if local and (options := official.get("options", {}).get(field)):
+                    role = "MAILBOX" if field == "email" else "SWITCHBOARD"
+                    if not all(item["role"] == role for item in options):
+                        raise ValueError()
+                    alternatives(field, [dict(value=o["value"], urls=[o["url"]], provider="OFFICIAL")
+                                         for o in options])
+                    continue
                 contact = local.get(field)
                 if not contact:
                     continue
@@ -151,7 +166,14 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                             evidence.setdefault(enrichment.profile_key(value), (value, url, "DIRECTORY"))
                 if evidence:
                     if len(evidence) != 1:
-                        reasons[field] = "AMBIGUOUS"
+                        if (len({v[2] for v in evidence.values()}) != 1
+                                or any(v[2] == "DIRECTORY" for v in evidence.values())
+                                and len({v[1] for v in evidence.values()}) < len(evidence)):
+                            # Incompatible registry and first-party ownership claims.
+                            reasons[field] = "AMBIGUOUS"
+                        else:
+                            alternatives(field, [dict(value=v, urls=[u], provider=p)
+                                                 for v,u,p in evidence.values()])
                         continue
                     value, url, provider = next(iter(evidence.values()))
                     # Divergent direct sources cannot be resolved by the model.
@@ -168,7 +190,17 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                         raise ValueError()
                     propose(field, summary["value"], [summary["url"]], "OFFICIAL")
                 continue
+            if field == "subcategory" and ("category" not in fields or fields["category"].get("options")):
+                reasons[field] = "INSUFFICIENT"
+                continue
+            if field in ("category", "subcategory") and "options" in lead:
+                alternatives(field, lead["options"])
+                continue
             value = lead["value"]
+            if (field in ("category", "subcategory") and lead["provider"] == "OFFICIAL"
+                    and local and set(lead["urls"]) <= set(official.get("verified_pages", ()))):
+                propose(field, value, lead["urls"], "OFFICIAL")
+                continue
             if (lead["provider"] != "MODEL" or research_web._value(key, value) != value
                     or not isinstance(lead["urls"], list)):
                 raise ValueError()
@@ -194,7 +226,8 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                 value = _catalogue(value, tags)
                 if not value:
                     raise ValueError()
-            propose(field, value, lead["urls"], "MODEL")
+            extras = {"review": True} if field == "description" and lead.get("review") else {}
+            propose(field, value, lead["urls"], "MODEL", **extras)
         except (ValueError, TypeError, KeyError, AttributeError, jobs.DraftError):
             reasons[field] = "UNSUITABLE"
 

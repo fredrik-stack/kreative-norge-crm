@@ -560,6 +560,162 @@ describe("Del B · ferdige feltforslag",()=>{
       abstentions:{org_number:"Flere mulige arrangører",phone:"Fant ikke et sikkert fellesnummer"}}}});
   const submit=()=>fireEvent.click(screen.getByRole("button",{name:"Godkjenn og gå videre"}));
 
+  const options=(...values:string[])=>{
+    const entries=values.map(value=>({...offer(value),provider:"OFFICIAL" as const}));
+    return {...entries[0],confirm:true,options:entries};
+  };
+
+  it.each([false,true])("C4 samler bare aktive redaksjonelle valg (%s)",async include=>{
+    const row=sample();
+    const study=row.card!.research!;
+    study.fields={
+      email:options("post@scene.example","info@scene.example"),
+      phone:{...offer("+4722000000"),provider:"OFFICIAL"},
+      facebook_url:{...offer("https://facebook.com/scene"),provider:"OFFICIAL"},
+      instagram_url:{...offer("https://instagram.com/scene"),provider:"DIRECTORY",confirm:true},
+      category:offer("musikk"),subcategory:options("Konsertarrangører","Musikere"),
+      description:{...offer("Scenen arrangerer konserter gjennom året."),confirm:true,review:true},
+    };
+    mount([row]);
+    expect(await screen.findByText("Sjekk formuleringen")).toBeVisible();
+    expect(screen.getByRole("link",{name:"https://facebook.com/scene"})).toHaveAttribute("href","https://facebook.com/scene");
+    expect(screen.getByRole("link",{name:"https://instagram.com/scene"})).toBeVisible();
+    fireEvent.click(screen.getByRole("button",{name:"Kjerneopplysninger"}));
+    const email=screen.getByRole("textbox",{name:"Offisiell e-post"});
+    expect(email).toHaveValue("");
+    expect(screen.getByRole("textbox",{name:"Telefon"})).toHaveValue("+4722000000");
+    const description=screen.getByRole("textbox",{name:"Beskrivelse"});
+    expect(description).toHaveValue("Scenen arrangerer konserter gjennom året.");
+    fireEvent.focus(description);
+    expect(screen.getByLabelText("Ta med forslag til Beskrivelse")).not.toBeChecked();
+    if(include){
+      fireEvent.click(screen.getAllByRole("button",{name:"Bruk e-post"})[1]);
+      expect(email).toHaveValue("info@scene.example");
+      fireEvent.click(screen.getByRole("button",{name:"Bruk profil"}));
+      fireEvent.click(screen.getAllByRole("button",{name:"Bruk underkategori"})[1]);
+      fireEvent.click(screen.getByLabelText("Ta med forslag til Beskrivelse"));
+    }
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...row,review:{...row.review,revision:2,status:"APPROVED"},committed_revision:2});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command.research).toEqual(include?
+      {stamp:"result-v1",fields:["category","subcategory","email","phone","description","facebook_url","instagram_url"],
+        confirmed:["description","email","instagram_url","subcategory"],picks:{email:1,subcategory:1}}:
+      {stamp:"result-v1",fields:["category","phone","facebook_url"]});
+  });
+
+  it("C4 binder eget tekstutkast til valgt kilde under redigering og bevarer de andre valgene",async()=>{
+    const row=sample();
+    row.card!.research!.fields.email=options("post@scene.example","info@scene.example");
+    const saved=structuredClone(row);
+    saved.card!.research!.stamp="next";
+    delete saved.card!.research!.fields.description;
+    saved.review.revision=2;
+    saved.review.decisions.fields={description:{mode:"VALUE",value:"Egen vurdering",model_source:"MODEL",model_urls:[url],model_edited:true}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    fireEvent.click(screen.getAllByRole("button",{name:"Bruk e-post"})[1]);
+    const description=screen.getByRole("textbox",{name:"Beskrivelse"});
+    fireEvent.change(description,{target:{value:"Egen"}});
+    fireEvent.change(description,{target:{value:"Egen vurdering"}});
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({
+      type:"FIELD",field:"description",mode:"VALUE",value:"Egen vurdering",research_edit:{stamp:"result-v1"}});
+    expect(await screen.findByText(/Kilde til opprinnelig forslag/)).toBeVisible();
+    expect(description).toHaveValue("Egen vurdering");
+    expect(screen.getByRole("textbox",{name:"Offisiell e-post"})).toHaveValue("info@scene.example");
+  });
+
+  it("C4 velger ikke et nytt eller endret tilbud i en forsinket kvittering",async()=>{
+    const row=sample();
+    delete row.card!.research!.fields.description;
+    row.card!.research!.fields.email=options("post@scene.example","info@scene.example");
+    const saved=structuredClone(row);
+    saved.card!.research!.stamp="next";
+    saved.card!.research!.fields.description=offer("Nytt innhold om scenen.");
+    saved.card!.research!.fields.email=options("info@scene.example","post@scene.example");
+    saved.review.revision=2;
+    saved.review.decisions.fields={website:{mode:"VALUE",value:"https://scene.example/hjem"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    fireEvent.click(screen.getAllByRole("button",{name:"Bruk e-post"})[1]);
+    fireEvent.change(screen.getByRole("textbox",{name:"Nettside"}),{target:{value:"https://scene.example/hjem"}});
+    expect(await screen.findByLabelText("Ta med forslag til Beskrivelse")).not.toBeChecked();
+    expect(screen.getByRole("textbox",{name:"Offisiell e-post"})).toHaveValue("");
+  });
+
+  it("C4 krever et uttrykkelig fravalg før bytte av hovedkategori med valgt underkategori",async()=>{
+    const row=sample();
+    const study=row.card!.research!;
+    study.fields.subcategory=options("Konsertarrangører","Musikere");
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kategorier og tags"}));
+    const parent=screen.getByLabelText("Hovedkategori");
+    const child=screen.getByLabelText("Underkategori");
+    expect(child).toHaveValue("");
+    fireEvent.click(screen.getAllByRole("button",{name:"Bruk underkategori"})[0]);
+    expect(child).toHaveValue("Konsertarrangører");
+    expect(parent).toBeDisabled();
+    expect(screen.getByLabelText("Ta med forslag til Hovedkategori")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Ta med forslag til Underkategori"));
+    expect(parent).toBeEnabled();
+    expect(child).toHaveValue("");
+    expect(saveImportReview).not.toHaveBeenCalled();
+  });
+
+  it("C4 utløp mens redaktøren skriver bevarer manuell tekst uten å hente gammelt forslag",async()=>{
+    const row=sample();
+    const saved=structuredClone(row);
+    delete saved.card!.research;
+    saved.review.revision=2;
+    saved.review.decisions.fields={description:{mode:"VALUE",value:"Egen beskrivelse"}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    const description=screen.getByRole("textbox",{name:"Beskrivelse"});
+    fireEvent.change(description,{target:{value:"Egen beskrivelse"}});
+    const clock=vi.spyOn(Date,"now").mockReturnValue(Date.now()+120000);
+    try{
+      fireEvent(window,new Event("pageshow"));
+      await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(saveImportReview).mock.calls[0][3]).toMatchObject({
+        expected_revision:1,command:{type:"FIELD",field:"description",mode:"VALUE",value:"Egen beskrivelse"}});
+      expect(vi.mocked(saveImportReview).mock.calls[0][3].command).not.toHaveProperty("research_edit");
+      expect(description).toHaveValue("Egen beskrivelse");
+    }finally{clock.mockRestore();}
+  });
+
+  it("C4 sender riktig kildeindeks for manuelt endret nummer og glemmer øvrige alternativer",async()=>{
+    const row=sample();
+    const study=row.card!.research!;
+    study.fields.phone=options("+4722000000","+4722000001");
+    study.fields.facebook_url=options("https://facebook.com/scene","https://facebook.com/scene2");
+    const saved=structuredClone(row);
+    delete saved.card!.research!.fields.phone;
+    saved.review.revision=2;
+    saved.review.decisions.fields={phone:{mode:"VALUE",value:"+4722000011",model_source:"OFFICIAL",model_urls:[url],model_edited:true}};
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:2});
+    mount([row]);
+    fireEvent.click(await screen.findByRole("button",{name:"Kjerneopplysninger"}));
+    const phone=screen.getByRole("textbox",{name:"Telefon"});
+    expect(phone).toHaveValue("");
+    fireEvent.click(screen.getAllByRole("button",{name:"Bruk nummer"})[1]);
+    fireEvent.click(screen.getAllByRole("button",{name:"Bruk profil"})[0]);
+    expect(phone).toHaveValue("+4722000001");
+    fireEvent.change(phone,{target:{value:"+4722000011"}});
+    await waitFor(()=>expect(vi.mocked(saveImportReview).mock.calls[0][3].command).toMatchObject({
+      type:"FIELD",field:"phone",mode:"VALUE",value:"+4722000011",research_edit:{stamp:"result-v1",index:1}}));
+    expect(screen.queryByRole("button",{name:"Bruk nummer"})).toBeNull();
+    expect(screen.getByLabelText("Ta med forslag til Facebook")).toBeChecked();
+    vi.mocked(saveImportReview).mockResolvedValueOnce({...saved,committed_revision:3,review:{...saved.review,status:"APPROVED",revision:3}});
+    submit();
+    await waitFor(()=>expect(saveImportReview).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(saveImportReview).mock.calls[1][3].command.research).toMatchObject({
+      confirmed:["facebook_url"],picks:{facebook_url:0}});
+  });
+
   it("gjenåpner et eksplisitt fravalg etter nye forslag og utelater også skjult underkategori",async()=>{
     const row=sample();
     row.card!.discovery=true;

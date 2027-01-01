@@ -1011,7 +1011,15 @@ def _write(state, run, ordinal, scope, command, expected_revision, op, request_d
                 }
         decisions["identity"] = identity
     elif kind == "FIELD":
-        field, decision = _field_decision({key: value for key, value in command.items() if key != "expected_stamp"}, candidate)
+        field, decision = _field_decision({key: value for key, value in command.items() if key not in {"expected_stamp", "research_edit"}}, candidate)
+        previous = decisions.get("fields", {}).get(field, {})
+        if "research_edit" in command:
+            if candidate["type"] != "actor" or decision["mode"] != "VALUE":
+                raise ReviewError("INVALID_REVIEW_COMMAND")
+            from . import research_package
+            decision.update(research_package.edited(state, run, ordinal, scope["user_id"], field, command["research_edit"]))
+        elif decision["mode"] == "VALUE" and previous.get("model_source") and previous.get("model_urls"):
+            decision.update(model_source=previous["model_source"], model_urls=previous["model_urls"], model_edited=True)
         if candidate["type"] == "place" and decisions.get("place", {}).get("mode") == "CATALOG":
             raise ReviewError("INVALID_REVIEW_COMMAND")
         if candidate["type"] == "place" and field == "is_public" and candidate["fields"].get("entity_type") != "actor":

@@ -1,5 +1,17 @@
 # Feature: Import
 
+## C4A · forslag i sperrede prøveutkast
+
+Ved ledig felt kan du redigere eller velge bort et tydelig forslag direkte.
+«Åpne kilde» viser grunnlaget. «KI-forslag» betyr at modellen foreslo innholdet.
+«Sjekk formuleringen» tas bare med hvis du velger teksten eller endrer den.
+Ved flere muligheter kan du velge én med «Bruk e-post», «Bruk nummer»,
+«Bruk profil» eller kategorivalget. Du kan fortsette uten å velge.
+Ved bytte av hovedkategori, velg først bort eventuell uforenlig underkategori.
+«Godkjenn og gå videre» lagrer de synlige, inkluderte verdiene i utkastet.
+Etter egen redigering gjelder kilden det opprinnelige forslaget. Ingen publisering.
+Se [C4](../status/IMPORT_C4.md).
+
 ## C3 i staging
 
 Personer behandles uten eksterne søk. Registrer ENK som aktør, behold

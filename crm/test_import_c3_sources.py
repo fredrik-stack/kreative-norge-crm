@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 
-from crm.services.import_v2 import official_site, research_build, research_discovery, research_sources
+from crm.services.import_v2 import official_site, research_build, research_discovery, research_package, research_sources
 from crm.test_import_research_sources import FLAGS, page
 
 NAME = "Testfjord museum"
@@ -107,7 +107,12 @@ class LocalProofTests(SimpleTestCase):
         fields = self.fields({ROOT:f"""<title>{NAME}</title><p>post@testfjord.example</p>
             <p>kontakt@testfjord.example</p><p>Sentralbord 22 22 22 22</p>
             <p>Sentralbord 22 22 22 23</p>"""})
-        self.assertFalse(fields.keys() & {"phone","email"})
+        # C4A keeps individually documented alternatives for explicit choice.
+        # None of these four values may be included by default.
+        for key in ("phone", "email"):
+            proposal = research_package._field(key, fields[key], {"name":NAME, "url":ROOT}, "testfjord.example", set())
+            self.assertTrue(proposal["confirm"])
+            self.assertEqual(len(proposal["options"]), 2)
 
     def test_citation_of_actual_about_page_takes_priority_within_quota(self):
         claim = f"{NAME} viser malerier."

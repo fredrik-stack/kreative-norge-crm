@@ -92,6 +92,27 @@ def _official(url, private):
 
 
 def _field(field, item, actor, host, private):
+    if "review" in item:
+        if field != "description" or item["review"] is not True or item["provider"] != "MODEL":
+            raise ValueError()
+        basic = _single(field, {k:v for k,v in item.items() if k != "review"}, actor, host, private)
+        return dict(basic, review=True, confirm=True)
+    if "options" not in item:
+        return _single(field, item, actor, host, private)
+    options = item["options"]
+    if (field not in {"email","phone","category","subcategory",*review_choices.SOCIAL_FIELDS}
+            or type(options) is not list or not 2 <= len(options) <= 8
+            or options[0] != {k:v for k,v in item.items() if k != "options"}):
+        raise ValueError()
+    validated = [_single(field, option, actor, host, private) for option in options]
+    keys = [enrichment.profile_key(o["value"]) if field in review_choices.SOCIAL_FIELDS
+            else o["value"].casefold() for o in validated]
+    if len(set(keys)) != len(keys):
+        raise ValueError()
+    return dict(validated[0], confirm=True, options=validated)
+
+
+def _single(field, item, actor, host, private):
     if set(item) != {"value", "urls", "provider"} or field not in FIELDS:
         raise ValueError()
     source, urls = item["provider"], item["urls"]
@@ -113,6 +134,8 @@ def _field(field, item, actor, host, private):
             if not mailbox(value, host, urls[0], name=actor.get("name", "")):
                 raise ValueError()
     elif source not in ("MODEL", "OFFICIAL") and not (social and source in ("BRREG", "DIRECTORY")):
+        raise ValueError()
+    if field == "category" and value not in schema.CATEGORY_NAMES:
         raise ValueError()
     if field == "website" and value != actor["url"]:
         raise ValueError()
@@ -160,8 +183,9 @@ def _actor(item, allowed, private):
     fields = {key: _field(key, value, item, host, private) for key, value in item["fields"].items()}
     reasons = {key: REASONS[value] for key, value in item["abstentions"].items()}
     if (not set(reasons) <= set(FIELDS) - fields.keys() or not (fields or reasons)
-            or "subcategory" in fields and fields["subcategory"]["value"] not in
-            schema.SUBCATEGORIES.get(fields["category"]["value"], ())):
+            or "subcategory" in fields and ("category" not in fields or "options" in fields["category"] or
+                any(item["value"] not in schema.SUBCATEGORIES.get(fields["category"]["value"], ())
+                    for item in fields["subcategory"].get("options", [fields["subcategory"]])))):
         raise ValueError()
     return dict(item, fields=fields, abstentions=reasons)
 
@@ -302,15 +326,15 @@ def offer(run, basis, root, stamp, user_id):
             if key not in {"website", *review_choices.SOCIAL_FIELDS} or key in fields or key in blocked:
                 continue
             previous = profile.get(key) or candidate["fields"].get(key)
-            if previous and previous != item["value"] and key not in decisions.get("fields", {}):
+            if not item.get("confirm") and previous and previous != item["value"] and key not in decisions.get("fields", {}):
                 alternatives[key] = item
         chosen = decisions.get("fields", {}).get("website")
         if "website" in alternatives or (chosen and "model_id" not in chosen and chosen["mode"] != "KEEP"):
             fields = {k:v for k,v in fields.items() if v["provider"] == "BRREG"}
     if "category" in fields:
         children = review_choices.effective_value(candidate, decisions, "subcategory") or profile.get("subcategory")
-        if children and not set(children if isinstance(children, list) else [children]).issubset(
-                schema.SUBCATEGORIES[fields["category"]["value"]]):
+        if children and ("options" in fields["category"] or not set(children if isinstance(children, list) else [children]).issubset(
+                schema.SUBCATEGORIES[fields["category"]["value"]])):
             del fields["category"]
     if "subcategory" in fields and "category" not in fields:
         parent = review_choices.effective_value(candidate, decisions, "category")
@@ -337,7 +361,7 @@ def _stamp(stamp, row, fields, abstentions, proposal):
 def selected(root, request):
     """Resolve field names on the server from the fresh, scoped card. Never take values from the client."""
     proposal = root["card"].get("research")
-    if (not isinstance(request, dict) or set(request) not in ({"stamp", "fields"}, {"stamp", "fields", "confirmed"})
+    if (not isinstance(request, dict) or not {"stamp","fields"} <= set(request) <= {"stamp","fields","confirmed","picks"}
             or not isinstance(request["fields"], list) or len(request["fields"]) > len(FIELDS)
             or any(not isinstance(key, str) for key in request["fields"])
             or len(set(request["fields"])) != len(request["fields"])):
@@ -348,6 +372,11 @@ def selected(root, request):
     required = sorted(k for k in request["fields"] if proposal["fields"][k].get("confirm"))
     if request.get("confirmed", []) != required:
         raise review.ReviewError("INVALID_REVIEW_COMMAND")
+    picks = request.get("picks", {})
+    multi = {k for k in required if "options" in proposal["fields"][k]}
+    if not isinstance(picks, dict) or set(picks) != multi:
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
+    chosen = {k: _pick(proposal["fields"][k], picks.get(k)) for k in request["fields"]}
     # Serialize against expiry cleanup. A stale or replaced grant cannot authorize even
     # identical values. The only persistent material will be the accepted fields.
     row = ImportModelOffer.objects.select_for_update().filter(
@@ -355,7 +384,30 @@ def selected(root, request):
     if (not row or row.expires_at != datetime.fromisoformat(proposal["expires_at"])
             or proposal["stamp"] != _stamp(root["card"]["stamp"], row, proposal["fields"], proposal["abstentions"], proposal)):
         raise review.ReviewError("STALE_REVISION")
-    return row, proposal, root["crm_field_stamps"], request["fields"]
+    return row, proposal, root["crm_field_stamps"], chosen
+
+
+def _pick(item, index):
+    options = item.get("options")
+    if options is None and index is None:
+        return item
+    if not options or type(index) is not int or not 0 <= index < len(options):
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
+    return options[index]
+
+
+def edited(state, run, ordinal, user_id, field, edit):
+    """Provenance of an edited suggestion, never a claim about the new value."""
+    from . import review_cards
+    if (not isinstance(edit, dict) or set(edit) not in ({"stamp"}, {"stamp","index"})
+            or field not in {"email", "phone", "description", "category", "subcategory", *review_choices.SOCIAL_FIELDS}):
+        raise review.ReviewError("INVALID_REVIEW_COMMAND")
+    root = review_cards.detail(state, run, ordinal, user_id)
+    row, proposal, _, _ = selected(root, dict(stamp=edit["stamp"], fields=[]))
+    if field not in proposal["fields"] or row.expires_at <= timezone.now():
+        raise review.ReviewError("STALE_REVISION")
+    source = _pick(proposal["fields"][field], edit.get("index"))
+    return dict(model_source=source["provider"], model_urls=source["urls"], model_edited=True)
 
 
 def alternative(state, run, ordinal, user_id, candidate, decisions, command):
@@ -387,8 +439,7 @@ def bind(state, run, candidate, decisions, current, selection):
     if row.expires_at <= timezone.now() or live != stamps:
         raise review.ReviewError("STALE_REVISION")
     context = model_trial._context(candidate, decisions, current)
-    for field in fields:
-        source = proposal["fields"][field]
+    for field, source in fields.items():
         choice = dict(mode="VALUE", value=source["value"], model_id=row.pk * 100 + FIELDS.index(field),
                       model_name=proposal["model_id"],
                       model_context=context, model_url=source["url"], model_urls=source["urls"],

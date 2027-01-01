@@ -1,5 +1,27 @@
 # ADR-014 – avgrenset modellprøve i Import 2.0
 
+## C4A v3 · to eierpresiseringer 1. januar 2027
+
+Gjelder kun sperrede stagingutkast. C3 krevde tillatt kilde, egen kontroll,
+identitet og redaksjonell godkjenning. Disse kravene består.
+
+1. Beskrivelse kan være en selvstendig norsk oppsummering fra Astra på
+   inntil to setninger og 400 tegn. Kontroller riktig virksomhet, aktivitet
+   og alle presiseringer mot konkret relevant belegg per setning. Vanlig
+   omskriving er tillatt. Ved særskilt faglig tvil kreves aktivt valg eller
+   redigering av «Sjekk formuleringen». Avvis feil eierskap, utilstrekkelig
+   grunnlag, motsigelser, privat innhold og kopiering. Ingen kildetekst ut.
+2. Samme valg for beskrivelse, sosiale profiler, fellespost, hovedtelefon
+   og kategoripar. Direkte, entydige forslag i ledig felt kan følge én
+   informert gruppegodkjenning. Individuelt dokumenterte alternativer og
+   navngitte katalogprofiler krever aktivt valg ved feltet. Ikke bruk
+   katalogprofil som fagbelegg. Kontakt behandles lokalt. Krev gyldig
+   taksonomi og dokumentert aktivitet. Uegnet verdi holdes tilbake.
+
+Vis kilde ved feltet og «KI-forslag» bare ved modellopphav. Redaktøren
+avgjør bruk uten å attestere faktasjekk. Behold kildetype ved redigering.
+Se [C4-mandatet](../status/IMPORT_C4.md). Ingen reell prøve nå.
+
 ## C3 versjon 6 · eierbeslutning 31. desember 2026
 
 [ADR-013](ADR-013-IMPORT_2_0_EXECUTION_AND_COMMIT_CONTRACT.md) avgrenser

@@ -3,8 +3,8 @@ import os
 import re
 from types import SimpleNamespace
 
-from . import (enrichment, matching, research_build, research_package, research_registry, research_sources,
-               site_search)
+from . import (enrichment, matching, research_build, research_claims, research_package, research_registry,
+               research_sources, site_search)
 
 
 def context(site, registry):
@@ -264,13 +264,6 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
     return site
 
 
-_PREDICATE = r"(?:arrangerer|driver|tilbyr|formidler|viser|presenterer|produserer|samler|forvalter|har|er|ligger)"
-_UNSAFE_CLAIM = re.compile(
-    r"\b(?:aldri|ikke|ingen|ingensteder|uten|tidligere|historisk\w*|gjest\w*|samarbeid\w*|"
-    r"partner\w*|planlegg\w*|sjelden|avlyst|nedlagt|fram til|før|var|hadde|kunne|vil|skal|"
-    r"størst\w*|eldst\w*|alltid|eneste|bare|dessverre|sluttet|unntatt|unngår|neppe|ikke lenger)\b")
-
-
 def _local_summary(name, evidence, activity_pages):
     """Render only closed, named, present-tense facts from home/about pages.
 
@@ -278,19 +271,19 @@ def _local_summary(name, evidence, activity_pages):
     from a company name or attribution of a parent's activities to a branch.
     """
     facts = {}
+    _, denied = research_claims.evidence(name, evidence)
     for url, text in evidence.items():
         if url not in activity_pages:
             continue
-        for part in re.split(r"(?<=[.!?])\s+|\n", text):
-            sentence = " ".join(part.split()).casefold()
-            if not sentence.startswith(name.casefold() + " ") or len(sentence) > 350:
+        for sentence, usable in research_claims.passages(text):
+            if not usable or not sentence.startswith(name.casefold() + " ") or len(sentence) > 350:
                 continue
             body = sentence[len(name.casefold())+1:]
             # Discard a repeated site title and a separate ownership clause.
             body = re.sub(r" [|–—-] " + re.escape(name.casefold()) + "$", "", body)
             body = re.split(r" [–—,-] og (?:er )?en del av ", body)[0].rstrip(".")
             body = body.replace("er norges største museum for ", "er et museum for ")
-            if _UNSAFE_CLAIM.search(body):
+            if research_claims.UNSAFE.search(body) or body in denied:
                 continue
             concert = re.fullmatch(r"arrangerer (konserter|festivaler|utstillinger|forestillinger)", body)
             museum = re.fullmatch(r"er (?:det nasjonale museet|et museum) for "
@@ -309,65 +302,38 @@ def _local_summary(name, evidence, activity_pages):
         return dict(value=value, url=url)
 
 
-def _claims(name, text, *, source):
-    """Require intact subject/predicate/object clauses. Never join bags of words."""
-    actor = matching.normalized_name(name)
-    text = matching.normalized_name(text)
-    if len(text) > 700 or _UNSAFE_CLAIM.search(text):
-        return ()
-    if text.startswith(actor + " "):
-        body = text[len(actor)+1:]
-    elif source and text.startswith("vi "):
-        body = text[3:]
-    else:
-        # Only a venue of this kind can refer to itself this way.
-        noun = next((noun for stem, noun in (("museum", "museet"), ("kulturhus", "kulturhuset"),
-                    ("festival", "festivalen"), ("klubb", "klubben"), ("scene", "scenen"))
-                    if actor.endswith((stem, noun))), None)
-        if not noun:
-            return ()
-        if text.startswith(noun + " "):
-            body = text[len(noun)+1:]
-        elif source and (match := re.fullmatch(r"på " + noun + r" (" + _PREDICATE + r") vi (.+)", text)):
-            body = match[1] + " " + match[2]
-        else:
-            return ()
-    parts = re.split(r" og (?=" + _PREDICATE + r" )", body)
-    if not all(re.fullmatch(_PREDICATE + r" .+", part) for part in parts):
-        return ()
-    return parts
-
-
 def _supports(name, value, excerpts):
-    """Check descriptive claims against cited, visible first-party text only."""
-    if not enrichment._description(value) or not research_build._description(value, " ".join(excerpts)):
-        return False
-    supported = set()
-    for excerpt in excerpts:
-        for sentence in re.split(r"[.!?\n]", excerpt):
-            for clause in _claims(name, sentence, source=True):
-                supported.add(clause)
-                # A neutral summary may omit nonessential size adjectives.
-                supported.add(re.sub(r"\b(?:store|små) (?=(?:saler|scener|rom|lokaler)\b)", "", clause))
-    for sentence in value[:-1].split(". "):
-        claims = _claims(name, sentence, source=False)
-        if not claims or not set(claims) <= supported:
-            return False
-    return True
+    """Whole-text evidence check used by the regression harness."""
+    proof = dict(enumerate(excerpts))
+    lead = dict(value=value, urls=list(proof), provider="MODEL")
+    result, reason = research_claims.assess(name, lead, proof, research_claims.evidence(name, proof))
+    return bool(result and reason == "SUPPORTED")
 
 
 def _verified_leads(name, leads, site):
     proof = site.pop("_proof", {})
     verified = {research_build._location(url):url for url in proof}
     accepted = {}
+    index = research_claims.evidence(name, proof)
+    assessment = site["assessment"] = {}
     for field, lead in leads.items():
         sources = list(dict.fromkeys(verified[loc] for url in lead["urls"]
                                      if (loc := research_build._location(url)) and loc in verified))
         if not sources:
+            assessment[field] = "NO_VERIFIED_SOURCE"
             continue
-        if field == "description" and not _supports(name, lead["value"], [proof[url] for url in sources]):
-            continue
-        accepted[field] = dict(lead, urls=sources)
+        checked = dict(lead, urls=sources)
+        if field == "description":
+            checked, assessment[field] = research_claims.assess(name, checked, proof, index)
+            if not checked:
+                continue
+        accepted[field] = checked
+    classified = research_claims.taxonomy(index, accepted)
+    for field in ("category", "subcategory"):
+        if field in accepted and field not in classified:
+            assessment[field] = "NO_ACTIVITY"
+        accepted.pop(field, None)
+    accepted.update(classified)
     return accepted
 
 

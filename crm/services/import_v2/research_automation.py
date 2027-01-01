@@ -369,11 +369,15 @@ def process(row):
             def measure(index, focus, status, proposal, evidence, leads, site, registry):
                 # No prompt, URLs, values or reviewer data in the trial counters.
                 before = focus.verified if focus else None
+                visible = proposal["fields"]
+                choices = {k:len(v.get("options",[v])) for k,v in visible.items()
+                           if v.get("review") or v.get("options") or v["provider"] == "DIRECTORY"}
                 rounds.append(dict(index=index, strategy=focus.strategy if focus else "baseline", status=status,
-                    fields={k:v["provider"] for k,v in proposal["fields"].items()}, gaps=evidence,
+                    fields={k:v["provider"] for k,v in visible.items() if k not in choices},
+                    choices=choices, assessment=site.get("assessment", {}), gaps=evidence,
                     # Compare to the frozen reference and the last visible values in this grant only.
                     checks={k:jobs.digest([case["scope"],row.ordinal,k,v["value"]])
-                            for k,v in proposal["fields"].items()},
+                            for k,v in visible.items() if k not in choices},
                     available=before.available() if before else [],
                     sent=sorted(before.data(case,index,focus.strategy)) if before else [],
                     pages=site.get("pages_used", site.get("pages", 0)), deferred=site.get("deferred_pages", 0),
