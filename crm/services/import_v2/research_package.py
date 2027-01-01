@@ -297,6 +297,26 @@ def _available_choice(decisions, field, *, discovery=False):
     )
 
 
+def _same_anchor(left, right):
+    # Saved website fields may omit the root slash. Do not merge branches,
+    # language paths, ports or hosts when comparing dependencies.
+    if not isinstance(left, str) or not left or not right or not left.startswith("https://"):
+        return False
+    return left.removesuffix("/") == right.removesuffix("/")
+
+
+def _independent_fields(fields, website, prior, chosen):
+    # Keep independent register and membership entries when a website
+    # differs, without changing their confirmation rules.
+    if chosen:
+        if chosen["mode"] == "VALUE" and _same_anchor(chosen.get("value"), website):
+            return fields
+    elif not prior or _same_anchor(prior, website):
+        return fields
+    return {k:v for k,v in fields.items() if k == "website" or
+            all(o["provider"] in {"BRREG", "DIRECTORY"} for o in v.get("options",[v]))}
+
+
 def offer(run, basis, root, stamp, user_id):
     if (not enabled() or not designated(run.draft.job_id) or run.requested_by_id != user_id
             or root["candidate"]["type"] != "actor"):
@@ -338,11 +358,12 @@ def offer(run, basis, root, stamp, user_id):
             if key not in {"website", *review_choices.SOCIAL_FIELDS} or key in fields or key in blocked:
                 continue
             previous = profile.get(key) or candidate["fields"].get(key)
-            if not item.get("confirm") and previous and previous != item["value"] and key not in decisions.get("fields", {}):
+            if not item.get("confirm") and previous and not _same_anchor(previous, item["value"]) and key not in decisions.get("fields", {}):
                 alternatives[key] = item
         chosen = decisions.get("fields", {}).get("website")
-        if "website" in alternatives or (chosen and "model_id" not in chosen and chosen["mode"] != "KEEP"):
-            fields = {k:v for k,v in fields.items() if v["provider"] == "BRREG"}
+        prior = profile.get("website") or candidate["fields"].get("website")
+        fields = _independent_fields(fields, actor["url"], prior, chosen)
+        alternatives = _independent_fields(alternatives, actor["url"], prior, chosen)
     if "category" in fields:
         children = review_choices.effective_value(candidate, decisions, "subcategory") or profile.get("subcategory")
         if children and ("options" in fields["category"] or not set(children if isinstance(children, list) else [children]).issubset(

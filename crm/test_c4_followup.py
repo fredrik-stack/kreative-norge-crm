@@ -168,12 +168,12 @@ class FreshPathTests(SimpleTestCase):
         self.simulate('<a href="/om-oss">Om oss</a>', text, [dict(HOME, description=GOOD["description"])])
         self.assertEqual(self.calls, ["baseline"])
 
-    def test_category_citation_requires_first_party_about_evidence(self):
+    def test_category_alone_cannot_trigger_followup(self):
         from crm.test_import_c2_adaptive import GOOD, HOME, SOCIAL
         from crm.test_import_c2_discovery import ROOT
         text = f"<p>{NAME} viser kunsten i to store saler.</p>"
         actor = self.simulate(SOCIAL + text, "<p>Vi arrangerer konserter.</p>",
                               [dict(HOME, description=GOOD["description"]),
                                {"category":lead("musikk",ROOT+"om-oss")}])
-        self.assertEqual(self.calls, ["baseline","activity"])
-        self.assertEqual(actor["fields"]["category"]["urls"], [ROOT+"om-oss"])
+        self.assertEqual(self.calls, ["baseline"])
+        self.assertNotIn("category", actor["fields"])

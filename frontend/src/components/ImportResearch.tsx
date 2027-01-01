@@ -53,18 +53,27 @@ export type ResearchSelection={
 };
 
 // Store only the selected index and the server stamp, never an extra copy
-// of temporary proposal values. -1 means excluded, including late arrivals.
-export type ResearchDecisions=Record<string,{stamp:string;index:number}>;
+// of temporary proposal values. Only pending defaults can be released as a group.
+export type ResearchDecisions=Record<string,{stamp:string;index:number;late?:boolean}>;
 
 export function refreshDecisions(previous:ImportResearch|undefined,next:ImportResearch,decisions:ResearchDecisions){
   const result:ResearchDecisions={};
   for(const [key,offer] of Object.entries(next.fields)){
     const unchanged=previous&&previous.model_id===next.model_id&&previous.expires_at===next.expires_at&&
       JSON.stringify(previous.fields[key])===JSON.stringify(offer);
-    if(!unchanged)result[key]={stamp:next.stamp,index:-1};
-    else if(decisions[key])result[key]={stamp:next.stamp,index:decisions[key].stamp===previous.stamp?decisions[key].index:-1};
+    const prior=decisions[key];
+    if(!unchanged){
+      // A new explicit alternative needs no index. Never reapply an index
+      // from another source, grant, or superseded offer.
+      if(!offer.confirm||offer.review&&key==="description"||prior)result[key]={stamp:next.stamp,index:-1,
+        late:!prior&&!previous?.fields[key]};
+    }else if(prior)result[key]=prior.stamp===previous.stamp?{...prior,stamp:next.stamp}:{stamp:next.stamp,index:-1};
   }
   return result;
+}
+
+export function releaseLate(decisions:ResearchDecisions,stamp:string):ResearchDecisions{
+  return Object.fromEntries(Object.entries(decisions).filter(([,d])=>!d.late||d.stamp!==stamp));
 }
 
 function validOffer(field:string,offer:Offer){

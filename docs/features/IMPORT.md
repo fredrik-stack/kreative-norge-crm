@@ -1,5 +1,9 @@
 # Feature: Import
 
+## C6 · når forslag blir klare
+
+På et urørt kort du åpner igjen etter innhenting, kan entydige forslag stå ferdig utfylt. På et kort du har åpent, viser «Fyll inn … nye forslag» hvor mange ledige felt som kan fylles. Du kan fortsette uten å bruke dem. Knappen starter ingen søk og lagrer ingenting. Kontroller hva som er med før «Godkjenn og gå videre». Behold egne valg for steder, medlemsprofiler og alternativer. Ved endring eller «Ta senere» må du kontrollere gjenstående forslag.
+
 ## C4A · forslag i sperrede prøveutkast
 
 Ved ledig felt kan du redigere eller velge bort et tydelig forslag direkte.

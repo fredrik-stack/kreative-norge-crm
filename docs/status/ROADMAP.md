@@ -1,5 +1,9 @@
 # Roadmap
 
+## C6 før eierprøve
+
+[Prøv sene forslag i samme fane og mål kjerneopplysninger](IMPORT_C6.md). Før avtalt eierprøve kreves trygg flyt og minst to nyttige kort. Beskrivelse og kategorier er parkert for videre utvikling. Eldre punkter er historikk.
+
 ## C5 v2 før ny eierprøve
 
 [Verifiser kategorier og deretter teknisk nytte](IMPORT_C5.md). Utvidet kildebruk, tidligere visning og eierprøve avventer egen beslutning. Tidligere planer følger som historikk.

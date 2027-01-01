@@ -264,6 +264,26 @@ class _Page(enrichment.OfficialPage):
             self.pending = text
             self.named_contact = named_contact
             return
+        # A shared line may contain exactly two labelled, independently
+        # checkable contacts. Never extract substrings from staff listings.
+        if not self.shared and not heading and self.name and "@" in text:
+            parts = re.split(r"\s*[·|•/]\s*|\s+[–-]\s+", text)
+            if len(parts) == 2:
+                for address, number in (parts, reversed(parts)):
+                    box = _MAIL.search(address)
+                    board = _BOARD.fullmatch(number) or (named_contact and _PHONE.fullmatch(number))
+                    if (not box or not board or box.end() != len(address)
+                            or box.start() and not _MAIL_LABEL.fullmatch(address[:box.start()].strip())):
+                        continue
+                    value = box[1].lower()
+                    phone = normalize_phone(board[1], "NO").e164
+                    if (value.endswith("@" + self.host) and (not mail or mail == value)
+                            and phone and (not tel or re.fullmatch(_NUMBER, tel)
+                                           and normalize_phone(tel, "NO").e164 == phone)):
+                        self.contacts["email"].add(value)
+                        self.contacts["phone"].add(phone)
+                        self.named_contact = named_contact
+                    return
         if pending and not _MAIL_LABEL.fullmatch(pending) and (
                 number := re.fullmatch(_NUMBER, text) or _PHONE.fullmatch(text)):
             text = pending + " " + number[1]
@@ -534,12 +554,13 @@ def _official(website, *, authorize, name, read, discover=False, reserve_listing
             branch = page.branch
             if branch == "/no" and page.identity:
                 result["language_home"] = True
+            routes = secondary_navigation(page) if discover else {}
+            routes.update(page.links)
+            # A verified contact path outranks an about or programme page.
+            # Keep room for a cited directory within the four-page limit.
             priority = ("CONTACT", "ABOUT") if reserve_listing else ("CONTACT", "ABOUT", "MUSIC")
-            urls.extend(dict.fromkeys(page.links[key] for key in priority
-                                      if key in page.links and page.links[key] != page.url))
-            if discover:
-                # New links are strictly lower priority than existing routes.
-                urls.extend(target for target in secondary_navigation(page).values() if target not in urls)
+            urls.extend(dict.fromkeys(routes[key] for key in priority
+                                      if key in routes and routes[key] != page.url))
         for field, values in page.contacts.items():
             for value in values:
                 sources.setdefault(field, {}).setdefault(value, page.url)

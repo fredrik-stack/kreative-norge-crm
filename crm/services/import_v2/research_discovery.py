@@ -2,6 +2,7 @@
 import os
 import re
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 from . import (enrichment, matching, research_build, research_claims, research_package, research_registry,
                research_sources, site_search)
@@ -161,11 +162,16 @@ def _about_links(page, leads):
     # Permit only a bounded about-page on this already confirmed branch.
     # Never accept a free path, the model's proposed contact or social profile.
     root = research_package._path(page.url)
-    links = list(leads.get("description", {}).get("urls", ()))
-    # A channel hint can point to the same permitted first-party about page.
-    # Never displace a previously found page or fetch the social profile itself.
-    if not page.links.get("ABOUT"):
-        for key in (*enrichment.SOCIAL_FIELDS.values(), "category", "subcategory"):
+    # Follow a first-party citation for a missing profile, never to
+    # improve a description or a category in isolation.
+    if "ABOUT" in research_sources.secondary_navigation(page):
+        return
+    links = [url for key in enrichment.SOCIAL_FIELDS.values() for url in leads.get(key, {}).get("urls", ())]
+    # Existing about-route discovery remains useful for missing first-party
+    # profiles even when the URL was first cited for a different claim.
+    present = {enrichment.SOCIAL_FIELDS.get(urlsplit(url).hostname.removeprefix("www.")) for url in page.social}
+    if not {"facebook_url", "instagram_url"} <= present:
+        for key in ("description", "category", "subcategory"):
             links.extend(leads.get(key, {}).get("urls", ()))
     for link in links:
         path = research_package._path(link)

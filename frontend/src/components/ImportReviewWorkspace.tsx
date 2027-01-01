@@ -1,6 +1,6 @@
 import {useSearchExpiry} from "./useSearchExpiry";
 import {ImportSearchWindow,offerScope,type FieldOffers} from "./ImportSearchWindow";
-import {ResearchChoice,ResearchAlternative,ResearchLink,ResearchSources,researchSelection,refreshDecisions,type ResearchDecisions,type ResearchSelection} from "./ImportResearch";
+import {ResearchChoice,ResearchAlternative,ResearchLink,ResearchSources,researchSelection,releaseLate,refreshDecisions,type ResearchDecisions,type ResearchSelection} from "./ImportResearch";
 import {formatTagInput,parseTagInput} from "../tagInput";
 import {PublicSwitch} from "./PublicSwitch";
 import {ImportProfilePlaces,ImportPlaceVisibility} from "./ImportProfilePlaces";
@@ -335,12 +335,32 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     tenantId,jobId,row?.analysis_id,row?.review.ordinal,row?.review.decisions.identity?.mode??row?.proposed_identity,
     row?.review.decisions.identity?.target_id,
   ]),[tenantId,jobId]);
+  // Remember the version seen, never the temporary values of another card.
+  const visited=useRef(new Map<string,{key:string;card:string;offer?:string}>());
   const updateActive=useCallback((next:ImportReviewDetail)=>{
     const previous=activeRef.current;
     const proposal=next.card?.research,key=proposalKey(next);
-    if(proposal&&previous?.analysis_id===next.analysis_id&&previous.review.ordinal===next.review.ordinal){
-      const old=proposalKey(previous)===key?previous.card?.research:undefined;
-      setDecisions(current=>({...current,[key]:refreshDecisions(old,proposal,current[key]??{})}));
+    const row=JSON.stringify([next.job_id,next.analysis_id,next.review.ordinal]);
+    const seen=visited.current.get(row);
+    if(next.card)visited.current.set(row,{key,card:next.card.stamp,offer:proposal?.stamp??seen?.offer});
+    if(proposal){
+      const same=previous?.analysis_id===next.analysis_id&&previous.review.ordinal===next.review.ordinal;
+      const old=same&&proposalKey(previous)===key?previous.card?.research:undefined;
+      const changed=seen&&(seen.key!==key||seen.card!==next.card?.stamp||seen.offer&&seen.offer!==proposal.stamp);
+      setDecisions(current=>{
+        const saved=current[key]??{};
+        if(same)return {...current,[key]:refreshDecisions(old,proposal,saved)};
+        if(changed){
+          return {...current,[key]:refreshDecisions(undefined,proposal,saved)};
+        }
+        if(next.review.status==="UNRESOLVED"){
+          // Defer also holds implicit defaults. Retain decisions on this version.
+          return {...current,[key]:{...refreshDecisions(undefined,proposal,{}),...saved}};
+        }
+        if(!next.review.revision&&next.review.status==="OPEN"&&Object.values(saved).every(d=>d.late))
+          return {...current,[key]:releaseLate(saved,proposal.stamp)};
+        return current;
+      });
     }
     activeRef.current=next;
     setActive(next);
@@ -462,14 +482,14 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
     setActive(row=>row?.card?.research===research?{...row,card:{...row.card,research:undefined}}:row);
     setError(previous=>previous||"Forslagene har utløpt. Lagrede valg er bevart.");
   });
-  const proposals=active&&active.candidate.type==="actor"&&research&&(selection||active.proposed_identity)
+  const selectProposals=(selectionState:ResearchDecisions)=>active&&active.candidate.type==="actor"&&research&&(selection||active.proposed_identity)
     &&Date.parse(research.expires_at)>Date.now()?
     researchSelection(research,fields,context,field=>selectedValue(active,field),
       field=>!drafts[field]&&(!active.review.decisions.fields?.[field]||
         (canOmit(field)&&active.review.decisions.fields[field].mode==="KEEP"))&&!active.candidate.conflicts[field]?.length
         &&!active.review.problems.some(p=>p.field===field&&p.severity!=="ADVISORY"&&!(field==="category"&&p.code==="INVALID_CATEGORY"))
         &&!display(selectedValue(active,field))&&!display(existingValue(active,field)),
-      field=>active.review.decisions.fields?.[field]?.mode==="KEEP",decisions[researchKey]??{},
+      field=>active.review.decisions.fields?.[field]?.mode==="KEEP",selectionState,
       (field,index)=>{
         // Exclusion of an automatic proposal must also survive reopening.
         if(index<0&&!research.fields[field].confirm&&canOmit(field)&&active.review.decisions.fields?.[field]?.mode!=="KEEP"){
@@ -479,6 +499,22 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
         }
         setDecisions(prev=>({...prev,[researchKey]:{...prev[researchKey],[field]:{stamp:research.stamp,index}}}));
       }):undefined;
+  const currentChoices=decisions[researchKey]??{};
+  const proposals=selectProposals(currentChoices);
+  const released=research&&Object.values(currentChoices).some(d=>d.late)
+    ?releaseLate(currentChoices,research.stamp):undefined;
+  const ready=released?selectProposals(released):undefined;
+  const lateKeys=ready?.included.filter(k=>currentChoices[k]?.late&&!proposals?.choices[k]?.included)??[];
+  function fillLate(){
+    if(!active||!research||!ready||activeRef.current!==active||saving.current||loadingOrdinal.current!==null||
+      Object.keys(draftBuffer.current).length||Date.parse(research.expires_at)<=Date.now())return;
+    setDecisions(current=>{
+      if(current[researchKey]!==currentChoices)return current;
+      const next={...currentChoices};
+      for(const key of lateKeys)next[key]={stamp:research.stamp,index:0};
+      return {...current,[researchKey]:next};
+    });
+  }
   const required = active ? remaining(active).filter(p=>!(p.code==="INVALID_CATEGORY"&&proposals?.validParent)) : [];
   const openChoices=required.length+(active?.card?.contacts.reduce((count,pair)=>
     count+remaining(pair.person).length+remaining(pair.link).length,0)??0);
@@ -1130,6 +1166,8 @@ export function ImportReviewWorkspace({searchVisit,tenantId, jobId, revision, of
                 {active.card?.simulated&&<p className="meta">Simulert research · Ingen eksterne oppslag</p>}
                 {active.card?.research_status&&<p className="meta" role="status">{active.card.research_status==="PENDING"?
                   (active.card.discovery?"Henter forslag … Du kan redigere imens.":"Undersøker kilder … Du kan redigere imens."):"Forslag er utilgjengelige. Du kan fylle ut feltene selv."}</p>}
+                {lateKeys.length>0&&<button type="button" className="ghost-button" disabled={navigationDisabled||!!afterSave}
+                  onClick={fillLate}>Fyll inn {lateKeys.length} {lateKeys.length===1?"nytt":"nye"} forslag</button>}
                 {active.model_trial?<p className="meta">Kun i prøveutkastet</p>:
                   [active,...(active.card?.contacts.map(pair=>pair.person)??[])].some(sharedEdit)&&
                   <p className="meta">Ved fullføring endres også opplysningene for andre musikkontor.</p>}

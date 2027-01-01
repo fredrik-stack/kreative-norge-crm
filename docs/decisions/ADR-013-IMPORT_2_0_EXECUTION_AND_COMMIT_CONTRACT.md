@@ -541,3 +541,7 @@ svikt uten å gjenaktivere betalte søk eller fjerne godkjente valg.
 ### C5 v2 · eierbeslutning 1. januar 2027
 
 I sperrede stagingutkast viser eksisterende kategorifelt kilde og hva «Bruk forslag» velger. Ett aktivt valg kan omfatte et synlig sammenhørende par. En usikker underkategori krever eget valg når hovedkategorien allerede er entydig. Ingen automatisk inkludering av skjønnsforslag ved fokus, navigasjon eller gruppegodkjenning. Alternativer beholdes ved reell tvil, uten forhåndsvalg. Kontroller sammenhengen på nytt på server mot effektiv hovedkategori. Beskytt eksisterende felt, redigering, fravalg og kvitterte verdier. Ingen endring av register, manuelle flervalg, tags eller offentlig visning. Operatøren kan godkjenne oppstart og tekniske valg kun i nye avgrensede prøveutkast etter ADR-014.
+
+### C6 · eierbeslutning 1. januar 2027
+
+I sperrede stagingutkast kan et urørt kort ved retur til samme grunnlag i samme fane få de samme direkte valgene som ved fersk åpning. På et fortsatt åpent kort holdes nye forslag utenfor til «Fyll inn … nye forslag» eller enkeltvalg. Antallet gjelder bare gyldige, direkte ledige felt. Handlingen endrer bare synlig utkast og starter ingen søk. Bruk vanlig gruppegodkjenning av synlige valg. Bevar redigering, fravalg, utsettelser, kvitteringer og krav om aktivt valg av alternativer. Ny identitet, endret kilde, uavklart lagring eller utløp gir ingen automatisk inkludering. Se [C6](../status/IMPORT_C6.md).

@@ -286,3 +286,9 @@ Trekk tilgang til ny prøve ved svikt, bevar sperrer, godkjente valg og regnskap
 I fullføringssperrede stagingutkast kan modellen foreslå hele den versjonerte aktørstrukturen i Editor. Kontroller gyldig forelder og nøyaktig barn ved forslag og lagring. Krev tillatt, lokalt bekreftet egen side med konkret, varig aktivitet hos rett virksomhet og kilde per felt. Beskrivelsesfilteret og tidligere entydige lokale uttrykk avgrenser ikke dette utvalget. En medlemsoppføring gir fortsatt bare profilbelegg. Entydig fagplassering kan fylle et ledig felt. Skjønn og alternative plasseringer krever synlig aktivt valg, også når det bare finnes én. Behold selvstendig støttet hovedkategori ved svak eller ugyldig underkategori. Se ADR-013 for valg.
 
 Etter verifisert utrulling gjelder et engangsmandat for én ny teknisk seksprøve og betinget én separat etterprøve på inntil to andre virksomheter, bare ved dokumentert feil, avgrenset retting og behov for reell verifikasjon. Følg [C5](../status/IMPORT_C5.md). Ingen ny kilde, ny datatype, utvidet personbehandling, eierprøve eller varig aktivering.
+
+### C6 · engangsmandat 1. januar 2027
+
+Én ny teknisk, fullføringssperret prøve hos Nord etter verifisert utrulling. Autorisert operatør velger, klarerer, starter og prøver utkastvalg på seks nye virksomheter. Ingen etterprøve fra C5, eierprøve eller varig aktivering. Se [C6](../status/IMPORT_C6.md).
+
+Behold Global, Astra med eget nettsøk, store=false, åtte verktøyhandlinger og 8 192 utdata per kall. Høyst tre runder og fire lokale sider per virksomhet, 18 kall samlet. Prioriter identitet, nettsted, Facebook og Instagram. Bare konkrete uløste hovedfelt med nytt kontrollerbart spor kan utløse oppfølging. Beskrivelse og fag utløser ingen egen innhenting. Fellespost og hovednummer kontrolleres lokalt. Behold C3-kontekst, C4-kildegrenser, tilgang, retensjon og kumulativ kostnadskontroll. Ingen Brave, bilder eller direkte profilinnhenting.
