@@ -168,7 +168,8 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
                     if len(evidence) != 1:
                         if (len({v[2] for v in evidence.values()}) != 1
                                 or any(v[2] == "DIRECTORY" for v in evidence.values())
-                                and len({v[1] for v in evidence.values()}) < len(evidence)):
+                                and len({v[1] for v in evidence.values()}) < len(evidence)
+                                and not (len(directories) == 1 and directories[0].get("single_entry") is True)):
                             # Incompatible registry and first-party ownership claims.
                             reasons[field] = "AMBIGUOUS"
                         else:

@@ -161,7 +161,13 @@ def _about_links(page, leads):
     # Permit only a bounded about-page on this already confirmed branch.
     # Never accept a free path, the model's proposed contact or social profile.
     root = research_package._path(page.url)
-    for link in leads.get("description", {}).get("urls", ()):
+    links = list(leads.get("description", {}).get("urls", ()))
+    # A channel hint can point to the same permitted first-party about page.
+    # Never displace a previously found page or fetch the social profile itself.
+    if not page.links.get("ABOUT"):
+        for key in enrichment.SOCIAL_FIELDS.values():
+            links.extend(leads.get(key, {}).get("urls", ()))
+    for link in links:
         path = research_package._path(link)
         if (not path or path[:len(root)] != root
                 or enrichment.website_host(link) != enrichment.website_host(page.url)
@@ -201,6 +207,7 @@ def _read_once(memo, address, branch, **kwargs):
             keep = ("matched", "entries") if role == "listing" else (
                 "identity", "identity_conflict", "shared", "site_name", "business_links", "links", "contacts",
                 "name", "branch", "excerpt", "description", "evidence")
+            single_entry = getattr(page, "single_entry", False)
             page = SimpleNamespace(**{k:getattr(page, k) for k in ("url", "social", *keep)})
             if role == "official":
                 remaining = max(0, enrichment.MAX_SOURCE_CHARS - memo.get("text_count", 0))
@@ -208,6 +215,7 @@ def _read_once(memo, address, branch, **kwargs):
                 memo["text_count"] = memo.get("text_count", 0) + len(page.evidence)
             else:
                 page.entries = bool(page.entries)
+                page.single_entry = single_entry
             pages[research_build._location(page.url)] = role, status, page
         pages[key] = role, status, page
     original_role, status, page = pages[key]
