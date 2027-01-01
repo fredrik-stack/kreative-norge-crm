@@ -22,6 +22,7 @@ _NUMBER = r"((?:(?:\+47|0047|\(\+47\))[ .-]?)?[23567](?:[ .-]?[0-9]){7})"
 _BOARD = re.compile(r"(?:sentralbord(?:et)?|switchboard|hovednummer)\s*:?\s*" + _NUMBER, re.I)
 _PHONE = re.compile(r"(?:telefon|tlf\.?)\s*:?\s*" + _NUMBER, re.I)
 _PHONE_LABEL = re.compile(r"(?:telefon|tlf\.?)\s*:?", re.I)
+_PHONE_PAGE = {"telefon og adresse", "telefon og adresser"}
 _MAIL_LABEL = re.compile(r"(?:e-?post(?:adresse)?|post|fellespost|felles e-post|mail|ta kontakt|send e-post)\s*:?", re.I)
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _SECTIONS = {"header", "nav", "footer", "section", "main", "article", "address"}
@@ -108,6 +109,9 @@ class _Page(enrichment.OfficialPage):
         self.identity_conflict = False
         self.title_seen = False
         self.business_links = {}
+        self.secondary_links = {}
+        self.secondary_owner = False
+        self.secondary_conflict = False
         self.footer = None
 
     def _check_label(self, tag, text):
@@ -124,7 +128,14 @@ class _Page(enrichment.OfficialPage):
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         for part in parts:
             subject = re.sub(r"^(?:kontakt|om|velkommen til|opplev) ", "", part, flags=re.I)
-            if same_name(self.name, subject) or _PAGE_LABEL.fullmatch(part):
+            # Extra routes must name this business and cannot share a
+            # page title or primary heading with a different owner.
+            actor = same_name(self.name, subject)
+            if actor:
+                self.secondary_owner = True
+            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE):
+                self.secondary_conflict = True
+            if actor or _PAGE_LABEL.fullmatch(part):
                 continue
             # A municipality may own a specifically scoped path. This never
             # authorizes its general contact block or social profiles.
@@ -236,8 +247,14 @@ class _Page(enrichment.OfficialPage):
             named = bool(actor and label in {f"kontakt {actor}", f"{actor} kontakt",
                                              f"kontaktinformasjon {actor}"})
             support = label in {"sentralbord", "sentralbordet", "switchboard", "hovednummer"}
+            # The matching section heading can retain general context, but
+            # cannot establish ownership, reopen a blocked section or turn
+            # an unlabelled number into a switchboard.
+            phone_page = (label in _PHONE_PAGE and self.secondary_owner and not self.secondary_conflict
+                          and not self.shared and urlsplit(self.url).path.rstrip("/").rsplit("/", 1)[-1]
+                          == label.replace(" ", "-"))
             self.general = (named or label == actor or self.general and
-                            (support or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
+                            (support or phone_page or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
             self.named_contact = named
             if not support:
                 return
@@ -324,6 +341,21 @@ class _Page(enrichment.OfficialPage):
         if not url or enrichment.website_host(url) != self.host:
             return
         parent, _, leaf = urlsplit(url).path.rstrip("/").rpartition("/")
+        # Additional navigation for a named, independent home page only.
+        # Never synthesize a path or accept a URL from a search result here.
+        if not self.branch and not urlsplit(self.url).path.strip("/") and self.partner_section is None:
+            label = " ".join(self.anchor_label.casefold().split())
+            kind = None
+            if parent in {"/nb", "/nn", "/no"}:
+                if leaf in {"kontakt", "kontakt-oss"} and label in {"kontakt", "kontakt oss", "kontaktinformasjon"}:
+                    kind = "CONTACT"
+                elif leaf == "om-oss" and label == "om oss":
+                    kind = "ABOUT"
+            if (parent in {"", "/om-oss", "/informasjon"} and leaf in {"telefon-og-adresser", "telefon-og-adresse"}
+                    and label in {"telefon og adresser", "telefon og adresse", "kontakt", "kontakt oss"}):
+                kind = "CONTACT"
+            if kind:
+                self.secondary_links.setdefault(kind, set()).add(url)
         if parent not in {self.branch, self.branch+"/om-oss", self.branch+"/om", self.branch+"/besok-oss",
                           self.branch+"/om-museet", self.branch+"/om-festivalen", self.branch+"/informasjon",
                           self.branch+"/om-"+self.host.split(".")[0]}:
@@ -460,6 +492,17 @@ def official(website, *, authorize, name=""):
     return _official(website, authorize=lambda: enabled() and authorize(), name=name, read=_read)
 
 
+def secondary_navigation(page):
+    if not page.identity or page.shared:
+        return {}
+    extra = {}
+    for kind in ("CONTACT", "ABOUT"):
+        candidates = page.secondary_links.get(kind, ())
+        if kind not in page.links and len(candidates) == 1:
+            extra[kind], = candidates
+    return extra
+
+
 def _official(website, *, authorize, name, read, discover=False, reserve_listing=False):
     result = dict(status="DISABLED", pages=0, fields={}, conflicts=[], profiles={}, profile_sources={}, outcomes=[])
     if authorize() is not True:
@@ -494,6 +537,9 @@ def _official(website, *, authorize, name, read, discover=False, reserve_listing
             priority = ("CONTACT", "ABOUT") if reserve_listing else ("CONTACT", "ABOUT", "MUSIC")
             urls.extend(dict.fromkeys(page.links[key] for key in priority
                                       if key in page.links and page.links[key] != page.url))
+            if discover:
+                # New links are strictly lower priority than existing routes.
+                urls.extend(target for target in secondary_navigation(page).values() if target not in urls)
         for field, values in page.contacts.items():
             for value in values:
                 sources.setdefault(field, {}).setdefault(value, page.url)

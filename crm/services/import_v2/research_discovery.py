@@ -206,6 +206,7 @@ def _read_once(memo, address, branch, **kwargs):
         if page:
             keep = ("matched", "entries") if role == "listing" else (
                 "identity", "identity_conflict", "shared", "site_name", "business_links", "links", "contacts",
+                "secondary_links", "secondary_owner", "secondary_conflict",
                 "name", "branch", "excerpt", "description", "evidence")
             single_entry = getattr(page, "single_entry", False)
             page = SimpleNamespace(**{k:getattr(page, k) for k in ("url", "social", *keep)})
@@ -229,6 +230,7 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
         return {}
     evidence = {}
     activity_pages = set()
+    supplemental = {}
 
     def read(address, branch, **kwargs):
         if site_search.private_overlap(private, address):
@@ -244,9 +246,14 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
                 for label, target in page.business_links.items():
                     page.links.setdefault(label, target)
                 _about_links(page, leads)
+                supplemental.update(research_sources.secondary_navigation(page))
+                if "ABOUT" in supplemental:
+                    activity_pages.add(supplemental["ABOUT"])
                 activity_pages.add(page.url)
                 if page.links.get("ABOUT"):
                     activity_pages.add(page.links["ABOUT"])
+            elif address in supplemental.values() and (not page.secondary_owner or page.secondary_conflict):
+                return "CONFLICT", None
             evidence[page.url] = page.evidence
         return status, page
 

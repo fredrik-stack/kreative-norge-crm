@@ -199,6 +199,95 @@ class DiscoveryTests(SimpleTestCase):
         self.assertEqual(fields["description"]["urls"], [about])
         self.assertEqual(fields["description"]["value"], claim)
 
+    def test_norwegian_navigation_binds_both_pages_to_actor(self):
+        about, contact = ROOT+"nb/om-oss", ROOT+"nb/kontakt"
+        self.transport.side_effect = [
+            page(ROOT, f'<title>{NAME}</title><nav><a href="/nb/kontakt">Kontakt</a>'
+                       '<a href="/nb/om-oss">Om oss</a></nav>'),
+            page(contact, f'<title>Kontakt – {NAME}</title><p>Sentralbord 22 22 22 22</p>'
+                          '<p>post@fjordenskulturhus.example</p>'),
+            page(about, f'<title>Om oss | {NAME}</title><p>{NAME} lager lyddesign for film.</p>'),
+        ]
+        fields, _ = self.collect(dict(website=lead(ROOT), category=lead("film", about),
+                                     subcategory=lead("Filmlyd", about)))
+        self.assertEqual([c.args[0] for c in self.transport.call_args_list], [ROOT, contact, about])
+        self.assertEqual(fields["email"]["value"], "post@fjordenskulturhus.example")
+        self.assertEqual(fields["phone"]["value"], "+4722222222")
+        self.assertEqual(fields["phone"]["urls"], [contact])
+        self.assertEqual(fields["subcategory"]["value"], "Filmlyd")
+        self.assertEqual(fields["category"]["urls"], [about])
+
+    def test_named_switchboard_page_does_not_supply_ticket_office(self):
+        contact = ROOT+"om-oss/telefon-og-adresser"
+        self.transport.side_effect = [
+            page(ROOT, f'<h1>{NAME}</h1><a href="{contact}">Telefon og adresser</a>'),
+            page(contact, f'<title>Telefon og adresser | {NAME}</title><h1>Telefon og adresser</h1>'
+                          '<section><h2>Billettkontor</h2>'
+                          '<p>Telefon 23 23 23 23</p></section><p>Sentralbord 22 22 22 22</p>'),
+        ]
+        fields, _ = self.collect()
+        self.assertEqual(fields["phone"]["value"], "+4722222222")
+        self.assertEqual(fields["phone"]["urls"], [contact])
+
+    def test_language_paths_require_unambiguous_navigation_from_home(self):
+        for links in (
+            '<a href="/nb/kontakt">Booking</a>', '<a href="/nb/kontakt">Presse</a>',
+            '<a href="/nb/ansatt">Kontakt</a>', '<a href="/nb/om-oss?x=1">Om oss</a>',
+            '<a href="/nb/kontakt">Kontakt</a><a href="/nn/kontakt">Kontakt</a>',
+            '<a href="https://annen.example/nb/kontakt">Kontakt</a>',
+            '<a href="/avdeling/nb/kontakt">Kontakt</a>',
+            '<a hidden href="/nb/kontakt">Kontakt</a>',
+        ):
+            with self.subTest(links=links):
+                self.register.side_effect = [results(), results(units=True)]
+                self.register.reset_mock()
+                self.transport.reset_mock()
+                self.transport.side_effect = [page(ROOT, f"<title>{NAME}</title>{links}")]
+                fields, _ = self.collect()
+                self.assertEqual(self.transport.call_count, 1)
+                self.assertEqual(set(fields), {"website"})
+
+    def test_phone_page_heading_alone_never_qualifies_a_number(self):
+        contact = ROOT+"telefon-og-adresse"
+        self.transport.side_effect = [
+            page(ROOT, f'<title>{NAME}</title><a href="{contact}">Kontakt</a>'),
+            page(contact, f'<title>{NAME}</title><h1>Telefon og adresse</h1><p>Telefon 22 22 22 22</p>'
+                          '<h2>Presse</h2><h3>Telefon og adresse</h3><p>Sentralbord 23 23 23 23</p>'),
+        ]
+        fields, _ = self.collect()
+        self.assertEqual(self.transport.call_count, 2)
+        self.assertEqual(set(fields), {"website"})
+
+    def test_existing_routes_take_priority_over_new_contact_even_if_it_conflicts(self):
+        about = ROOT+"om-oss"
+        contact = ROOT+"no/kontakt"
+        self.transport.side_effect = [
+            page(ROOT, f'<title>{NAME}</title><a href="{contact}">Kontakt oss</a>'
+                       f'<a href="{about}">Om oss</a>'),
+            page(about, f"<p>{NAME} lager lyddesign for film.</p>"),
+            page(contact, "<title>En annen scene</title><p>Sentralbord 22 22 22 22</p>"),
+        ]
+        fields, _ = self.collect(dict(website=lead(ROOT), category=lead("film", about)))
+        self.assertEqual([c.args[0] for c in self.transport.call_args_list], [ROOT, about, contact])
+        self.assertEqual(fields["category"]["value"], "film")
+        self.assertNotIn("phone", fields)
+
+    def test_unverified_secondary_page_cannot_supply_contacts_or_activity(self):
+        for title in ("Kontakt", "Et annet teater", NAME+" – Annen eier", NAME+" ENK"):
+            with self.subTest(title=title):
+                self.register.side_effect = [results(), results(units=True)]
+                self.register.reset_mock()
+                self.transport.reset_mock()
+                about = ROOT+"nn/om-oss"
+                self.transport.side_effect = [
+                    page(ROOT, f'<title>{NAME}</title><a href="{about}">Om oss</a>'),
+                    page(about, f"<title>{title}</title><p>Vi lager lyddesign for film.</p>"
+                                "<p>Sentralbord 22 22 22 22</p>"),
+                ]
+                fields, _ = self.collect(dict(website=lead(ROOT), category=lead("film", about)))
+                self.assertEqual(self.transport.call_count, 2)
+                self.assertEqual(set(fields), {"website"})
+
     def test_second_sentence_cannot_smuggle_an_unverified_claim(self):
         self.transport.side_effect = [page(ROOT, f"<title>{NAME}</title><p>{NAME} viser kunsten i to store saler.</p>")]
         claim = f"{NAME} viser kunsten i to saler. Huset har tre gallerier."
