@@ -53,8 +53,13 @@ try {
       }
     }
   }
-  const wanted=mode==="skip"?"":mode==="pair"?"kunst-design":mode==="empty"?"kreativ-teknologi":"film";
-  const detail=mode==="pair"?"Grafisk design":mode==="film"?"Filmlyd":"";
+  if(mode==="child"){
+    await expect(parent).toHaveValue("musikk");
+    await expect(child).toHaveValue("");
+    await button("Bruk forslag").click();
+  }
+  const wanted=["child","omit_child"].includes(mode)?"musikk":mode==="skip"?"":mode==="pair"?"kunst-design":mode==="empty"?"kreativ-teknologi":"film";
+  const detail=mode==="child"?"Artister & Band":mode==="pair"?"Grafisk design":mode==="film"?"Filmlyd":"";
   await expect(parent).toHaveValue(wanted);
   await expect(child).toHaveValue(detail);
   await button("Godkjenn og gå videre").click();

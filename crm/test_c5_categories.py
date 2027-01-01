@@ -115,6 +115,20 @@ class Structure(SimpleTestCase):
         fields = collect("musikk","Artister & Band","Vi jobber med artister og band.")["fields"]
         self.assertNotIn("subcategory", fields)
 
+    def test_second_activity_and_semantic_veto(self):
+        first = "Vi lager lyddesign for film. "
+        for line in ("Vi har sluttet med filmlyd.", "Vi lager ikke lenger filmlyd."):
+            self.assertNotIn("category", collect("film","Filmlyd",first+line)["fields"])
+        for body in (first,"Vi arrangerer konserter."):
+            source = "</p><h2>Om morselskapet</h2><p>"+body
+            self.assertNotIn("category", collect("film","Filmlyd",source)["fields"])
+        both = collect("film","Filmlyd",first+"Vi gir ut egen musikk som band.")["fields"]
+        self.assertEqual({o["value"] for o in both["category"]["options"]},{"musikk","film"})
+        self.assertEqual({o["value"] for o in both["subcategory"]["options"]},{"Artister & Band","Filmlyd"})
+        siblings = collect("film","Filmlyd",first+"Vi utfører lyssetting på filmopptak.")["fields"]
+        self.assertEqual(siblings["category"]["value"],"film")
+        self.assertEqual({o["value"] for o in siblings["subcategory"]["options"]},{"Foto/ Lys","Filmlyd"})
+
     def test_invalid_child_does_not_hide_supported_parent(self):
         fields = collect("film","Dans","Vi lager lyddesign for film.")["fields"]
         self.assertEqual(fields["category"]["value"],"film")
@@ -151,6 +165,9 @@ class Card(LiveServerTestCase):
             self.assertEqual(fields[key]["provider"],"MODEL")
             self.assertEqual(fields[key]["urls"],[ROOT])
         self.assertNotIn("description",fields)
+        if mode in ("child","omit_child"):
+            self.assertFalse(fields["category"].get("confirm"))
+            self.assertTrue(fields["subcategory"]["confirm"])
         if mode in ("pair","skip","switch"):
             self.assertTrue(fields["category"]["confirm"] and fields["subcategory"]["confirm"])
             self.assertNotIn("options", fields["category"])
@@ -162,7 +179,7 @@ class Card(LiveServerTestCase):
             if mode == "switch":
                 expected = {"category":"film","subcategory":None}
         else:
-            names = [k for k in fields if not fields[k].get("confirm") or mode != "skip"]
+            names = [k for k in fields if not fields[k].get("confirm") or mode not in ("skip","omit_child")]
             selected = dict(stamp=offer["stamp"],fields=names,
                             confirmed=sorted(k for k in names if fields[k].get("confirm")))
             review.save(**self.args,operation_id=uuid4(),command=dict(type="CARD",action="APPROVE",
@@ -171,7 +188,7 @@ class Card(LiveServerTestCase):
         self.assertEqual(receipt["status"],"APPROVED")
         saved = receipt["decisions"]["fields"]
         for key, value in expected.items():
-            self.assertEqual(saved.get(key,{}).get("value"), None if mode=="skip" else value)
+            self.assertEqual(saved.get(key,{}).get("value"), None if mode=="skip" or (mode=="omit_child" and key=="subcategory") else value)
 
 
 def example(*args):
@@ -188,3 +205,5 @@ for number,(parent,cases) in enumerate(CASES.items()):
 Card.example = property(lambda self: getattr(self,self._testMethodName).example)
 for action in ("skip","switch"):
     setattr(Card, "test_"+action, example("kunst-design","Grafisk design",CASES["kunst-design"]["Grafisk design"],action))
+Card.test_child = example("musikk","Artister & Band","Vi gir ut egen musikk.","child")
+Card.test_omit_child = example("musikk","Artister & Band","Vi gir ut egen musikk.","omit_child")

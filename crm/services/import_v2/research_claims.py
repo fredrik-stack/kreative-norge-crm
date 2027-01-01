@@ -12,7 +12,7 @@ UNSAFE = re.compile(
     r"avdeling\w*|ansatt\w*|grunnlegger\w*|medarbeider\w*|snart|bortsett|med mindre|kun|forutsatt)\b")
 _YEAR = r"(?:(?:gjennom )?hele året|året rundt)"
 _RESERVATION = re.compile(r"^(?:men |bortsett |med unntak |unntatt |(?:dette|det|tilbudet) gjelder |med forbehold |kun |bare )")
-_OTHER = re.compile(r"\b(?:gjest\w*|avdeling\w*|partner\w*|samarbeid\w*|tidligere|historie|planer|intervju\w*)\b")
+_OTHER = re.compile(r"\b(?:gjest\w*|avdeling\w*|partner\w*|samarbeid\w*|tidligere|historie|planer|eier\w*|morselskap\w*|konsern\w*|datterselskap\w*|intervju\w*)\b")
 _DENIAL = re.compile(r"\b(?:ikke(?: lenger)?|aldri|ingen|sluttet|nedlagt|opphørt|avlyst)\b")
 _PERSON_CONTEXT = re.compile(r"\b(?:styreleder|leder|innehaver|artisten|musikeren|daglig leder|kontaktperson|ansvarlig)\b", re.I)
 
@@ -231,9 +231,15 @@ def taxonomy(index, verified, *, name="", proof=None):
                 options.append(dict(value=value, urls=sorted(cited), provider="MODEL"))
             else:
                 options.append(dict(value=value, urls=sorted(urls), provider="OFFICIAL"))
-        if key in model and model[key]["value"] not in candidates:
-            if key == "category" or verified["category"]["value"] in parents:
-                options.append(model[key])
+        proposed = model.get(key, {})
+        for value, item in proposed.items():
+            if value in candidates:
+                continue
+            if key == "subcategory" and not any(value in schema.SUBCATEGORIES[p] for p in parents):
+                continue
+            if item["provider"] == "OFFICIAL" and not candidates and lead.get("value") not in proposed:
+                continue
+            options.append(item)
         if not options:
             continue
         if key == "category":

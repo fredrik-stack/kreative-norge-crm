@@ -76,11 +76,11 @@ def _placement(verb, obj):
 
 
 def supported(name, proof, leads, passages, unsafe, denial):
-    """Return only model proposals independently backed on their own cited page."""
+    """Find all placements on cited pages, including credible competing activities."""
     parent = leads.get("category", {}).get("value")
     if parent not in schema.SUBCATEGORIES:
         return {}
-    child = leads.get("subcategory", {}).get("value")
+    child = leads.get("subcategory", {})
     actor = matching.normalized_name(name)
     evidence, veto = {}, set()
     for url, text in proof.items():
@@ -96,19 +96,31 @@ def supported(name, proof, leads, passages, unsafe, denial):
                 continue
             verb, _, obj = body.partition(" ")
             match = _specialty(body) or _placement(verb, obj)
-            if match and match[0] == parent:
-                evidence.setdefault(url, []).append((obj, *match[1:]))
-    result = {}
-    for field in ("category", "subcategory"):
-        if field not in leads or field == "subcategory" and child not in schema.SUBCATEGORIES[parent]:
-            continue
-        for url in leads[field]["urls"]:
-            for obj, detail, direct, specific in evidence.get(url, []):
-                if veto.intersection(re.findall(r"\w{4,}", obj)) or field == "subcategory" and child != detail:
+            if match:
+                evidence.setdefault(url, []).append((obj, *match))
+
+    results = {"category": {}, "subcategory": {}}
+    for url, activities in evidence.items():
+        for obj, subject, detail, direct, specific in activities:
+            if subject not in schema.CATEGORY_NAMES:
+                continue
+            terms = _tokens(obj) + _tokens(schema.CATEGORY_NAMES[subject]) + _tokens(detail or "")
+            if veto.intersection(terms):
+                continue
+            for field, label, certain in (("category", subject, direct), ("subcategory", detail, specific)):
+                lead = leads.get(field)
+                if not lead or url not in lead["urls"]:
                     continue
-                item = dict(value=leads[field]["value"], urls=[url], provider="MODEL")
-                if not (direct if field == "category" else specific):
+                if field == "subcategory" and (detail not in schema.SUBCATEGORIES[subject]
+                        or child["value"] not in schema.SUBCATEGORIES[parent]):
+                    continue
+                # Only present an uncited-by-value alternative alongside
+                # another supported placement. Never invent a new default.
+                options = results[field]
+                origin = "MODEL" if label == lead["value"] else "OFFICIAL"
+                item = dict(value=label, urls=[url], provider=origin)
+                if not certain or origin != "MODEL":
                     item["review"] = True
-                if field not in result or result[field].get("review"):
-                    result[field] = item
-    return result
+                if label not in options or options[label].get("review"):
+                    options[label] = item
+    return results
