@@ -84,13 +84,18 @@ class FieldJourney(LiveServerTestCase):
     def test_opt_in(self):
         self.journey(True)
 
+    def test_correct_suggested_email(self):
+        if os.environ.get("C4_BROWSER") != "synthetic":
+            self.skipTest("requires synthetic browser")
+        self.journey(True, edit_email=True)
+
     def test_review_can_be_skipped(self):
         self.journey(False, "review")
 
     def test_rejected_claim_stays_empty(self):
         self.journey(False, "reject")
 
-    def journey(self, opt_in, mode=None):
+    def journey(self, opt_in, mode=None, *, edit_email=False):
         if mode:
             self.file.unlink()
             self.actor = collect("Fjordgløtt arrangerer konserter jevnlig." if mode=="review" else TEXT,
@@ -116,7 +121,7 @@ class FieldJourney(LiveServerTestCase):
             self.user.save()
             script = Path(__file__).resolve().parents[1]/"frontend/tests/e2e/c4-journey.mjs"
             with subprocess.Popen(["node", str(script), self.live_server_url, str(self.scope["job_id"]),
-                                   mode or ("choose" if opt_in else "default")], text=True,
+                                   "correct" if edit_email else mode or ("choose" if opt_in else "default")], text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE) as browser:
                 try:
                     for line in browser.stdout:
@@ -143,7 +148,11 @@ class FieldJourney(LiveServerTestCase):
         saved = receipt["decisions"]["fields"]
         self.assertEqual(saved["phone"]["value"], "+4722000000")
         if opt_in:
-            self.assertEqual(saved["email"]["value"],fields["email"]["options"][1]["value"])
+            if edit_email:
+                self.assertEqual(saved["email"]["value"], "kontakt@fjordglott.example")
+                self.assertTrue(saved["email"]["model_edited"])
+            else:
+                self.assertEqual(saved["email"]["value"],fields["email"]["options"][1]["value"])
             self.assertEqual(saved["instagram_url"]["value"],IG)
             self.assertEqual(saved["subcategory"]["value"],fields["subcategory"]["options"][0]["value"])
             if os.environ.get("C4_BROWSER") == "synthetic":

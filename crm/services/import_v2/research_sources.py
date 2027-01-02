@@ -289,6 +289,16 @@ class _Page(enrichment.OfficialPage):
             # section. A generic "Telefon" label cannot establish ownership.
             label = text.casefold().strip(" :")
             actor = self.name.casefold()
+            # Some sites style the entire contact line as a heading. Accept
+            # just this visible role address. The heading still ends the
+            # preceding context and cannot authorize the next line.
+            if (self.general and self.local and actor and not self.shared and not tel
+                    and not self.ignore_links and self.partner_section is None
+                    and (box := _MAIL.search(text)) and box.end() == len(text)
+                    and re.fullmatch(r"(?:e-?post|skjermbrev)\s*:", text[:box.start()].strip(), re.I)
+                    and box[1].lower().endswith("@" + self.host)
+                    and (not mail or mail == box[1].lower())):
+                self.contacts["email"].add(box[1].lower())
             named = bool(actor and label in {f"kontakt {actor}", f"{actor} kontakt",
                                              f"kontaktinformasjon {actor}"})
             support = label in {"sentralbord", "sentralbordet", "switchboard", "hovednummer"}
@@ -298,8 +308,11 @@ class _Page(enrichment.OfficialPage):
             phone_page = (label in _PHONE_PAGE and self.secondary_owner and not self.secondary_conflict
                           and not self.shared and urlsplit(self.url).path.rstrip("/").rsplit("/", 1)[-1]
                           == label.replace(" ", "-"))
+            about = (bool(actor) and not self.shared and self.secondary_owner
+                     and not self.secondary_conflict and self._compact_about(urlsplit(self.url).path, label))
             self.general = (named or label == actor or self.general and
-                            (support or phone_page or label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
+                            (support or phone_page or about or
+                             label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
             self.named_contact = named
             if not support:
                 return
@@ -363,6 +376,8 @@ class _Page(enrichment.OfficialPage):
 
     def handle_data(self, data):
         super().handle_data(data)
+        if self.partner_section and not self.ignore_links and "@" in data and _MAIL.search(data):
+            mark("site", "email", "wrong_owner")
         if self.footer is not None and data.strip() and not self.ignore_links:
             if len(self.footer[0]) >= 14 or len(data) > 180:
                 self.footer = None
@@ -395,6 +410,12 @@ class _Page(enrichment.OfficialPage):
             self.named_contact = False
             self.pending = ""
 
+    def _compact_about(self, path, label):
+        # An actual first-party link, never a generated path or a model citation.
+        brand = self.host.split(".")[0]
+        return (len(brand) >= 4 and path.rstrip("/") == "/om" + brand
+                and same_name(self.name, brand) and label == "om " + self.name.casefold())
+
     def _business_link(self):
         """Extra first-party navigation only for a name-bound discovery."""
         from urllib.parse import urljoin
@@ -411,6 +432,8 @@ class _Page(enrichment.OfficialPage):
         if not self.branch and not urlsplit(self.url).path.strip("/") and self.partner_section is None:
             label = " ".join(self.anchor_label.casefold().split())
             kind = None
+            if self._compact_about(urlsplit(url).path, label):
+                kind = "ABOUT"
             if parent in {"/nb", "/nn", "/no"}:
                 if leaf in {"kontakt", "kontakt-oss"} and label in {"kontakt", "kontakt oss", "kontaktinformasjon"}:
                     kind = "CONTACT"
@@ -542,7 +565,7 @@ def _read(url, branch, *, name="", directory_name=""):
     except SecureImageFetchError as error:
         reason = {404:"not_found", 429:"rate"}.get(error.http_status) or {
             "response_too_large":"large", "invalid_redirect":"redirect", "too_many_redirects":"redirect",
-            "https_downgrade":"redirect", "content_type":"content", "html_mismatch":"content",
+            "https_downgrade":"downgrade", "content_type":"content", "html_mismatch":"content",
             "http_error":"http", "timeout":"timeout", "empty_response":"empty",
             "connection_failed":"network", "dns_failed":"network",
         }.get(error.code, "blocked")

@@ -104,6 +104,13 @@ def _website(name, registry, leads, private, evidence):
                 evidence["site_conflict"] = True
                 return ""
             mark("site", "website", "eligible")
+            # A registered www alias may redirect to HTTP. If the identical
+            # site's bare HTTPS home was independently supplied AND cited,
+            # check that literal address first. Never derive a URL or retry.
+            if (registered and proposed in hint["urls"] and base == ()
+                    and research_package._path(registered) == ()
+                    and urlsplit(registered).hostname == "www." + urlsplit(proposed).hostname):
+                return proposed
             return registered or proposed
         mark("model", "website", "citation")
     elif hint:

@@ -13,7 +13,7 @@ _FIELDS = frozenset("identity org_number place website email phone facebook_url 
 _EVENTS = frozenset("""
     empty truncated failed multiple owner parent branch selected missing unmatched ambiguous
     none format path citation disagree eligible attempt cached limit fetched parsed redirected
-    redirect large timeout network decoding http absent not_found rate content denied confirmed
+    redirect downgrade large timeout network decoding http absent not_found rate content denied confirmed
     unproven conflict blocked unbound invalid wrong_owner alternatives available unavailable
     submitted skipped candidate observed no_contact found no_source no_entry repeated
     """.split())

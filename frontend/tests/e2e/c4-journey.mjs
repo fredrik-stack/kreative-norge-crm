@@ -44,9 +44,17 @@ try {
   await expect(button("Bruk profil")).toHaveCount(1);
   await expect(button("Bruk e-post")).toHaveCount(2);
   await expect(button("Bruk underkategori")).toHaveCount(2);
-  if(mode==="choose"){
+  const chosen=mode==="choose" || mode==="correct";
+  if(chosen){
     await button("Bruk profil").click();
     await button("Bruk e-post").nth(1).click();
+    if(mode==="correct"){
+      const email=page.getByLabel("Offisiell e-post",{exact:true});
+      await expect(email).toHaveValue("post@fjordglott.example");
+      await email.fill("kontakt@fjordglott.example");
+      await email.blur();
+      await expect(page.getByRole("status").filter({hasText:/^Lagret$/})).toBeVisible();
+    }
     await button("Bruk underkategori").first().click();
     await text(page).fill("Fjordgløtt arrangerer konserter.");
     await text(page).blur();
@@ -63,14 +71,14 @@ try {
   await second.goto(target);
   await expect(second.getByText(/Aktør · Godkjent/).first()).toBeVisible();
   await open(second,"Kjerneopplysninger");
-  await expect(text(second)).toHaveValue(mode==="choose"?"Fjordgløtt arrangerer konserter.":mode==="default"?offered:"");
+  await expect(text(second)).toHaveValue(chosen?"Fjordgløtt arrangerer konserter.":mode==="default"?offered:"");
   for(const name of ["Sosiale lenker","Kategorier og tags"])await open(second,name);
   for(const [label,value] of Object.entries({
-    "Offisiell e-post":mode==="choose"?"post@fjordglott.example":"",
+    "Offisiell e-post":mode==="correct"?"kontakt@fjordglott.example":chosen?"post@fjordglott.example":"",
     Nettside:"https://fjordglott.example/", Telefon:"+4722000000",
-    Facebook:mode==="choose"?"":"https://facebook.com/fjordglott",
-    Instagram:mode==="choose"?"https://instagram.com/fjordglott":"",
-    Hovedkategori:"musikk", Underkategori:mode==="choose"?"Konsertarrangører":""
+    Facebook:chosen?"":"https://facebook.com/fjordglott",
+    Instagram:chosen?"https://instagram.com/fjordglott":"",
+    Hovedkategori:"musikk", Underkategori:chosen?"Konsertarrangører":""
   })) await expect(second.getByLabel(label,{exact:true})).toHaveValue(value);
   console.log("C4",mode,"ok");
 } catch(e) {
