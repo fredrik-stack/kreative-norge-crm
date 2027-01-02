@@ -164,6 +164,28 @@ class NamedSourceTests(SimpleTestCase):
 
 
 class BusinessLinkTests(SimpleTestCase):
+    def test_literal_relative_language_home_resolves_only_at_named_root(self):
+        for path, target, enabled, accepted in (
+                ("", "no", True, True), ("", "no/", True, True),
+                ("", "no/", False, False), ("other/", "no/", True, False),
+                ("", "./no/", True, False), ("", "../no", True, False),
+                ("", "no/#x", True, False), ("", "no?query=1", True, False),
+                ("", "//other.example/no", True, False), ("", "no/annet", True, False)):
+            with self.subTest(path=path, target=target, enabled=enabled):
+                factory = FakeConnectionFactory([FakeResponse(302, {"Location": target}),
+                    FakeResponse(200, {"Content-Type": "text/html"}, b"<html>ok</html>")])
+                def read():
+                    return fetch_external_resource(ROOT + path, expected="html", max_redirects=1,
+                        canonical_site_only=True, allow_norwegian_home=enabled,
+                        resolver=lambda *_: ("93.184.216.34",), connection_factory=factory)
+                if accepted:
+                    self.assertEqual(read().final_url, ROOT + target)
+                    self.assertEqual(len(factory.calls), 2)
+                else:
+                    with self.assertRaises(SecureImageFetchError):
+                        read()
+                    self.assertEqual(len(factory.calls), 1)
+
     def test_only_named_home_has_transport_opt_in(self):
         for target in ("/no", "/no/", "/no/other", "/other", "https://other.example/no", "/no?id=5", "/../no"):
             factory = FakeConnectionFactory([FakeResponse(302, {"Location":target}),

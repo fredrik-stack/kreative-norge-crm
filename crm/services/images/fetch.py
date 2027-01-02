@@ -301,13 +301,14 @@ def fetch_external_resource(
                     raise SecureImageFetchError("https_downgrade", "HTTPS redirects cannot downgrade to HTTP.")
                 if canonical_site_only:
                     # Named business research can also resolve a Norwegian home page.
-                    # Never switch tenants, language branches or relative paths.
+                    # At the root, literal "no" and "no/" address the same
+                    # two paths. Never accept traversal or other relative paths.
                     # The next iteration independently validates DNS, port and connected peer.
                     target = urlsplit(target_url)
                     language_home = (
                         allow_norwegian_home is True and expected == "html" and parsed.path == "/"
                         and target.path in ("/no", "/no/")
-                        and location in (target.path, f"https://{target.netloc}{target.path}")
+                        and location in (target.path, target.path[1:], f"https://{target.netloc}{target.path}")
                     )
                     if (scheme != "https" or target.scheme != "https" or target.port is not None
                             or target.query or (target.path.rstrip("/") != parsed.path.rstrip("/") and not language_home)

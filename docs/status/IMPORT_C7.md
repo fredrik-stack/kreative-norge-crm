@@ -46,6 +46,16 @@ kontroll på de to uklare utfallene skilte ugyldig omdirigering fra lesefeil og
 viste at kontaktleseren avviste adresseformatet. Kostnad 0 USD. Ingen modell eller
 direkte besøk på profiler. Ingen av disse sakene kan brukes til sluttkontroll.
 
+En egen motprøve med den dokumenterte norske inngangssiden på fjerde nettsted
+ga to leste sider og lokalt forslag om nettsted, fellespost og Facebook på
+d63341c. Roten sendte til nøyaktig samme tillatte språksti på samme vert,
+skrevet relativt. En isolert transportprøve feilet for begge stavemåter før
+retting. Kun ved navngitt virksomhets rot med eksisterende opt-in for norsk
+HTML kan bokstavelig `no` og `no/` nå vise til henholdsvis `/no` og `/no/`.
+Ingen endring av tillatte mål, antall hopp, HTTPS, DNS, nettverkskontroll,
+beviskrav, grener eller bildetransport. Den kjente inngangen er ingen fasit
+for hvordan en modell ville valgt adresse.
+
 Kandidatens isolerte kontrollpar beholder positivt belegg ved kolon og krever
 samsvarende nettstedmetadata og hovedoverskrift for en nøytral tittel. En sitert
 informasjonsside kan vike for en separat oppgitt forside på samme virksomhetsvert.
