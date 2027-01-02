@@ -1,7 +1,9 @@
 """One measured baseline and at most two distinct, revocable evidence requests."""
 from dataclasses import dataclass, replace
 import os
+from urllib.parse import urlsplit
 
+from .research_trace import mark
 from . import enrichment, research_build, research_context, research_discovery, research_sources, research_web, site_search
 
 SOCIAL = tuple(enrichment.SOCIAL_FIELDS.values())
@@ -93,7 +95,21 @@ def gaps(leads, actor, site, registry, rounds):
     return results
 
 
-def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots=MAX_PAGES, about_open=True):
+def _unsupported(key, lead, name):
+    # This classification can only select a strategy. Never transfer the
+    # rejected value or citations into a prompt, field or account binding.
+    if not lead or lead.get("provider") != "MODEL" or not lead.get("urls"):
+        return False
+    value = lead["value"]
+    if not value or research_web._value(key, value) != value:
+        return False
+    slug = urlsplit(value).path.strip("/")
+    return bool(slug and not slug.isnumeric() and "/" not in slug
+                and (not name or enrichment.same_name(name, slug)))
+
+
+def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots=MAX_PAGES,
+           about_open=True, name="", allow_listing=True):
     """Choose one unused strategy capable of supplying missing evidence.
 
     Registry-only place and legal fields cannot be repaired by a model call.
@@ -124,9 +140,18 @@ def choose(status, gaps, leads, registry, tried, *, control=False, listing_slots
             available.append(("channels", channels))
     # A catalogue pass is relevant only if the worker can check that type of
     # source. The provider never receives the configured catalogue hosts.
-    if (missing(PRIMARY) and listing_slots > 0
+    unproven = tuple(key for key in PRIMARY if gaps[key] == "REJECTED_LOCALLY"
+                     and _unsupported(key, leads.get(key), name))
+    if ((missing(PRIMARY) or unproven) and allow_listing and listing_slots > 0
+            and not any(gaps[key] == "CONFLICT" for key in PRIMARY)
             and any(h.strip() for h in os.environ.get("IMPORT_C2_DIRECTORY_HOSTS", "").split(","))):
-        available.append(("directory", channels))
+        listing = ("directory", (*unproven, *channels))
+        # With an independent channel already present, a new listing can
+        # resolve the single remaining gap even if there is no brand site.
+        if unproven and any(gaps[key] in ("VERIFIED", "EDITOR_CHOICE") for key in PRIMARY):
+            available.insert(0, listing)
+        else:
+            available.append(listing)
     if control and about_open and (gaps["website"] == "VERIFIED" or registry.get("selected")):
         available.append(("control", channels))
     return next((Focus(strategy, fields) for strategy, fields in available if fields and strategy not in tried), None)
@@ -214,7 +239,18 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
         if index and not signal.difference(seen):
             break
         seen.update(signal)
+        if (memo.get("denied_channels", set()).intersection(PRIMARY)
+                or any(entry.get("status") == "CONFLICT" for entry in directories)
+                or any(evidence[key] == "CONFLICT" for key in PRIMARY)
+                or any(site_search.private_overlap(private, value)
+                       for key in PRIMARY if key in leads
+                       for value in [leads[key]["value"], *leads[key]["urls"]])):
+            break
+        allowed = {host.strip() for host in os.environ.get("IMPORT_C2_DIRECTORY_HOSTS", "").split(",")
+                   if host.strip()}
+        visited = {enrichment.website_host(address) for address in memo.get("listings", ())}
         focus = choose(status, evidence, leads, registry, tried, control=control,
+                       name=case["name"], allow_listing=bool(allowed - visited),
                        listing_slots=MAX_PAGES-memo.get("page_count", 0),
                        about_open=not site.get("about_checked"))
         if not focus:

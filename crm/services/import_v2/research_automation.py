@@ -363,7 +363,7 @@ def process(row):
             return _context(row, scope, ACTIVE)[:2] == (case, mode)
 
         if case.get("discover"):
-            from . import research_adaptive
+            from . import research_adaptive, research_trace
             rounds = []
 
             def measure(index, focus, status, proposal, evidence, leads, site, registry):
@@ -372,7 +372,7 @@ def process(row):
                 visible = proposal["fields"]
                 choices = {k:len(v.get("options",[v])) for k,v in visible.items()
                            if v.get("review") or v.get("options") or v["provider"] == "DIRECTORY"}
-                rounds.append(dict(index=index, strategy=focus.strategy if focus else "baseline", status=status,
+                rounds.append(dict(trace=research_trace.drain(), index=index, strategy=focus.strategy if focus else "baseline", status=status,
                     fields={k:v["provider"] for k,v in visible.items() if k not in choices},
                     choices=choices, assessment=site.get("assessment", {}), gaps=evidence,
                     # Compare to the frozen reference and the last visible values in this grant only.
@@ -383,8 +383,18 @@ def process(row):
                     pages=site.get("pages_used", site.get("pages", 0)), deferred=site.get("deferred_pages", 0),
                     elapsed_ms=int((monotonic()-start)*1000)))
 
-            actor = research_adaptive.investigate(case, authorize, private, tags,
-                lambda index, focus: _paid(case, authorize, index, focus), observe=measure)
+            with research_trace.capture():
+                try:
+                    actor = research_adaptive.investigate(case, authorize, private, tags,
+                        lambda index, focus: _paid(case, authorize, index, focus), observe=measure)
+                except Exception:
+                    # Even a stopped register check has a first cause. Never
+                    # expose a partial offer, request, or exception in metrics.
+                    if stopped := research_trace.drain():
+                        with (ROOT / f"metrics-{case['slot']}.json").open("x", encoding="utf-8") as stream:
+                            os.fchmod(stream.fileno(), 0o600)
+                            json.dump([*rounds, dict(index=len(rounds), status="FAILED", trace=stopped)], stream)
+                    raise
             if not authorize():
                 raise PermissionError()
             with (ROOT / f"metrics-{case['slot']}.json").open("x", encoding="utf-8") as stream:

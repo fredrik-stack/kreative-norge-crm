@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from crm.services import editor_brreg
 from crm.services.images.fetch import SecureImageFetchError
+from .research_trace import mark
 from . import enrichment, matching, site_search
 
 # Limit the returned record to public business identity and the municipality.
@@ -93,6 +94,7 @@ def lookup(name, place, private, authorize, *, clearance=None):
     rows = {}
     outcomes = []
     for collection in _KINDS.values():
+        source = "unit" if collection == "underenheter" else "main"
         if not authorize():
             raise PermissionError()
         try:
@@ -103,6 +105,7 @@ def lookup(name, place, private, authorize, *, clearance=None):
             hits = payload["_embedded"][collection] if count else []
             if not isinstance(hits, list) or len(hits) != min(count, _MAX_HITS):
                 raise ValueError()
+            mark(source, "org_number", "empty" if not count else "truncated" if count > len(hits) else "found")
             for item in hits:
                 sub = collection == "underenheter"
                 # The operator attests to the relationship, not to a field value.
@@ -112,14 +115,17 @@ def lookup(name, place, private, authorize, *, clearance=None):
                         raise ValueError()
                     number = item.get("organisasjonsnummer")
                     if not matches(clearance["unit_digest"], number):
+                        mark(source, "org_number", "unmatched")
                         continue
                     if (sub != (clearance["kind"] == "underenhet")
                             or not approved_name(clearance, item.get("navn"))):
+                        mark(source, "identity", "conflict")
                         return dict(conflict=True, units=[], confirmed=False)
                     form = item["organisasjonsform"]["kode"]
                     if sub:
                         parent = item.get("overordnetEnhet")
                         if form not in ("BEDR", "AAFY") or not matches(clearance["parent_digest"], parent):
+                            mark(source, "identity", "conflict")
                             return dict(conflict=True, units=[], confirmed=False)
                         if not authorize():
                             raise PermissionError()
@@ -128,8 +134,10 @@ def lookup(name, place, private, authorize, *, clearance=None):
                                 or not isinstance(owner.get("organisasjonsform"), dict)
                                 or owner["organisasjonsform"].get("kode") != clearance["form"]
                                 or not _match(owner.get("navn"), owner, "enheter", private)):
+                            mark(source, "identity", "conflict")
                             return dict(conflict=True, units=[], confirmed=False)
                     elif form != clearance["form"]:
+                        mark(source, "identity", "conflict")
                         return dict(conflict=True, units=[], confirmed=False)
                 target = name
                 if clearance and clearance["kind"] == "operator":
@@ -143,16 +151,19 @@ def lookup(name, place, private, authorize, *, clearance=None):
                 match = _match(target, item, collection, private,
                                verified_parent=bool(sub and clearance))
                 if clearance and not match:
+                    mark(source, "identity", "conflict")
                     return dict(conflict=True, units=[], confirmed=False)
                 if match:
                     unit, original = match
                     rows[unit["number"]] = unit, original
             outcomes.append("TRUNCATED" if count > len(hits) else "OK")
         except SecureImageFetchError as error:
+            mark(source, "org_number", "failed")
             outcomes.append("FAILED")
             if error.http_status == 429:
                 break
         except (ValueError, OSError, RecursionError, KeyError, TypeError):
+            mark(source, "org_number", "failed")
             outcomes.append("FAILED")
     if not authorize():
         raise PermissionError()
@@ -164,8 +175,10 @@ def lookup(name, place, private, authorize, *, clearance=None):
             unit["parent_name"] = rows[unit["parent_number"]][0]["name"]
     result = dict(units=units, confirmed=False, outcomes=outcomes)
     if not units:
+        mark("register", "org_number", "none")
         return result
     if clearance and clearance["kind"] == "operator":
+        mark("register", "identity", "parent")
         # No inheritance from a brand's operator, including location and channels.
         return dict(units=[], confirmed=False, outcomes=outcomes,
                     **({"operator": units[0]} if len(units) == 1 and outcomes == ["OK", "OK"] else {}))
@@ -175,9 +188,11 @@ def lookup(name, place, private, authorize, *, clearance=None):
         if regional:
             options = regional
         elif any(u["municipality"] for u in units):
+            mark("register", "place", "conflict")
             return dict(result, conflict=True)
     owners = {u["parent_number"] or u["number"] for u in options}
     if len(owners) > 1:
+        mark("register", "identity", "ambiguous")
         return dict(result, conflict=True)
     # Partial and truncated searches are useful context, never unique proof.
     if outcomes != ["OK", "OK"]:
@@ -186,7 +201,10 @@ def lookup(name, place, private, authorize, *, clearance=None):
     if len(options) == 1:
         unit = options[0]
     if not unit:
+        mark("register", "identity", "multiple")
         return result
+    mark("register", "identity", "branch" if unit["kind"] == "underenhet" else "owner")
+    mark("register", "place", "found" if unit["municipality"] else "absent")
     row = rows[unit["number"]][1]
     result.update(selected=unit, website=row.get("website_url", ""))
     if unit["kind"] == "enhet":

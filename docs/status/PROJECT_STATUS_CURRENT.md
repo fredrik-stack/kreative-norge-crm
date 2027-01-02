@@ -1,5 +1,9 @@
 # Project Status Current
 
+## 2. januar 2027 · C7 v3
+
+[Løpende, sperrede prøver hos Nord](IMPORT_C7.md) gjelder frem til dokumentert trygg flyt og dekning eller en reell hindring. Ingen ny eiertest er startet. Tidligere kriterier er historikk.
+
 ## 1. januar 2027 · C6
 
 [Kjerneopplysninger i sperrede utkast](IMPORT_C6.md) prioriterer identitet, sted, nettsted, fellespost og sosiale profiler. Telefon og fag er sekundære. Se PR for levert versjon og etterkontroll. Tidligere kriterier for eierprøve er erstattet.

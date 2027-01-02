@@ -9,6 +9,7 @@ rights to use the material, trial scope and expiry. A valid field is not a fact 
 import re
 from urllib.parse import urlsplit
 
+from .research_trace import mark
 from . import enrichment, jobs, research_package as package, research_web, schema, site_search
 
 
@@ -228,5 +229,17 @@ def build_actor(*, ordinal, name, website, identity_confirmed, research, officia
         except (ValueError, TypeError, KeyError, AttributeError, jobs.DraftError):
             reasons[field] = "UNSUITABLE"
 
+    for key in ("facebook_url", "instagram_url"):
+        for source, record in (("site", official), ("register", registry), *(("directory", d) for d in directories)):
+            profiles = record.get("profiles", {}).get(key) if record else None
+            mark(source, key, "unavailable" if not record else "absent" if not profiles else
+                 "no_source" if source != "register" and not record.get("profile_sources", {}).get(key) else
+                 "multiple" if isinstance(profiles, list) and len(profiles) > 1 else "found")
+    if not local:
+        mark("site", "email", "unavailable")
+    for key in ("org_number", "website", "email", "facebook_url", "instagram_url"):
+        mark("package", key, "alternatives" if fields.get(key, {}).get("options") else
+             "available" if key in fields else {"UNSUITABLE":"invalid", "AMBIGUOUS":"conflict",
+             "WRONG_ENTITY":"wrong_owner", "NO_BASIS":"unbound"}.get(reasons.get(key), "absent"))
     package._actor(actor, {ordinal: name}, private)
     return actor

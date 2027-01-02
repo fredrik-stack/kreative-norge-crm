@@ -1,5 +1,9 @@
 # Kreative Norge CRM – dokumentasjon
 
+## 2. januar 2027 · C7 v3
+
+[Løpende, sperrede prøver hos Nord](status/IMPORT_C7.md) gjelder frem til dokumentert trygg flyt og dekning eller en reell hindring. Ingen ny eiertest er startet. Tidligere kriterier er historikk.
+
 ## Import 2.0 · C6
 
 [Kjerneopplysninger og sene forslag](status/IMPORT_C6.md) følger [C5](status/IMPORT_C5.md). Se prosjektstatus og PR for faktisk leveranse.

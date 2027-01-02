@@ -9,6 +9,7 @@ from django.db.models import Q
 from crm.models import (ImportReviewRevision, OrganizationPlace, OrganizationTenantAssignment,
                         PersonPlace, PersonTenantAssignment, Place)
 from crm.services import place_sources, places, sharing_access
+from .research_trace import mark
 from . import jobs, review_basis, review_choices, schema
 
 DISPLAY = ("id", "name", "region", "municipality", "locality", "kind", "country_code", "revision", "status")
@@ -177,7 +178,9 @@ def research_option(profile, place):
     fields = dict(original_place_value=place["name"], kind=place["kind"], country_code="NO")
     active, drafts = _local_options(fields, True)
     if len(active) + len(drafts) != 1:
+        mark("editor", "place", "multiple" if active or drafts else "unmatched")
         return None
+    mark("editor", "place", "available")
     return (active or drafts)[0]
 
 
