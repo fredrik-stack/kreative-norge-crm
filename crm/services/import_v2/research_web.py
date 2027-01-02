@@ -8,6 +8,7 @@ import json
 import re
 from urllib.parse import parse_qsl, urlsplit
 
+from .research_trace import mark
 from . import enrichment, model_rates, schema
 
 SOL = "gpt-6.2-sol"
@@ -233,7 +234,9 @@ def read(response):
                 urls = list(dict.fromkeys(u for a,b,u in citations
                                          if start_field <= a and b <= right))
                 value = _value(key, segments[1])
+                mark("model", key, "invalid" if not value else "candidate" if urls else "no_source")
                 if key in fields:
+                    mark("model", key, "multiple")
                     rejected.add(key)
                 if value and urls:
                     fields[key] = dict(value=value, urls=urls[:5], provider="MODEL")

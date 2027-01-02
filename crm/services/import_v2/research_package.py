@@ -16,6 +16,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from crm.models import ImportDraftState, ImportJob, ImportModelOffer, SharedEditorialTag
+from .research_trace import mark
 from . import (enrichment, jobs, model_package, model_provider, model_trial, research_web, review,
                review_choices, rules, schema, site_search)
 
@@ -338,6 +339,7 @@ def offer(run, basis, root, stamp, user_id):
             return None
     profile = _profile(root, actor)
     if profile is None:
+        mark("editor", "identity", "unavailable")
         return None
     candidate, decisions = root["candidate"], root["review"]["decisions"]
 
@@ -378,6 +380,8 @@ def offer(run, basis, root, stamp, user_id):
                 p["value"] for p in parents.get("options", [parents])}:
             del fields["subcategory"]
     abstentions = {key: reason for key, reason in actor["abstentions"].items() if vacant(key)}
+    for key in actor["fields"]:
+        mark("editor", key, "submitted" if key in fields else "alternatives" if key in alternatives else "blocked")
     extra = {} if context is None else dict(context, alternatives=alternatives)
     return dict(stamp=_stamp(stamp, row, fields, abstentions, extra), fields=fields, **extra,
                 abstentions=abstentions, expires_at=package.expires.isoformat(), model_id=package.model_id)

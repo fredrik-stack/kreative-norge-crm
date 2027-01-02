@@ -4,6 +4,7 @@ import re
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
+from .research_trace import mark
 from . import (enrichment, matching, research_build, research_claims, research_package, research_registry,
                research_sources, site_search)
 
@@ -89,6 +90,7 @@ def _candidate(name, url, private, *, registered=False):
 def _website(name, registry, leads, private, evidence):
     registered = registry.get("website", "")
     if registered and not _candidate(name, registered, private, registered=True):
+        mark("register", "website", "format")
         registered = ""
     hint = leads.get("website", {})
     proposed = hint.get("value", "")
@@ -98,13 +100,28 @@ def _website(name, registry, leads, private, evidence):
                and research_package._path(url) is not None and research_package._path(url)[:len(base)] == base
                for url in hint["urls"]):
             if registered and not _same_site(registered, proposed):
+                mark("site", "website", "disagree")
                 evidence["site_conflict"] = True
                 return ""
+            mark("site", "website", "eligible")
             return registered or proposed
-    if registered or hint:
+        mark("model", "website", "citation")
+    elif hint:
+        mark("model", "website", "path" if research_build._location(proposed) else "format")
+    # Only disregard a cited, public information path on the very same
+    # brand host. Never derive a destination from the rejected path.
+    same_host = ""
+    if hint and not registered and hint.get("provider") == "MODEL" and proposed in hint.get("urls", ()):
+        try:
+            if research_package._path(proposed) in {("om-oss",), ("kontakt",), ("kontakt-oss",)}:
+                same_host = research_package._official(proposed, private)
+        except (ValueError, TypeError, AttributeError):
+            pass
+    if registered or hint and not same_host:
+        mark("site", "website", "eligible" if registered else "blocked")
         return registered
-    # If the model omitted the website line, two independent field citations
-    # may identify the exact same brand host. Only the homepage may be probed.
+    # Two different fields may identify a homepage for inspection. Their
+    # citations are not independent evidence of ownership.
     candidates = {}
     for field in ("name", "brand", "description", "category"):
         for url in leads.get(field, {}).get("urls", ()):
@@ -112,6 +129,11 @@ def _website(name, registry, leads, private, evidence):
             if host and enrichment.same_name(name, host.split(".")[0]) and _candidate(name, url, private):
                 candidates.setdefault(host, {})[field] = url
     homes = [values for values in candidates.values() if len(values) >= 2]
+    if same_host and set(candidates) != {same_host}:
+        mark("site", "website", "disagree")
+        return ""
+    mark("site", "website", "eligible" if len(homes) == 1 else "disagree" if homes else
+         "citation" if candidates else "none")
     return next(iter(homes[0].values())) if len(homes) == 1 else ""
 
 
@@ -136,17 +158,20 @@ def _catalogues(name, leads, private):
                 continue
             route = research_package._path(url)
             if host not in allowed or not route or len(route) > 3:
+                mark("directory", field, "denied" if host not in allowed else "path")
                 continue
             # A supported listing or an actor-specific entry, not a profile,
             # back office, unbounded crawl or any third party linked by the page.
-            regional = len(route) == 1 and re.fullmatch(r"(?:klubber|festivaler)-i-[a-z-]{2,45}", route[0])
+            regional = len(route) == 1 and re.fullmatch(r"(?:klubber|festivaler|storband)-i-[a-z-]{2,45}", route[0])
             if not regional and route[0] not in {"artister", "artists", "lineup", "lineup-archive", "program",
                                                 "medlemmer", "klubber", "arrangorer", "festivaler", "kulturhus",
                                                 "medlemsklubber"}:
+                mark("directory", field, "path")
                 continue
             if len(route) > 1 and not (enrichment.same_name(name, route[-1])
                     or route[0] == "medlemmer" and len(route) == 2 and route[1] in {
                         "klubber", "festivaler", "medlemsklubber"}):
+                mark("directory", field, "unmatched")
                 continue
             if len(route) == 3 and not re.fullmatch(r"20\d\d", route[1]):
                 continue
@@ -154,6 +179,8 @@ def _catalogues(name, leads, private):
                 entries[url] = None
             elif field in enrichment.SOCIAL_FIELDS.values():
                 listings[url] = None
+    if not entries and not listings:
+        mark("directory", "website", "none")
     yield from entries
     yield from listings
 
@@ -204,6 +231,8 @@ def _read_once(memo, address, branch, **kwargs):
     key = research_build._location(address)
     if not key:
         return "CONFLICT", None
+    if key in pages:
+        mark("directory" if role == "listing" else "site", "website", "cached")
     if key not in pages:
         if memo.get("page_count", 0) >= 4:
             return "LIMIT", None
@@ -211,7 +240,7 @@ def _read_once(memo, address, branch, **kwargs):
         status, page = research_sources._read(address, branch, **kwargs)
         if page:
             keep = ("matched", "entries") if role == "listing" else (
-                "identity", "identity_conflict", "shared", "site_name", "business_links", "links", "contacts",
+                "identity", "identity_conflict", "neutral_title", "named_heading", "named_title", "shared", "site_name", "business_links", "links", "contacts",
                 "secondary_links", "secondary_owner", "secondary_conflict",
                 "name", "branch", "excerpt", "description", "evidence")
             single_entry = getattr(page, "single_entry", False)
@@ -233,6 +262,7 @@ def _read_once(memo, address, branch, **kwargs):
 
 def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listing=False):
     if not url:
+        mark("site", "website", "skipped")
         return {}
     evidence = {}
     activity_pages = set()
@@ -244,11 +274,21 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
         status, page = _read_once(memo, address, branch, **kwargs)
         if page:
             if page.identity_conflict:
+                mark("home" if address == url else "child", "identity", "conflict")
                 return "CONFLICT", None
             if address == url:
+                metadata = enrichment.same_name(name, page.site_name)
+                bare_heading = (page.named_heading and not page.named_title and not metadata
+                                and not page.shared and not page.social and not any(page.contacts.values())
+                                and not page.links and not page.business_links and not page.secondary_links)
+                if bare_heading or page.neutral_title and not (page.named_heading and metadata):
+                    mark("home", "identity", "unproven")
+                    return "CONFLICT", None
                 if not page.identity and not (not page.shared and enrichment.same_name(name, page.site_name)
                         and matching.normalized_name(name) in matching.normalized_name(page.evidence)):
+                    mark("home", "identity", "unproven")
                     return "CONFLICT", None
+                mark("home", "identity", "confirmed")
                 for label, target in page.business_links.items():
                     page.links.setdefault(label, target)
                 _about_links(page, leads)
@@ -259,6 +299,7 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
                 if page.links.get("ABOUT"):
                     activity_pages.add(page.links["ABOUT"])
             elif address in supplemental.values() and (not page.secondary_owner or page.secondary_conflict):
+                mark("child", "identity", "unproven" if not page.secondary_owner else "conflict")
                 return "CONFLICT", None
             evidence[page.url] = page.evidence
         return status, page

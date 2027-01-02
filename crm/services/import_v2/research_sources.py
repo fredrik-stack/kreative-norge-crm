@@ -10,12 +10,13 @@ from django.conf import settings
 from crm.services import brave_budget
 from crm.services.images.fetch import SecureImageFetchError
 from crm.services.phone_normalization import normalize_phone
+from .research_trace import mark
 from . import enrichment, model_package, official_site
 from .profile_sources import profile_key, same_name
 from .research_clearance import RESTRICTED
 
 # A role mailbox on the confirmed domain. Never construct an address from a name.
-_MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmottak|kontor|office|"
+_MAIL = re.compile(r"(?<![\w.@+-])((?:post|info|kontakt|contact|hei|hello|postmottak|kontor|kontoret|office|"
                    r"fellespost|administrasjon|administrasjonen|sekretariat|sekretariatet|resepsjon|resepsjonen)"
                    r"@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?![\w@+-]|\.\w)", re.I)
 _NUMBER = r"((?:(?:\+47|0047|\(\+47\))[ .-]?)?[23567](?:[ .-]?[0-9]){7})"
@@ -41,6 +42,11 @@ def _neutral_profile_label(label):
     return not plain or bool(re.fullmatch(
         r"(?:(?:følg oss|follow us|besøk oss)(?: på| on)? ?)?"
         r"(?:(?:facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain))
+
+
+# A descriptive phrase is neither proof of identity nor another organisation.
+# Only a matching heading AND independent site metadata may support it.
+_TAGLINE = re.compile(r"(?:[Mm]usikk|[Jj]azz|[Kk]unst|[Kk]ultur|[Kk]onserter) (?:ved|i|på|for) [a-zæøå]{2,32}(?: [a-zæøå]{2,32})?")
 
 
 _PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
@@ -108,6 +114,9 @@ class _Page(enrichment.OfficialPage):
         self.site_name = ""
         self.identity_conflict = False
         self.title_seen = False
+        self.neutral_title = False
+        self.named_heading = False
+        self.named_title = False
         self.business_links = {}
         self.secondary_links = {}
         self.secondary_owner = False
@@ -126,6 +135,19 @@ class _Page(enrichment.OfficialPage):
         if tag == "title":
             self.title_seen = True
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
+        if tag == "title" and not self.shared:
+            # An explicit owner followed by a short descriptive suffix.
+            # Never split off another organisation or a branch as a slogan.
+            head, sep, tail = text.partition(": ")
+            if sep and same_name(self.name, head):
+                if not _TAGLINE.fullmatch(tail.strip()) and not _PAGE_LABEL.fullmatch(tail.strip()):
+                    self.identity_conflict = True
+                    return
+                parts = [head, tail]
+            elif len(parts) == 1 and not same_name(self.name, text) and (
+                    _PAGE_LABEL.fullmatch(text) or _TAGLINE.fullmatch(text)):
+                self.neutral_title = True
+                return
         for part in parts:
             subject = re.sub(r"^(?:kontakt|om|velkommen til|opplev) ", "", part, flags=re.I)
             # Extra routes must name this business and cannot share a
@@ -133,6 +155,10 @@ class _Page(enrichment.OfficialPage):
             actor = same_name(self.name, subject)
             if actor:
                 self.secondary_owner = True
+                if tag == "title":
+                    self.named_title = True
+                elif same_name(self.name, part):
+                    self.named_heading = True
             elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE):
                 self.secondary_conflict = True
             if actor or _PAGE_LABEL.fullmatch(part):
@@ -198,7 +224,9 @@ class _Page(enrichment.OfficialPage):
             self.contacts["email"].add(mailto)
 
     def _profile(self, link):
+        field = enrichment.SOCIAL_FIELDS.get(urlsplit(link).hostname.removeprefix("www."))
         if RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
+            mark("site", field, "denied")
             return
         # For automated proposals, a person-like URL on its own is not evidence.
         # Organization.sameAs has already been scoped separately.
@@ -208,18 +236,23 @@ class _Page(enrichment.OfficialPage):
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
             if not named and not _neutral_profile_label(self.anchor_label):
+                mark("site", field, "wrong_owner")
                 return
             if not (same_name(self.name, slug)
                     or named and same_name(self.host.split(".")[0], slug)
                     or not self.shared and same_name(self.host.split(".")[0], slug)
                     and (same_name(self.site_name, self.name)
                          or not any(same_name(part, slug) for part in self.name.split()))):
+                mark("site", field, "unproven")
                 return
         super()._profile(link)
 
     def _flush(self, *, heading=False):
         text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
         self.line = self.tel = self.mail = ""
+        if mail or "@" in text:
+            mark("site", "email", "wrong_owner" if not self.general or self.shared or not self.local else
+                 "invalid" if mail == "invalid" or not _MAIL.search(text) and not mail else "observed")
         if not text:
             if heading or tel or mail:
                 self.pending = ""
@@ -398,7 +431,7 @@ class _Page(enrichment.OfficialPage):
             if RESTRICTED.search(value):
                 self.identity_conflict = True
             self.site_name = self.site_name or value[:180]
-            if self.name and self.site_name and not self.shared and not same_name(self.name, self.site_name):
+            if self.name and value and not self.shared and not same_name(self.name, value):
                 self.identity_conflict = True
         if tag in _SECTIONS:
             self.container.append((tag, self.local, self.general))
@@ -472,23 +505,40 @@ def _read(url, branch, *, name="", directory_name=""):
     try:
         language = bool(name and not branch and urlsplit(url).path == "/")
         policy = {"allow_norwegian_home": True} if language else {}
+        source = "directory" if directory_name else "site"
+        mark(source, "website", "attempt")
         response = official_site._fetch_page(url, expected="html", max_bytes=1_000_000,
                                              max_redirects=1, canonical_site_only=True, **policy)
+        mark(source, "website", "fetched")
+        if url != response.final_url:
+            mark(source, "website", "redirected")
         final = _confirmed_url(response.final_url)
         changed = language and urlsplit(final).path in ("/no", "/no/")
         if (not final or enrichment.website_host(final) != enrichment.website_host(url)
                 or not changed and urlsplit(final).path.rstrip("/") != urlsplit(url).path.rstrip("/")):
+            mark(source, "website", "redirect")
             return "CONFLICT", None
         page = _parse(final, "/no" if changed else branch,
                       response.body.decode("utf-8", errors="replace"), name=name, directory_name=directory_name)
+        mark(source, "website", "parsed")
         if changed and not page.identity:
+            mark(source, "identity", "unproven")
             return "CONFLICT", None
         return "FOUND", page
     except SecureImageFetchError as error:
+        reason = {404:"not_found", 429:"rate"}.get(error.http_status) or {
+            "response_too_large":"large", "invalid_redirect":"redirect", "too_many_redirects":"redirect",
+            "https_downgrade":"redirect", "content_type":"content", "html_mismatch":"content",
+            "http_error":"http", "timeout":"timeout", "empty_response":"empty",
+            "connection_failed":"network", "dns_failed":"network",
+        }.get(error.code, "blocked")
+        mark(source, "website", reason)
         if error.code == "response_too_large":
             return "TOO_LARGE", None
         return {404: "NOT_FOUND", 429: "RATE_LIMITED"}.get(error.http_status, "FAILED"), None
-    except (OSError, ValueError, RecursionError, AssertionError):
+    except (OSError, ValueError, RecursionError, AssertionError) as exc:
+        mark(source, "website", "timeout" if isinstance(exc, TimeoutError) else
+             "network" if isinstance(exc, OSError) else "decoding")
         return "FAILED", None
 
 
@@ -556,12 +606,14 @@ def _official(website, *, authorize, name, read, discover=False, reserve_listing
                 result["language_home"] = True
             routes = secondary_navigation(page) if discover else {}
             routes.update(page.links)
+            mark("home", "email", "candidate" if "CONTACT" in routes else "no_contact")
             # A verified contact path outranks an about or programme page.
             # Keep room for a cited directory within the four-page limit.
             priority = ("CONTACT", "ABOUT") if reserve_listing else ("CONTACT", "ABOUT", "MUSIC")
             urls.extend(dict.fromkeys(routes[key] for key in priority
                                       if key in routes and routes[key] != page.url))
         for field, values in page.contacts.items():
+            mark("home" if url == first else "child", field, "found" if values else "absent")
             for value in values:
                 sources.setdefault(field, {}).setdefault(value, page.url)
         description = page.excerpt or page.description
@@ -759,18 +811,22 @@ class _Directory(enrichment.OfficialPage):
             self.title_text += data[:257]
 
     def _profile(self, link):
+        field = enrichment.SOCIAL_FIELDS.get(urlsplit(link).hostname.removeprefix("www."))
         if not self.entries or self.title_tag or RESTRICTED.search(self.anchor_label):
+            mark("directory", field, "denied")
             return
         slug = urlsplit(link).path.strip("/").split("/")[-1].lstrip("@")
         if enrichment._UNRELATED.search(slug) or _NOT_GENERAL.search(slug):
             return
         named_anchor = same_name(self.actor, self.anchor_label)
         if not (named_anchor or _neutral_profile_label(self.anchor_label) and same_name(self.actor, slug)):
+            mark("directory", field, "unproven")
             return
         if named_anchor and all(entry.selected is None for entry in self.entries):
             self.entries[-1].selected = True
         for entry in reversed(self.entries):
             if entry.selected is False or entry.boundary and not entry.selected:
+                mark("directory", field, "wrong_owner")
                 return
             if entry.selected:
                 self.attributed[profile_key(link)] += 1
@@ -817,7 +873,9 @@ def _directory(url, *, authorize, name, read):
     if not page:
         return {**result, "status": status}
     if page.matched != 1 or page.entries:
+        mark("directory", "identity", "multiple" if page.matched else "no_entry")
         return {**result, "status": "CONFLICT" if page.matched else "NO_RESULT"}
+    mark("directory", "identity", "confirmed")
     _profiles(result, page.social, page.url)
     # Multiple individually attributed links in this one bounded entry
     # can be shown as alternatives. Distinct readings of a page cannot.

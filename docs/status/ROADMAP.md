@@ -1,5 +1,9 @@
 # Roadmap
 
+## 2. januar 2027 · C7 v3
+
+[Løpende, sperrede prøver hos Nord](IMPORT_C7.md) gjelder frem til dokumentert trygg flyt og dekning eller en reell hindring. Ingen ny eiertest er startet. Tidligere kriterier er historikk.
+
 ## C6 før eierprøve
 
 [Prøv sene forslag i samme fane og mål kjerneopplysninger](IMPORT_C6.md). Før avtalt eierprøve kreves trygg flyt og minst to nyttige kort. Beskrivelse og kategorier er parkert for videre utvikling. Eldre punkter er historikk.

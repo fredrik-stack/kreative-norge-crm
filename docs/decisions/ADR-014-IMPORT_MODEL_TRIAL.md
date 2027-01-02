@@ -292,3 +292,35 @@ Etter verifisert utrulling gjelder et engangsmandat for én ny teknisk seksprøv
 Én ny teknisk, fullføringssperret prøve hos Nord etter verifisert utrulling. Autorisert operatør velger, klarerer, starter og prøver utkastvalg på seks nye virksomheter. Ingen etterprøve fra C5, eierprøve eller varig aktivering. Se [C6](../status/IMPORT_C6.md).
 
 Behold Global, Astra med eget nettsøk, store=false, åtte verktøyhandlinger og 8 192 utdata per kall. Høyst tre runder og fire lokale sider per virksomhet, 18 kall samlet. Prioriter identitet, nettsted, Facebook og Instagram. Bare konkrete uløste hovedfelt med nytt kontrollerbart spor kan utløse oppfølging. Beskrivelse og fag utløser ingen egen innhenting. Fellespost og hovednummer kontrolleres lokalt. Behold C3-kontekst, C4-kildegrenser, tilgang, retensjon og kumulativ kostnadskontroll. Ingen Brave, bilder eller direkte profilinnhenting.
+
+## 2. januar 2027 · C7 v3 · løpende, sperrede prøver hos Nord
+
+Godkjent av Fredrik Forssman. C7 v3 erstatter C7 v1 og v2. C6-fullmakten er brukt.
+C7 gjelder også ved øktskifte frem til målene i [prøveplanen](../status/IMPORT_C7.md) er oppfylt,
+mandatet trekkes eller en reell hindring krever eierhandling og annet forsvarlig arbeid er uttømt.
+Ingen fast grense på antall nødvendige utviklingsjobber. Ingen varig aktivering eller eierprøve.
+ADR-013, tilgang, kildekrav, retensjon, manuelle valg og fullføringssperre gjelder uendret.
+
+Den autoriserte operatøren kan klarere virksomheter, låse grunnlag, lage nye tekniske
+utkast og gi informert gruppegodkjenning i Editor. Kontroller operatør, Nord, avtale,
+jobb eller særskilt kontroll, virksomhet, versjon, revisjon og tidsrom ved hver utsending.
+Nye, entydige plasser og tillatelser. Aldri gjenbruk av utløpt tilgang eller gamle jobber.
+Separate kjente adresser kan prøves som kandidater i samme begrensede lokale leser,
+inntil fire sider per virksomhet per kontroll, uten modell, CRM-skriving eller fasit som bevis.
+
+Astra Global med eget nettsøk og store=false. Bare entydig klarerte virksomheter,
+offentlig navn og eventuelt offentlig sted, deretter verifisert C3-kontekst.
+Ingen personer, ENK eller deres underenheter, CRM-innhold, kontaktverdier, kildetekst
+eller Brave-spor. Ingen direkte profilbesøk. Høyst tre ulike kall og fire lokale sider
+per virksomhet per modellprøve, åtte verktøyhandlinger og 8 192 utdatatokens per kall.
+Hver oppfølging krever et åpent hovedfelt og en ny tillatt kontroll. Manglende
+uavhengig belegg alene kan gi et nytt forsøk i uprøvd, tillatt medlemskilde,
+aldri gjenbruk av forkastet verdi. Behold «Bruk profil». Ingen nye søk ved konflikt,
+feil eier, privat innhold, teknisk stopp eller manglende tilgang. Ingen automatiske omforsøk.
+
+Stående rammer inkluderer alle tidligere kostnader og reserver. 250 USD per tjeneste,
+varsel ved 187,50, skjerm 8 USD til eierprøve. Reserver maksimum før hvert kall.
+Avstem etterpå og stans berørt behandling ved ukjent belastning, mulig dobbeltføring,
+manglende dekning eller sikkerhetsavvik. Ingen Brave-kall, bilder eller nye kildetyper.
+Slett tilgang, midlertidige belegg og detaljmålinger etter prøven og innen gjeldende
+frister, senest 24 timer. Behold bare tillatte kvitterte valg, regnskap og anonyme målinger.
