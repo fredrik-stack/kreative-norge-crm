@@ -168,3 +168,7 @@ tomme avgrensningen kan utelates ved lik synlig rollepost på eget domene.
 Fortsett å avvise avvik, ekstra mottakere og faktiske parametre. Ingen
 uthenting fra e-postlenker. Dette er en lokal kontroll av teksten i HTML.
 Verifiser igjen før S2. De kjente adressene forblir utenfor sluttresultatet.
+
+Den uavhengige gjennomgangen avdekket at linjeskift eller blokker inne i en
+åpen lenke kunne skille lenkemålet fra teksten. Slike tvetydige kontaktlinjer
+skal utelates. En etterfølgende selvstendig kontaktlinje kan fortsatt brukes.
