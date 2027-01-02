@@ -76,3 +76,73 @@ at en annen kanaleier ikke stanset oppfølging og at generiske lenker forstyrret
 postmålingen. Nye motprøver skiller en enslig navneoverskrift og en generell lenke
 fra en separat bekreftet forside. Den tidligere C3-prøven med feil underside prøves
 nå i begge varianter. En gyldig forside skal fortsatt overleve feil på en underside.
+
+## 2. januar 2027 · første uavhengige kontroll S1
+
+[#249](https://github.com/fredrik-stack/kreative-norge-crm/pull/249), d66e5fe8.
+Godkjent uavhengig gjennomgang og 6/6 grønne kontroller på PR og main.
+Staging fikk ny versjon etter sikkerhetskopi og isolert gjenoppretting.
+Kontrollen bevarte 12 773 rader og identisk offentlig visning. På de fire
+kjente adressene økte bekreftede nettsteder fra to til tre, fellespost fra null
+til to og Facebook fra én til to. Instagram stod på én. Én side var fortsatt
+for stor. Disse målingene teller ikke i sluttkontrollen.
+
+S1 ble låst på forhånd. Seks nye virksomheter i ordinær firearksfil med bare
+navn og radnøkler. Operatøren klarerte utvalget, aktiverte tidsbundet tilgang,
+lastet inn filen og godkjente samlet i Chrome. Editor startet researchen,
+kontrollerte kildene og ga forslagene. Ingen forhåndsutfylte nettadresser.
+Resultatene nedenfor er fra før noen manuell hjelp. Rekkefølgen er anonymisert
+med radnummer. D betyr direkte ved ferdig åpning, V eget valg. D og V ble
+lokalt godkjent, sendt og synlige. Sted kan være et forslag bare i utkastet.
+
+| Rad | Nr. | Sted | Nett | Post | FB | IG | Første påviste bortfall |
+|---|---|---|---|---|---|---|---|
+| 1 | D | V | D | – | D | D | To sider lest uten godkjent post |
+| 2 | D | – | ukjent | ukjent | D | ukjent | Ingen kommune i registertreffet. Facebook fra registeret |
+| 3 | D | V | – | – | – | – | Videresending stanset første forsøk før kontaktlesing. FB uten belegg, IG uten spor |
+| 4 | D | V | ukjent | ukjent | – | ukjent | Ugyldig profilspor. Fasiten har en utelukket personsti. Faktisk spor ukjent |
+| 5 | D | V | D | – | – | D | Post og FB observert med avvist eierkontekst. Undersiden var for stor |
+| 6 | D | V | D | – | D | D | Bare forsiden lest. Ingen godkjent kontaktsti |
+
+3 nyttige nettstedskort. 20/30 riktige hovedfelt, 15 direkte og 5 steder med
+eget valg. Ingen feil blant disse. 6/6 numre, 5/6 steder, 3/4 nettsteder, 0/4
+fellesadresser og 6/10 profiler, hvorav én uten påvist nettsted. Første kort
+innen 13,57 s, redigerbart felt innen 20,46 s, første nyttige kort observert ved
+retur innen 69,05 s. Første serverresultat etter 23,72 s, alle etter 136,33 s.
+Åtte Astra-kall kostet 1,821656 USD. To ekstra nettstedsrunder ga ingen
+tillegg. OpenAI 65,435894 USD med tidligere reserver, 184,564106 igjen.
+Brave uendret 1,515 USD, 248,485 igjen. Ingen nye søk ved retur.
+
+Etter frys beholdt kort med sent svar fokus. «Fyll inn» ga ingen skjult
+lagring. Rad 1 beholdt fravalg av en tag og valgt sted ved «Ta senere» og
+retur. Fire forslag ble tatt inn samlet. Kvitteringene viste nummer, sted,
+nettsted og begge profiler på rad 1, nummer og Facebook på rad 2. Ny visuell
+åpning etter sletting viste verdier og kilder. Resten ble ikke godkjent.
+Ingen fullføring eller publisering. Tilgang avsluttet, ordinær drift og
+tidligere jobber kontrollert. «Bruk profil» fra medlemskilde og korrigering
+av en foreslått fellespost kunne bare prøves syntetisk.
+
+**Delmål, klar for avgrenset eiertest.** Fellespost mangler. Fortsett uten
+eierprøve. S1 beholdes og kan ikke forbedres ved hjelp av kontrolladressene.
+
+## Fra S1 til ny kontroll
+
+Fire av S1-adressene ble deretter kjente utviklingssaker. Separat lesing uten
+modell på d66e5fe8 bekreftet alle fire nettstedene og én fellespost. På rad 3
+ga registrert www-adresse overgang til HTTP, mens dokumentert HTTPS-forside
+uten www ga korrekt post. Den opprinnelige modelladressen er ukjent. Rad 1
+har en adresse i en partnerseksjon der et visuelt skille alene ikke beviser
+eierskap. Avstå fortsatt. Rad 5 har en rollepost i en overskrift med en
+uvant norsk etikett. Rad 6 har en tydelig navngitt lenke uten bindestrek.
+
+Motprøvene krever fortsatt godkjent eier, eksakt kanal og sikker transport.
+Prøv en uttrykkelig oppgitt og sitert HTTPS-forside før registrert www-variant
+på samme domene. Ingen konstruksjon, nytt forsøk eller nedgradering. En kort
+Om-sti krever lenke, samsvar med navn og vert og ny eierkontroll på undersiden.
+En adresselinje i overskrift åpner ikke neste blokk. Gjenta kjente kontroller
+før en ny låst måling med seks andre virksomheter.
+
+Uavhengig gjennomgang av første endringsforslag viste at to likestilte
+adresseoverskrifter kunne gi automatisk valg av den første. Test begge
+rekkefølger. To slike adresser krever aktivt valg. En person-, presse-
+eller partnerkontekst skal fortsatt ikke kunne gi et alternativ.

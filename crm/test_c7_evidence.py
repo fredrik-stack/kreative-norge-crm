@@ -150,6 +150,7 @@ class Evidence(SimpleTestCase):
     def test_first_loss_distinct_from_its_consequence(self):
         for response, expected in [
             (SecureImageFetchError("response_too_large", ""), "site.website.large"),
+            (SecureImageFetchError("https_downgrade", ""), "site.website.downgrade"),
             (SecureImageFetchError("invalid_redirect", ""), "site.website.redirect"),
             (SecureImageFetchError("http_error", "", http_status=404), "site.website.not_found"),
             (SecureImageFetchError("http_error", "", http_status=429), "site.website.rate"),
