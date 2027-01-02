@@ -146,3 +146,25 @@ Uavhengig gjennomgang av første endringsforslag viste at to likestilte
 adresseoverskrifter kunne gi automatisk valg av den første. Test begge
 rekkefølger. To slike adresser krever aktivt valg. En person-, presse-
 eller partnerkontekst skal fortsatt ikke kunne gi et alternativ.
+
+## 2. januar 2027 · etterkontroll av kjente adresser
+
+[#250](https://github.com/fredrik-stack/kreative-norge-crm/pull/250) er på
+staging som ea5c869e. Uavhengig gjennomgang godkjente rettingen etter ny
+prøve av begge rekkefølger. 6/6 grønne kontroller på PR og main. Kopier og
+isolert gjenoppretting før og etter. Alle 12 817 rader bevart, PUBLIC identisk.
+S1 er fortsatt sperret, med samme kvittering etter ordinær opprydding.
+
+På de fire kjente S1-adressene ble fire nettsteder fortsatt bekreftet.
+Fellespost økte fra én til to. Den merkede overskriften på rad 5 virket.
+På rad 3 med *begge* HTTPS-variantene som separate innganger ga den tidligere
+versjonen avslag ved usikker transport. Nå ga den uttrykkelig siterte roten
+nettsted, Facebook og fellespost. Ingen nye eksterne modellsøk eller Brave.
+
+På rad 6 ble riktig Om-side for første gang lest. Synlig fellesadresse og
+lenkemottaker var like, men lenken sluttet med et tomt spørsmålstegn.
+Kontrollparet gjenskaper forskjellen med samme side og adresse. Bare den
+tomme avgrensningen kan utelates ved lik synlig rollepost på eget domene.
+Fortsett å avvise avvik, ekstra mottakere og faktiske parametre. Ingen
+uthenting fra e-postlenker. Dette er en lokal kontroll av teksten i HTML.
+Verifiser igjen før S2. De kjente adressene forblir utenfor sluttresultatet.

@@ -262,6 +262,10 @@ class _Page(enrichment.OfficialPage):
             self.previous_mail_heading = False
         if "@" in text or mail and mail != "invalid":
             visible = _MAIL.search(text)
+            # Only an empty mailto query is eligible. The visible line must
+            # independently supply the same role address, never just a label.
+            if mail.endswith("?"):
+                mail = mail[:-1] if visible and visible[1].lower() == mail[:-1] else "invalid"
             if not heading_scope or not self.local or _NOT_GENERAL.search(text) or (
                     visible and not visible[1].lower().endswith("@"+self.host)):
                 mark("site", "email", "wrong_owner")
@@ -523,7 +527,11 @@ class _Page(enrichment.OfficialPage):
         if href.lower().startswith("mailto:"):
             if self.local:
                 value = href[7:].lower()
-                self.mail = value if not self.mail and mailbox(value, self.host, self.url) else "invalid"
+                target = value
+                if (self.name and not self.shared and value.endswith("?")
+                        and _MAIL.fullmatch(value[:-1])):
+                    target = value[:-1]
+                self.mail = value if not self.mail and mailbox(target, self.host, self.url) else "invalid"
                 if self.mail == "invalid":
                     mark("site", "email", "invalid")
             return
