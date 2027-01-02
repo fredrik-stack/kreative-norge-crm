@@ -239,7 +239,8 @@ def investigate(case, authorize, private, tags, call, *, observe=None, control=F
         if index and not signal.difference(seen):
             break
         seen.update(signal)
-        if (any(entry.get("status") == "CONFLICT" for entry in directories)
+        if (memo.get("denied_channels", set()).intersection(PRIMARY)
+                or any(entry.get("status") == "CONFLICT" for entry in directories)
                 or any(evidence[key] == "CONFLICT" for key in PRIMARY)
                 or any(site_search.private_overlap(private, value)
                        for key in PRIMARY if key in leads

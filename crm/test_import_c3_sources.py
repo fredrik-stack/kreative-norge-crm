@@ -234,6 +234,10 @@ class LocalProofTests(SimpleTestCase):
                              url:f"""{marker}<p>{NAME} arrangerer konserter.</p>
                              <a href="https://instagram.com/testfjord">Instagram</a>
                              <footer><p>post@testfjord.example</p></footer>"""}
+                    # C7: a lone heading and generic link do not prove ownership.
+                    # The foreign child must contribute nothing in either case.
+                    self.assertFalse(self.fields(pages))
+                    pages[ROOT] = f"<title>{NAME}</title>" + pages[ROOT]
                     self.assertEqual(set(self.fields(pages)), {"website"})
 
     def test_one_shared_word_as_social_slug_needs_explicit_venue_corroboration(self):

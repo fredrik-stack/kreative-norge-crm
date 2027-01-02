@@ -200,3 +200,33 @@ class Evidence(SimpleTestCase):
         self.assertEqual(fields["website"]["value"], HOME)
         self.assertEqual(fields["email"]["value"], BOX)
         self.assertEqual(self.ask.call_count, 1)
+
+    def test_other_channel_owner_cannot_trigger_a_lookup(self):
+        site = html()+f'<a href="{IG}">Instagram</a><a href="{FB}">Annen klubb</a>'
+        fields = self.collect([page(HOME, site)], [dict(SITE, facebook_url=lead(FB, HOME)), None])
+        self.assertEqual(self.ask.call_count, 1)
+        self.assertNotIn("facebook_url", fields)
+        self.assertIn("instagram_url", fields)
+
+    def test_branch_and_bare_heading_are_not_home_evidence(self):
+        for title in (NAME, NAME+": Musikk ved havet", NAME+" – Musikk ved havet"):
+            for label in (NAME+" – Avdeling Nord", NAME+" avdeling Sør", NAME+" – Filial Vest"):
+                self.assertNotIn("website", self.collect([page(HOME, html(title, label))]))
+        first = f'<h1>{NAME}</h1><a href="/kontakt">Kontakt</a>'
+        self.assertNotIn("website", self.collect([page(HOME, first), page(HOME+"kontakt", "")]))
+
+    def test_diagnostics_do_not_mistake_navigation_for_mail(self):
+        for body, code in (('<a href="/kontakt">Kontakt</a>', None),
+                           ('post@annen.example', "wrong_owner"),
+                           (f'<a href="mailto:{BOX}">info@fjordglott.example</a>', "disagree")):
+            with trace.capture() as counts:
+                self.collect([page(HOME, f"<title>{NAME}</title>"+body), page(HOME+"kontakt", "")])
+                self.assertEqual([k for k in counts if k.startswith("site.email.")],
+                                 [] if code is None else ["site.email."+code])
+
+    def test_registry_conflict_precedes_absence_of_place(self):
+        from crm.test_import_c3_privacy import RegistryProof
+        with trace.capture() as counts:
+            self.assertTrue(RegistryProof().resolve(dict(ITEM, organisasjonsform={"kode":"ENK"}))["conflict"])
+            self.assertEqual(counts["main.identity.conflict"], 1)
+            self.assertNotIn("register.place.absent", counts)

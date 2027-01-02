@@ -119,11 +119,13 @@ def lookup(name, place, private, authorize, *, clearance=None):
                         continue
                     if (sub != (clearance["kind"] == "underenhet")
                             or not approved_name(clearance, item.get("navn"))):
+                        mark(source, "identity", "conflict")
                         return dict(conflict=True, units=[], confirmed=False)
                     form = item["organisasjonsform"]["kode"]
                     if sub:
                         parent = item.get("overordnetEnhet")
                         if form not in ("BEDR", "AAFY") or not matches(clearance["parent_digest"], parent):
+                            mark(source, "identity", "conflict")
                             return dict(conflict=True, units=[], confirmed=False)
                         if not authorize():
                             raise PermissionError()
@@ -132,8 +134,10 @@ def lookup(name, place, private, authorize, *, clearance=None):
                                 or not isinstance(owner.get("organisasjonsform"), dict)
                                 or owner["organisasjonsform"].get("kode") != clearance["form"]
                                 or not _match(owner.get("navn"), owner, "enheter", private)):
+                            mark(source, "identity", "conflict")
                             return dict(conflict=True, units=[], confirmed=False)
                     elif form != clearance["form"]:
+                        mark(source, "identity", "conflict")
                         return dict(conflict=True, units=[], confirmed=False)
                 target = name
                 if clearance and clearance["kind"] == "operator":
@@ -147,6 +151,7 @@ def lookup(name, place, private, authorize, *, clearance=None):
                 match = _match(target, item, collection, private,
                                verified_parent=bool(sub and clearance))
                 if clearance and not match:
+                    mark(source, "identity", "conflict")
                     return dict(conflict=True, units=[], confirmed=False)
                 if match:
                     unit, original = match

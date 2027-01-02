@@ -240,7 +240,7 @@ def _read_once(memo, address, branch, **kwargs):
         status, page = research_sources._read(address, branch, **kwargs)
         if page:
             keep = ("matched", "entries") if role == "listing" else (
-                "identity", "identity_conflict", "neutral_title", "named_heading", "named_title", "shared", "site_name", "business_links", "links", "contacts",
+                "identity", "identity_conflict", "neutral_title", "named_heading", "named_title", "denied_channels", "shared", "site_name", "business_links", "links", "contacts",
                 "secondary_links", "secondary_owner", "secondary_conflict",
                 "name", "branch", "excerpt", "description", "evidence")
             single_entry = getattr(page, "single_entry", False)
@@ -267,28 +267,33 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
     evidence = {}
     activity_pages = set()
     supplemental = {}
+    pending_heading = False
 
     def read(address, branch, **kwargs):
+        nonlocal pending_heading
         if site_search.private_overlap(private, address):
             return "CONFLICT", None
         status, page = _read_once(memo, address, branch, **kwargs)
         if page:
+            if page.denied_channels:
+                memo.setdefault("denied_channels", set()).update(page.denied_channels)
             if page.identity_conflict:
                 mark("home" if address == url else "child", "identity", "conflict")
                 return "CONFLICT", None
             if address == url:
                 metadata = enrichment.same_name(name, page.site_name)
-                bare_heading = (page.named_heading and not page.named_title and not metadata
-                                and not page.shared and not page.social and not any(page.contacts.values())
-                                and not page.links and not page.business_links and not page.secondary_links)
-                if bare_heading or page.neutral_title and not (page.named_heading and metadata):
+                # A heading with generic navigation only authorizes checking
+                # the already permitted local pages. It is not proof by itself.
+                pending_heading = (page.named_heading and not page.named_title and not metadata
+                                   and not page.social and not any(page.contacts.values()))
+                if page.neutral_title and not (page.named_heading and metadata):
                     mark("home", "identity", "unproven")
                     return "CONFLICT", None
                 if not page.identity and not (not page.shared and enrichment.same_name(name, page.site_name)
                         and matching.normalized_name(name) in matching.normalized_name(page.evidence)):
                     mark("home", "identity", "unproven")
                     return "CONFLICT", None
-                mark("home", "identity", "confirmed")
+                mark("home", "identity", "candidate" if pending_heading else "confirmed")
                 for label, target in page.business_links.items():
                     page.links.setdefault(label, target)
                 _about_links(page, leads)
@@ -301,6 +306,13 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
             elif address in supplemental.values() and (not page.secondary_owner or page.secondary_conflict):
                 mark("child", "identity", "unproven" if not page.secondary_owner else "conflict")
                 return "CONFLICT", None
+            elif pending_heading and (page.named_title or page.named_heading or
+                                      page.contacts["email"] and (
+                                          urlsplit(address).path.startswith("/om-"+enrichment.website_host(url).split(".")[0]+"/")
+                                          or re.search(r"kontakt(?:informasjon)? " + re.escape(name) + r"\b",
+                                                       page.evidence, re.I))):
+                pending_heading = False
+                mark("home", "identity", "confirmed")
             evidence[page.url] = page.evidence
         return status, page
 
@@ -310,6 +322,13 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
     if site.get("status") in {"REVOKED", "DISABLED"}:
         raise PermissionError()
     if site.get("status") in {"PARTIAL", "FOUND"}:
+        if pending_heading:
+            # A named alias declaration is a second, explicit business statement.
+            if not any(re.search(re.escape(name) + r" (?:bruker markedsnavnet|er profilert som) "
+                                 r"[a-zæøå][a-zæøå-]{2,39}[.!?]", text, re.I) for text in evidence.values()):
+                mark("home", "identity", "unproven")
+                return dict(status="CONFLICT", outcomes=site["outcomes"], pages=site["pages"])
+            mark("home", "identity", "confirmed")
         site["discovered"] = site["fields"]["website"]["url"]
         site["_proof"] = evidence
         summary = _local_summary(name, evidence, activity_pages)

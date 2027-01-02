@@ -60,3 +60,9 @@ nødvendigvis tolket eller eid av virksomheten. Et avvist nettsted kan for eksem
 gi utestengt kontaktlesing selv om en postadresse finnes. En API-kontroll kan
 samle tilsvarende tellere i minne under lesing. Visning og kvittering må prøves
 separat. Ingen permanent diagnostikk, utvidede trafikkgrenser eller endret design.
+
+Første uavhengige gjennomgang avdekket at en avvikende filial kunne bli oversett,
+at en annen kanaleier ikke stanset oppfølging og at generiske lenker forstyrret
+postmålingen. Nye motprøver skiller en enslig navneoverskrift og en generell lenke
+fra en separat bekreftet forside. Den tidligere C3-prøven med feil underside prøves
+nå i begge varianter. En gyldig forside skal fortsatt overleve feil på en underside.

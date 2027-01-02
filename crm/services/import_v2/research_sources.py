@@ -117,6 +117,7 @@ class _Page(enrichment.OfficialPage):
         self.neutral_title = False
         self.named_heading = False
         self.named_title = False
+        self.denied_channels = set()
         self.business_links = {}
         self.secondary_links = {}
         self.secondary_owner = False
@@ -167,7 +168,8 @@ class _Page(enrichment.OfficialPage):
             # authorizes its general contact block or social profiles.
             if self.shared and tag == "title" and part.casefold().endswith(" kommune"):
                 continue
-            if (_ENTITY_TITLE.search(part)
+            if (re.search(r"\b(?:avd\.?|avdeling|filial)\b", part, re.I)
+                    or _ENTITY_TITLE.search(part)
                     or same_name(self.host.split(".")[0], part)
                     or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
                     or tag == "title" and len(parts) == 1 and not same_name(self.name, part)):
@@ -226,6 +228,7 @@ class _Page(enrichment.OfficialPage):
     def _profile(self, link):
         field = enrichment.SOCIAL_FIELDS.get(urlsplit(link).hostname.removeprefix("www."))
         if RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
+            self.denied_channels.add(field)
             mark("site", field, "denied")
             return
         # For automated proposals, a person-like URL on its own is not evidence.
@@ -236,6 +239,7 @@ class _Page(enrichment.OfficialPage):
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
             if not named and not _neutral_profile_label(self.anchor_label):
+                self.denied_channels.add(field)
                 mark("site", field, "wrong_owner")
                 return
             if not (same_name(self.name, slug)
@@ -250,9 +254,17 @@ class _Page(enrichment.OfficialPage):
     def _flush(self, *, heading=False):
         text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
         self.line = self.tel = self.mail = ""
-        if mail or "@" in text:
-            mark("site", "email", "wrong_owner" if not self.general or self.shared or not self.local else
-                 "invalid" if mail == "invalid" or not _MAIL.search(text) and not mail else "observed")
+        if "@" in text or mail and mail != "invalid":
+            visible = _MAIL.search(text)
+            if not self.general or not self.local or _NOT_GENERAL.search(text) or (
+                    visible and not visible[1].lower().endswith("@"+self.host)):
+                mark("site", "email", "wrong_owner")
+            elif mail == "invalid" or not visible and not mail:
+                mark("site", "email", "invalid")
+            elif visible and mail and visible[1].lower() != mail:
+                mark("site", "email", "disagree")
+            else:
+                mark("site", "email", "observed")
         if not text:
             if heading or tel or mail:
                 self.pending = ""
@@ -477,6 +489,8 @@ class _Page(enrichment.OfficialPage):
             if self.local:
                 value = href[7:].lower()
                 self.mail = value if not self.mail and mailbox(value, self.host, self.url) else "invalid"
+                if self.mail == "invalid":
+                    mark("site", "email", "invalid")
             return
         if href.lower().startswith("tel:"):
             if self.local:
