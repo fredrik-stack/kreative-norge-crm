@@ -52,6 +52,12 @@ def _neutral_profile_label(label, field=None):
 # Only a matching heading AND independent site metadata may support it.
 _TAGLINE = re.compile(r"(?:[Mm]usikk|[Jj]azz|[Kk]unst|[Kk]ultur|[Kk]onserter) (?:ved|i|på|for) [a-zæøå]{2,32}(?: [a-zæøå]{2,32})?")
 
+# A closed descriptive vocabulary, never a wildcard for another owner's name.
+_CULTURAL_DESCRIPTION = re.compile(
+    r"Norges (?:første|eneste|eldste) (?:profesjonelle )?(?:teater|scene|festival|kulturhus|museum)"
+    r"(?: (?:med|som har) (?:tegnspråk|nynorsk|samisk|norsk) som scenespråk)?[.!]?"
+)
+
 
 _PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
                          r"åpningstider|informasjon|musikk|aktuelt|nyheter|velkommen|forside|"
@@ -120,6 +126,10 @@ class _Page(enrichment.OfficialPage):
         # In-memory evidence for checking a cited sentence. Never persist page text.
         self.evidence = ""
         self.site_name = ""
+        self.descriptive_metadata = False
+        self.other_metadata = False
+        self.exact_title = False
+        self.program_label = ""
         self.identity_conflict = False
         self.title_seen = False
         self.neutral_title = False
@@ -145,9 +155,19 @@ class _Page(enrichment.OfficialPage):
             return
         if tag == "title":
             if self.title_seen:
+                self.exact_title = False
                 self.secondary_conflict = True
                 return
             self.title_seen = True
+            self.exact_title = bool(re.fullmatch(
+                r"(?:forside [–—|-] )?" + re.escape(self.name.casefold()), text.strip().casefold()))
+        # Never infer a programme from the number of headings. Only the
+        # matching text of a local event link inside this heading qualifies.
+        heading = " ".join(text.casefold().split())
+        program = (tag == "h1" and "main" in self.sections and not self.blocked
+                   and self.descriptive_metadata and self.exact_title and (
+                       heading == self.program_label or re.fullmatch(
+                           r"(?:kommende|aktuelle|våre|tidligere|vårens|høstens) forestillinger", heading)))
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         if tag == "title" and not self.shared:
             if (not self.branch and not urlsplit(self.url).path.strip("/")
@@ -179,7 +199,7 @@ class _Page(enrichment.OfficialPage):
                     self.named_title = True
                 elif same_name(self.name, part):
                     self.named_heading = True
-            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE
+            elif not (program or _PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE
                       or self._practical_label(part.casefold())):
                 self.secondary_conflict = True
             if actor or _PAGE_LABEL.fullmatch(part) or self._practical_label(part.casefold()):
@@ -189,6 +209,7 @@ class _Page(enrichment.OfficialPage):
             if self.shared and tag == "title" and part.casefold().endswith(" kommune"):
                 continue
             if (re.search(r"\b(?:avd\.?|avdeling|filial)\b", part, re.I)
+                    or re.match(r"^(?:stiftelsen|stiftinga|foreningen|foreininga)\b", subject, re.I)
                     or _ENTITY_TITLE.search(part)
                     or same_name(self.host.split(".")[0], part)
                     or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
@@ -268,7 +289,7 @@ class _Page(enrichment.OfficialPage):
             if (channel and self.general and not self.shared and same_name(self.name, slug)
                     and self.host.split(".")[0].casefold() == slug.casefold()):
                 branded = f"besøk {self.name.casefold()} på {channel}"
-                invitations = {branded, f"kontakt oss på {channel}"}
+                invitations = {branded, f"kontakt oss på {channel}", f"{self.name.casefold()} på {channel}"}
             # The title can contradict the visible label, never replace it.
             for label in (self.link_title, self.anchor_label):
                 if not (_neutral_profile_label(label, field) or same_name(self.name, label)
@@ -492,6 +513,10 @@ class _Page(enrichment.OfficialPage):
         # Never synthesize a path or accept a URL from a search result here.
         if not self.branch and not urlsplit(self.url).path.strip("/") and self.partner_section is None:
             label = " ".join(self.anchor_label.casefold().split())
+            if (self.identity_text is not None and "main" in self.sections
+                    and parent in {"/forestilling", "/forestillinger", "/produksjoner", "/nyhet", "/nyheter", "/program"}
+                    and re.fullmatch("[a-z0-9-]{1,96}", leaf)):
+                self.program_label = label
             kind = None
             if self._compact_about(urlsplit(url).path, label):
                 kind = "ABOUT"
@@ -518,6 +543,8 @@ class _Page(enrichment.OfficialPage):
             self.business_links.setdefault("ABOUT", url)
 
     def handle_starttag(self, tag, attrs):
+        if tag == "h1":
+            self.program_label = ""
         if tag == "a":
             self.link_depth += 1
             if self.link_depth > 1 or sum(k == "href" for k, _ in attrs) > 1:
@@ -533,9 +560,21 @@ class _Page(enrichment.OfficialPage):
             value = data.get("content") or ""
             if RESTRICTED.search(value):
                 self.identity_conflict = True
-            self.site_name = self.site_name or value[:180]
-            if self.name and value and not self.shared and not same_name(self.name, value):
+            # The plain spelling and its description can coexist. They
+            # are one label, not independent confirmations of the owner.
+            exact = value.casefold() == self.name.casefold()
+            if self.descriptive_metadata and not exact:
                 self.identity_conflict = True
+            if self.name and value and not self.shared and not same_name(self.name, value):
+                parts = re.split(r" [–—-] ", value, maxsplit=1)
+                if (not self.other_metadata and not self.branch and not urlsplit(self.url).path.strip("/")
+                        and len(parts) == 2 and parts[0].casefold() == self.name.casefold()
+                        and _CULTURAL_DESCRIPTION.fullmatch(parts[1])):
+                    self.descriptive_metadata = True
+                else:
+                    self.identity_conflict = True
+            self.other_metadata |= not exact
+            self.site_name = self.site_name or value[:180]
         if tag in _SECTIONS:
             self.previous_mail_heading = False
             self.container.append((tag, self.local, self.general, self.specialized))
@@ -613,6 +652,14 @@ def _parse(final, branch, text, *, name="", directory_name=""):
     page.close()
     if not directory_name:
         page._flush()
+        # A description cannot be an owner credential on its own.
+        if page.descriptive_metadata and not (
+                page.exact_title and not page.secondary_conflict
+                and same_name(name, page.host.split(".")[0])
+                and len(page.contacts["email"]) == 1
+                and all(_MAIL.fullmatch(address) and address.endswith("@" + page.host)
+                        for address in page.contacts["email"])):
+            page.identity_conflict = True
         if page.edition_title:
             if (not page.secondary_conflict and page.branded_profile and page.site_name.casefold() == name.casefold()
                     and same_name(name, page.host.split(".")[0]) and not page.identity_conflict):

@@ -2,7 +2,7 @@
 
 ## 2. januar 2027 · C7 v3
 
-[Løpende, sperrede prøver hos Nord](IMPORT_C7.md) gjelder frem til dokumentert trygg flyt og dekning eller en reell hindring. S1 ga tre nyttige kort og 0/4 fellespost. S2 på #251 ga to nyttige kort og 1/4 fellespost. Nettsteder, fellespost og profiler må forbedres og etterprøves på nye saker. Ingen eiertest er startet.
+[Løpende, sperrede prøver hos Nord](IMPORT_C7.md) gjelder frem til dokumentert trygg flyt og dekning eller en reell hindring. S1 ga tre nyttige kort og 0/4 fellespost. S2 på #251 ga to nyttige kort og 1/4 fellespost. S3 på #252 ga ett nyttig kort av fire med kjent nettsted, 1/3 fellespost og 6/9 profiler. Undersøk eierbelegget og mål igjen på de samme kontrollsidene før ny uavhengig prøve. Ingen eiertest er startet.
 
 ## C6 før eierprøve
 
