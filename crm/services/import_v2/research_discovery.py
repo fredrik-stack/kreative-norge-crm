@@ -243,6 +243,11 @@ def _read_once(memo, address, branch, **kwargs):
                 "identity", "identity_conflict", "neutral_title", "named_heading", "named_title", "denied_channels", "shared", "site_name", "business_links", "links", "contacts",
                 "secondary_links", "secondary_owner", "secondary_conflict",
                 "name", "branch", "excerpt", "description", "evidence")
+            if role == "listing":
+                # Scope this veto to the exact disputed target, not every
+                # other club on the page. Process-local only, never logged.
+                own = {enrichment.profile_key(link) for link in page.social}
+                memo.setdefault("disputed", set()).update(hash(key) for key in page.references if key not in own)
             single_entry = getattr(page, "single_entry", False)
             page = SimpleNamespace(**{k:getattr(page, k) for k in ("url", "social", *keep)})
             if role == "official":
@@ -322,10 +327,15 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
     if site.get("status") in {"REVOKED", "DISABLED"}:
         raise PermissionError()
     if site.get("status") in {"PARTIAL", "FOUND"}:
+        aliases = {}
+        for source, text in evidence.items():
+            for sentence in re.split(r"[.!?\n]", text):
+                match = re.fullmatch(re.escape(name) + r" (?:bruker markedsnavnet|er profilert som) "
+                                     r"([a-zæøå][a-zæøå-]{2,39})", " ".join(sentence.split()), re.I)
+                if match and not site_search.private_overlap(private, match[1]):
+                    aliases.setdefault(match[1].casefold(), dict(value=match[1], url=source))
         if pending_heading:
-            # A named alias declaration is a second, explicit business statement.
-            if not any(re.search(re.escape(name) + r" (?:bruker markedsnavnet|er profilert som) "
-                                 r"[a-zæøå][a-zæøå-]{2,39}[.!?]", text, re.I) for text in evidence.values()):
+            if len(aliases) != 1:
                 mark("home", "identity", "unproven")
                 return dict(status="CONFLICT", outcomes=site["outcomes"], pages=site["pages"])
             mark("home", "identity", "confirmed")
@@ -334,13 +344,6 @@ def _verified_site(name, url, leads, authorize, private, memo, *, reserve_listin
         summary = _local_summary(name, evidence, activity_pages)
         if summary:
             site["summary"] = summary
-        aliases = {}
-        for source, text in evidence.items():
-            for sentence in re.split(r"[.!?\n]", text):
-                match = re.fullmatch(re.escape(name) + r" (?:bruker markedsnavnet|er profilert som) "
-                                     r"([a-zæøå][a-zæøå-]{2,39})", " ".join(sentence.split()), re.I)
-                if match and not site_search.private_overlap(private, match[1]):
-                    aliases.setdefault(match[1].casefold(), dict(value=match[1], url=source))
         if len(aliases) == 1:
             site["verified_alias"] = next(iter(aliases.values()))
     return site
@@ -464,6 +467,11 @@ def discover(case, research, authorize, private):
         if directory["status"] in {"REVOKED", "DISABLED"}:
             raise PermissionError()
         directories.append(directory)
+    for field in enrichment.SOCIAL_FIELDS.values():
+        lead = leads.get(field)
+        if lead and hash(enrichment.profile_key(lead["value"])) in memo.get("disputed", ()):
+            mark("directory", field, "conflict")
+            memo.setdefault("denied_channels", set()).add(field)
     site.update(pages_used=memo.get("page_count", 0), deferred_pages=deferred)
     if not authorize():
         raise PermissionError()

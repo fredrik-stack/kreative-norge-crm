@@ -230,3 +230,20 @@ class Evidence(SimpleTestCase):
             self.assertTrue(RegistryProof().resolve(dict(ITEM, organisasjonsform={"kode":"ENK"}))["conflict"])
             self.assertEqual(counts["main.identity.conflict"], 1)
             self.assertNotIn("register.place.absent", counts)
+
+    def test_member_link_for_neighbour_is_not_an_unproven_hint(self):
+        owner = f'<article><h2>{NAME}</h2><a href="{IG}">Instagram</a></article>'
+        leads = dict(instagram_url=lead(IG, LIST), facebook_url=lead(FB, LIST))
+        record = dict(ITEM, navn=NAME)
+        with patch.dict(os.environ, IMPORT_C2_DIRECTORY_HOSTS="katalog.example,klubber.example"):
+            for slug, calls in (("fjordglott", 1), ("annenklubb", 2)):
+                neighbour = f'<article><h2>Annen klubb</h2><a href="https://www.facebook.com/{slug}/">Facebook</a></article>'
+                fields = self.collect([page(LIST, owner+neighbour)], [leads, None], [record])
+                self.assertEqual(self.ask.call_count, calls)
+                self.assertEqual(fields["instagram_url"]["provider"], "DIRECTORY")
+                self.assertNotIn("facebook_url", fields)
+
+    def test_alias_must_name_the_whole_actor(self):
+        for prefix, valid in (("", True), ("Vest", False), ("I går sa ", False)):
+            body = f"<h1>{NAME}</h1><p>{prefix}{NAME} bruker markedsnavnet Jazzlyd.</p>"
+            self.assertEqual("website" in self.collect([page(HOME, body)]), valid)

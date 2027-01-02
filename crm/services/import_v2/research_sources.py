@@ -674,6 +674,7 @@ class _ArtistDetail(enrichment.OfficialPage):
     """
     def __init__(self, url, name):
         super().__init__(url)
+        self.references = Counter()
         self.actor = name
         self.entries = []
         self.matched = 0
@@ -690,6 +691,8 @@ class _ArtistDetail(enrichment.OfficialPage):
                         or parsed.path.strip("/").split("/")[-1].casefold() not in self.slugs)
 
     def handle_starttag(self, tag, attrs):
+        if tag == "a" and (key := profile_key(dict(attrs).get("href") or "")):
+            self.references[key] += 1
         if tag == "h1":
             self.headings += 1
         if self.wrapper and self.layout != "inline" and len(self.entries) == self.wrapper:
