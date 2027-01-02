@@ -103,6 +103,7 @@ class _Page(enrichment.OfficialPage):
         self.line = ""
         self.tel = ""
         self.mail = ""
+        self.link_depth = 0
         self.shared = bool(branch and not (branch == "/no" and name))
         self.local = not self.shared
         self.container = []
@@ -255,6 +256,10 @@ class _Page(enrichment.OfficialPage):
     def _flush(self, *, heading=False):
         text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
         self.line = self.tel = self.mail = ""
+        # A block or line break inside a link splits its label. Don't treat
+        # either fragment as a separate, unlinked contact after a flush.
+        if self.link_depth:
+            mail = tel = self.mail = self.tel = "invalid"
         # A run of equally scoped, labelled headings is a list of options.
         # Don't reopen general contact reading for the intervening body.
         heading_scope = self.general or (heading and self.previous_mail_heading)
@@ -262,6 +267,10 @@ class _Page(enrichment.OfficialPage):
             self.previous_mail_heading = False
         if "@" in text or mail and mail != "invalid":
             visible = _MAIL.search(text)
+            # Only an empty mailto query is eligible. The visible line must
+            # independently supply the same role address, never just a label.
+            if mail.endswith("?"):
+                mail = mail[:-1] if visible and visible[1].lower() == mail[:-1] else "invalid"
             if not heading_scope or not self.local or _NOT_GENERAL.search(text) or (
                     visible and not visible[1].lower().endswith("@"+self.host)):
                 mark("site", "email", "wrong_owner")
@@ -397,6 +406,8 @@ class _Page(enrichment.OfficialPage):
             self.line += data[:301]
 
     def handle_endtag(self, tag):
+        if tag == "a":
+            self.link_depth = max(0, self.link_depth - 1)
         if tag in ("title", "h1") and self.identity_text:
             self._check_label(tag, self.identity_text)
         if tag == "title":
@@ -462,6 +473,10 @@ class _Page(enrichment.OfficialPage):
             self.business_links.setdefault("ABOUT", url)
 
     def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.link_depth += 1
+            if self.link_depth > 1 or sum(k == "href" for k, _ in attrs) > 1:
+                self.mail = self.tel = "invalid"
         if tag in _BREAKS:
             self._flush()
             if (self.evidence and not self.evidence.endswith("\n")
@@ -523,7 +538,11 @@ class _Page(enrichment.OfficialPage):
         if href.lower().startswith("mailto:"):
             if self.local:
                 value = href[7:].lower()
-                self.mail = value if not self.mail and mailbox(value, self.host, self.url) else "invalid"
+                target = value
+                if (self.name and not self.shared and value.endswith("?")
+                        and _MAIL.fullmatch(value[:-1])):
+                    target = value[:-1]
+                self.mail = value if not self.mail and mailbox(target, self.host, self.url) else "invalid"
                 if self.mail == "invalid":
                     mark("site", "email", "invalid")
             return

@@ -120,3 +120,48 @@ class ContactScope(SimpleTestCase):
                 fields = self.collect([fixtures.page(HOME, TITLE + snippet)])
                 self.assertFalse(fields["email"].get("options"))
                 self.assertEqual(fields["email"]["value"], BOX)
+
+    def test_empty_mail_query_with_exact_visible_role_address_on_named_child(self):
+        for suffix in ("", "?"):
+            with self.subTest(suffix=suffix), research_trace.capture() as counts:
+                child = (TITLE + f"<h1>Om {NAME}</h1><h1>Kontakt</h1>"
+                         f'<p>Generelle henvendelser: <a href="mailto:{BOX}{suffix}">{BOX}</a></p>')
+                fields = self.collect([fixtures.page(HOME, TITLE + LINK), fixtures.page(ABOUT, child)])
+                self.assertEqual(fields["email"]["value"], BOX)
+                self.assertEqual(fields["email"]["urls"], [ABOUT])
+                self.assertFalse(counts["site.email.invalid"])
+                self.assertEqual(self.web.call_count, 2)
+
+    def test_mail_query_never_permits_extra_targets_headers_or_invisible_mailbox(self):
+        for suffix in ("??", "?subject=", "?cc=info@fjordglott.example", "?bcc=info@fjordglott.example",
+                       "?body=tekst", "?%0A", "? ", "?#", "?subject=test", "%3f", ",info@fjordglott.example?"):
+            with self.subTest(suffix=suffix):
+                snippet = f'<p><a href="mailto:{BOX}{suffix}">{BOX}</a></p>'
+                self.assertNotIn("email", self.collect([fixtures.page(HOME, TITLE + snippet)]))
+        for text in ("E-post", "info@fjordglott.example", "post@annen.example",
+                     f"<span hidden>{BOX}</span>", f"Presse: {BOX}"):
+            with self.subTest(text=text):
+                snippet = f'<p><a href="mailto:{BOX}?">{text}</a></p>'
+                self.assertNotIn("email", self.collect([fixtures.page(HOME, TITLE + snippet)]))
+
+    def test_wrapping_link_cannot_lose_its_target_at_a_line_boundary(self):
+        for target in (BOX, BOX + "?", BOX + "?subject=A", BOX + "?bcc=info@fjordglott.example"):
+            for shown in (BOX, "info@fjordglott.example"):
+                for content in (f"<div>{shown}</div>", f"<br>{shown}", f"{shown}<br>",
+                                f"<div><h3>E-post: {shown}</h3></div>"):
+                    with self.subTest(target=target, content=content):
+                        snippet = f'<a href="mailto:{target}">{content}</a>'
+                        self.assertNotIn("email", self.collect([fixtures.page(HOME, TITLE + snippet)]))
+
+    def test_damaged_link_does_not_block_independent_inline_mail(self):
+        snippet = (f'<a href="mailto:{BOX}?bcc=info@fjordglott.example"><div>{BOX}</div></a>'
+                   '<p><a href="mailto:info@fjordglott.example?"><span>info@fjordglott.example</span></a></p>')
+        fields = self.collect([fixtures.page(HOME, TITLE + snippet)])
+        self.assertEqual(fields["email"]["value"], "info@fjordglott.example")
+        self.assertNotIn("options", fields["email"])
+
+    def test_ambiguous_anchor_cannot_authorize_mail(self):
+        for snippet in (f'<a href="/annen" href="mailto:{BOX}?">{BOX}</a>',
+                        f'<a href="/annen"><a href="mailto:{BOX}?">{BOX}</a></a>'):
+            with self.subTest(snippet=snippet):
+                self.assertNotIn("email", self.collect([fixtures.page(HOME, TITLE + snippet)]))
