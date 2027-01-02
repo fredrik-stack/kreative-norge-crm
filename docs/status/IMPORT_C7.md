@@ -288,3 +288,14 @@ virksomhet, filial, privat kontakt, motstridende metadata og delt vert.
 
 Tre positive syntetiske varianter manglet forventet felt før retting.
 Etter ordinær utrulling må samme kontroll gjentas før ny uavhengig prøve.
+
+Uavhengig review forkastet første utkast. Flere hovedoverskrifter ga
+ikke tilstrekkelig grunnlag for å se bort fra en annen eier. Test eksplisitt
+annen forening eller stiftelse før og etter en programoverskrift og etter en
+profil. Krev et presist programord eller at hele overskriften svarer til en
+konkret programlenke under samme nettsted. Antall overskrifter gir ingen rett
+til unntak. Ingen ekstra lenker åpnes.
+
+En ekstra kontroll viste at både nøyaktig navn og samme navn med beskrivelse
+forekom i metadata. De regnes som én opplysning, uavhengig av rekkefølge.
+Begge rekkefølgene feilet før presisering. Andre eiere sperrer fortsatt.

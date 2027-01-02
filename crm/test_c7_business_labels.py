@@ -34,7 +34,7 @@ class BusinessLabels(SimpleTestCase):
             TITLE+LABELED, LABELED+BOX, TITLE+LABELED+'<div hidden>'+BOX+'</div>',
             TITLE+LABELED+'<h2>Privat</h2>'+BOX, good.replace("post@", "ansatt@"),
             good.replace(fx.BOX, "post@nabo.example"), good+META.format("Nabo"),
-            good+LABELED, good+TITLE, good+META.format(fx.NAME), META.format(fx.NAME)+good,
+            good+LABELED, good+TITLE, good+META.format(fx.NAME+" AS"), META.format("Nabo")+good,
             good.replace("Forside", "Avdeling Nord"), good+"<h1>Fjord filmklubb</h1>",
             good.replace("Forside", "Nabo"), good.replace("Fjordgløtt –", "Scenen –"),
             good.replace(CLAIM, "Norges første teater AS"),
@@ -53,6 +53,15 @@ class BusinessLabels(SimpleTestCase):
                                   name=fx.NAME)
             self.assertTrue(page.identity_conflict)
 
+    def test_plain_and_descriptive_labels_are_consistent_but_not_two_proofs(self):
+        plain = META.format(fx.NAME)
+        for pair in (plain+LABELED, LABELED+plain):
+            with self.subTest(pair=pair):
+                self.assertIn("email", self.home(TITLE+pair+BOX))
+                for bad in (pair+BOX, TITLE+pair, TITLE+pair+META.format("Kino")+BOX,
+                            TITLE+pair+BOX+"<h1>Stiftelsen Naboen</h1>"):
+                    self.assertNotIn("website", self.home(bad))
+
     def test_multiple_programme_headlines_do_not_override_a_different_owner(self):
         body = TITLE + LABELED + BOX
         program = "<main><h1>Vårens forestillinger</h1><h1>Høstens forestillinger</h1></main>"
@@ -63,6 +72,29 @@ class BusinessLabels(SimpleTestCase):
                 self.assertNotIn("website", self.home(body+program.replace("Vårens forestillinger", other)))
         for extra in ("<title>Nabo</title>", "<h1>Nabo</h1>", META.format("Nabo")):
             self.assertNotIn("website", self.home(body+program+extra))
+
+    def test_no_owner_exemption_by_position_or_number_of_headings(self):
+        channel = f'<a href="{fx.IG}" title="{fx.NAME} på Instagram"></a>'
+        program = "<h1>Høstens forestillinger</h1>"
+        for other in ("Stiftelsen Naboen", "Foreningen Annen Eier", "Naboen AS", "Avdeling Vest"):
+            for title in (other, f'<a href="/forestilling/abc">{other}</a>'):
+                heading = f"<h1>{title}</h1>"
+                for main in (heading+program, program+heading):
+                    for content in (LABELED+BOX, channel):
+                        with self.subTest(main=main, content=content):
+                            self.assertFalse(self.home(TITLE+content+"<main>"+main+"</main>"))
+
+    def test_only_explicit_program_links_are_neutral_on_described_homepages(self):
+        core = TITLE+LABELED+BOX
+        link = '<a href="/forestilling/en-vinter">En vinter</a>'
+        program = "<main><h1>Våre forestillinger</h1><h1>{}</h1></main>"
+        for role in ("forestilling", "produksjoner"):
+            self.assertIn("website", self.home(core+program.format(link.replace("forestilling", role))))
+        for unknown in ("Naboen", "En vinter", link.replace("forestilling", "medlem"),
+                        link.replace("/forestilling", "https://nabo.example/forestilling"),
+                        link+" og Naboen", link.replace("en-vinter", "en-vinter?person=1")):
+            with self.subTest(unknown=unknown):
+                self.assertNotIn("website", self.home(core+program.format(unknown)))
 
     def test_named_platform_title_cannot_override_account_or_owner(self):
         def link(label, href=fx.IG, text=""):
