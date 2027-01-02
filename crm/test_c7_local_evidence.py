@@ -119,8 +119,15 @@ class Website(SimpleTestCase):
             self.assertEqual(linked(label)["facebook_url"]["value"], fx.FB)
         for label in ("Instagram", "ig", "Følg oss på YouTube"):
             self.assertNotIn("facebook_url", linked(label))
-        mismatch = BRANDED.replace("<a ", '<a title="Instagram" ')
-        self.assertNotIn("website", self.home(SEASON+META+mismatch))
+        for title in ("Instagram", f"Besøk {fx.NAME} på Instagram", "Stiftelsen Naboen"):
+            mismatch = BRANDED.replace("<a ", f'<a title="{title}" ')
+            self.assertNotIn("website", self.home(SEASON+META+mismatch))
+        match = BRANDED.replace("<a ", f'<a title="Besøk {fx.NAME} på Facebook" ')
+        self.assertIn("website", self.home(SEASON+META+match))
+        for label in ("Avdeling Vest", "Booking"):
+            fields = self.home(TITLE+f'<h2>{label}</h2><a href="{fx.FB}">Facebook</a>')
+            self.assertNotIn("facebook_url", fields)
+            self.assertIn("website", fields)
 
     def test_directory_short_label_and_title_must_match_href(self):
         for label, title in (("Instagram", ""), ("Facebook", "Instagram")):

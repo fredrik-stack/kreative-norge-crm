@@ -108,6 +108,8 @@ class _Page(enrichment.OfficialPage):
         self.tel = ""
         self.mail = ""
         self.link_depth = 0
+        self.link_title = ""
+        self.specialized = False
         self.shared = bool(branch and not (branch == "/no" and name))
         self.local = not self.shared
         self.container = []
@@ -249,7 +251,7 @@ class _Page(enrichment.OfficialPage):
 
     def _profile(self, link):
         field = enrichment.SOCIAL_FIELDS.get(urlsplit(link).hostname.removeprefix("www."))
-        if RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
+        if self.specialized or RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
             self.denied_channels.add(field)
             mark("site", field, "denied")
             return
@@ -261,17 +263,21 @@ class _Page(enrichment.OfficialPage):
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
             channel = {"facebook_url": "facebook", "instagram_url": "instagram"}.get(field)
-            invitation = False
+            invitations = set()
+            branded = ""
             if (channel and self.general and not self.shared and same_name(self.name, slug)
                     and self.host.split(".")[0].casefold() == slug.casefold()):
-                label = " ".join(self.anchor_label.casefold().split())
-                branded = label == f"besøk {self.name.casefold()} på {channel}"
-                invitation = branded or label == f"kontakt oss på {channel}"
-                self.branded_profile |= branded
-            if not named and not invitation and not _neutral_profile_label(self.anchor_label, field):
-                self.denied_channels.add(field)
-                mark("site", field, "wrong_owner")
-                return
+                branded = f"besøk {self.name.casefold()} på {channel}"
+                invitations = {branded, f"kontakt oss på {channel}"}
+            # The title can contradict the visible label, never replace it.
+            for label in (self.link_title, self.anchor_label):
+                if not (_neutral_profile_label(label, field) or same_name(self.name, label)
+                        or " ".join(label.casefold().split()) in invitations):
+                    self.denied_channels.add(field)
+                    mark("site", field, "wrong_owner")
+                    return
+            if branded and " ".join(self.anchor_label.casefold().split()) == branded:
+                self.branded_profile = True
             if not (same_name(self.name, slug)
                     or named and same_name(self.host.split(".")[0], slug)
                     or not self.shared and same_name(self.host.split(".")[0], slug)
@@ -323,6 +329,8 @@ class _Page(enrichment.OfficialPage):
                     or (specialized and "@" not in text and not (mail or tel) and not re.search(_NUMBER, text))
                     or named_contact and not re.fullmatch(r"[^@\s]+@[^@\s]+", text)):
                 self.general = False
+                if specialized:
+                    self.specialized = True
             return
         # A label can wrap a heading, a definition term or the first table
         # cell. Only adjacent, recognizable contact lines retain the scope
@@ -458,7 +466,7 @@ class _Page(enrichment.OfficialPage):
             self._business_link()
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
-            _, self.local, self.general = self.container.pop()
+            _, self.local, self.general, self.specialized = self.container.pop()
             self.previous_mail_heading = False
             self.named_contact = False
             self.pending = ""
@@ -530,7 +538,7 @@ class _Page(enrichment.OfficialPage):
                 self.identity_conflict = True
         if tag in _SECTIONS:
             self.previous_mail_heading = False
-            self.container.append((tag, self.local, self.general))
+            self.container.append((tag, self.local, self.general, self.specialized))
             if tag != "address":
                 self.named_contact = False
             self.pending = ""
@@ -568,13 +576,8 @@ class _Page(enrichment.OfficialPage):
                 self.footer = None
         if not self.local and (self.shared or not self.name):
             self.anchor = None
-        if tag == "a" and self.anchor and self.name and data.get("title"):
-            host = urlsplit(self.anchor).hostname.removeprefix("www.")
-            field = enrichment.SOCIAL_FIELDS.get(host)
-            if field and _neutral_profile_label(data["title"]) and not _neutral_profile_label(data["title"], field):
-                mark("site", field, "wrong_owner")
-                self.denied_channels.add(field)
-                self.anchor = None
+        if tag == "a":
+            self.link_title = data.get("title") or ""
         if "?" in href:
             self.navigation = ""
         if tag != "a" or not href or self.ignore_links or self.partner_section:
