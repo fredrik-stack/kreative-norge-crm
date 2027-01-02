@@ -107,6 +107,7 @@ class _Page(enrichment.OfficialPage):
         self.local = not self.shared
         self.container = []
         self.general = True
+        self.previous_mail_heading = False
         self.named_contact = False
         self.pending = ""
         # In-memory evidence for checking a cited sentence. Never persist page text.
@@ -254,9 +255,14 @@ class _Page(enrichment.OfficialPage):
     def _flush(self, *, heading=False):
         text, tel, mail = " ".join(self.line.split()), self.tel, self.mail
         self.line = self.tel = self.mail = ""
+        # A run of equally scoped, labelled headings is a list of options.
+        # Don't reopen general contact reading for the intervening body.
+        heading_scope = self.general or (heading and self.previous_mail_heading)
+        if text or tel or mail or heading:
+            self.previous_mail_heading = False
         if "@" in text or mail and mail != "invalid":
             visible = _MAIL.search(text)
-            if not self.general or not self.local or _NOT_GENERAL.search(text) or (
+            if not heading_scope or not self.local or _NOT_GENERAL.search(text) or (
                     visible and not visible[1].lower().endswith("@"+self.host)):
                 mark("site", "email", "wrong_owner")
             elif mail == "invalid" or not visible and not mail:
@@ -292,13 +298,14 @@ class _Page(enrichment.OfficialPage):
             # Some sites style the entire contact line as a heading. Accept
             # just this visible role address. The heading still ends the
             # preceding context and cannot authorize the next line.
-            if (self.general and self.local and actor and not self.shared and not tel
+            if (heading_scope and self.local and actor and not self.shared and not tel
                     and not self.ignore_links and self.partner_section is None
                     and (box := _MAIL.search(text)) and box.end() == len(text)
                     and re.fullmatch(r"(?:e-?post|skjermbrev)\s*:", text[:box.start()].strip(), re.I)
                     and box[1].lower().endswith("@" + self.host)
                     and (not mail or mail == box[1].lower())):
                 self.contacts["email"].add(box[1].lower())
+                self.previous_mail_heading = True
             named = bool(actor and label in {f"kontakt {actor}", f"{actor} kontakt",
                                              f"kontaktinformasjon {actor}"})
             support = label in {"sentralbord", "sentralbordet", "switchboard", "hovednummer"}
@@ -407,6 +414,7 @@ class _Page(enrichment.OfficialPage):
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
             _, self.local, self.general = self.container.pop()
+            self.previous_mail_heading = False
             self.named_contact = False
             self.pending = ""
 
@@ -469,6 +477,7 @@ class _Page(enrichment.OfficialPage):
             if self.name and value and not self.shared and not same_name(self.name, value):
                 self.identity_conflict = True
         if tag in _SECTIONS:
+            self.previous_mail_heading = False
             self.container.append((tag, self.local, self.general))
             if tag != "address":
                 self.named_contact = False
@@ -483,12 +492,15 @@ class _Page(enrichment.OfficialPage):
             # Inline employee names can introduce the next block's number.
             self.pending = ""
             self.general = self.named_contact = False
+            self.previous_mail_heading = False
             attrs = [*attrs, ("hidden", "")]
         try:
             super().handle_starttag(tag, attrs)
         except ValueError:
             self.anchor = None
             return
+        if self.ignore_links or self.partner_section:
+            self.previous_mail_heading = False
         if tag == "div" and self.footer is not None:
             self._footer_contact()
         if self.footer is not None and (self.ignore_links or self.partner_section or tag in _HEADINGS or tag in _SECTIONS):

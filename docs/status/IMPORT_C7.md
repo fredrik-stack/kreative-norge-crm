@@ -141,3 +141,8 @@ på samme domene. Ingen konstruksjon, nytt forsøk eller nedgradering. En kort
 Om-sti krever lenke, samsvar med navn og vert og ny eierkontroll på undersiden.
 En adresselinje i overskrift åpner ikke neste blokk. Gjenta kjente kontroller
 før en ny låst måling med seks andre virksomheter.
+
+Uavhengig gjennomgang av første endringsforslag viste at to likestilte
+adresseoverskrifter kunne gi automatisk valg av den første. Test begge
+rekkefølger. To slike adresser krever aktivt valg. En person-, presse-
+eller partnerkontekst skal fortsatt ikke kunne gi et alternativ.

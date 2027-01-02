@@ -100,3 +100,23 @@ class ContactScope(SimpleTestCase):
         fields = self.collect([], records=(record,))
         self.web.assert_not_called()
         self.assertNotIn("website", fields)
+
+    def test_multiple_labelled_headings_require_a_choice_in_either_order(self):
+        other = "info@fjordglott.example"
+        for first, second in ((BOX, other), (other, BOX)):
+            with self.subTest(first=first), research_trace.capture() as counts:
+                snippet = (f"<h3>E-post: {first}</h3>\n"
+                           f'<h3>Skjermbrev: <a href="mailto:{second}">{second}</a></h3>')
+                fields = self.collect([fixtures.page(HOME, TITLE + snippet)])
+                self.assertTrue(fields["email"].get("confirm"))
+                self.assertEqual({o["value"] for o in fields["email"]["options"]}, {BOX, other})
+                self.assertFalse(counts["site.email.wrong_owner"])
+
+    def test_staff_after_a_heading_cannot_be_an_alternative(self):
+        for adjacent in ("<h3>Presse</h3>", "<p>Direkte</p>", "<div class='ansatte'></div>",
+                         "<section>", "<p>Ansatt</p>"):
+            with self.subTest(adjacent=adjacent):
+                snippet = f"<h3>E-post: {BOX}</h3>{adjacent}<h3>E-post: info@fjordglott.example</h3>"
+                fields = self.collect([fixtures.page(HOME, TITLE + snippet)])
+                self.assertFalse(fields["email"].get("options"))
+                self.assertEqual(fields["email"]["value"], BOX)
