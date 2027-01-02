@@ -172,3 +172,78 @@ Verifiser igjen før S2. De kjente adressene forblir utenfor sluttresultatet.
 Den uavhengige gjennomgangen avdekket at linjeskift eller blokker inne i en
 åpen lenke kunne skille lenkemålet fra teksten. Slike tvetydige kontaktlinjer
 skal utelates. En etterfølgende selvstendig kontaktlinje kan fortsatt brukes.
+
+## 2. januar 2027 · andre uavhengige kontroll S2
+
+[#251](https://github.com/fredrik-stack/kreative-norge-crm/pull/251) ble levert
+på 5f8e2616 etter uavhengig gjennomgang og seks grønne kontroller på både PR og
+main. Sikkerhetskopier og isolert gjenoppretting verifisert, 12 817 rader, medier
+og PUBLIC bevart. På de fire kjente S1-adressene økte fellespost fra to til tre,
+fortsatt fire nettsteder, tre Facebook og tre Instagram. Ingen modellkall her.
+
+En separat, låst firearksfil hos Nord ga seks nye aktører uten synlig CRM-treff.
+Bare navn og radnøkler. 29 opplysninger i separat fasit. To virksomheter uten
+påvist nettsted, begge med medlemsoppføring. Den ene hadde en Facebook-gruppe
+som ikke er en ordinær profil. D og V betyr samme som i S1. Alle oppførte D og V
+ble funnet, lest, lokalt godtatt og vist i Editor før hjelp. Tid per rad er
+sekunder fra serverstart til resultat. Ingen andre hovedfelt gikk tapt mellom
+godkjent kilde, API og kort. Ukjent er ikke dokumentert fravær.
+
+| Rad | Nr. | Sted | Nett | Post | FB | IG | Tid | Kall | USD | Første påviste bortfall |
+|---|---|---|---|---|---|---|---:|---:|---:|---|
+| 1 | D | V | – | – | – | – | 20,56 | 1 | 0,239112 | Førsteside hentet og tolket. Konflikt om eier. To kanalspor og post uten godkjent eierkontekst. |
+| 2 | D | V | ? | ? | V | ? | 58,22 | 2 | 0,491432 | Riktig Facebook fra navngitt medlemskilde. Oppfølging fant ikke eget nettsted. |
+| 3 | D | V | D | D | D | – | 78,41 | 1 | 0,239288 | Tre sider. Fellespost på underside. Instagram avvist på lenketekst. |
+| 4 | D | V | ? | ? | ? | ? | 107,41 | 2 | 0,408088 | To ugyldige kanalspor, ingen lest side. Ingen gruppe foreslått. Avvist mål er ukjent. |
+| 5 | – | – | – | – | – | – | stopp | 0 | 0 | Registertreff med identitetskonflikt før utsending. Ingen videre innhenting. |
+| 6 | D | V | D | – | D | D | 126,15 | 1 | 0,235856 | Førsteside godkjent uten gjenkjent sti til kontakt. |
+
+**Klar for avgrenset eiertest, fortsatt et delmål.** To nyttige nettstedskort,
+rad 3 og 6. 17/29 tilgjengelig, 11 direkte og seks egne valg. Nummer og sted
+5/6 hver, nettsted 2/4, fellespost 1/4, Facebook 3/5 og Instagram 1/4. Ingen
+påviste feil blant de 17. Sju kall kostet 1,613776 USD. Begge oppfølgingsrundene
+gjaldt nettsted og ga ingen nye hovedfelt. Ingen Brave. Samlet 67,049670 USD
+inkludert eldre reserver for OpenAI og 1,515 USD for Brave. 182,950330 og 248,485
+USD igjen. Fortsatt skjermet 8 USD til eierprøve. Utvalgene er ulike og kan
+ikke brukes til å beregne effekten av en enkelt retting eller spart arbeidstid.
+
+Innlogget Chrome. Første felt redigerbart innen 13,83 s. Første nyttige kort
+synlig med sene forslag innen 80,65 s, adressen kontrollert innen 84,56 s og
+direkte ved retur innen 92,85 s. Serverens første svar etter 20,56 s, alle innen
+126,15 s. Rad 2 beholdt fokus i et tomt felt. Rad 3 fikk fire uvalgte forslag
+ved sent svar. Rad 1–3 åpnet på nytt og 4–6 for første gang etter svar.
+
+Etter målingen valgte operatøren sted og utelot Facebook på rad 3. «Ta senere»
+bevarte begge valg. «Fyll inn» tok bare de tre øvrige tilbudene og kvitteringen
+var uendret. Reelt foreslått e-post ble endret til syntetisk adresse før samlet
+godkjenning. Nummer, nettsted, valgt sted og endret adresse med opprinnelig
+kilde ble bevart. På rad 2 ga «Bruk profil» og ett trykk på gruppegodkjenningen
+nummer og profil med kilde, uten uvalgt sted. Kortbytte innen 1,29 s. Begge kort
+ble visuelt gjenåpnet etter fjerning av prøvetilgang og midlertidige svar. Ingen
+nye søk, skjulte lagringer eller tapte valg. Numerisk ID fortsatt bare syntetisk.
+Ordinær drift, samme kvittering, fullføringssperre, tidligere jobber og PUBLIC
+kontrollert. Ingen eiertest startet.
+
+## Utviklingskontroll etter S2
+
+Separat teknisk kontroll med fire nå kjente adresser som kandidater på 5f8e2616.
+Ingen modell, ingen profilbesøk og ingen CRM-skriving. 3/4 nettsteder, 1/4
+fellespost, to Facebook og én Instagram. Samme mønstre som i importen kan gjenskapes.
+De historiske detaljsporene inneholder ingen råadresser.
+
+- Rad 1 hadde årstall etter navnet i tittelen. Prøv bare eksakt navn og ett år
+  på egen rot med samsvarende metadata og eksplisitt navngitt kanal på riktig
+  plattform med samme identifikator som domenet. En annen eier stopper fortsatt.
+- Rad 3 hadde en kontaktoppfordring med plattformnavn. Godta de avgrensede
+  oppfordringene bare med samsvar mellom aktør, domene, profil og kanal.
+- Rad 5 fikk treff på riktig nummer, eksakt klarert juridisk navn og form,
+  men prefikset til stiftelsen stanset navnekontrollen. Begrens retting til
+  klarert hovedenhet STI og hele det resterende navnet. Test separat «Kontakt
+  oss» foran rolleadresse i ordinær bunntekst. Behold avslag på HTTP-profiler.
+- Rad 6 har eksakt lenke til praktisk informasjon. Bruk kun unik merket
+  underside på eget nettsted, innen samme sidebudsjett og med egen navnekontroll.
+
+Fem isolerte positive kontroller feilet før retting. Test også annen juridisk
+form, endret navn, feil kanal, annen eier, skjult innhold, avdelinger og feil
+kontakt. Gjenta etter utrulling på samme kjente innganger. Mål ordinær import
+på seks nye saker først etter relevant verifisert forbedring.

@@ -36,12 +36,16 @@ _COMMON = re.compile(
     r"([a-z]{2,20}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
 _ENTITY_TITLE = re.compile(r"(?:\b(?:as|asa|enk|sa|da|ans|nuf|avdeling|stiftelse|kommune|foretak)|"
                            r"museum|festival|kulturhus|teater|klubb|scene|skole|orkester|forening)$", re.I)
-def _neutral_profile_label(label):
+def _neutral_profile_label(label, field=None):
     # A matching handle cannot override an unknown owner in the link text.
     plain = " ".join(label.casefold().split())
-    return not plain or bool(re.fullmatch(
+    match = re.fullmatch(
         r"(?:(?:følg oss|follow us|besøk oss)(?: på| on)? ?)?"
-        r"(?:(?:facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain))
+        r"(?:(facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain)
+    if not match:
+        return False
+    channel = {"fb": "facebook", "ig": "instagram"}.get(match[1], match[1])
+    return not channel or not field or field == channel + "_url"
 
 
 # A descriptive phrase is neither proof of identity nor another organisation.
@@ -104,6 +108,8 @@ class _Page(enrichment.OfficialPage):
         self.tel = ""
         self.mail = ""
         self.link_depth = 0
+        self.link_title = ""
+        self.specialized = False
         self.shared = bool(branch and not (branch == "/no" and name))
         self.local = not self.shared
         self.container = []
@@ -117,6 +123,8 @@ class _Page(enrichment.OfficialPage):
         self.identity_conflict = False
         self.title_seen = False
         self.neutral_title = False
+        self.edition_title = False
+        self.branded_profile = False
         self.named_heading = False
         self.named_title = False
         self.denied_channels = set()
@@ -133,12 +141,21 @@ class _Page(enrichment.OfficialPage):
         if RESTRICTED.search(text):
             self.identity_conflict = True
             return
-        if not self.name or tag == "title" and self.title_seen:
+        if not self.name:
             return
         if tag == "title":
+            if self.title_seen:
+                self.secondary_conflict = True
+                return
             self.title_seen = True
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         if tag == "title" and not self.shared:
+            if (not self.branch and not urlsplit(self.url).path.strip("/")
+                    and re.fullmatch(re.escape(self.name.casefold()) + r" 20[0-9]{2}", text.strip().casefold())):
+                # The year is only admissible on a corroborated festival
+                # homepage. Resolve after reading metadata and visible links.
+                self.edition_title = True
+                return
             # An explicit owner followed by a short descriptive suffix.
             # Never split off another organisation or a branch as a slogan.
             head, sep, tail = text.partition(": ")
@@ -162,9 +179,10 @@ class _Page(enrichment.OfficialPage):
                     self.named_title = True
                 elif same_name(self.name, part):
                     self.named_heading = True
-            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE):
+            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE
+                      or self._practical_label(part.casefold())):
                 self.secondary_conflict = True
-            if actor or _PAGE_LABEL.fullmatch(part):
+            if actor or _PAGE_LABEL.fullmatch(part) or self._practical_label(part.casefold()):
                 continue
             # A municipality may own a specifically scoped path. This never
             # authorizes its general contact block or social profiles.
@@ -176,6 +194,10 @@ class _Page(enrichment.OfficialPage):
                     or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
                     or tag == "title" and len(parts) == 1 and not same_name(self.name, part)):
                 self.identity_conflict = True
+
+    def _practical_label(self, label):
+        return (not self.shared and label == "praktisk informasjon"
+                and urlsplit(self.url).path.rstrip("/") == "/informasjon/praktisk-informasjon")
 
     def _check_organization(self):
         if not self.structured or len(self.structured) > 65536:
@@ -229,7 +251,7 @@ class _Page(enrichment.OfficialPage):
 
     def _profile(self, link):
         field = enrichment.SOCIAL_FIELDS.get(urlsplit(link).hostname.removeprefix("www."))
-        if RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
+        if self.specialized or RESTRICTED.search(self.anchor_label) or _NOT_GENERAL.search(self.anchor_label):
             self.denied_channels.add(field)
             mark("site", field, "denied")
             return
@@ -240,10 +262,22 @@ class _Page(enrichment.OfficialPage):
             # Conflicting labels cannot be overridden by an identical slug.
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
-            if not named and not _neutral_profile_label(self.anchor_label):
-                self.denied_channels.add(field)
-                mark("site", field, "wrong_owner")
-                return
+            channel = {"facebook_url": "facebook", "instagram_url": "instagram"}.get(field)
+            invitations = set()
+            branded = ""
+            if (channel and self.general and not self.shared and same_name(self.name, slug)
+                    and self.host.split(".")[0].casefold() == slug.casefold()):
+                branded = f"besøk {self.name.casefold()} på {channel}"
+                invitations = {branded, f"kontakt oss på {channel}"}
+            # The title can contradict the visible label, never replace it.
+            for label in (self.link_title, self.anchor_label):
+                if not (_neutral_profile_label(label, field) or same_name(self.name, label)
+                        or " ".join(label.casefold().split()) in invitations):
+                    self.denied_channels.add(field)
+                    mark("site", field, "wrong_owner")
+                    return
+            if branded and " ".join(self.anchor_label.casefold().split()) == branded:
+                self.branded_profile = True
             if not (same_name(self.name, slug)
                     or named and same_name(self.host.split(".")[0], slug)
                     or not self.shared and same_name(self.host.split(".")[0], slug)
@@ -287,10 +321,16 @@ class _Page(enrichment.OfficialPage):
             return
         pending, self.pending = self.pending, ""
         named_contact, self.named_contact = self.named_contact, False
-        if len(text) > 300 or enrichment._UNRELATED.search(text) or _NOT_GENERAL.search(text):
+        # Department and ticket-desk labels can be paragraphs, not just
+        # headings. They also disqualify subsequent "contact us" links.
+        specialized = _NOT_GENERAL.search(text) or re.match(r"^(?:avd\.?|filial)\s", text, re.I)
+        if len(text) > 300 or enrichment._UNRELATED.search(text) or specialized:
             if (heading or _NOT_GENERAL.fullmatch(text.strip(" :"))
+                    or (specialized and "@" not in text and not (mail or tel) and not re.search(_NUMBER, text))
                     or named_contact and not re.fullmatch(r"[^@\s]+@[^@\s]+", text)):
                 self.general = False
+                if specialized:
+                    self.specialized = True
             return
         # A label can wrap a heading, a definition term or the first table
         # cell. Only adjacent, recognizable contact lines retain the scope
@@ -327,7 +367,7 @@ class _Page(enrichment.OfficialPage):
             about = (bool(actor) and not self.shared and self.secondary_owner
                      and not self.secondary_conflict and self._compact_about(urlsplit(self.url).path, label))
             self.general = (named or label == actor or self.general and
-                            (support or phone_page or about or
+                            (support or phone_page or about or self._practical_label(label) or
                              label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
             self.named_contact = named
             if not support:
@@ -369,7 +409,9 @@ class _Page(enrichment.OfficialPage):
         match = _MAIL.search(text)
         if match and not tel and (not mail or mail == match[1].lower()) and match[1].lower().endswith("@" + self.host):
             prefix = text[:match.start()].strip()
-            if (not prefix or _MAIL_LABEL.fullmatch(prefix)) and text[match.end():] in ("", "."):
+            footer_contact = (self.name and not self.shared and any(t[0] == "footer" for t in self.container)
+                              and re.fullmatch(r"kontakt oss\s*:?", prefix, re.I))
+            if (not prefix or _MAIL_LABEL.fullmatch(prefix) or footer_contact) and text[match.end():] in ("", "."):
                 self.contacts["email"].add(match[1].lower())
                 self.named_contact = named_contact
                 return
@@ -424,7 +466,7 @@ class _Page(enrichment.OfficialPage):
             self._business_link()
         super().handle_endtag(tag)
         if self.container and self.container[-1][0] == tag:
-            _, self.local, self.general = self.container.pop()
+            _, self.local, self.general, self.specialized = self.container.pop()
             self.previous_mail_heading = False
             self.named_contact = False
             self.pending = ""
@@ -453,6 +495,9 @@ class _Page(enrichment.OfficialPage):
             kind = None
             if self._compact_about(urlsplit(url).path, label):
                 kind = "ABOUT"
+            if (parent == "/informasjon" and leaf == "praktisk-informasjon"
+                    and label == "praktisk informasjon"):
+                kind = "CONTACT"
             if parent in {"/nb", "/nn", "/no"}:
                 if leaf in {"kontakt", "kontakt-oss"} and label in {"kontakt", "kontakt oss", "kontaktinformasjon"}:
                     kind = "CONTACT"
@@ -493,7 +538,7 @@ class _Page(enrichment.OfficialPage):
                 self.identity_conflict = True
         if tag in _SECTIONS:
             self.previous_mail_heading = False
-            self.container.append((tag, self.local, self.general))
+            self.container.append((tag, self.local, self.general, self.specialized))
             if tag != "address":
                 self.named_contact = False
             self.pending = ""
@@ -531,6 +576,8 @@ class _Page(enrichment.OfficialPage):
                 self.footer = None
         if not self.local and (self.shared or not self.name):
             self.anchor = None
+        if tag == "a":
+            self.link_title = data.get("title") or ""
         if "?" in href:
             self.navigation = ""
         if tag != "a" or not href or self.ignore_links or self.partner_section:
@@ -566,6 +613,12 @@ def _parse(final, branch, text, *, name="", directory_name=""):
     page.close()
     if not directory_name:
         page._flush()
+        if page.edition_title:
+            if (not page.secondary_conflict and page.branded_profile and page.site_name.casefold() == name.casefold()
+                    and same_name(name, page.host.split(".")[0]) and not page.identity_conflict):
+                page.identity = True
+            else:
+                page.identity_conflict = True
     return page
 
 
@@ -869,7 +922,8 @@ class _Directory(enrichment.OfficialPage):
             if key:
                 self.references[key] += 1
             title = dict(attrs).get("title") or ""
-            if not (_neutral_profile_label(title) or same_name(self.actor, title)):
+            field = enrichment.SOCIAL_FIELDS.get(urlsplit(key).hostname) if key else None
+            if not (_neutral_profile_label(title, field) or same_name(self.actor, title)):
                 attrs = [*attrs, ("hidden", "")]
         super().handle_starttag(tag, attrs)
         if tag in self._LABELS and self.entries and not self.ignore_links and not self.title_tag:
@@ -890,7 +944,7 @@ class _Directory(enrichment.OfficialPage):
         if enrichment._UNRELATED.search(slug) or _NOT_GENERAL.search(slug):
             return
         named_anchor = same_name(self.actor, self.anchor_label)
-        if not (named_anchor or _neutral_profile_label(self.anchor_label) and same_name(self.actor, slug)):
+        if not (named_anchor or _neutral_profile_label(self.anchor_label, field) and same_name(self.actor, slug)):
             mark("directory", field, "unproven")
             return
         if named_anchor and all(entry.selected is None for entry in self.entries):
