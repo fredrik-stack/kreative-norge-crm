@@ -148,6 +148,12 @@ def lookup(name, place, private, authorize, *, clearance=None):
                     if (isinstance(registered, str) and registered.upper().endswith(" " + form)
                             and enrichment.same_name(name, registered.rsplit(" ", 1)[0])):
                         target = registered
+                    elif (form == "STI" and clearance["kind"] == "enhet"
+                          and registered.casefold() in {"stiftinga " + name.casefold(),
+                                                       "stiftelsen " + name.casefold()}):
+                        # Only after the exact legal name, number and form
+                        # matched the clearance. Do not normalize brands globally.
+                        target = registered
                 match = _match(target, item, collection, private,
                                verified_parent=bool(sub and clearance))
                 if clearance and not match:

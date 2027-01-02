@@ -117,6 +117,8 @@ class _Page(enrichment.OfficialPage):
         self.identity_conflict = False
         self.title_seen = False
         self.neutral_title = False
+        self.edition_title = False
+        self.branded_profile = False
         self.named_heading = False
         self.named_title = False
         self.denied_channels = set()
@@ -139,6 +141,12 @@ class _Page(enrichment.OfficialPage):
             self.title_seen = True
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         if tag == "title" and not self.shared:
+            if (not self.branch and not urlsplit(self.url).path.strip("/")
+                    and re.fullmatch(re.escape(self.name.casefold()) + r" 20[0-9]{2}", text.strip().casefold())):
+                # The year is only admissible on a corroborated festival
+                # homepage. Resolve after reading metadata and visible links.
+                self.edition_title = True
+                return
             # An explicit owner followed by a short descriptive suffix.
             # Never split off another organisation or a branch as a slogan.
             head, sep, tail = text.partition(": ")
@@ -162,9 +170,10 @@ class _Page(enrichment.OfficialPage):
                     self.named_title = True
                 elif same_name(self.name, part):
                     self.named_heading = True
-            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE):
+            elif not (_PAGE_LABEL.fullmatch(part) or part.casefold() in _PHONE_PAGE
+                      or self._practical_label(part.casefold())):
                 self.secondary_conflict = True
-            if actor or _PAGE_LABEL.fullmatch(part):
+            if actor or _PAGE_LABEL.fullmatch(part) or self._practical_label(part.casefold()):
                 continue
             # A municipality may own a specifically scoped path. This never
             # authorizes its general contact block or social profiles.
@@ -176,6 +185,10 @@ class _Page(enrichment.OfficialPage):
                     or tag == "h1" and re.match(r"^(?:kontakt|om) ", part, re.I)
                     or tag == "title" and len(parts) == 1 and not same_name(self.name, part)):
                 self.identity_conflict = True
+
+    def _practical_label(self, label):
+        return (not self.shared and label == "praktisk informasjon"
+                and urlsplit(self.url).path.rstrip("/") == "/informasjon/praktisk-informasjon")
 
     def _check_organization(self):
         if not self.structured or len(self.structured) > 65536:
@@ -240,7 +253,15 @@ class _Page(enrichment.OfficialPage):
             # Conflicting labels cannot be overridden by an identical slug.
             # A business label alone cannot promote an arbitrary handle.
             named = same_name(self.name, self.anchor_label)
-            if not named and not _neutral_profile_label(self.anchor_label):
+            channel = {"facebook_url": "facebook", "instagram_url": "instagram"}.get(field)
+            invitation = False
+            if (channel and not self.shared and same_name(self.name, slug)
+                    and self.host.split(".")[0].casefold() == slug.casefold()):
+                label = " ".join(self.anchor_label.casefold().split())
+                branded = label == f"besøk {self.name.casefold()} på {channel}"
+                invitation = branded or label == f"kontakt oss på {channel}"
+                self.branded_profile |= branded
+            if not named and not invitation and not _neutral_profile_label(self.anchor_label):
                 self.denied_channels.add(field)
                 mark("site", field, "wrong_owner")
                 return
@@ -327,7 +348,7 @@ class _Page(enrichment.OfficialPage):
             about = (bool(actor) and not self.shared and self.secondary_owner
                      and not self.secondary_conflict and self._compact_about(urlsplit(self.url).path, label))
             self.general = (named or label == actor or self.general and
-                            (support or phone_page or about or
+                            (support or phone_page or about or self._practical_label(label) or
                              label in {"kontakt", "kontakt oss", "kontaktinformasjon", "contact"}))
             self.named_contact = named
             if not support:
@@ -369,7 +390,9 @@ class _Page(enrichment.OfficialPage):
         match = _MAIL.search(text)
         if match and not tel and (not mail or mail == match[1].lower()) and match[1].lower().endswith("@" + self.host):
             prefix = text[:match.start()].strip()
-            if (not prefix or _MAIL_LABEL.fullmatch(prefix)) and text[match.end():] in ("", "."):
+            footer_contact = (self.name and not self.shared and any(t[0] == "footer" for t in self.container)
+                              and re.fullmatch(r"kontakt oss\s*:?", prefix, re.I))
+            if (not prefix or _MAIL_LABEL.fullmatch(prefix) or footer_contact) and text[match.end():] in ("", "."):
                 self.contacts["email"].add(match[1].lower())
                 self.named_contact = named_contact
                 return
@@ -453,6 +476,9 @@ class _Page(enrichment.OfficialPage):
             kind = None
             if self._compact_about(urlsplit(url).path, label):
                 kind = "ABOUT"
+            if (parent == "/informasjon" and leaf == "praktisk-informasjon"
+                    and label == "praktisk informasjon"):
+                kind = "CONTACT"
             if parent in {"/nb", "/nn", "/no"}:
                 if leaf in {"kontakt", "kontakt-oss"} and label in {"kontakt", "kontakt oss", "kontaktinformasjon"}:
                     kind = "CONTACT"
@@ -566,6 +592,12 @@ def _parse(final, branch, text, *, name="", directory_name=""):
     page.close()
     if not directory_name:
         page._flush()
+        if page.edition_title:
+            if (page.branded_profile and page.site_name.casefold() == name.casefold()
+                    and same_name(name, page.host.split(".")[0]) and not page.identity_conflict):
+                page.identity = True
+            else:
+                page.identity_conflict = True
     return page
 
 
