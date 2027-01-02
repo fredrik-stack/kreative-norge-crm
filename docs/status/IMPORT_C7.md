@@ -247,3 +247,44 @@ Fem isolerte positive kontroller feilet før retting. Test også annen juridisk
 form, endret navn, feil kanal, annen eier, skjult innhold, avdelinger og feil
 kontakt. Gjenta etter utrulling på samme kjente innganger. Mål ordinær import
 på seks nye saker først etter relevant verifisert forbedring.
+
+## S3 · ordinær teknisk filprøve etter #252
+
+Seks nye virksomheter med navn alene på da4f2cac. Målingen ble fryst før hjelp.
+19/28 kjente hovedfelt, 13 direkte og seks egne valg. Nummer 5/6, kommune
+5/6, kjente nettsteder 2/4, fellespost 1/3, Facebook 4/6 og Instagram 2/3.
+Ett av fire kjente nettstedskort var nyttig. Begge uten påvist nettsted fikk
+nummer, sted og Facebook. Ett krevde aktivt valg fra medlemsoversikten.
+To nye nettsteder utenfor fasit er ikke med i poengsummen.
+
+Kortet kunne redigeres etter 21,99 s. Første serversvar tok 62,84 s med
+40,15 s i kø inkludert teknisk oppstart etter gruppevalg. Alle svar etter
+174,10 s. Første nyttige kort i den forhåndsvalgte nettstedsgruppen synlig
+innen 178 s. Sju avstemte kall kostet 1,807400 USD. Én kanaloppfølging ga
+ingen nye hovedfelt. Samlet med tidligere reserve 68,857070 av 250 USD,
+8 USD fortsatt skjermet. Ingen Brave i C7. Brave har 248,485 USD igjen.
+
+Sent svar beholdt tomt felt og fokus. Fravalg overlevde Ta senere og retur.
+Fire valg ble fylt inn uten endret kvittering. Etter manuell endring av reell
+fellespost ble to grupper godkjent i utkastet. Begge åpnet igjen etter
+opprydding i Chrome med kilder, manuelt valg, kanal fra medlemsoversikt og
+privat kommune. Fravalgt nettsted ble ikke inkludert. Tidligere jobber, CRM,
+media og PUBLIC var uendret. Ordinær konfigurasjon er tilbake. Ingen eiertest.
+
+### Kontroll før neste retting
+
+Samme fire nå kjente adresser brukt som kandidater uten modell på da4f2cac.
+To nettsteder, én fellespost og fire profiler. Begge avviste sider hadde
+rollepost. Ett registeroppslag var avkortet i begge samlinger uten match.
+Andre varianter ga fortsatt avkortede svar. Ingen konklusjon fra delvise treff.
+
+En overskrift med annen klubb gir fortsatt eierkonflikt. Plattformnavnet
+etter eksplisitt aktørnavn kan vurderes separat ved samsvar mellom kanal,
+domene og identifikator. På en annen side ble et avgrenset beskrivende
+tillegg i nettstedets navnefelt tolket som annen eier. Prøv hele navnet på
+egen rot med eksakt tittel, riktig domene og entydig fellesadresse. Ikke
+tolk programoverskrifter som positivt eierbelegg. Behold sperrer for annen
+virksomhet, filial, privat kontakt, motstridende metadata og delt vert.
+
+Tre positive syntetiske varianter manglet forventet felt før retting.
+Etter ordinær utrulling må samme kontroll gjentas før ny uavhengig prøve.

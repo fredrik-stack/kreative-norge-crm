@@ -52,6 +52,12 @@ def _neutral_profile_label(label, field=None):
 # Only a matching heading AND independent site metadata may support it.
 _TAGLINE = re.compile(r"(?:[Mm]usikk|[Jj]azz|[Kk]unst|[Kk]ultur|[Kk]onserter) (?:ved|i|på|for) [a-zæøå]{2,32}(?: [a-zæøå]{2,32})?")
 
+# A closed descriptive vocabulary, never a wildcard for another owner's name.
+_CULTURAL_DESCRIPTION = re.compile(
+    r"Norges (?:første|eneste|eldste) (?:profesjonelle )?(?:teater|scene|festival|kulturhus|museum)"
+    r"(?: (?:med|som har) (?:tegnspråk|nynorsk|samisk|norsk) som scenespråk)?[.!]?"
+)
+
 
 _PAGE_LABEL = re.compile(r"(?:kontakt(?: oss|informasjon)?|om(?: oss| museet| festivalen| klubben)?|"
                          r"åpningstider|informasjon|musikk|aktuelt|nyheter|velkommen|forside|"
@@ -120,6 +126,10 @@ class _Page(enrichment.OfficialPage):
         # In-memory evidence for checking a cited sentence. Never persist page text.
         self.evidence = ""
         self.site_name = ""
+        self.descriptive_metadata = False
+        self.exact_title = False
+        self.main_headlines = 0
+        self.outside_headline = False
         self.identity_conflict = False
         self.title_seen = False
         self.neutral_title = False
@@ -145,9 +155,17 @@ class _Page(enrichment.OfficialPage):
             return
         if tag == "title":
             if self.title_seen:
+                self.exact_title = False
                 self.secondary_conflict = True
                 return
             self.title_seen = True
+            self.exact_title = bool(re.fullmatch(
+                r"(?:forside [–—|-] )?" + re.escape(self.name.casefold()), text.strip().casefold()))
+        elif tag == "h1":
+            if "main" in self.sections and not self.blocked:
+                self.main_headlines += 1
+            else:
+                self.outside_headline = True
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         if tag == "title" and not self.shared:
             if (not self.branch and not urlsplit(self.url).path.strip("/")
@@ -268,7 +286,7 @@ class _Page(enrichment.OfficialPage):
             if (channel and self.general and not self.shared and same_name(self.name, slug)
                     and self.host.split(".")[0].casefold() == slug.casefold()):
                 branded = f"besøk {self.name.casefold()} på {channel}"
-                invitations = {branded, f"kontakt oss på {channel}"}
+                invitations = {branded, f"kontakt oss på {channel}", f"{self.name.casefold()} på {channel}"}
             # The title can contradict the visible label, never replace it.
             for label in (self.link_title, self.anchor_label):
                 if not (_neutral_profile_label(label, field) or same_name(self.name, label)
@@ -533,9 +551,17 @@ class _Page(enrichment.OfficialPage):
             value = data.get("content") or ""
             if RESTRICTED.search(value):
                 self.identity_conflict = True
-            self.site_name = self.site_name or value[:180]
-            if self.name and value and not self.shared and not same_name(self.name, value):
+            if self.descriptive_metadata:
                 self.identity_conflict = True
+            if self.name and value and not self.shared and not same_name(self.name, value):
+                parts = re.split(r" [–—-] ", value, maxsplit=1)
+                if (not self.site_name and not self.branch and not urlsplit(self.url).path.strip("/")
+                        and len(parts) == 2 and parts[0].casefold() == self.name.casefold()
+                        and _CULTURAL_DESCRIPTION.fullmatch(parts[1])):
+                    self.descriptive_metadata = True
+                else:
+                    self.identity_conflict = True
+            self.site_name = self.site_name or value[:180]
         if tag in _SECTIONS:
             self.previous_mail_heading = False
             self.container.append((tag, self.local, self.general, self.specialized))
@@ -613,6 +639,16 @@ def _parse(final, branch, text, *, name="", directory_name=""):
     page.close()
     if not directory_name:
         page._flush()
+        # Several programme headlines in main are not an alternative site
+        # title. Existing explicit owner/branch conflicts always veto the page.
+        headlines = page.main_headlines >= 2 and not page.outside_headline
+        if page.descriptive_metadata and not (
+                page.exact_title and (not page.secondary_conflict or headlines)
+                and same_name(name, page.host.split(".")[0])
+                and len(page.contacts["email"]) == 1
+                and all(_MAIL.fullmatch(address) and address.endswith("@" + page.host)
+                        for address in page.contacts["email"])):
+            page.identity_conflict = True
         if page.edition_title:
             if (not page.secondary_conflict and page.branded_profile and page.site_name.casefold() == name.casefold()
                     and same_name(name, page.host.split(".")[0]) and not page.identity_conflict):
