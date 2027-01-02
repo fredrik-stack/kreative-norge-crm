@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, override_settings
 
 from crm import test_c7_evidence as fx
 from crm.services import editor_brreg
-from crm.services.import_v2 import official_site, research_clearance, research_registry
+from crm.services.import_v2 import research_clearance, research_registry
 
 
 def digest(value):
@@ -60,10 +60,7 @@ LINK = f'<a href="/{PATH}">Praktisk informasjon</a>'
 @override_settings(**fx.FLAGS)
 class Website(SimpleTestCase):
     collect = fx.Evidence.collect
-
-    def setUp(self):
-        self.register = self.enterContext(patch.object(editor_brreg, "_read"))
-        self.web = self.enterContext(patch.object(official_site, "_fetch_page"))
+    setUp = fx.Evidence.setUp
 
     def home(self, body):
         return self.collect([fx.page(fx.HOME, body)])
@@ -96,6 +93,45 @@ class Website(SimpleTestCase):
                      '<section hidden>'+CONTACT+'</section>', '<h2>Sponsorer</h2>'+BRANDED):
             with self.subTest(body=body):
                 self.assertFalse({"facebook_url","instagram_url"} & self.home(TITLE+body).keys())
+
+    def test_primary_conflict_vetoes_season_even_after_invitation(self):
+        for tag in ("<h1>Stiftelsen Naboen</h1>", "<title>Annen eier</title>"):
+            for body in (SEASON+META+tag+BRANDED, SEASON+META+BRANDED+tag):
+                with self.subTest(body=body):
+                    self.assertNotIn("website", self.home(body))
+
+    def test_invitations_scope_and_footer_contact(self):
+        line = f"<p>Kontakt oss: {fx.BOX}</p>"
+        for label in ("Avdeling Vest", "Booking og billetter", "Presse og media", "Avd. Vest"):
+            for tag in ("h2", "p"):
+                context = f"<{tag}>{label}</{tag}>"
+                with self.subTest(context=context):
+                    self.assertNotIn("website", self.home(SEASON+META+context+BRANDED))
+                    self.assertNotIn("instagram_url", self.home(TITLE+context+CONTACT))
+                    self.assertNotIn("email", self.home(TITLE+"<footer>"+context+line+"</footer>"))
+        block = "<section><h2>Avdeling Vest</h2>"+CONTACT+"</section>"
+        self.assertIn("instagram_url", self.home(TITLE+block+CONTACT))
+
+    def test_platform_disagreement_in_short_label(self):
+        def linked(label):
+            return self.home(TITLE+f'<a href="{fx.FB}">{label}</a>')
+        for label in ("Facebook", "FB", "Følg oss på Facebook"):
+            self.assertEqual(linked(label)["facebook_url"]["value"], fx.FB)
+        for label in ("Instagram", "ig", "Følg oss på YouTube"):
+            self.assertNotIn("facebook_url", linked(label))
+        mismatch = BRANDED.replace("<a ", '<a title="Instagram" ')
+        self.assertNotIn("website", self.home(SEASON+META+mismatch))
+
+    def test_directory_short_label_and_title_must_match_href(self):
+        for label, title in (("Instagram", ""), ("Facebook", "Instagram")):
+            listing = (f'<div class="member"><h3>{fx.NAME}</h3>'
+                       f'<a href="{fx.FB}" title="{title}">{label}</a></div>')
+            home = fx.html()+f'<a href="{fx.IG}">Instagram</a>'
+            fields = self.collect([fx.page(fx.HOME, home), fx.page(fx.LIST, listing)],
+                                  [dict(fx.SITE, facebook_url=fx.lead(fx.FB, fx.HOME)),
+                                   dict(facebook_url=fx.lead(fx.FB, fx.LIST))])
+            self.assertEqual(self.web.call_count, 2)
+            self.assertNotIn("facebook_url", fields)
 
     def test_general_role_line_in_footer_only(self):
         line = f"<p>Kontakt oss: {fx.BOX}</p>"

@@ -36,12 +36,16 @@ _COMMON = re.compile(
     r"([a-z]{2,20}@(?:[a-z0-9-]+\.)+[a-z]{2,63})(?:\s+\1)?[.]?", re.I)
 _ENTITY_TITLE = re.compile(r"(?:\b(?:as|asa|enk|sa|da|ans|nuf|avdeling|stiftelse|kommune|foretak)|"
                            r"museum|festival|kulturhus|teater|klubb|scene|skole|orkester|forening)$", re.I)
-def _neutral_profile_label(label):
+def _neutral_profile_label(label, field=None):
     # A matching handle cannot override an unknown owner in the link text.
     plain = " ".join(label.casefold().split())
-    return not plain or bool(re.fullmatch(
+    match = re.fullmatch(
         r"(?:(?:følg oss|follow us|besøk oss)(?: på| on)? ?)?"
-        r"(?:(?:facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain))
+        r"(?:(facebook|fb|instagram|ig|linkedin|youtube|tiktok)(?:[- ](?:side|profil|kanal))?)?", plain)
+    if not match:
+        return False
+    channel = {"fb": "facebook", "ig": "instagram"}.get(match[1], match[1])
+    return not channel or not field or field == channel + "_url"
 
 
 # A descriptive phrase is neither proof of identity nor another organisation.
@@ -135,9 +139,12 @@ class _Page(enrichment.OfficialPage):
         if RESTRICTED.search(text):
             self.identity_conflict = True
             return
-        if not self.name or tag == "title" and self.title_seen:
+        if not self.name:
             return
         if tag == "title":
+            if self.title_seen:
+                self.secondary_conflict = True
+                return
             self.title_seen = True
         parts = [" ".join(p.split()) for p in re.split(r"\s+[|–—-]\s+", text) if p.strip()]
         if tag == "title" and not self.shared:
@@ -255,13 +262,13 @@ class _Page(enrichment.OfficialPage):
             named = same_name(self.name, self.anchor_label)
             channel = {"facebook_url": "facebook", "instagram_url": "instagram"}.get(field)
             invitation = False
-            if (channel and not self.shared and same_name(self.name, slug)
+            if (channel and self.general and not self.shared and same_name(self.name, slug)
                     and self.host.split(".")[0].casefold() == slug.casefold()):
                 label = " ".join(self.anchor_label.casefold().split())
                 branded = label == f"besøk {self.name.casefold()} på {channel}"
                 invitation = branded or label == f"kontakt oss på {channel}"
                 self.branded_profile |= branded
-            if not named and not invitation and not _neutral_profile_label(self.anchor_label):
+            if not named and not invitation and not _neutral_profile_label(self.anchor_label, field):
                 self.denied_channels.add(field)
                 mark("site", field, "wrong_owner")
                 return
@@ -308,8 +315,12 @@ class _Page(enrichment.OfficialPage):
             return
         pending, self.pending = self.pending, ""
         named_contact, self.named_contact = self.named_contact, False
-        if len(text) > 300 or enrichment._UNRELATED.search(text) or _NOT_GENERAL.search(text):
+        # Department and ticket-desk labels can be paragraphs, not just
+        # headings. They also disqualify subsequent "contact us" links.
+        specialized = _NOT_GENERAL.search(text) or re.match(r"^(?:avd\.?|filial)\s", text, re.I)
+        if len(text) > 300 or enrichment._UNRELATED.search(text) or specialized:
             if (heading or _NOT_GENERAL.fullmatch(text.strip(" :"))
+                    or (specialized and "@" not in text and not (mail or tel) and not re.search(_NUMBER, text))
                     or named_contact and not re.fullmatch(r"[^@\s]+@[^@\s]+", text)):
                 self.general = False
             return
@@ -557,6 +568,13 @@ class _Page(enrichment.OfficialPage):
                 self.footer = None
         if not self.local and (self.shared or not self.name):
             self.anchor = None
+        if tag == "a" and self.anchor and self.name and data.get("title"):
+            host = urlsplit(self.anchor).hostname.removeprefix("www.")
+            field = enrichment.SOCIAL_FIELDS.get(host)
+            if field and _neutral_profile_label(data["title"]) and not _neutral_profile_label(data["title"], field):
+                mark("site", field, "wrong_owner")
+                self.denied_channels.add(field)
+                self.anchor = None
         if "?" in href:
             self.navigation = ""
         if tag != "a" or not href or self.ignore_links or self.partner_section:
@@ -593,7 +611,7 @@ def _parse(final, branch, text, *, name="", directory_name=""):
     if not directory_name:
         page._flush()
         if page.edition_title:
-            if (page.branded_profile and page.site_name.casefold() == name.casefold()
+            if (not page.secondary_conflict and page.branded_profile and page.site_name.casefold() == name.casefold()
                     and same_name(name, page.host.split(".")[0]) and not page.identity_conflict):
                 page.identity = True
             else:
@@ -901,7 +919,8 @@ class _Directory(enrichment.OfficialPage):
             if key:
                 self.references[key] += 1
             title = dict(attrs).get("title") or ""
-            if not (_neutral_profile_label(title) or same_name(self.actor, title)):
+            field = enrichment.SOCIAL_FIELDS.get(urlsplit(key).hostname) if key else None
+            if not (_neutral_profile_label(title, field) or same_name(self.actor, title)):
                 attrs = [*attrs, ("hidden", "")]
         super().handle_starttag(tag, attrs)
         if tag in self._LABELS and self.entries and not self.ignore_links and not self.title_tag:
@@ -922,7 +941,7 @@ class _Directory(enrichment.OfficialPage):
         if enrichment._UNRELATED.search(slug) or _NOT_GENERAL.search(slug):
             return
         named_anchor = same_name(self.actor, self.anchor_label)
-        if not (named_anchor or _neutral_profile_label(self.anchor_label) and same_name(self.actor, slug)):
+        if not (named_anchor or _neutral_profile_label(self.anchor_label, field) and same_name(self.actor, slug)):
             mark("directory", field, "unproven")
             return
         if named_anchor and all(entry.selected is None for entry in self.entries):
